@@ -1,4 +1,5 @@
 export const de = {
+  notifications: 'Benachrichtigungen',
   overview: 'Übersicht',
   courses: 'Meine Kurse',
   imports: 'Import & Backup',
@@ -142,6 +143,7 @@ export const de = {
 export type MessageKey = keyof typeof de;
 const en: Record<MessageKey, string> = {
   ...de,
+  notifications: 'Notifications',
   overview: 'Overview',
   courses: 'My courses',
   imports: 'Import & backup',

@@ -7,3 +7,6 @@ coverage
 .idea
 /src
 *.iml
+
+supabase/.temp
+.wrangler

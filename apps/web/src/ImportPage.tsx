@@ -13,6 +13,7 @@ import {
 } from '../../../packages/domain/src/index';
 import { downloadJson } from './persistence';
 import { RulesEditor } from './RulesEditor';
+import { IntegrationPanel } from './IntegrationPanel';
 import {
   Modal,
   Field,
@@ -28,8 +29,10 @@ export function ImportPage({
   t,
   confirm,
   onError,
+  onCloudRefresh,
 }: {
   workspace: Workspace;
+  onCloudRefresh?: () => void;
   update: Update;
   replace: Update;
   t: T;
@@ -155,6 +158,7 @@ export function ImportPage({
           <p>{t('syncText')}</p>
         </div>
       </div>
+      <IntegrationPanel workspace={workspace} onRefresh={onCloudRefresh} />
       <div className="import-layout">
         <section className="panel">
           <span className="feature-icon">

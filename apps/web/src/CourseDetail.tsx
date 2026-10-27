@@ -1,3 +1,4 @@
+import { CourseDocuments } from './CourseDocuments';
 import { useState } from 'react';
 import {
   ArrowDown,
@@ -410,6 +411,7 @@ export function CourseDetail({
             : t('never')}
         </div>
       </section>
+      <CourseDocuments course={course} />
       {modal === 'settings' && (
         <Modal title={t('settings')} onClose={() => setModal(null)}>
           <form

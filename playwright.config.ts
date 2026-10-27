@@ -12,12 +12,12 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testMatch: 'workflow.spec.ts',
+      testMatch: ['workflow.spec.ts', 'notifications.spec.ts'],
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'mobile',
-      testMatch: 'workflow.spec.ts',
+      testMatch: ['workflow.spec.ts', 'notifications.spec.ts'],
       use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' },
     },
     {
@@ -28,6 +28,10 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run dev -- --host localhost',
+    env: {
+      VITE_SUPABASE_URL: 'https://fixture.supabase.co',
+      VITE_SUPABASE_ANON_KEY: 'public-fixture-key',
+    },
     url: 'http://localhost:5173',
     reuseExistingServer: !process.env.CI,
     timeout: 30000,

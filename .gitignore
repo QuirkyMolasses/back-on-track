@@ -41,3 +41,11 @@ playwright-report/
 test-results/
 .supabase/
 *.tsbuildinfo
+
+# Server credentials and generated worker bundles
+.dev.vars
+.dev.vars.*
+.wrangler/
+apps/worker/dist/
+
+supabase/.temp/

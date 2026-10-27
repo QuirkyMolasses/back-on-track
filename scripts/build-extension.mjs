@@ -16,6 +16,7 @@ await build({
     'apps/extension/src/popup.ts',
     'apps/extension/src/background.ts',
     'apps/extension/src/content.ts',
+    'apps/extension/src/content-sync.ts',
   ],
   outdir: dir,
   bundle: true,
@@ -24,6 +25,7 @@ await build({
   define: { __APP_ORIGIN__: JSON.stringify(origin) },
   minify: true,
 });
+await copyFile('apps/web/public/icons/icon-192.png', `${dir}/icon-192.png`);
 for (const file of ['popup.html', 'popup.css'])
   await copyFile(`apps/extension/${file}`, `${dir}/${file}`);
 await writeFile(
@@ -35,7 +37,12 @@ await writeFile(
       version: '1.0.0',
       description:
         'Importiere Lernmaterial aus deiner angemeldeten KIT-ILIAS-Sitzung.',
-      permissions: ['activeTab', 'scripting', 'storage'],
+      permissions: ['activeTab', 'scripting', 'storage', 'alarms'],
+      optional_permissions: ['notifications'],
+      optional_host_permissions: [
+        'https://ilias.studium.kit.edu/*',
+        `${url.protocol}//${url.hostname}/*`,
+      ],
       action: { default_popup: 'popup.html' },
       background: { service_worker: 'background.js' },
       externally_connectable: {

@@ -1,0 +1,280 @@
+import { z } from 'zod';
+import {
+  integrationSettingsSchema,
+  integrationCourseSchema,
+  pushMessage,
+  safeDiagnostic,
+  type NewDocumentEvent,
+} from '../../../packages/domain/src/index';
+import { KIT_ORIGIN, type IliasLink } from '../../../packages/ilias/src/index';
+import {
+  CRAWL_LIMITS,
+  type CachedPage,
+} from '../../../packages/ilias/src/crawl';
+declare const __APP_ORIGIN__: string;
+const configSchema = z.object({
+  settings: integrationSettingsSchema,
+  courses: z.array(integrationCourseSchema),
+});
+async function api(path: string, method = 'GET', body?: unknown) {
+  const stored = await chrome.storage.local.get('connectionToken');
+  if (typeof stored.connectionToken !== 'string')
+    throw new Error('Erweiterung zuerst mit einem Verbindungscode koppeln.');
+  const response = await fetch(`${__APP_ORIGIN__}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${stored.connectionToken}`,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: 'error',
+    signal: AbortSignal.timeout(30000),
+  });
+  const raw: unknown = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new Error(
+      raw && typeof raw === 'object' && 'error' in raw
+        ? String(raw.error)
+        : `Backend HTTP ${response.status}`,
+    );
+  return raw;
+}
+let running = false;
+export async function runSync(
+  mode: 'discovery' | 'sync',
+  automatic = false,
+  activeTabId?: number,
+) {
+  if (running) throw new Error('Eine Prüfung läuft bereits.');
+  running = true;
+  const leaseId = crypto.randomUUID();
+  try {
+    const stored = await chrome.storage.local.get([
+      'syncLease',
+      'backoffUntil',
+      'lastAttempt',
+      'pageCache',
+      'cursor',
+      'failures',
+    ]);
+    if (
+      stored.syncLease &&
+      typeof stored.syncLease === 'object' &&
+      'until' in stored.syncLease &&
+      Number(stored.syncLease.until) > Date.now()
+    )
+      throw new Error(
+        'Eine Prüfung läuft oder wird nach einem Browserneustart noch gesperrt.',
+      );
+    if (Number(stored.backoffUntil) > Date.now())
+      throw new Error('ILIAS-Pause aktiv. Später erneut prüfen.');
+    const config = configSchema.parse(await api('/api/integration'));
+    if (
+      automatic &&
+      (!config.settings.automatic ||
+        Date.now() - Number(stored.lastAttempt ?? 0) <
+          config.settings.interval_minutes * 60000)
+    )
+      return;
+    if (!automatic && Date.now() - Number(stored.lastAttempt ?? 0) < 60000)
+      throw new Error(
+        'Bitte mindestens eine Minute zwischen Prüfungen warten.',
+      );
+    const permission = await chrome.permissions.contains({
+      origins: [`${KIT_ORIGIN}/*`],
+    });
+    if (automatic && !permission)
+      throw new Error(
+        'Automatische Prüfung benötigt die optionale ILIAS-Domainberechtigung.',
+      );
+    const tabs = activeTabId
+      ? [await chrome.tabs.get(activeTabId)]
+      : await chrome.tabs.query({ url: `${KIT_ORIGIN}/*` });
+    const tab = tabs.find(
+      (t) => t.id && t.url && new URL(t.url).origin === KIT_ORIGIN,
+    );
+    if (!tab?.id)
+      throw new Error(
+        'Keine angemeldete ILIAS-Registerkarte erreichbar. ILIAS öffnen und anmelden.',
+      );
+    await chrome.storage.local.set({
+      syncLease: { id: leaseId, until: Date.now() + 5 * 60000 },
+      lastAttempt: Date.now(),
+      syncStatus: 'ILIAS wird geprüft …',
+    });
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['content-sync.js'],
+    });
+    const selected = config.courses.filter((c) => c.selected && c.available);
+    // Rotate bounded batches; a large course list never becomes one aggressive crawl.
+    const cursor = Number(stored.cursor ?? 0) % Math.max(1, selected.length);
+    const batchCourses = [
+      ...selected.slice(cursor),
+      ...selected.slice(0, cursor),
+    ].slice(0, automatic ? 3 : 10);
+    const links: IliasLink[] = batchCourses.map((c) => ({
+      id: c.source_id,
+      type: 'crs',
+      title: c.title,
+      url: c.url,
+      uploadedOn: null,
+    }));
+    const result = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: async (
+        m: 'discovery' | 'sync',
+        courses: IliasLink[],
+        cache: Record<string, CachedPage>,
+      ) => {
+        if (!window.__backOnTrackSync) throw new Error('ILIAS-Adapter fehlt');
+        return window.__backOnTrackSync(m, courses, cache);
+      },
+      args: [
+        mode,
+        links,
+        (stored.pageCache ?? {}) as Record<string, CachedPage>,
+      ],
+    });
+    const scan = result[0]?.result;
+    if (!scan) throw new Error('ILIAS-Adapter lieferte keine Daten.');
+    await chrome.storage.local.set({
+      pageCache: scan.cache,
+      backoffUntil: scan.backoffUntil ?? 0,
+      cursor: cursor + batchCourses.length,
+    });
+    if (mode === 'discovery')
+      await api('/api/integration/discovery', 'POST', {
+        coverage: scan.discovery.coverage,
+        complete: scan.complete,
+        courses: scan.discovery.courses.map((c) => ({
+          id: c.id,
+          title: c.title,
+          url: c.url,
+        })),
+      });
+    else {
+      const applied = z
+        .object({
+          revision: z.number(),
+          events: z.array(
+            z.object({
+              id: z.string(),
+              key: z.string(),
+              courseId: z.string(),
+              courseSourceId: z.string(),
+              documentSourceId: z.string(),
+              title: z.string(),
+              category: z.string(),
+              url: z.string(),
+              createdAt: z.string(),
+              previews: z.boolean(),
+            }),
+          ),
+          documents: z.number(),
+        })
+        .parse(
+          await api('/api/integration/sync', 'POST', {
+            ...scan.batch,
+            courses: scan.batch.courses.filter((c) =>
+              links.some((l) => l.id === c.id),
+            ),
+          }),
+        );
+      await desktopNotifications(applied.events);
+    }
+    await chrome.storage.local.set({
+      syncStatus: scan.warnings.length
+        ? `Teilweise geprüft: ${scan.warnings.join(' ')}`
+        : mode === 'discovery'
+          ? `${scan.discovery.courses.length} Kurse entdeckt (${scan.discovery.coverage === 'memberships' ? 'Mitgliedschaften' : 'nur sichtbare Kurse'}). Auswahl in der Website prüfen.`
+          : 'Synchronisation abgeschlossen.',
+      lastSuccess: scan.complete ? Date.now() : null,
+      failures: 0,
+    });
+    if (scan.backoffUntil)
+      await api('/api/integration/report', 'POST', {
+        error: 'ILIAS begrenzt Anfragen. Erweiterung pausiert.',
+      });
+  } catch (e) {
+    const message = safeDiagnostic(e);
+    const state = await chrome.storage.local.get(['failures', 'backoffUntil']);
+    const failures = Number(state.failures ?? 0) + 1;
+    await chrome.storage.local.set({
+      syncStatus: message,
+      failures,
+      backoffUntil: Math.max(
+        Number(state.backoffUntil ?? 0),
+        Date.now() + Math.min(86400000, 60000 * 2 ** Math.min(failures, 10)),
+      ),
+    });
+    if (automatic)
+      await api('/api/integration/report', 'POST', { error: message }).catch(
+        () => {},
+      );
+    throw new Error(message);
+  } finally {
+    const current = await chrome.storage.local.get('syncLease');
+    const lease = z.object({ id: z.string() }).safeParse(current.syncLease);
+    if (lease.success && lease.data.id === leaseId)
+      await chrome.storage.local.remove('syncLease');
+    running = false;
+  }
+}
+export async function desktopNotifications(
+  events: (NewDocumentEvent & { previews: boolean })[],
+) {
+  if (!(await chrome.permissions.contains({ permissions: ['notifications'] })))
+    return;
+  const stored = await chrome.storage.local.get('desktopSeen');
+  const seen = z
+    .record(z.string(), z.object({ url: z.string(), at: z.number() }))
+    .catch({})
+    .parse(stored.desktopSeen);
+  for (const event of events) {
+    if (seen[event.id]) continue;
+    seen[event.id] = { url: event.url, at: Date.now() };
+    await chrome.storage.local.set({ desktopSeen: seen });
+    const payload = pushMessage(event, event.previews);
+    await chrome.notifications.create(`bot:${event.id}`, {
+      type: 'basic',
+      iconUrl: 'icon-192.png',
+      title: payload.title,
+      message: payload.body,
+    });
+  }
+  const retained = Object.fromEntries(
+    Object.entries(seen)
+      .sort((a, b) => b[1].at - a[1].at)
+      .slice(0, 500),
+  );
+  await chrome.storage.local.set({ desktopSeen: retained });
+}
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === 'ilias-sync') void runSync('sync', true).catch(() => {});
+});
+chrome.runtime.onInstalled.addListener(() => {
+  void chrome.alarms.create('ilias-sync', { periodInMinutes: 60 });
+});
+chrome.runtime.onStartup.addListener(() => {
+  void chrome.alarms.create('ilias-sync', { periodInMinutes: 60 });
+});
+chrome.notifications?.onClicked.addListener((id) => {
+  void (async () => {
+    if (!id.startsWith('bot:')) return;
+    const stored = await chrome.storage.local.get('desktopSeen');
+    const entries = z
+      .record(z.string(), z.object({ url: z.string(), at: z.number() }))
+      .catch({})
+      .parse(stored.desktopSeen);
+    const target = entries[id.slice(4)]?.url;
+    if (
+      target &&
+      /^https:\/\/ilias\.studium\.kit\.edu\/goto\.php\/[a-z]+\/\d+$/.test(
+        target,
+      )
+    )
+      await chrome.tabs.create({ url: target });
+  })();
+});
+export { CRAWL_LIMITS };

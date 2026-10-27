@@ -30,6 +30,30 @@
     <small>Erweiterungs-ID</small><code id="extension-id"></code
     ><button id="download" disabled>JSON exportieren</button
     ><button id="clear" class="secondary">Importdaten löschen</button>
+    <hr />
+    <h2>Automatische Synchronisation</h2>
+    <label
+      >Verbindungscode aus der Website<input
+        id="pair-token"
+        type="password"
+        autocomplete="off" /></label
+    ><button id="pair">Verbinden</button>
+    <button id="discover">Kurse entdecken</button
+    ><button id="sync-now">Ausgewählte Kurse synchronisieren</button>
+    <button id="allow-auto" class="secondary">
+      ILIAS-Zugriff für automatische Prüfung erlauben</button
+    ><button id="allow-notifications" class="secondary">
+      Desktop-Benachrichtigungen erlauben
+    </button>
+    <button id="disconnect" class="secondary">
+      Verbindung und Cache entfernen
+    </button>
+    <p>
+      Automatik in der Website aktivieren. Ohne laufendes Chrome und eine
+      angemeldete ILIAS-Registerkarte findet die Erweiterung keine neuen
+      Inhalte. Unabhängige Feed-Prüfung wird separat in der Website
+      eingerichtet.
+    </p>
     <script src="popup.js"></script>
   </body>
 </html>

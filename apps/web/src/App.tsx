@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
+  Bell,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
@@ -41,6 +42,7 @@ import { translator } from './i18n';
 import { CourseDetail } from './CourseDetail';
 import { ImportPage } from './ImportPage';
 import { RulesEditor } from './RulesEditor';
+import { IntegrationPanel } from './IntegrationPanel';
 import {
   Modal,
   Field,
@@ -90,9 +92,9 @@ function WorkspaceApp({
   const [workspace, setWorkspace] = useState(initial.workspace);
   const [error, setError] = useState<string | null>(initial.error ?? authError);
   const [blocked, setBlocked] = useState(Boolean(initial.error));
-  const [page, setPage] = useState<'overview' | 'imports' | 'settings'>(
-    'overview',
-  );
+  const [page, setPage] = useState<
+    'overview' | 'imports' | 'settings' | 'notifications'
+  >('overview');
   const [selected, setSelected] = useState<string | null>(
     location.hash.startsWith('#course/') ? location.hash.slice(8) : null,
   );
@@ -102,6 +104,10 @@ function WorkspaceApp({
     action: () => void;
   } | null>(null);
   const [revision, setRevision] = useState(0);
+  const syncedSignature = useRef<string | null>(null);
+  const knownRevision = useRef(0);
+  const currentWorkspace = useRef(workspace);
+  currentWorkspace.current = workspace;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const t = translator(workspace.preferences.locale);
@@ -191,6 +197,8 @@ function WorkspaceApp({
     void run(async () => {
       const r = await saveCloud(workspace, revision);
       setRevision(r);
+      knownRevision.current = r;
+      syncedSignature.current = JSON.stringify(workspace);
       setNotice(t('cloudSuccess'));
     });
   const cloudLoad = () =>
@@ -198,15 +206,58 @@ function WorkspaceApp({
       const remote = await loadCloud();
       if (!remote.workspace) {
         setRevision(remote.revision);
+        knownRevision.current = remote.revision;
         setNotice('Cloud ist leer. Du kannst deinen lokalen Stand hochladen.');
         return;
       }
       confirm(t('replaceBackup'), () => {
         replace(remote.workspace!);
         setRevision(remote.revision);
+        knownRevision.current = remote.revision;
+        syncedSignature.current = JSON.stringify(remote.workspace);
         setNotice(t('cloudSuccess'));
       });
     });
+  useEffect(() => {
+    if (!user || !cloud) return;
+    let cancelled = false;
+    async function poll() {
+      try {
+        const remote = await loadCloud();
+        if (
+          cancelled ||
+          !remote.workspace ||
+          remote.revision === knownRevision.current
+        )
+          return;
+        const local = currentWorkspace.current;
+        const signature = JSON.stringify(local);
+        const remoteSignature = JSON.stringify(remote.workspace);
+        if (
+          syncedSignature.current === signature ||
+          signature === remoteSignature ||
+          (local.courses.length === 0 && local.history.length === 0)
+        ) {
+          saveLocal(storageKey, remote.workspace);
+          setWorkspace(remote.workspace);
+          setRevision(remote.revision);
+          knownRevision.current = remote.revision;
+          syncedSignature.current = remoteSignature;
+        } else
+          setNotice(
+            'Neue Cloud-Daten verfügbar. Ungespeicherte lokale Änderungen bleiben erhalten; Cloud laden oder zuerst ein Backup sichern.',
+          );
+      } catch {
+        /* An explicit cloud action still displays detailed connection errors. Local editing remains available. */
+      }
+    }
+    void poll();
+    const timer = setInterval(() => void poll(), 60000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [user, storageKey]);
   const completed = workspace.courses.filter(
     (c) => calculateProgress(c, today).status === 'completed',
   ).length;
@@ -228,6 +279,17 @@ function WorkspaceApp({
         </a>
         <div className="workspace-label">{t('workspace')}</div>
         <nav aria-label="Hauptnavigation">
+          <button
+            className={
+              !selected && page === 'notifications'
+                ? 'nav-item selected'
+                : 'nav-item'
+            }
+            onClick={() => navigate('notifications')}
+          >
+            <Bell size={18} />
+            {t('notifications')}
+          </button>
           <button
             className={
               !selected && page === 'overview'
@@ -512,8 +574,15 @@ function WorkspaceApp({
                 </button>
               </div>
             </>
+          ) : page === 'notifications' ? (
+            <IntegrationPanel
+              workspace={workspace}
+              section="notifications"
+              onRefresh={cloudLoad}
+            />
           ) : page === 'imports' ? (
             <ImportPage
+              onCloudRefresh={cloudLoad}
               workspace={workspace}
               update={update}
               replace={replace}

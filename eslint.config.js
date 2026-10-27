@@ -9,6 +9,8 @@ export default tseslint.config(
       'playwright-report/**',
       'test-results/**',
       'coverage/**',
+      '.wrangler/**',
+      'supabase/.temp/**',
     ],
   },
   js.configs.recommended,

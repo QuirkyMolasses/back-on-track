@@ -10,6 +10,11 @@ export interface IliasLink {
   title: string;
   url: string;
   uploadedOn: string | null;
+  modifiedOn?: string | null;
+  description?: string;
+  format?: string | null;
+  objectId?: string | null;
+  documentId?: string | null;
 }
 export interface PageSnapshot {
   url: string;
@@ -18,6 +23,12 @@ export interface PageSnapshot {
   category: string | null;
   links: IliasLink[];
   warnings: string[];
+  navigation?: {
+    url: string;
+    title: string;
+    kind: 'memberships' | 'dashboard' | 'next';
+  }[];
+  discoveryKind?: 'memberships' | 'dashboard' | 'page';
 }
 /** All selectors live in one adapter. Modern/legacy ILIAS layouts are tested separately. */
 export const ADAPTER = {
@@ -25,7 +36,18 @@ export const ADAPTER = {
   row: '.ilContainerListItem, .il_ContainerListItem, .il-item, tr, article',
   breadcrumbs: '.breadcrumb a[href], nav[aria-label="Breadcrumb"] a[href]',
   heading: 'h1, .il_HeaderTitle',
-  types: ['crs', 'fold', 'file', 'exc', 'lm', 'sahs', 'htlm', 'tst'],
+  types: [
+    'crs',
+    'fold',
+    'sess',
+    'grp',
+    'file',
+    'exc',
+    'lm',
+    'sahs',
+    'htlm',
+    'tst',
+  ],
 };
 export function identifyLink(
   raw: string,
@@ -53,12 +75,17 @@ export function identifyLink(
     url: `${KIT_ORIGIN}/goto.php/${type}/${ref}`,
   };
 }
-function uploadDate(row: Element | null): string | null {
+export function labeledDate(
+  row: Element | null,
+  kind: 'upload' | 'modified' = 'upload',
+): string | null {
   if (!row) return null;
   // A generic "modified" or unlabeled date is deliberately never an upload date.
   const text = row.textContent ?? '';
   const match = text.match(
-    /(?:Hochgeladen|Upload(?:ed)?(?:\s+on)?)\s*:?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4})/i,
+    kind === 'upload'
+      ? /(?:Hochgeladen(?:\s+am)?|Upload(?:ed)?(?:\s+on)?)\s*:?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4})/i
+      : /(?:Geändert(?:\s+am)?|Letzte Änderung|Modified(?:\s+on)?|Last modified)\s*:?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4})/i,
   );
   if (!match?.[1]) return null;
   const parts = match[1].split('.');
@@ -92,7 +119,25 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
     );
     const title = anchor.textContent?.trim().replace(/\s+/g, ' ').slice(0, 300);
     if (!identity || !title || links.has(identity.id)) continue;
-    links.set(identity.id, { ...identity, title, uploadedOn: uploadDate(row) });
+    const description = (
+      row?.querySelector('.il_Description,.il-item-description,.description')
+        ?.textContent ?? ''
+    )
+      .trim()
+      .slice(0, 1000);
+    links.set(identity.id, {
+      ...identity,
+      title,
+      uploadedOn: labeledDate(row),
+      modifiedOn: labeledDate(row, 'modified'),
+      description,
+      format: title.match(/\.([a-z0-9]{2,8})$/i)?.[1]?.toLowerCase() ?? null,
+      objectId: row?.textContent?.match(/Objekt-ID\s*:?\s*(\d+)/i)?.[1] ?? null,
+      documentId:
+        row?.textContent?.match(
+          /(?:Dokument-ID|Document ID)\s*:?\s*(\d+)/i,
+        )?.[1] ?? null,
+    });
   }
   const title =
     doc.querySelector(ADAPTER.heading)?.textContent?.trim().slice(0, 300) ||
@@ -118,6 +163,36 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
       ? { ...current, title, uploadedOn: null }
       : (breadcrumbs.at(-1) ?? null);
   const ref = new URL(pageUrl).searchParams.get('ref_id');
+  const navigation: NonNullable<PageSnapshot['navigation']> = [];
+  for (const a of doc.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    const text = (a.textContent ?? '').trim();
+    const kind = /meine kurse|my courses|mitgliedschaften|memberships/i.test(
+      text,
+    )
+      ? 'memberships'
+      : /^dashboard$/i.test(text)
+        ? 'dashboard'
+        : /^(weiter|next|nächste(?: seite)?|›|»)$/i.test(text) ||
+            a.rel === 'next'
+          ? 'next'
+          : null;
+    if (!kind) continue;
+    try {
+      const url = new URL(a.getAttribute('href')!, pageUrl);
+      if (
+        url.origin !== KIT_ORIGIN ||
+        /logout|login|join|subscribe|enrol|sendfile/i.test(url.href)
+      )
+        continue;
+      for (const key of [...url.searchParams.keys()])
+        if (/session|token|auth|password|phpsessid/i.test(key))
+          url.searchParams.delete(key);
+      url.hash = '';
+      navigation.push({ url: url.href, title: text.slice(0, 100), kind });
+    } catch {
+      /* Invalid navigation is not followed. */
+    }
+  }
   const fallbackUrl =
     ref && /^\d+$/.test(ref)
       ? `${KIT_ORIGIN}/ilias.php?baseClass=ilrepositorygui&ref_id=${ref}`
@@ -126,7 +201,17 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
     url: current?.url ?? fallbackUrl,
     title,
     course,
-    category: current?.type === 'fold' ? title : null,
+    category: ['fold', 'sess', 'grp', 'exc'].includes(current?.type ?? '')
+      ? title
+      : null,
+    navigation,
+    discoveryKind: /meine kurse|my courses|mitgliedschaften|memberships/i.test(
+      title,
+    )
+      ? 'memberships'
+      : /dashboard/i.test(title)
+        ? 'dashboard'
+        : 'page',
     links: [...links.values()],
     warnings: [
       'Automatische Erkennung prüfen. Unbekannte Upload-Daten bleiben leer.',
@@ -159,7 +244,7 @@ export function snapshotsToImport(
       courses.set(context.id, { ...context, items: [] });
     const course = courses.get(context.id)!;
     for (const link of page.links.filter(
-      (l) => !['fold', 'crs'].includes(l.type),
+      (l) => !['fold', 'crs', 'sess', 'grp'].includes(l.type),
     )) {
       if (!course.items.some((i) => i.id === link.id))
         course.items.push({

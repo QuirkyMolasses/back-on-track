@@ -64,7 +64,10 @@ export function calculateProgress(course: Course, today: string): Progress {
     invalidDeadline = true;
   }
   const warnings: string[] = [];
-  if (course.mode === 'track' && relevant.some((i) => !i.uploadedOn))
+  if (
+    course.mode === 'track' &&
+    relevant.some((i) => !i.uploadedOn || i.uploadUncertain)
+  )
     warnings.push('missing-upload-dates');
   const result: Progress = {
     ...work,

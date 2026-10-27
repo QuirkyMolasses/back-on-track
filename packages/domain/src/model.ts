@@ -49,6 +49,7 @@ export const sourceSchema = z
     title,
     category: title.nullable(),
     uploadedOn: dateSchema.nullable(),
+    documentIds: z.array(z.string().min(1).max(200)).max(10000).optional(),
   })
   .strict();
 export const itemSchema = z
@@ -61,6 +62,7 @@ export const itemSchema = z
     relevant: z.boolean(),
     uploadedOn: dateSchema.nullable(),
     source: sourceSchema.nullable(),
+    uploadUncertain: z.boolean().optional(),
     overrides: z
       .array(z.enum(['title', 'categoryId', 'relevant', 'uploadedOn']))
       .max(4),

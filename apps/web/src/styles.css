@@ -1666,3 +1666,50 @@ dialog > p {
     font-size: 16px;
   }
 }
+
+.notification-option {
+  margin: 15px 0;
+  align-items: flex-start;
+  line-height: 1.6;
+}
+.sync-course {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+.sync-course > small {
+  display: block;
+  margin: 10px 0;
+}
+.document-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 17px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.document-row small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.8;
+  margin-top: 6px;
+}
+.document-row > div {
+  min-width: 0;
+}
+@media (max-width: 520px) {
+  .sidebar {
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+  .nav-item {
+    min-width: 65px;
+    font-size: 8px;
+  }
+  .sidebar nav {
+    gap: 2px;
+  }
+}

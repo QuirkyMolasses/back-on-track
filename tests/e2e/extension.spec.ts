@@ -1,6 +1,60 @@
 import { chromium, test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
+test('version-2 bundled discovery reads memberships and normalizes session documents', async ({
+  page,
+}) => {
+  const members = await readFile(
+    'tests/fixtures/ilias-memberships.html',
+    'utf8',
+  );
+  const session = await readFile('tests/fixtures/ilias-session.html', 'utf8');
+  await page.route('https://ilias.studium.kit.edu/**', async (route) => {
+    expect(route.request().method()).toBe('GET');
+    const url = new URL(route.request().url());
+    let html =
+      '<h1>Dashboard</h1><a href="/ilias.php?baseClass=ilMembershipOverviewGUI">Meine Kurse und Gruppen</a>';
+    if (url.searchParams.get('baseClass') === 'ilMembershipOverviewGUI')
+      html = url.searchParams.has('offset')
+        ? '<h1>Meine Kurse und Gruppen</h1>'
+        : members;
+    else if (url.pathname === '/goto.php/crs/100')
+      html = '<h1>Analysis I</h1><a href="/goto.php/sess/7">Woche 7</a>';
+    else if (url.pathname === '/goto.php/sess/7') html = session;
+    await route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: html,
+    });
+  });
+  await page.goto(
+    'https://ilias.studium.kit.edu/ilias.php?baseClass=ilDashboardGUI',
+  );
+  await page.addScriptTag({
+    path: resolve('apps/extension/dist/content-sync.js'),
+  });
+  const discovered = await page.evaluate(() =>
+    window.__backOnTrackSync!('discovery', [], {}),
+  );
+  expect(discovered.discovery.coverage).toBe('memberships');
+  expect(discovered.discovery.courses.map((c) => c.id)).toEqual([
+    'kit:crs:100',
+    'kit:crs:101',
+  ]);
+  const selected = discovered.discovery.courses.filter(
+    (c) => c.id === 'kit:crs:100',
+  );
+  const scanned = await page.evaluate(
+    async (courses) => window.__backOnTrackSync!('sync', courses, {}),
+    selected,
+  );
+  expect(scanned.batch.version).toBe(2);
+  expect(scanned.batch.courses[0]!.documents).toHaveLength(2);
+  expect(scanned.batch.courses[0]!.documents[0]).toMatchObject({
+    uploadedOn: '2026-10-21',
+    modifiedOn: '2026-10-23',
+    folderPath: ['Woche 7'],
+  });
+});
 test('bundled content adapter traverses same-origin fixture folders and leaves failed pages diagnosable', async ({
   page,
 }) => {
@@ -16,7 +70,7 @@ test('bundled content adapter traverses same-origin fixture folders and leaves f
   await page.route('https://ilias.studium.kit.edu/**', async (route) => {
     requested.push(route.request().url());
     await route.fulfill({
-      contentType: 'text/html',
+      contentType: 'text/html; charset=utf-8',
       body: route.request().url().includes('/fold/300') ? folder : course,
     });
   });
@@ -38,7 +92,7 @@ test('bundled content adapter traverses same-origin fixture folders and leaves f
     'https://ilias.studium.kit.edu/goto.php/fold/300',
     async (route) =>
       route.fulfill({
-        contentType: 'text/html',
+        contentType: 'text/html; charset=utf-8',
         body: '<input type="password">',
       }),
   );
@@ -115,7 +169,13 @@ test('built MV3 extension mediates a versioned import with explicit website appr
     );
     expect(state.courses[0].items[0].title).toBe('Material aus Erweiterung');
     const manifest = await worker.evaluate(() => chrome.runtime.getManifest());
-    expect(manifest.permissions).toEqual(['activeTab', 'scripting', 'storage']);
+    expect(manifest.permissions).toEqual([
+      'activeTab',
+      'scripting',
+      'storage',
+      'alarms',
+    ]);
+    expect(manifest.optional_permissions).toEqual(['notifications']);
     expect(manifest.host_permissions).toBeUndefined();
   } finally {
     await context.close();

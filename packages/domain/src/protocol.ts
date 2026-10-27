@@ -8,6 +8,21 @@ import {
 } from './model';
 export const PROTOCOL_VERSION = 1;
 export const MAX_IMPORT_BYTES = 5_000_000;
+export const extensionCommandSchema = z
+  .object({
+    kind: z.enum(['back-on-track/run-sync', 'back-on-track/discover']),
+    version: z.literal(2),
+    nonce: z.string().uuid(),
+  })
+  .strict();
+export const extensionCommandResponseSchema = z
+  .object({
+    version: z.literal(2),
+    nonce: z.string().uuid(),
+    ok: z.boolean(),
+    error: z.string().max(2000).optional(),
+  })
+  .strict();
 export const importedCourseSchema = z
   .object({
     id: z.string().min(1).max(200),
@@ -101,6 +116,11 @@ export function mergeCourse(
       continue;
     }
     seen.add(data.id);
+    // Version-1 JSON imports must not duplicate document groups created by v2 sync.
+    if (items.some((i) => i.source?.documentIds?.includes(data.id))) {
+      updated++;
+      continue;
+    }
     const classification = classify(data.title, rules);
     const categoryName =
       classification.category ?? data.category ?? 'Importiert';

@@ -1,3 +1,4 @@
+import { runSync } from './sync';
 import {
   importSchema,
   type ImportPayload,
@@ -79,4 +80,86 @@ document.querySelector('#clear')!.addEventListener('click', () => {
   payload = null;
   download.disabled = true;
   status.textContent = 'Lokale Importdaten gelöscht.';
+});
+
+async function popupAction(action: () => Promise<void>) {
+  try {
+    status.textContent = 'Bitte warten …';
+    await action();
+    const state = await chrome.storage.local.get('syncStatus');
+    if (state.syncStatus) status.textContent = String(state.syncStatus);
+  } catch (e) {
+    status.textContent =
+      e instanceof Error ? e.message : 'Aktion fehlgeschlagen';
+  }
+}
+const appPattern =
+  new URL(__APP_ORIGIN__).protocol +
+  '//' +
+  new URL(__APP_ORIGIN__).hostname +
+  '/*';
+document.querySelector('#pair')!.addEventListener('click', () => {
+  void popupAction(async () => {
+    const token = document
+      .querySelector<HTMLInputElement>('#pair-token')!
+      .value.trim();
+    if (!/^bot_sync_[A-Za-z0-9_-]{43}$/.test(token))
+      throw new Error('Ungültiger Verbindungscode');
+    if (!(await chrome.permissions.request({ origins: [appPattern] })))
+      throw new Error('Website-Berechtigung nicht erteilt');
+    await chrome.storage.local.set({
+      connectionToken: token,
+      syncStatus: 'Verbunden. Kurse entdecken und in der Website auswählen.',
+    });
+    document.querySelector<HTMLInputElement>('#pair-token')!.value = '';
+  });
+});
+for (const [id, mode] of [
+  ['discover', 'discovery'],
+  ['sync-now', 'sync'],
+] as const)
+  document.querySelector('#' + id)!.addEventListener('click', () => {
+    void popupAction(async () => {
+      const [tab] = await chrome.tabs.query({
+        active: true,
+        currentWindow: true,
+      });
+      await runSync(mode, false, tab?.id);
+    });
+  });
+document.querySelector('#allow-auto')!.addEventListener('click', () => {
+  void popupAction(async () => {
+    if (!(await chrome.permissions.request({ origins: [KIT_ORIGIN + '/*'] })))
+      throw new Error('ILIAS-Berechtigung nicht erteilt');
+    await chrome.alarms.create('ilias-sync', { periodInMinutes: 60 });
+    status.textContent =
+      'Berechtigung erteilt. Automatik zusätzlich in der Website aktivieren.';
+  });
+});
+document
+  .querySelector('#allow-notifications')!
+  .addEventListener('click', () => {
+    void popupAction(async () => {
+      const allowed = await chrome.permissions.request({
+        permissions: ['notifications'],
+      });
+      status.textContent = allowed
+        ? 'Desktop-Berechtigung erteilt. Benachrichtigungen in der Website aktivieren.'
+        : 'Berechtigung nicht erteilt.';
+    });
+  });
+document.querySelector('#disconnect')!.addEventListener('click', () => {
+  void popupAction(async () => {
+    await chrome.storage.local.remove([
+      'connectionToken',
+      'pageCache',
+      'desktopSeen',
+    ]);
+    await chrome.alarms.clear('ilias-sync');
+    status.textContent =
+      'Verbindung entfernt. Bei Bedarf auch in der Website widerrufen.';
+  });
+});
+void chrome.storage.local.get('syncStatus').then((s) => {
+  if (s.syncStatus) status.textContent = String(s.syncStatus);
 });
