@@ -1,3 +1,5 @@
+> Initial-version reference. For the current integration, consult [Workers setup](worker-deployment.md), [integration security](integration-security.md), and [current verification](integration-verification.md).
+
 # Verification report — 2026-10-27
 
 Implemented and verified locally in the repository with Node.js 24.19.0. No external credentials were supplied.

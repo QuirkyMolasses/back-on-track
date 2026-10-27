@@ -1,3 +1,5 @@
+> Initial-version reference. For the current integration, consult [Workers setup](worker-deployment.md), [integration security](integration-security.md), and [current verification](integration-verification.md).
+
 # KIT ILIAS adapter: evidence and first real import
 
 ## What was investigated

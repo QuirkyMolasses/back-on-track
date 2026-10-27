@@ -1,0 +1,19 @@
+# Integration security and privacy
+
+Documents use stable per-user course/document identities. Original upload dates, modification dates, first-seen timestamps and synchronization times remain separate. No timestamp is fabricated from detection time. Related documents can share a weighted task; corrections and existing progress/weights remain authoritative. Incomplete scans and feeds do not delete unseen data. Snapshot omissions are archived reversibly rather than physically replacing course rows.
+
+The website pairs an extension using a random 256-bit token after validating the Supabase user. Only a SHA-256 hash is retained server-side. Tokens are bound to extension IDs, expire after 90 days and can be revoked. Their scope is sync metadata, course discovery/selection and sync status. They cannot create devices/connections, change global notification preferences, read history, or manage feed capabilities. Supabase user sessions remain in the website.
+
+Version-1 manual imports and version-2 batches/commands are strictly schema-validated. Commands require UUID nonces and exact website origins. Optional persistent host permissions and desktop notifications require explicit browser consent. KIT requests run in an authenticated browser tab, with serialized metadata-only reads, caching and finite budgets. No KIT password, cookie value, SSO token, PDF body or arbitrary external URL is exported.
+
+The Worker validates real user JWTs with Supabase Auth and resolves ownership from that identity or a verified scoped token. It does not trust a client-supplied user ID. All new private tables have RLS. Service helper functions and writes are restricted to the service role, stored only in Worker secrets. Feed ciphertext and connection hashes have no authenticated direct SELECT grant.
+
+Course/source baselines suppress historical imports. Unique event keys and per-event/device delivery keys deduplicate the outbox. Jobs are claimed with expiring leases, bounded attempts, conditional retries and current preference checks. HTTP 404/410 disables expired devices. New devices do not receive old events. External push acknowledgements cannot guarantee exactly-once display, so the PWA also deduplicates persistent event IDs and uses stable notification tags.
+
+Web Push uses P-256 ECDH, HKDF-SHA-256, aes128gcm record encryption and ES256 VAPID. Automated tests independently decrypt payloads and verify signatures. Only recognized HTTPS push-provider hosts are accepted, preventing arbitrary/private-network subscription targets. Redirects are rejected. Default lock-screen previews omit document/course titles. Explicit preview opt-in is required to show titles. Notification click targets are canonical KIT URLs or this website; tokens/feed capabilities are never included.
+
+Optional KIT `feed.php` capability URLs are encrypted using a separate AES-GCM server key. Server requests omit credentials and reject redirects; RSS parsing rejects external entities, DTDs, oversized content and off-origin material links. Feed news timestamps never substitute for original uploads. Removing a feed removes its stored capability; parsed metadata and notification history remain private account data. Errors do not expose capability URLs.
+
+No private feed has been supplied or live-tested. The public RSS mechanism was verified, but reliable course-file coverage still needs an actual authorized feed and new-upload test. The UI distinguishes this from browser availability. No fake 24/7 monitoring or KIT email-password ingestion is present.
+
+The parser, normalized batch, document merge, notification policy and encryption are separate modules. A future authorized source adapter can feed the same pipeline without changing the progress engine or push delivery. Android/iOS native applications are not implemented.
