@@ -68,3 +68,11 @@ This proves KIT has an RSS mechanism, not that every private course feed works r
 7. If connecting a feed, verify it works without cookies/interactive login, contains supported material links and reports an actual new upload after its baseline. Then shut the computer down and confirm server discovery and phone push independently. Remove or disable unsuitable feeds rather than claiming full monitoring.
 
 Exact migration/history-repair, key generation, secret upload, production-origin build, extension installation and redeployment commands are in [Workers deployment](worker-deployment.md). Required manual access is Supabase migration/Auth configuration, a server-only service key, Cloudflare deployment/secret permissions, browser notification/domain consent, phone installation/consent, and any authorized private course feed capability.
+
+## Subsequent production deployment — 2026-10-27
+
+After explicit user authorization, both new migrations were applied to the linked Supabase project and migration history was confirmed. The server key was retrieved through the existing authorized CLI session and stored only in private, gitignored configuration. Cloudflare OAuth completed, runtime secrets were uploaded, and the existing Worker was deployed with its five-minute Cron trigger.
+
+Deployed version: `ed3a5b18-e0f1-41c3-8327-1e74041e71e1`.
+
+Live curl checks returned HTTP 200 for the homepage, manifest, service worker and public API configuration. The public API reports push and feed backend configuration present. The private status endpoint returned HTTP 401 without authentication. Python's default HTTP client received 403; curl succeeded. These checks establish deployment/readiness, not physical push delivery or authorized private KIT feed coverage. Browser extension installation/pairing, phone permission, and live KIT verification remain user-device actions.
