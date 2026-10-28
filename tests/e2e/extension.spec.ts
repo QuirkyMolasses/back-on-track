@@ -1,72 +1,30 @@
 import { chromium, test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
-test('discovery uses the verified membership fallback, sibling icons and pagination without a dashboard navigation link', async ({
+
+test('discovers only dashboard favorites, follows their pagination and never requests memberships', async ({
   page,
 }) => {
-  const memberships = await readFile(
-    'tests/fixtures/ilias-memberships-outer-icons.html',
+  const favorites = await readFile(
+    'tests/fixtures/ilias-dashboard-favorites.html',
     'utf8',
   );
   const requested: string[] = [];
   await page.route('https://ilias.studium.kit.edu/**', async (route) => {
     const url = new URL(route.request().url());
-    const membership =
-      url.searchParams.get('baseClass')?.toLowerCase() ===
-      'ilmembershipoverviewgui';
-    if (membership) requested.push(url.href);
+    if (route.request().resourceType() === 'fetch') requested.push(url.href);
+    expect(url.searchParams.get('baseClass')?.toLowerCase()).not.toBe(
+      'ilmembershipoverviewgui',
+    );
     await route.fulfill({
       contentType: 'text/html; charset=utf-8',
-      body: membership
-        ? url.searchParams.has('offset')
-          ? '<h1>Meine Kurse und Gruppen</h1><a href="/goto.php/crs/102">Weiterer Kurs</a>'
-          : memberships
-        : '<h1>Dashboard</h1>',
+      body: url.searchParams.has('fav_page')
+        ? '<h1>Dashboard</h1><section id="block_dash_fav_0"><a href="/goto.php/crs/102">Weiterer Favorit</a></section>'
+        : favorites,
     });
   });
   await page.goto(
-    'https://ilias.studium.kit.edu/ilias.php?baseClass=ildashboardgui',
-  );
-  await page.addScriptTag({
-    path: resolve('apps/extension/dist/content-sync.js'),
-  });
-  const discovered = await page.evaluate(() =>
-    window.__backOnTrackSync!('discovery', [], {}),
-  );
-  expect(discovered.discovery.courses.map((c) => c.id)).toEqual([
-    'kit:crs:100',
-    'kit:crs:101',
-    'kit:crs:102',
-  ]);
-  expect(discovered.discovery.coverage).toBe('memberships');
-  expect(discovered.complete).toBe(true);
-  expect(requested).toHaveLength(2);
-  // A fresh explicit discovery must not replay the previous 30-minute inventory.
-  await page.evaluate(
-    (cache) => window.__backOnTrackSync!('discovery', [], cache),
-    discovered.cache,
-  );
-  expect(requested).toHaveLength(4);
-});
-test('a guest membership response leaves discovery incomplete rather than hiding known courses', async ({
-  page,
-}) => {
-  const guest = await readFile(
-    'tests/fixtures/kit-memberships-guest-observed.html',
-    'utf8',
-  );
-  await page.route('https://ilias.studium.kit.edu/**', async (route) =>
-    route.fulfill({
-      contentType: 'text/html; charset=utf-8',
-      body:
-        new URL(route.request().url()).searchParams.get('baseClass') ===
-        'ilmembershipoverviewgui'
-          ? guest
-          : '<h1>Dashboard</h1>',
-    }),
-  );
-  await page.goto(
-    'https://ilias.studium.kit.edu/ilias.php?baseClass=ildashboardgui',
+    'https://ilias.studium.kit.edu/ilias.php?baseClass=ilDashboardGUI',
   );
   await page.addScriptTag({
     path: resolve('apps/extension/dist/content-sync.js'),
@@ -74,32 +32,94 @@ test('a guest membership response leaves discovery incomplete rather than hiding
   const result = await page.evaluate(() =>
     window.__backOnTrackSync!('discovery', [], {}),
   );
-  expect(result.complete).toBe(false);
+  expect(result.discovery.courses.map((c) => c.id)).toEqual([
+    'kit:crs:100',
+    'kit:crs:101',
+    'kit:crs:102',
+  ]);
+  expect(result.discovery.scope).toBe('favorites');
   expect(result.discovery.coverage).toBe('visible-only');
-  expect(result.discovery.courses).toHaveLength(0);
-  expect(result.warnings.join(' ')).toContain('Anmeldung');
-  expect(result.warnings.join(' ')).toContain('Keine Kurse erkannt');
+  expect(result.complete).toBe(true);
+  expect(requested).toHaveLength(1);
+  await page.evaluate(
+    (cache) => window.__backOnTrackSync!('discovery', [], cache),
+    result.cache,
+  );
+  expect(requested).toHaveLength(2);
 });
-test('version-2 bundled discovery reads memberships and normalizes session documents', async ({
+
+test('opens the dashboard when discovery starts on another page and leaves expired sessions incomplete', async ({
   page,
 }) => {
-  const members = await readFile(
-    'tests/fixtures/ilias-memberships.html',
+  const guest = await readFile(
+    'tests/fixtures/kit-memberships-guest-observed.html',
     'utf8',
   );
+  const requested: string[] = [];
+  await page.route('https://ilias.studium.kit.edu/**', async (route) => {
+    const url = new URL(route.request().url());
+    requested.push(url.href);
+    expect(url.searchParams.get('baseClass')?.toLowerCase()).not.toBe(
+      'ilmembershipoverviewgui',
+    );
+    await route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body:
+        url.searchParams.get('baseClass')?.toLowerCase() === 'ildashboardgui'
+          ? guest
+          : '<h1>Kurs</h1><a href="/ilias.php?baseClass=ilmembershipoverviewgui">Meine Kurse und Gruppen</a>',
+    });
+  });
+  await page.goto('https://ilias.studium.kit.edu/goto.php/crs/100');
+  await page.addScriptTag({
+    path: resolve('apps/extension/dist/content-sync.js'),
+  });
+  const result = await page.evaluate(() =>
+    window.__backOnTrackSync!('discovery', [], {}),
+  );
+  expect(requested).toHaveLength(2);
+  expect(result.complete).toBe(false);
+  expect(result.discovery.courses).toHaveLength(0);
+  expect(result.warnings.join(' ')).toContain('Anmeldung');
+});
+
+test('does not use membership items when the favorites block is missing', async ({
+  page,
+}) => {
+  await page.route('https://ilias.studium.kit.edu/**', async (route) =>
+    route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: '<h1>Dashboard</h1><section><h2>Meine Kurse und Gruppen</h2><a href="/goto.php/crs/999">Nur Mitgliedschaft</a></section>',
+    }),
+  );
+  await page.goto(
+    'https://ilias.studium.kit.edu/ilias.php?baseClass=ilDashboardGUI',
+  );
+  await page.addScriptTag({
+    path: resolve('apps/extension/dist/content-sync.js'),
+  });
+  const result = await page.evaluate(() =>
+    window.__backOnTrackSync!('discovery', [], {}),
+  );
+  expect(result.discovery.courses).toHaveLength(0);
+  expect(result.complete).toBe(false);
+  expect(result.warnings.join(' ')).toContain(
+    'Dashboard-Favoriten nicht gefunden',
+  );
+});
+
+test('normalizes nested session materials after choosing a favorite course', async ({
+  page,
+}) => {
   const session = await readFile('tests/fixtures/ilias-session.html', 'utf8');
   await page.route('https://ilias.studium.kit.edu/**', async (route) => {
-    expect(route.request().method()).toBe('GET');
     const url = new URL(route.request().url());
-    let html =
-      '<h1>Dashboard</h1><a href="/ilias.php?baseClass=ilMembershipOverviewGUI">Meine Kurse und Gruppen</a>';
-    if (url.searchParams.get('baseClass') === 'ilMembershipOverviewGUI')
-      html = url.searchParams.has('offset')
-        ? '<h1>Meine Kurse und Gruppen</h1>'
-        : members;
-    else if (url.pathname === '/goto.php/crs/100')
-      html = '<h1>Analysis I</h1><a href="/goto.php/sess/7">Woche 7</a>';
-    else if (url.pathname === '/goto.php/sess/7') html = session;
+    const html =
+      url.pathname === '/goto.php/sess/7'
+        ? session
+        : url.pathname === '/goto.php/crs/100'
+          ? '<h1>Analysis I</h1><a href="/goto.php/sess/7">Woche 7</a>'
+          : '<h1>Dashboard</h1><section id="block_dash_fav_0"><a href="/goto.php/crs/100">Analysis I</a><a href="/goto.php/crs/101">Lineare Algebra</a></section>';
     await route.fulfill({
       contentType: 'text/html; charset=utf-8',
       body: html,
@@ -111,22 +131,16 @@ test('version-2 bundled discovery reads memberships and normalizes session docum
   await page.addScriptTag({
     path: resolve('apps/extension/dist/content-sync.js'),
   });
-  const discovered = await page.evaluate(() =>
+  const result = await page.evaluate(() =>
     window.__backOnTrackSync!('discovery', [], {}),
   );
-  expect(discovered.discovery.coverage).toBe('memberships');
-  expect(discovered.discovery.courses.map((c) => c.id)).toEqual([
-    'kit:crs:100',
-    'kit:crs:101',
-  ]);
-  const selected = discovered.discovery.courses.filter(
+  const selected = result.discovery.courses.filter(
     (c) => c.id === 'kit:crs:100',
   );
   const scanned = await page.evaluate(
-    async (courses) => window.__backOnTrackSync!('sync', courses, {}),
+    (courses) => window.__backOnTrackSync!('sync', courses, {}),
     selected,
   );
-  expect(scanned.batch.version).toBe(2);
   expect(scanned.batch.courses[0]!.documents).toHaveLength(2);
   expect(scanned.batch.courses[0]!.documents[0]).toMatchObject({
     uploadedOn: '2026-10-21',

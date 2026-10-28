@@ -5,7 +5,8 @@ import { resolve } from 'node:path';
 import {
   extractPage,
   KIT_ORIGIN,
-  KIT_MEMBERSHIPS_URL,
+  KIT_DASHBOARD_URL,
+  extractFavoritePage,
 } from '../packages/ilias/src/index';
 import {
   crawlPages,
@@ -19,11 +20,11 @@ const parse = (html: string) =>
 const html = (file: string) =>
   readFileSync(resolve('tests/fixtures', file), 'utf8');
 const first = () =>
-  extractPage(
+  extractFavoritePage(
     parse(
-      '<h1>Dashboard</h1><a href="/goto.php/crs/1">Favorit</a><a href="/ilias.php?baseClass=ilMembershipOverviewGUI">Meine Kurse und Gruppen</a>',
+      '<h1>Dashboard</h1><section id="block_dash_fav_0"><h2>Favoriten</h2><a href="/goto.php/crs/1">Favorit</a></section><a href="/ilias.php?baseClass=ilMembershipOverviewGUI">Meine Kurse und Gruppen</a>',
     ),
-    KIT_ORIGIN + '/ilias.php?baseClass=ilDashboardGUI',
+    KIT_DASHBOARD_URL,
   );
 function deps(fetcher: typeof fetch): CrawlDependencies {
   return {
@@ -35,25 +36,25 @@ function deps(fetcher: typeof fetch): CrawlDependencies {
   };
 }
 describe('course and session discovery', () => {
-  it('uses the verified membership view when the open tab has no navigation link', () => {
-    const page = extractPage(
-      parse('<h1>Dashboard</h1><a href="/goto.php/crs/1">Favorit</a>'),
-      KIT_ORIGIN + '/ilias.php?baseClass=ildashboardgui',
+  it('uses the dashboard instead of membership navigation when favorites are not on the current page', () => {
+    const page = extractFavoritePage(
+      parse(
+        '<h1>Kurs</h1><a href="/ilias.php?baseClass=ilmembershipoverviewgui">Meine Kurse und Gruppen</a>',
+      ),
+      KIT_ORIGIN + '/goto.php/crs/123',
     );
-    expect(discoverySeeds(page).map((s) => s.url)).toEqual([
-      KIT_MEMBERSHIPS_URL,
-    ]);
+    expect(discoverySeeds(page).map((s) => s.url)).toEqual([KIT_DASHBOARD_URL]);
   });
-  it('follows first-page pagination even when discovery starts directly in memberships', async () => {
-    const page = extractPage(
-      parse(html('ilias-memberships-outer-icons.html')),
-      KIT_MEMBERSHIPS_URL,
+  it('reads favorites pagination without visiting adjacent membership navigation', async () => {
+    const page = extractFavoritePage(
+      parse(html('ilias-dashboard-favorites.html')),
+      KIT_DASHBOARD_URL,
     );
     const fetcher = vi
       .fn()
       .mockResolvedValue(
         new Response(
-          '<h1>Meine Kurse und Gruppen</h1><a href="/goto.php/crs/102">Weiterer Kurs</a>',
+          '<h1>Dashboard</h1><section id="block_dash_fav_0"><a href="/goto.php/crs/102">Weiterer Favorit</a></section>',
           { headers: { 'Content-Type': 'text/html' } },
         ),
       );
@@ -61,23 +62,26 @@ describe('course and session discovery', () => {
       discovery: true,
     });
     expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]![0]).toContain('fav_page=2');
     expect(discoveredCourses(result.pages).courses.map((c) => c.id)).toEqual([
       'kit:crs:100',
       'kit:crs:101',
       'kit:crs:102',
     ]);
   });
-  it('does not equate favorites with memberships or confuse groups and folders with courses', () => {
-    const dashboard = discoveredCourses([first()]);
-    expect(dashboard.coverage).toBe('visible-only');
+  it('ignores nonfavorite courses, groups, folders, files and membership snapshots', () => {
+    const favorites = extractFavoritePage(
+      parse(html('ilias-dashboard-favorites.html')),
+      KIT_DASHBOARD_URL,
+    );
     const memberships = extractPage(
       parse(html('ilias-memberships.html')),
-      KIT_ORIGIN + '/ilias.php?baseClass=ilMembershipOverviewGUI',
+      KIT_ORIGIN + '/ilias.php?baseClass=ilmembershipoverviewgui',
     );
-    const result = discoveredCourses([first(), memberships]);
-    expect(result.coverage).toBe('memberships');
+    const result = discoveredCourses([favorites, memberships]);
+    expect(result.coverage).toBe('visible-only');
+    expect(result.scope).toBe('favorites');
     expect(result.courses.map((c) => c.id)).toEqual([
-      'kit:crs:1',
       'kit:crs:100',
       'kit:crs:101',
     ]);
@@ -115,6 +119,39 @@ describe('course and session discovery', () => {
     await crawlPages(first(), [seed], d);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(d.cache)).not.toContain('<html>');
+  });
+  it('does not reuse an unscoped inventory cached by an older discovery version', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          '<h1>Dashboard</h1><section id="block_dash_fav_0"><a href="/goto.php/crs/100">Favorit</a></section>',
+          { headers: { 'Content-Type': 'text/html' } },
+        ),
+      );
+    const d = deps(fetcher);
+    d.cache[KIT_DASHBOARD_URL] = {
+      page: extractPage(
+        parse('<h1>Dashboard</h1><a href="/goto.php/crs/999">Kein Favorit</a>'),
+        KIT_DASHBOARD_URL,
+      ),
+      at: d.now(),
+      etag: 'old-inventory',
+      modified: null,
+    };
+    const result = await crawlPages(
+      extractFavoritePage(
+        parse('<h1>Kurs</h1>'),
+        KIT_ORIGIN + '/goto.php/crs/1',
+      ),
+      [{ url: KIT_DASHBOARD_URL, course: null, path: [] }],
+      d,
+      { discovery: true, force: true },
+    );
+    expect(fetcher.mock.calls[0]![1].headers['If-None-Match']).toBeUndefined();
+    expect(discoveredCourses(result.pages).courses.map((c) => c.id)).toEqual([
+      'kit:crs:100',
+    ]);
   });
   it('uses conditional requests for stale cache and accepts 304 metadata reuse', async () => {
     const fetcher = vi

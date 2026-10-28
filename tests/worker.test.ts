@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import worker from '../apps/worker/src/index';
 import { dispatchPush } from '../apps/worker/src/delivery';
 import { base64url } from '../packages/push/src/index';
+import { DEFAULT_NOTIFICATION_PREFERENCES } from '../packages/domain/src/index';
 import type { Env } from '../apps/worker/src/env';
 const userId = '00000000-0000-4000-8000-000000000001';
 function env(): Env {
@@ -25,6 +26,94 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('Workers API authorization and deployment boundary', () => {
+  it.each([true, false])(
+    'updates favorites availability only for a complete inventory (%s), preserving workspace data',
+    async (complete) => {
+      const writes: { url: URL; body: Record<string, unknown> }[] = [];
+      const fetcher = vi
+        .fn()
+        .mockImplementation(
+          async (input: RequestInfo | URL, init?: RequestInit) => {
+            const request = new Request(input, init),
+              url = new URL(request.url);
+            if (url.pathname === '/auth/v1/user') return json({ id: userId });
+            if (
+              request.method === 'GET' &&
+              url.pathname === '/rest/v1/ilias_integrations'
+            )
+              return json({
+                rules: [],
+                notifications: DEFAULT_NOTIFICATION_PREFERENCES,
+                automatic: false,
+                interval_minutes: 360,
+                last_checked_at: null,
+                last_success_at: null,
+                last_error: null,
+                discovery_coverage: 'visible-only',
+              });
+            if (
+              request.method === 'GET' &&
+              url.pathname === '/rest/v1/ilias_courses'
+            )
+              return json([
+                { source_id: 'kit:crs:100' },
+                { source_id: 'kit:crs:999' },
+              ]);
+            if (request.method === 'PATCH') {
+              writes.push({
+                url,
+                body: (await request.json()) as Record<string, unknown>,
+              });
+              return new Response(null, { status: 204 });
+            }
+            throw new Error('Unexpected backend operation');
+          },
+        );
+      vi.stubGlobal('fetch', fetcher);
+      const r = await worker.fetch(
+        new Request('https://app.example/api/integration/discovery', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer user-fixture',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            coverage: 'visible-only',
+            scope: 'favorites',
+            complete,
+            courses: [
+              {
+                id: 'kit:crs:100',
+                title: 'Favorit',
+                url: 'https://ilias.studium.kit.edu/goto.php/crs/100',
+              },
+            ],
+          }),
+        }),
+        env(),
+        ctx,
+      );
+      expect(r.status).toBe(200);
+      const unavailable = writes.filter((w) => w.body.available === false);
+      expect(unavailable).toHaveLength(complete ? 1 : 0);
+      if (complete)
+        expect(unavailable[0]!.url.searchParams.get('source_id')).toBe(
+          'eq.kit:crs:999',
+        );
+      expect(
+        writes.every(
+          (w) => w.url.searchParams.get('user_id') === `eq.${userId}`,
+        ),
+      ).toBe(true);
+      expect(
+        writes.every((w) =>
+          ['/rest/v1/ilias_courses', '/rest/v1/ilias_integrations'].includes(
+            w.url.pathname,
+          ),
+        ),
+      ).toBe(true);
+    },
+  );
   it('preserves existing static routing and rejects missing auth on private APIs', async () => {
     const e = env();
     expect(

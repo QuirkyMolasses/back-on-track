@@ -152,7 +152,7 @@ export function IntegrationPanel({
                 <dd>
                   {status.discovery_coverage === 'memberships'
                     ? 'Mitgliedschaftsnavigation gelesen'
-                    : 'Nur sichtbare Kurse; Favoriten sind nicht alle Mitgliedschaften'}
+                    : 'Dashboard-Favoriten / sichtbare Kurse'}
                 </dd>
               </div>
             </dl>
@@ -316,7 +316,8 @@ export function IntegrationPanel({
           <section className="panel">
             <h2>Kurse auswählen</h2>
             <p>
-              In der Erweiterung zuerst „Kurse entdecken“ wählen. Unbekannte
+              Dashboard-Favoriten sind die Quelle der Kurserkennung. In der
+              Erweiterung zuerst „Favoriten-Kurse entdecken“ wählen. Unbekannte
               Kurse bleiben ausgeschlossen, bis du sie auswählst. Bestehende
               Kurse anhand ihrer Quelle oder manuell zuordnen.
             </p>
@@ -337,7 +338,7 @@ export function IntegrationPanel({
                   {c.source_id} ·{' '}
                   {c.available
                     ? 'Zuletzt erreichbar'
-                    : 'Nicht mehr in vollständiger Mitgliedschaftsliste; Daten bleiben erhalten'}
+                    : 'In letzter vollständiger Kursauswahl nicht erkannt; Daten bleiben erhalten'}
                 </small>
                 <div className="form-grid">
                   <Field label="Back-on-Track-Kurs">

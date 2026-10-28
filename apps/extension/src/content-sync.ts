@@ -1,4 +1,8 @@
-import { extractPage, type IliasLink } from '../../../packages/ilias/src/index';
+import {
+  extractPage,
+  extractFavoritePage,
+  type IliasLink,
+} from '../../../packages/ilias/src/index';
 import {
   crawlPages,
   discoverySeeds,
@@ -23,7 +27,10 @@ declare global {
   }
 }
 window.__backOnTrackSync = async (mode, selected, cache) => {
-  const first = extractPage(document, location.href);
+  const first = (mode === 'discovery' ? extractFavoritePage : extractPage)(
+    document,
+    location.href,
+  );
   const seeds =
     mode === 'discovery'
       ? discoverySeeds(first)
@@ -53,29 +60,16 @@ window.__backOnTrackSync = async (mode, selected, cache) => {
         `${unknown} Objekttitel ohne sicher erkannten Typ. Erkennung unvollständig.`,
       );
     }
-    if (discovery.coverage !== 'memberships') {
+    if (!discovery.sourceFound) {
       result.complete = false;
       result.warnings.push(
-        'Mitgliedschaftsübersicht nicht gelesen. Nur sichtbare Kurse erkannt; keine vollständige Kursliste.',
-      );
-    }
-    if (
-      discovery.coverage === 'memberships' &&
-      !result.pages.some(
-        (p) =>
-          p.discoveryKind === 'memberships' &&
-          p.links.some((l) => l.type === 'crs'),
-      )
-    ) {
-      result.complete = false;
-      result.warnings.push(
-        'In der Mitgliedschaftsübersicht keine Kurse erkannt. Vorhandene Kurszuordnungen bleiben erhalten.',
+        'Dashboard-Favoriten nicht gefunden. Dashboard öffnen, Favoriten anzeigen und erneut prüfen.',
       );
     }
     if (!discovery.courses.length) {
       result.complete = false;
       result.warnings.push(
-        'Keine Kurse erkannt. In ILIAS „Meine Kurse und Gruppen“ öffnen und erneut prüfen.',
+        'Keine Kurse in den Dashboard-Favoriten erkannt. Kurse als Favoriten hinzufügen und erneut prüfen. Vorhandene Daten bleiben erhalten.',
       );
     }
   }

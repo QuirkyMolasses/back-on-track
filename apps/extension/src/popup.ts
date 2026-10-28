@@ -109,7 +109,8 @@ document.querySelector('#pair')!.addEventListener('click', () => {
       throw new Error('Website-Berechtigung nicht erteilt');
     await chrome.storage.local.set({
       connectionToken: token,
-      syncStatus: 'Verbunden. Kurse entdecken und in der Website auswählen.',
+      syncStatus:
+        'Verbunden. Favoriten-Kurse entdecken und in der Website auswählen.',
     });
     document.querySelector<HTMLInputElement>('#pair-token')!.value = '';
   });

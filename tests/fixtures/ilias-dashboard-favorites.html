@@ -1,0 +1,59 @@
+<!-- Synthetic authenticated fixture. Favorites block ID and item title structure
+     follow the upstream ILIAS/PFERD adapter; private KIT contents are not verified. -->
+<!doctype html>
+<html lang="de">
+  <head>
+    <title>Dashboard: KIT-ILIAS</title>
+  </head>
+  <body>
+    <h1>Dashboard</h1>
+    <a href="/ilias.php?baseClass=ilmembershipoverviewgui"
+      >Meine Kurse und Gruppen</a
+    >
+    <section id="block_dash_fav_0">
+      <h2>Favoriten</h2>
+      <div class="il-item">
+        <img src="/images/icon_crs.svg" alt="Kurs" />
+        <div class="il-item-title">
+          <a href="/ilias.php?baseClass=ilrepositorygui&amp;ref_id=100"
+            >Analysis I</a
+          >
+        </div>
+      </div>
+      <div class="il-item">
+        <img src="/images/icon_custom.svg" alt="Kurs" />
+        <div class="il-item-title">
+          <a href="/goto.php/crs/101">Lineare Algebra</a>
+        </div>
+      </div>
+      <div class="il-item">
+        <img src="/images/icon_grp.svg" alt="Gruppe" />
+        <div class="il-item-title">
+          <a href="/goto.php/grp/200">Lerngruppe</a>
+        </div>
+      </div>
+      <div class="il-item-title">
+        <a href="/goto.php/fold/300">Favorisierter Ordner</a>
+      </div>
+      <div class="il-item-title">
+        <a href="/goto.php/file/400">Favorisierte Datei.pdf</a>
+      </div>
+      <a href="/goto.php/crs/100">Analysis I</a>
+      <button
+        data-action="/ilias.php?baseClass=ilDashboardGUI&amp;fav_page=2"
+        rel="next"
+      >
+        Weiter
+      </button>
+    </section>
+    <section id="memberships">
+      <h2>Meine Kurse und Gruppen</h2>
+      <a href="/goto.php/crs/999">Nicht favorisierter Kurs</a>
+      <a
+        rel="next"
+        href="/ilias.php?baseClass=ilmembershipoverviewgui&amp;offset=20"
+        >Weiter</a
+      >
+    </section>
+  </body>
+</html>

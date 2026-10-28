@@ -1,7 +1,8 @@
 import {
   extractPage,
+  extractFavoritePage,
   KIT_ORIGIN,
-  KIT_MEMBERSHIPS_URL,
+  KIT_DASHBOARD_URL,
   type PageSnapshot,
   type IliasLink,
 } from './index';
@@ -41,13 +42,12 @@ export interface CrawlResult {
 }
 export function discoverySeeds(first: PageSnapshot) {
   const navigation = first.navigation ?? [];
-  const memberships = navigation.filter((n) => n.kind === 'memberships');
-  const urls =
-    first.discoveryKind === 'memberships'
-      ? navigation.filter((n) => n.kind === 'next').map((n) => n.url)
-      : memberships.length
-        ? memberships.map((n) => n.url)
-        : [KIT_MEMBERSHIPS_URL];
+  const dashboards = navigation.filter((n) => n.kind === 'dashboard');
+  const urls = first.favoritesFound
+    ? navigation.filter((n) => n.kind === 'next').map((n) => n.url)
+    : dashboards.length
+      ? dashboards.map((n) => n.url)
+      : [KIT_DASHBOARD_URL];
   return [...new Set(urls)].map((url) => ({
     url,
     course: null,
@@ -89,7 +89,12 @@ export async function crawlPages(
     }
     if (new URL(next.url).origin !== KIT_ORIGIN) continue;
     try {
-      const cached = deps.cache[next.url];
+      // Old cache entries may contain an unscoped dashboard/membership inventory.
+      const entry = deps.cache[next.url];
+      const cached =
+        options.discovery && typeof entry?.page.favoritesFound !== 'boolean'
+          ? undefined
+          : entry;
       let page: PageSnapshot;
       if (
         cached &&
@@ -149,7 +154,7 @@ export async function crawlPages(
             bytes.set(chunk, offset);
             offset += chunk.length;
           }
-          page = extractPage(
+          page = (options.discovery ? extractFavoritePage : extractPage)(
             deps.parse(new TextDecoder().decode(bytes)),
             next.url,
           );
@@ -168,10 +173,7 @@ export async function crawlPages(
         : page.category;
       pages.push(page);
       const nav = page.navigation ?? [];
-      for (const n of nav.filter(
-        (n) =>
-          n.kind === 'next' || (options.discovery && n.kind === 'memberships'),
-      ))
+      for (const n of nav.filter((n) => n.kind === 'next'))
         queue.push({
           url: n.url,
           course: page.course,
@@ -209,14 +211,14 @@ export async function crawlPages(
 export function discoveredCourses(pages: PageSnapshot[]) {
   const result = new Map<string, IliasLink>();
   for (const p of pages) {
-    if (p.course?.type === 'crs') result.set(p.course.id, p.course);
+    if (!p.favoritesFound) continue;
     for (const l of p.links) if (l.type === 'crs') result.set(l.id, l);
   }
   return {
     courses: [...result.values()],
-    coverage: pages.some((p) => p.discoveryKind === 'memberships')
-      ? ('memberships' as const)
-      : ('visible-only' as const),
+    coverage: 'visible-only' as const,
+    scope: 'favorites' as const,
+    sourceFound: pages.some((p) => p.favoritesFound),
   };
 }
 export function snapshotsToBatch(

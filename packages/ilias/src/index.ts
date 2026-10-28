@@ -6,6 +6,7 @@ import {
 export const KIT_ORIGIN = 'https://ilias.studium.kit.edu';
 // Observed publicly on KIT on 2026-10-28; this is a read-only membership view.
 export const KIT_MEMBERSHIPS_URL = `${KIT_ORIGIN}/ilias.php?baseClass=ilmembershipoverviewgui`;
+export const KIT_DASHBOARD_URL = `${KIT_ORIGIN}/ilias.php?baseClass=ilDashboardGUI`;
 export interface IliasLink {
   id: string;
   type: string;
@@ -32,6 +33,7 @@ export interface PageSnapshot {
   }[];
   discoveryKind?: 'memberships' | 'dashboard' | 'page';
   unrecognizedItems?: number;
+  favoritesFound?: boolean;
 }
 /** All selectors live in one adapter. Modern/legacy ILIAS layouts are tested separately. */
 export const ADAPTER = {
@@ -41,6 +43,8 @@ export const ADAPTER = {
   typeContainer:
     '.ilContainerListItemOuter, .ilObjListRow, .il-item, tr, article',
   navigation: 'a[href], button[data-action]',
+  // ILIAS dashboard favorites block, also documented by PFERD's KIT adapter.
+  favorites: '#block_dash_fav_0',
   breadcrumbs: '.breadcrumb a[href], nav[aria-label="Breadcrumb"] a[href]',
   heading: 'h1, .il_HeaderTitle',
   types: [
@@ -279,6 +283,40 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
     warnings: [
       'Automatische Erkennung prüfen. Unbekannte Upload-Daten bleiben leer.',
     ],
+  };
+}
+/** Discovery deliberately reads favorites only, never adjacent membership blocks. */
+export function extractFavoritePage(
+  doc: Document,
+  pageUrl: string,
+): PageSnapshot {
+  const page = extractPage(doc, pageUrl);
+  const heading = [...doc.querySelectorAll('h2,h3,h4')].find((h) =>
+    /^(favoriten|favorites|favourites)$/i.test(h.textContent?.trim() ?? ''),
+  );
+  const container =
+    doc.querySelector(ADAPTER.favorites) ??
+    heading?.closest('section,[role="region"]');
+  if (!container)
+    return {
+      ...page,
+      course: null,
+      links: [],
+      unrecognizedItems: 0,
+      favoritesFound: false,
+      navigation: page.navigation?.filter((n) => n.kind === 'dashboard'),
+    };
+  const scoped = doc.implementation.createHTMLDocument(page.title);
+  scoped.body.append(container.cloneNode(true));
+  const favorites = extractPage(scoped, pageUrl);
+  return {
+    ...favorites,
+    title: page.title,
+    course: null,
+    category: null,
+    discoveryKind: 'dashboard',
+    favoritesFound: true,
+    navigation: favorites.navigation?.filter((n) => n.kind === 'next'),
   };
 }
 export function snapshotsToImport(

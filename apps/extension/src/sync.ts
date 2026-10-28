@@ -228,6 +228,7 @@ export async function runSync(
     if (mode === 'discovery')
       await api('/api/integration/discovery', 'POST', {
         coverage: scan.discovery.coverage,
+        scope: scan.discovery.scope,
         complete: scan.complete,
         courses: scan.discovery.courses.map((c) => ({
           id: c.id,
@@ -268,7 +269,7 @@ export async function runSync(
     await chrome.storage.local.set({
       syncStatus:
         mode === 'discovery'
-          ? `${scan.discovery.courses.length} Kurse erkannt (${scan.discovery.coverage === 'memberships' ? 'Mitgliedschaftsübersicht' : 'nur sichtbare Kurse'}). ${scan.complete ? 'Auswahl in der Website prüfen.' : 'Erkennung unvollständig.'} ${scan.warnings.join(' ')}`.trim()
+          ? `${scan.discovery.courses.length} Kurse aus Dashboard-Favoriten erkannt. ${scan.complete ? 'Auswahl in der Website prüfen.' : 'Erkennung unvollständig.'} ${scan.warnings.join(' ')}`.trim()
           : scan.warnings.length
             ? `Teilweise geprüft: ${scan.warnings.join(' ')}`
             : 'Synchronisation abgeschlossen.',

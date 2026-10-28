@@ -185,6 +185,7 @@ async function api(
     const data = z
       .object({
         coverage: z.enum(['memberships', 'visible-only']),
+        scope: z.literal('favorites').optional(),
         complete: z.boolean(),
         courses: z
           .array(
@@ -251,7 +252,10 @@ async function api(
         );
       }
     }
-    if (data.coverage === 'memberships' && data.complete)
+    if (
+      (data.coverage === 'memberships' || data.scope === 'favorites') &&
+      data.complete
+    )
       for (const previous of known.filter(
         (v) => !data.courses.some((c) => c.id === v.source_id),
       ))

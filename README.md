@@ -4,7 +4,7 @@ A free academic progress tracker, initially built for KIT students. React 19, Ty
 
 ## ILIAS synchronization and notifications
 
-The repository now includes selected-course discovery, document-aware synchronization, grouped learning tasks, scoped extension pairing, opt-in background checks, desktop notifications, an installable PWA, encrypted standards-based Web Push, multi-device management, history and a leased server-side delivery queue. Original upload, modified and first-seen dates stay separate. Existing manual work and progress are preserved.
+The repository now includes Dashboard-favorites course discovery, document-aware synchronization, grouped learning tasks, scoped extension pairing, opt-in background checks, desktop notifications, an installable PWA, encrypted standards-based Web Push, multi-device management, history and a leased server-side delivery queue. Original upload, modified and first-seen dates stay separate. Existing manual work and progress are preserved.
 
 Deployment remains **Cloudflare Workers Static Assets** at **https://back-on-track-web.yavuzcagan.workers.dev**. The new backend requires the additive migrations and server secrets. See the [complete setup commands](docs/worker-deployment.md), [security boundaries](docs/integration-security.md), and [current verification report](docs/integration-verification.md).
 

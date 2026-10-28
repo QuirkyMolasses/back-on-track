@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   extractPage,
+  extractFavoritePage,
   identifyLink,
   KIT_ORIGIN,
   snapshotsToImport,
@@ -14,6 +15,34 @@ const fixture = (name: string) =>
     'text/html',
   );
 describe('modular ILIAS link adapter', () => {
+  it('scopes favorite parsing to its own block, excluding adjacent dashboard membership courses', () => {
+    const page = extractFavoritePage(
+      fixture('ilias-dashboard-favorites.html'),
+      KIT_ORIGIN + '/ilias.php?baseClass=ilDashboardGUI',
+    );
+    expect(page.favoritesFound).toBe(true);
+    expect(page.links.some((l) => l.id === 'kit:crs:999')).toBe(false);
+    expect(page.links.filter((l) => l.id === 'kit:crs:100')).toHaveLength(1);
+    expect(page.navigation).toHaveLength(1);
+    expect(page.navigation?.[0]?.url).toContain('fav_page=2');
+  });
+  it('accepts an explicitly labelled semantic favorites section and rejects an unscoped course list', () => {
+    const parse = (html: string) =>
+      new DOMParser().parseFromString(html, 'text/html');
+    const yes = extractFavoritePage(
+      parse(
+        '<h1>Dashboard</h1><section><h2>Favoriten</h2><a href="/goto.php/crs/100">Kurs</a></section><a href="/goto.php/crs/999">Anderer Kurs</a>',
+      ),
+      KIT_ORIGIN,
+    );
+    expect(yes.links.map((l) => l.id)).toEqual(['kit:crs:100']);
+    const no = extractFavoritePage(
+      parse('<h1>Dashboard</h1><a href="/goto.php/crs/999">Anderer Kurs</a>'),
+      KIT_ORIGIN,
+    );
+    expect(no.favoritesFound).toBe(false);
+    expect(no.links).toHaveLength(0);
+  });
   it('retains a sanitized current-page reference when a type is unknown', () => {
     const page = extractPage(
       new DOMParser().parseFromString('<h1>Mein Ordner</h1>', 'text/html'),
