@@ -110,6 +110,8 @@ Cron runs every five minutes. Each invocation claims a small push batch and at m
 
 Requests are serialized with two-second gaps, finite page/depth/runtime/size limits, parsed-metadata caching and rate-limit pauses. Files/PDFs are not downloaded to discover metadata. Nested folders, sessions, groups within selected courses and supported linked learning objects are inspected. Pagination uses observed read links; instance-specific controls still require live verification.
 
+The popup distinguishes local scan-error delays from pauses following ILIAS HTTP 429/503. New local failure delays are bounded to five minutes. Repeated clicks never extend a deadline. Older builds stored a single unlabelled deadline and could inflate it to 1,024 minutes; that legacy cause cannot be recovered reliably. After reloading the extension, **Alte/lokale Fehlerpause zurücksetzen** clears an old or local delay while retaining pairing, imported data, caches, and normal minimum request spacing. It cannot clear a newly identified ILIAS server-response pause. Error causes and remaining minutes/hours are displayed in the popup.
+
 Document metadata and weighted tasks are separate. Related numbered sheets/solutions/recordings can share one task; per-document corrections preserve category, relevance, verified dates and manual task associations. Existing progress, weights, dates and planning modes are not overwritten. Partial inventories never delete missing data. Old current-page/JSON imports remain supported; grouped sources retain document IDs to prevent duplicate tasks during reimport.
 
 ## Phone notifications

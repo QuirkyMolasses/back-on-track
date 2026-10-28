@@ -40,13 +40,77 @@ async function api(path: string, method = 'GET', body?: unknown) {
   return raw;
 }
 let running = false;
+const MAX_FAILURE_PAUSE_MS = 5 * 60000;
 function retryMessage(until: number, reason: string) {
   const time = new Date(until).toLocaleTimeString('de-DE', {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
   });
-  return `${reason} Erneut ab ${time} (noch ${Math.ceil((until - Date.now()) / 1000)} Sekunden). Erneutes Klicken verlängert die Pause nicht.`;
+  const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+  const minutes = Math.ceil(seconds / 60);
+  const remaining =
+    seconds < 60
+      ? `${seconds} Sek.`
+      : minutes < 60
+        ? `${minutes} Min.`
+        : `${Math.floor(minutes / 60)} Std. ${minutes % 60} Min.`;
+  return `${reason} Erneut ab ${time} (noch ${remaining}). Erneutes Klicken verlängert die Pause nicht.`;
+}
+function activePause(state: Record<string, unknown>) {
+  const until = Number(state.backoffUntil);
+  if (!Number.isFinite(until) || until <= Date.now()) return null;
+  const reason =
+    state.backoffKind === 'server-response'
+      ? 'Pause nach ILIAS-Antwort HTTP 429/503.'
+      : state.backoffKind === 'scan-failure'
+        ? 'Lokale Fehlerpause der Erweiterung.'
+        : 'Gespeicherte Pause einer älteren Erweiterung; Ursache unbekannt.';
+  const cause =
+    typeof state.backoffCause === 'string' && state.backoffCause
+      ? ` Letzter Fehler: ${safeDiagnostic(state.backoffCause)}`
+      : '';
+  return retryMessage(until, reason + cause);
+}
+export async function currentSyncStatus() {
+  const state = await chrome.storage.local.get([
+    'syncStatus',
+    'backoffUntil',
+    'backoffKind',
+    'backoffCause',
+  ]);
+  return (
+    activePause(state) ??
+    (typeof state.syncStatus === 'string' ? state.syncStatus : null)
+  );
+}
+export async function resetLocalRetryPause() {
+  const state = await chrome.storage.local.get([
+    'backoffUntil',
+    'backoffKind',
+    'syncLease',
+  ]);
+  if (
+    state.backoffKind === 'server-response' &&
+    Number(state.backoffUntil) > Date.now()
+  )
+    throw new Error(activePause(state)!);
+  if (
+    running ||
+    (state.syncLease &&
+      typeof state.syncLease === 'object' &&
+      'until' in state.syncLease &&
+      Number(state.syncLease.until) > Date.now())
+  )
+    throw new Error('Eine Prüfung läuft bereits.');
+  await chrome.storage.local.set({
+    backoffUntil: 0,
+    backoffKind: null,
+    backoffCause: null,
+    failures: 0,
+    syncStatus:
+      'Alte/lokale Fehlerpause zurückgesetzt. ILIAS öffnen und erneut prüfen. Der Mindestabstand von einer Minute bleibt bestehen.',
+  });
 }
 export async function runSync(
   mode: 'discovery' | 'sync',
@@ -61,6 +125,8 @@ export async function runSync(
     const stored = await chrome.storage.local.get([
       'syncLease',
       'backoffUntil',
+      'backoffKind',
+      'backoffCause',
       'lastAttempt',
       'pageCache',
       'cursor',
@@ -75,10 +141,8 @@ export async function runSync(
       throw new Error(
         'Eine Prüfung läuft oder wird nach einem Browserneustart noch gesperrt.',
       );
-    if (Number(stored.backoffUntil) > Date.now())
-      throw new Error(
-        retryMessage(Number(stored.backoffUntil), 'ILIAS-Pause aktiv.'),
-      );
+    const pause = activePause(stored);
+    if (pause) throw new Error(pause);
     const config = configSchema.parse(await api('/api/integration'));
     if (
       automatic &&
@@ -157,6 +221,8 @@ export async function runSync(
     await chrome.storage.local.set({
       pageCache: scan.cache,
       backoffUntil: scan.backoffUntil ?? 0,
+      backoffKind: scan.backoffUntil ? 'server-response' : null,
+      backoffCause: null,
       cursor: cursor + batchCourses.length,
     });
     if (mode === 'discovery')
@@ -222,19 +288,27 @@ export async function runSync(
     }
     const state = await chrome.storage.local.get(['failures', 'backoffUntil']);
     const failures = Number(state.failures ?? 0) + 1;
+    const backoffUntil = Math.max(
+      Number(state.backoffUntil ?? 0),
+      Date.now() +
+        Math.min(MAX_FAILURE_PAUSE_MS, 60000 * 2 ** Math.min(failures, 10)),
+    );
+    const status = retryMessage(
+      backoffUntil,
+      `Lokale Fehlerpause der Erweiterung. Letzter Fehler: ${message}`,
+    );
     await chrome.storage.local.set({
-      syncStatus: message,
+      syncStatus: status,
       failures,
-      backoffUntil: Math.max(
-        Number(state.backoffUntil ?? 0),
-        Date.now() + Math.min(86400000, 60000 * 2 ** Math.min(failures, 10)),
-      ),
+      backoffUntil,
+      backoffKind: 'scan-failure',
+      backoffCause: message,
     });
     if (automatic)
       await api('/api/integration/report', 'POST', { error: message }).catch(
         () => {},
       );
-    throw new Error(message);
+    throw new Error(status);
   } finally {
     const current = await chrome.storage.local.get('syncLease');
     const lease = z.object({ id: z.string() }).safeParse(current.syncLease);

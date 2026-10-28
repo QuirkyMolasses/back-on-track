@@ -1,4 +1,4 @@
-import { runSync } from './sync';
+import { runSync, currentSyncStatus, resetLocalRetryPause } from './sync';
 import {
   importSchema,
   type ImportPayload,
@@ -86,8 +86,8 @@ async function popupAction(action: () => Promise<void>) {
   try {
     status.textContent = 'Bitte warten …';
     await action();
-    const state = await chrome.storage.local.get('syncStatus');
-    if (state.syncStatus) status.textContent = String(state.syncStatus);
+    const message = await currentSyncStatus();
+    if (message) status.textContent = message;
   } catch (e) {
     status.textContent =
       e instanceof Error ? e.message : 'Aktion fehlgeschlagen';
@@ -160,6 +160,9 @@ document.querySelector('#disconnect')!.addEventListener('click', () => {
       'Verbindung entfernt. Bei Bedarf auch in der Website widerrufen.';
   });
 });
-void chrome.storage.local.get('syncStatus').then((s) => {
-  if (s.syncStatus) status.textContent = String(s.syncStatus);
+document.querySelector('#reset-pause')!.addEventListener('click', () => {
+  void popupAction(resetLocalRetryPause);
+});
+void currentSyncStatus().then((message) => {
+  if (message) status.textContent = message;
 });

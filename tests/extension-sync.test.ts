@@ -58,8 +58,18 @@ async function setup(initial: Record<string, unknown> = {}) {
     runtime: { onInstalled: listen, onStartup: listen },
     notifications: { onClicked: listen },
   });
-  const { runSync } = await import('../apps/extension/src/sync');
-  return { runSync, state, fetch, tabs, execute, scan };
+  const { runSync, resetLocalRetryPause, currentSyncStatus } =
+    await import('../apps/extension/src/sync');
+  return {
+    runSync,
+    resetLocalRetryPause,
+    currentSyncStatus,
+    state,
+    fetch,
+    tabs,
+    execute,
+    scan,
+  };
 }
 
 describe('extension synchronization pauses', () => {
@@ -123,7 +133,7 @@ describe('extension synchronization pauses', () => {
     expect(s.state.backoffUntil).toBe(until);
     expect(s.state.failures).toBe(1);
     expect(s.state.syncLease).toBeUndefined();
-    await expect(s.runSync('discovery')).rejects.toThrow('ILIAS-Pause');
+    await expect(s.runSync('discovery')).rejects.toThrow('Lokale Fehlerpause');
     expect(s.state.backoffUntil).toBe(until);
     expect(s.state.failures).toBe(1);
     vi.advanceTimersByTime(120000);
@@ -154,7 +164,7 @@ describe('extension synchronization pauses', () => {
     await expect(s.runSync('discovery')).rejects.toThrow('Backend unavailable');
     expect(s.state.backoffUntil).toBe(until);
     expect(s.state.failures).toBeUndefined();
-    await expect(s.runSync('discovery')).rejects.toThrow('ILIAS-Pause');
+    await expect(s.runSync('discovery')).rejects.toThrow('HTTP 429/503');
     expect(s.state.backoffUntil).toBe(until);
   });
 
@@ -166,5 +176,68 @@ describe('extension synchronization pauses', () => {
     expect(s.state.failures).toBeUndefined();
     expect(s.state.backoffUntil).toBeUndefined();
     expect(s.fetch).not.toHaveBeenCalled();
+  });
+
+  it('identifies a legacy 17-hour pause as unknown and resets it without deleting pairing or imported data', async () => {
+    const s = await setup({
+      failures: 10,
+      pending: { documents: ['retained'] },
+      pageCache: { retained: true },
+      cursor: 3,
+    });
+    s.state.backoffUntil = Date.now() + 61005000;
+    s.state.lastAttempt = Date.now();
+    const status = await s.currentSyncStatus();
+    expect(status).toContain('Ursache unbekannt');
+    expect(status).toContain('16 Std. 57 Min.');
+    expect(status).not.toContain('61005');
+    await s.resetLocalRetryPause();
+    expect(s.state.backoffUntil).toBe(0);
+    expect(s.state.failures).toBe(0);
+    expect(s.state.pending).toEqual({ documents: ['retained'] });
+    expect(s.state.pageCache).toEqual({ retained: true });
+    expect(s.state.connectionToken).toBe('test-connection');
+    expect(s.state.cursor).toBe(3);
+    expect(s.fetch).not.toHaveBeenCalled();
+    // Resetting a local error cannot bypass normal request spacing.
+    await expect(s.runSync('discovery')).rejects.toThrow('eine Minute');
+    vi.advanceTimersByTime(60000);
+    await s.runSync('discovery');
+    expect(s.execute).toHaveBeenCalledTimes(2);
+  });
+
+  it('caps actual local scan-failure backoff at five minutes and records the cause', async () => {
+    const s = await setup({ failures: 10 });
+    s.execute.mockRejectedValueOnce(new Error('ILIAS-Adapter fehlt'));
+    await expect(s.runSync('discovery')).rejects.toThrow('ILIAS-Adapter fehlt');
+    expect(s.state.backoffUntil).toBe(Date.now() + 300000);
+    expect(s.state.backoffKind).toBe('scan-failure');
+    expect(await s.currentSyncStatus()).toContain('ILIAS-Adapter fehlt');
+    await s.resetLocalRetryPause();
+    expect(s.state.failures).toBe(0);
+    expect(s.state.backoffUntil).toBe(0);
+  });
+
+  it('cannot reset a known server-response pause even when it is much longer than the local cap', async () => {
+    const s = await setup();
+    const until = Date.now() + 18 * 3600000;
+    s.scan.backoffUntil = until;
+    await s.runSync('discovery');
+    expect(s.state.backoffKind).toBe('server-response');
+    expect(await s.currentSyncStatus()).toContain('HTTP 429/503');
+    await expect(s.resetLocalRetryPause()).rejects.toThrow('HTTP 429/503');
+    expect(s.state.backoffUntil).toBe(until);
+    await expect(s.runSync('discovery')).rejects.toThrow('HTTP 429/503');
+    expect(s.state.backoffUntil).toBe(until);
+  });
+
+  it('does not reset a local pause while another scan holds a lease', async () => {
+    const s = await setup({
+      syncLease: { id: 'other', until: Date.parse('2026-10-28T10:05:00Z') },
+    });
+    await expect(s.resetLocalRetryPause()).rejects.toThrow(
+      'Eine Prüfung läuft',
+    );
+    expect(s.state.syncLease).toHaveProperty('id', 'other');
   });
 });
