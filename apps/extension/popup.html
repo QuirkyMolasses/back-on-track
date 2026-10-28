@@ -7,64 +7,93 @@
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <span class="eyebrow">BACK ON TRACK / KIT ILIAS</span>
-    <h1>Dein Material.<br />Dein Fortschritt.</h1>
-    <p>
-      Öffne einen Kurs in ILIAS. Die Erweiterung liest sichtbare Materiallinks
-      mit deiner bestehenden Anmeldung. Passwörter und Sitzungscookies werden
-      nicht ausgelesen.
-    </p>
-    <label
-      ><input type="checkbox" id="nested" /> Verlinkte Kurse und Unterordner
-      lesen (max. 50 Seiten)</label
-    >
-    <button id="scan">Aktuelle ILIAS-Seite lesen</button>
-    <p id="status" role="status">
-      Bereit. Unbekannte Daten kannst du in der Website korrigieren.
-    </p>
-    <a id="app" target="_blank" rel="noopener">Back on Track öffnen →</a>
-    <p>
-      Unter „Import & Backup“ die Erweiterungs-ID eintragen und „Sync von ILIAS“
-      wählen. Jeder Import benötigt deine Freigabe.
-    </p>
-    <small>Erweiterungs-ID</small><code id="extension-id"></code
-    ><button id="download" disabled>JSON exportieren</button
-    ><button id="clear" class="secondary">Importdaten löschen</button>
-    <hr />
-    <h2>Automatische Synchronisation</h2>
-    <label
-      >Verbindungscode aus der Website<input
-        id="pair-token"
-        type="password"
-        autocomplete="off" /></label
-    ><button id="pair">Verbinden</button>
-    <p>
-      Kurse werden direkt aus den Dashboard-Favoriten erkannt. „Meine Kurse und
-      Gruppen“ wird nicht durchsucht.
-    </p>
-    <button id="discover">Favoriten-Kurse entdecken</button
-    ><button id="sync-now">Ausgewählte Kurse synchronisieren</button>
-    <button id="reset-pause" class="secondary">
-      Alte/lokale Fehlerpause zurücksetzen
-    </button>
-    <p>
-      Ein Zurücksetzen löscht keine Importdaten. Pausen nach einer ILIAS-Antwort
-      HTTP 429/503 bleiben bestehen.
-    </p>
-    <button id="allow-auto" class="secondary">
-      ILIAS-Zugriff für automatische Prüfung erlauben</button
-    ><button id="allow-notifications" class="secondary">
-      Desktop-Benachrichtigungen erlauben
-    </button>
-    <button id="disconnect" class="secondary">
-      Verbindung und Cache entfernen
-    </button>
-    <p>
-      Automatik in der Website aktivieren. Ohne laufendes Chrome und eine
-      angemeldete ILIAS-Registerkarte findet die Erweiterung keine neuen
-      Inhalte. Unabhängige Feed-Prüfung wird separat in der Website
-      eingerichtet.
-    </p>
+    <header class="brand">
+      <img src="icon-192.png" width="32" height="32" alt="" />
+      <div>
+        <h1>Back on Track</h1>
+        <span class="subtle">KIT ILIAS</span>
+      </div>
+      <span id="connection-state" class="badge">Einrichtung</span>
+    </header>
+    <main>
+      <button id="read-dashboard" class="primary" type="button" disabled>
+        <span class="button-icon" aria-hidden="true">↻</span>
+        <span id="read-label">Dashboard lesen &amp; synchronisieren</span>
+      </button>
+      <p class="hint">
+        Liest deine Favoriten und die Materialien deiner ausgewählten Kurse.
+      </p>
+      <p id="status" role="status" aria-live="polite" aria-atomic="true">
+        Dashboard öffnen. Mit einem Klick alles aktualisieren.
+      </p>
+      <a id="app" class="app-link" target="_blank" rel="noopener"
+        >Back on Track öffnen <span aria-hidden="true">↗</span></a
+      >
+      <details id="settings">
+        <summary>Einstellungen</summary>
+        <div class="settings-content">
+          <section aria-labelledby="pair-heading">
+            <h2 id="pair-heading">Verbindung</h2>
+            <p class="hint">
+              In Back on Track → Import &amp; Backup diese ID eintragen, einen
+              Verbindungscode erstellen und hier einfügen. Dort einmalig deine
+              Kurse auswählen.
+            </p>
+            <label for="extension-id">Erweiterungs-ID</label
+            ><code id="extension-id"></code>
+            <label for="pair-token">Verbindungscode</label>
+            <input id="pair-token" type="password" autocomplete="off" />
+            <button id="pair" type="button" class="secondary">Verbinden</button>
+          </section>
+          <section aria-labelledby="permissions-heading">
+            <h2 id="permissions-heading">Berechtigungen</h2>
+            <button id="allow-auto" type="button" class="secondary">
+              Automatische ILIAS-Prüfung erlauben
+            </button>
+            <button id="allow-notifications" type="button" class="secondary">
+              Desktop-Benachrichtigungen erlauben
+            </button>
+            <p class="hint">
+              Automatik zusätzlich in der Website aktivieren. Browser und
+              angemeldete ILIAS-Registerkarte müssen geöffnet sein.
+            </p>
+          </section>
+          <details id="tools">
+            <summary>Importwerkzeuge</summary>
+            <div class="tools-content">
+              <button id="discover" type="button" class="secondary">
+                Nur Favoriten-Kurse entdecken
+              </button>
+              <button id="sync-now" type="button" class="secondary">
+                Nur ausgewählte Kurse synchronisieren
+              </button>
+              <label class="checkbox"
+                ><input type="checkbox" id="nested" /> Unterordner beim
+                manuellen Lesen einbeziehen</label
+              >
+              <button id="scan" type="button" class="secondary">
+                Aktuelle ILIAS-Seite manuell lesen
+              </button>
+              <button id="download" type="button" class="secondary" disabled>
+                JSON exportieren
+              </button>
+              <button id="clear" type="button" class="text-button">
+                Lokale Importdaten löschen
+              </button>
+              <button id="reset-pause" type="button" class="secondary">
+                Alte/lokale Fehlerpause zurücksetzen
+              </button>
+              <p class="hint">
+                Pausen nach einer ILIAS-Antwort HTTP 429/503 bleiben bestehen.
+              </p>
+            </div>
+          </details>
+          <button id="disconnect" type="button" class="text-button">
+            Verbindung entfernen
+          </button>
+        </div>
+      </details>
+    </main>
     <script src="popup.js"></script>
   </body>
 </html>

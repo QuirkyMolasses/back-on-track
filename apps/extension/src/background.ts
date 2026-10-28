@@ -4,7 +4,30 @@ import {
   extensionCommandSchema,
 } from '../../../packages/domain/src/index';
 import { runSync } from './sync';
+import { popupSyncRequestSchema } from './messages';
 declare const __APP_ORIGIN__: string;
+// Run long imports in the service worker so closing the popup does not cancel them.
+chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
+  if (
+    sender.id !== chrome.runtime.id ||
+    sender.url !== chrome.runtime.getURL('popup.html')
+  )
+    return false;
+  const parsed = popupSyncRequestSchema.safeParse(message);
+  if (!parsed.success) return false;
+  const { mode, tabId, nonce } = parsed.data;
+  void runSync(mode, false, tabId)
+    .then(() => respond({ version: 2, nonce, ok: true }))
+    .catch((e: unknown) =>
+      respond({
+        version: 2,
+        nonce,
+        ok: false,
+        error: e instanceof Error ? e.message : 'Import fehlgeschlagen',
+      }),
+    );
+  return true;
+});
 // No content-script bridge, no window.postMessage, and no authentication data.
 chrome.runtime.onMessageExternal.addListener(
   (message: unknown, sender, respond) => {

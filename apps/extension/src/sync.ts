@@ -11,6 +11,8 @@ import {
   CRAWL_LIMITS,
   type CachedPage,
 } from '../../../packages/ilias/src/crawl';
+import type { SyncMode } from './messages';
+type ScanResult = Awaited<ReturnType<NonNullable<Window['__backOnTrackSync']>>>;
 declare const __APP_ORIGIN__: string;
 const configSchema = z.object({
   settings: integrationSettingsSchema,
@@ -113,7 +115,7 @@ export async function resetLocalRetryPause() {
   });
 }
 export async function runSync(
-  mode: 'discovery' | 'sync',
+  mode: SyncMode,
   automatic = false,
   activeTabId?: number,
 ) {
@@ -143,7 +145,7 @@ export async function runSync(
       );
     const pause = activePause(stored);
     if (pause) throw new Error(pause);
-    const config = configSchema.parse(await api('/api/integration'));
+    let config = configSchema.parse(await api('/api/integration'));
     if (
       automatic &&
       (!config.settings.automatic ||
@@ -175,6 +177,13 @@ export async function runSync(
       throw new Error(
         'Keine angemeldete ILIAS-Registerkarte erreichbar. ILIAS öffnen und anmelden.',
       );
+    if (
+      mode === 'sync' &&
+      !config.courses.some((c) => c.selected && c.available)
+    )
+      throw new Error(
+        'Zuerst unter Import & Backup Kurse zur Synchronisation auswählen.',
+      );
     await chrome.storage.local.set({
       syncLease: { id: leaseId, until: Date.now() + 5 * 60000 },
       lastAttempt: Date.now(),
@@ -185,7 +194,75 @@ export async function runSync(
       target: { tabId: tab.id },
       files: ['content-sync.js'],
     });
-    const selected = config.courses.filter((c) => c.selected && c.available);
+    const scanPage = async (
+      scanMode: 'discovery' | 'sync',
+      courses: IliasLink[],
+      cache: Record<string, CachedPage>,
+    ): Promise<ScanResult> => {
+      scanning = true;
+      const result = await chrome.scripting.executeScript({
+        target: { tabId: tab.id! },
+        func: async (
+          m: 'discovery' | 'sync',
+          selected: IliasLink[],
+          cached: Record<string, CachedPage>,
+        ) => {
+          if (!window.__backOnTrackSync) throw new Error('ILIAS-Adapter fehlt');
+          return window.__backOnTrackSync(m, selected, cached);
+        },
+        args: [scanMode, courses, cache],
+      });
+      const scan = result[0]?.result;
+      if (!scan) throw new Error('ILIAS-Adapter lieferte keine Daten.');
+      scanning = false;
+      await chrome.storage.local.set({
+        pageCache: scan.cache,
+        backoffUntil: scan.backoffUntil ?? 0,
+        backoffKind: scan.backoffUntil ? 'server-response' : null,
+        backoffCause: null,
+      });
+      return scan;
+    };
+    let discovery: ScanResult | undefined;
+    if (mode === 'dashboard') {
+      await chrome.storage.local.set({
+        syncStatus: 'Dashboard-Favoriten werden gelesen …',
+      });
+      discovery = await scanPage(
+        'discovery',
+        [],
+        (stored.pageCache ?? {}) as Record<string, CachedPage>,
+      );
+      await publishDiscovery(discovery);
+      if (
+        !discovery.discovery.sourceFound ||
+        !discovery.discovery.courses.length
+      )
+        throw new Error(
+          discovery.warnings.join(' ') ||
+            'Keine Favoriten-Kurse erkannt. Dashboard mit sichtbaren Favoriten öffnen.',
+        );
+      if (discovery.backoffUntil)
+        throw new Error(
+          activePause(
+            await chrome.storage.local.get(['backoffUntil', 'backoffKind']),
+          )!,
+        );
+      config = configSchema.parse(await api('/api/integration'));
+    }
+    const selected = config.courses.filter(
+      (c) =>
+        c.selected &&
+        c.available &&
+        (!discovery ||
+          discovery.discovery.courses.some(
+            (favorite) => favorite.id === c.source_id,
+          )),
+    );
+    if (mode === 'dashboard' && !selected.length)
+      throw new Error(
+        'Favoriten gelesen. Bitte einmalig unter Import & Backup die gewünschten Favoriten-Kurse auswählen. Danach genügt dieser Button.',
+      );
     // Rotate bounded batches; a large course list never becomes one aggressive crawl.
     const cursor = Number(stored.cursor ?? 0) % Math.max(1, selected.length);
     const batchCourses = [
@@ -199,44 +276,27 @@ export async function runSync(
       url: c.url,
       uploadedOn: null,
     }));
-    const result = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: async (
-        m: 'discovery' | 'sync',
-        courses: IliasLink[],
-        cache: Record<string, CachedPage>,
-      ) => {
-        if (!window.__backOnTrackSync) throw new Error('ILIAS-Adapter fehlt');
-        return window.__backOnTrackSync(m, courses, cache);
-      },
-      args: [
-        mode,
-        links,
-        (stored.pageCache ?? {}) as Record<string, CachedPage>,
-      ],
-    });
-    const scan = result[0]?.result;
-    if (!scan) throw new Error('ILIAS-Adapter lieferte keine Daten.');
-    scanning = false;
-    await chrome.storage.local.set({
-      pageCache: scan.cache,
-      backoffUntil: scan.backoffUntil ?? 0,
-      backoffKind: scan.backoffUntil ? 'server-response' : null,
-      backoffCause: null,
-      cursor: cursor + batchCourses.length,
-    });
-    if (mode === 'discovery')
-      await api('/api/integration/discovery', 'POST', {
-        coverage: scan.discovery.coverage,
-        scope: scan.discovery.scope,
-        complete: scan.complete,
-        courses: scan.discovery.courses.map((c) => ({
-          id: c.id,
-          title: c.title,
-          url: c.url,
-        })),
+    if (mode === 'dashboard')
+      await chrome.storage.local.set({
+        syncStatus: `${discovery!.discovery.courses.length} Favoriten-Kurse erkannt. Materialien werden gelesen …`,
       });
+    const scan = await scanPage(
+      mode === 'discovery' ? 'discovery' : 'sync',
+      links,
+      discovery?.cache ??
+        ((stored.pageCache ?? {}) as Record<string, CachedPage>),
+    );
+    const courseResults = scan.batch.courses.filter((c) =>
+      links.some((l) => l.id === c.id),
+    );
+    if (mode !== 'discovery')
+      await chrome.storage.local.set({ cursor: cursor + batchCourses.length });
+    if (mode === 'discovery') await publishDiscovery(scan);
     else {
+      if (!courseResults.length)
+        throw new Error(
+          `Keine Kursseiten gelesen. ${scan.warnings.join(' ')}`.trim(),
+        );
       const applied = z
         .object({
           revision: z.number(),
@@ -259,21 +319,25 @@ export async function runSync(
         .parse(
           await api('/api/integration/sync', 'POST', {
             ...scan.batch,
-            courses: scan.batch.courses.filter((c) =>
-              links.some((l) => l.id === c.id),
-            ),
+            courses: courseResults,
           }),
         );
       await desktopNotifications(applied.events);
     }
+    const warnings = [...(discovery?.warnings ?? []), ...scan.warnings];
+    const materialCount = courseResults.reduce(
+      (total, c) => total + c.documents.length,
+      0,
+    );
+    const summary = `${courseResults.length} ${courseResults.length === 1 ? 'Kurs' : 'Kurse'} geprüft · ${materialCount} ${materialCount === 1 ? 'Material' : 'Materialien'} gelesen.`;
+    const remaining = selected.length - batchCourses.length;
     await chrome.storage.local.set({
       syncStatus:
         mode === 'discovery'
           ? `${scan.discovery.courses.length} Kurse aus Dashboard-Favoriten erkannt. ${scan.complete ? 'Auswahl in der Website prüfen.' : 'Erkennung unvollständig.'} ${scan.warnings.join(' ')}`.trim()
-          : scan.warnings.length
-            ? `Teilweise geprüft: ${scan.warnings.join(' ')}`
-            : 'Synchronisation abgeschlossen.',
-      lastSuccess: scan.complete ? Date.now() : null,
+          : `${summary} ${warnings.length ? `Teilweise geprüft: ${warnings.join(' ')}` : 'In Back on Track gespeichert.'}${remaining > 0 ? ` ${remaining} weitere Kurse folgen beim nächsten Lesen.` : ''}`,
+      lastSuccess:
+        scan.complete && (!discovery || discovery.complete) ? Date.now() : null,
       failures: 0,
     });
     if (scan.backoffUntil)
@@ -318,6 +382,18 @@ export async function runSync(
       await chrome.storage.local.remove('syncLease');
     running = false;
   }
+}
+async function publishDiscovery(scan: ScanResult) {
+  await api('/api/integration/discovery', 'POST', {
+    coverage: scan.discovery.coverage,
+    scope: scan.discovery.scope,
+    complete: scan.complete,
+    courses: scan.discovery.courses.map((c) => ({
+      id: c.id,
+      title: c.title,
+      url: c.url,
+    })),
+  });
 }
 export async function desktopNotifications(
   events: (NewDocumentEvent & { previews: boolean })[],

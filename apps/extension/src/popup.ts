@@ -1,6 +1,8 @@
-import { runSync, currentSyncStatus, resetLocalRetryPause } from './sync';
+import { currentSyncStatus, resetLocalRetryPause } from './sync';
+import type { SyncMode } from './messages';
 import {
   importSchema,
+  extensionCommandResponseSchema,
   type ImportPayload,
 } from '../../../packages/domain/src/index';
 import {
@@ -12,6 +14,55 @@ declare const __APP_ORIGIN__: string;
 const status = document.querySelector<HTMLElement>('#status')!;
 const scan = document.querySelector<HTMLButtonElement>('#scan')!;
 const download = document.querySelector<HTMLButtonElement>('#download')!;
+const primary = document.querySelector<HTMLButtonElement>('#read-dashboard')!;
+const primaryLabel = document.querySelector<HTMLElement>('#read-label')!;
+const settings = document.querySelector<HTMLDetailsElement>('#settings')!;
+let paired = false;
+let working = false;
+function activeLease(value: unknown) {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    'until' in value &&
+    typeof value.until === 'number' &&
+    value.until > Date.now()
+  );
+}
+function renderPrimary() {
+  primary.disabled = !paired || working;
+  primary.setAttribute('aria-busy', String(working));
+  primaryLabel.textContent = working
+    ? 'Dashboard wird gelesen …'
+    : 'Dashboard lesen & synchronisieren';
+}
+function renderConnection(token: unknown) {
+  paired =
+    typeof token === 'string' && /^bot_sync_[A-Za-z0-9_-]{43}$/.test(token);
+  document.querySelector('#connection-state')!.textContent = paired
+    ? 'Gekoppelt'
+    : 'Einrichtung';
+  if (!paired) settings.open = true;
+  renderPrimary();
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (changes.connectionToken)
+    renderConnection(changes.connectionToken.newValue);
+  if (changes.syncStatus && typeof changes.syncStatus.newValue === 'string') {
+    status.textContent = changes.syncStatus.newValue;
+    delete status.dataset.tone;
+  }
+  if (changes.syncLease) {
+    working = activeLease(changes.syncLease.newValue);
+    renderPrimary();
+  }
+});
+void chrome.storage.local
+  .get(['connectionToken', 'syncLease'])
+  .then((state) => {
+    working = activeLease(state.syncLease);
+    renderConnection(state.connectionToken);
+  });
 document.querySelector<HTMLElement>('#extension-id')!.textContent =
   chrome.runtime.id;
 document.querySelector<HTMLAnchorElement>('#app')!.href = __APP_ORIGIN__;
@@ -82,17 +133,45 @@ document.querySelector('#clear')!.addEventListener('click', () => {
   status.textContent = 'Lokale Importdaten gelöscht.';
 });
 
-async function popupAction(action: () => Promise<void>) {
+async function popupAction(action: () => Promise<void | string>) {
   try {
+    delete status.dataset.tone;
     status.textContent = 'Bitte warten …';
-    await action();
-    const message = await currentSyncStatus();
+    const result = await action();
+    const message = result ?? (await currentSyncStatus());
     if (message) status.textContent = message;
   } catch (e) {
+    status.dataset.tone = 'error';
     status.textContent =
       e instanceof Error ? e.message : 'Aktion fehlgeschlagen';
   }
 }
+async function requestSync(mode: SyncMode) {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id || !tab.url || new URL(tab.url).origin !== KIT_ORIGIN)
+    throw new Error('Öffne dein KIT-ILIAS-Dashboard und melde dich dort an.');
+  const nonce = crypto.randomUUID();
+  working = true;
+  renderPrimary();
+  try {
+    const response: unknown = await chrome.runtime.sendMessage({
+      kind: 'back-on-track/popup-sync',
+      version: 2,
+      nonce,
+      mode,
+      tabId: tab.id,
+    });
+    const result = extensionCommandResponseSchema.parse(response);
+    if (result.nonce !== nonce || !result.ok)
+      throw new Error(result.error ?? 'Import fehlgeschlagen.');
+  } finally {
+    working = false;
+    renderPrimary();
+  }
+}
+primary.addEventListener('click', () => {
+  void popupAction(() => requestSync('dashboard'));
+});
 const appPattern =
   new URL(__APP_ORIGIN__).protocol +
   '//' +
@@ -110,9 +189,10 @@ document.querySelector('#pair')!.addEventListener('click', () => {
     await chrome.storage.local.set({
       connectionToken: token,
       syncStatus:
-        'Verbunden. Favoriten-Kurse entdecken und in der Website auswählen.',
+        'Gekoppelt. Einmalig Kurse unter Import & Backup auswählen; danach genügt der Dashboard-Button.',
     });
     document.querySelector<HTMLInputElement>('#pair-token')!.value = '';
+    settings.open = false;
   });
 });
 for (const [id, mode] of [
@@ -120,21 +200,14 @@ for (const [id, mode] of [
   ['sync-now', 'sync'],
 ] as const)
   document.querySelector('#' + id)!.addEventListener('click', () => {
-    void popupAction(async () => {
-      const [tab] = await chrome.tabs.query({
-        active: true,
-        currentWindow: true,
-      });
-      await runSync(mode, false, tab?.id);
-    });
+    void popupAction(() => requestSync(mode));
   });
 document.querySelector('#allow-auto')!.addEventListener('click', () => {
   void popupAction(async () => {
     if (!(await chrome.permissions.request({ origins: [KIT_ORIGIN + '/*'] })))
       throw new Error('ILIAS-Berechtigung nicht erteilt');
     await chrome.alarms.create('ilias-sync', { periodInMinutes: 60 });
-    status.textContent =
-      'Berechtigung erteilt. Automatik zusätzlich in der Website aktivieren.';
+    return 'Berechtigung erteilt. Automatik zusätzlich in der Website aktivieren.';
   });
 });
 document
@@ -144,7 +217,7 @@ document
       const allowed = await chrome.permissions.request({
         permissions: ['notifications'],
       });
-      status.textContent = allowed
+      return allowed
         ? 'Desktop-Berechtigung erteilt. Benachrichtigungen in der Website aktivieren.'
         : 'Berechtigung nicht erteilt.';
     });
@@ -157,8 +230,7 @@ document.querySelector('#disconnect')!.addEventListener('click', () => {
       'desktopSeen',
     ]);
     await chrome.alarms.clear('ilias-sync');
-    status.textContent =
-      'Verbindung entfernt. Bei Bedarf auch in der Website widerrufen.';
+    return 'Verbindung entfernt. Bei Bedarf auch in der Website widerrufen.';
   });
 });
 document.querySelector('#reset-pause')!.addEventListener('click', () => {
