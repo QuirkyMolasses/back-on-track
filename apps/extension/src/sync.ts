@@ -266,11 +266,12 @@ export async function runSync(
       await desktopNotifications(applied.events);
     }
     await chrome.storage.local.set({
-      syncStatus: scan.warnings.length
-        ? `Teilweise geprüft: ${scan.warnings.join(' ')}`
-        : mode === 'discovery'
-          ? `${scan.discovery.courses.length} Kurse entdeckt (${scan.discovery.coverage === 'memberships' ? 'Mitgliedschaften' : 'nur sichtbare Kurse'}). Auswahl in der Website prüfen.`
-          : 'Synchronisation abgeschlossen.',
+      syncStatus:
+        mode === 'discovery'
+          ? `${scan.discovery.courses.length} Kurse erkannt (${scan.discovery.coverage === 'memberships' ? 'Mitgliedschaftsübersicht' : 'nur sichtbare Kurse'}). ${scan.complete ? 'Auswahl in der Website prüfen.' : 'Erkennung unvollständig.'} ${scan.warnings.join(' ')}`.trim()
+          : scan.warnings.length
+            ? `Teilweise geprüft: ${scan.warnings.join(' ')}`
+            : 'Synchronisation abgeschlossen.',
       lastSuccess: scan.complete ? Date.now() : null,
       failures: 0,
     });

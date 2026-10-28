@@ -4,6 +4,8 @@ import {
   type ImportPayload,
 } from '../../domain/src/index';
 export const KIT_ORIGIN = 'https://ilias.studium.kit.edu';
+// Observed publicly on KIT on 2026-10-28; this is a read-only membership view.
+export const KIT_MEMBERSHIPS_URL = `${KIT_ORIGIN}/ilias.php?baseClass=ilmembershipoverviewgui`;
 export interface IliasLink {
   id: string;
   type: string;
@@ -29,11 +31,16 @@ export interface PageSnapshot {
     kind: 'memberships' | 'dashboard' | 'next';
   }[];
   discoveryKind?: 'memberships' | 'dashboard' | 'page';
+  unrecognizedItems?: number;
 }
 /** All selectors live in one adapter. Modern/legacy ILIAS layouts are tested separately. */
 export const ADAPTER = {
   links: 'a[href]',
   row: '.ilContainerListItem, .il_ContainerListItem, .il-item, tr, article',
+  // KIT places the type icon beside, rather than inside, il_ContainerListItem.
+  typeContainer:
+    '.ilContainerListItemOuter, .ilObjListRow, .il-item, tr, article',
+  navigation: 'a[href], button[data-action]',
   breadcrumbs: '.breadcrumb a[href], nav[aria-label="Breadcrumb"] a[href]',
   heading: 'h1, .il_HeaderTitle',
   types: [
@@ -65,7 +72,18 @@ export function identifyLink(
     u.pathname.match(/(?:goto\.php\/|\/goto\/)([a-z]+)\/(\d+)\/?$/i) ??
     u.pathname.match(/goto(?:_[a-z]+)?_([a-z]+)_(\d+)\.html$/i);
   const target = u.searchParams.get('target')?.match(/^([a-z]+)_(\d+)$/i);
-  const type = (path?.[1] ?? target?.[1] ?? typeHint)?.toLowerCase();
+  const commandTypes: Record<string, string> = {
+    ilobjcoursegui: 'crs',
+    ilobjgroupgui: 'grp',
+    ilobjfoldergui: 'fold',
+    ilobjsessiongui: 'sess',
+  };
+  const type = (
+    path?.[1] ??
+    target?.[1] ??
+    commandTypes[u.searchParams.get('cmdClass')?.toLowerCase() ?? ''] ??
+    typeHint
+  )?.toLowerCase();
   const ref = path?.[2] ?? target?.[2] ?? u.searchParams.get('ref_id');
   if (!type || !ref || !/^\d+$/.test(ref) || !ADAPTER.types.includes(type))
     return null;
@@ -74,6 +92,34 @@ export function identifyLink(
     type,
     url: `${KIT_ORIGIN}/goto.php/${type}/${ref}`,
   };
+}
+function iconType(container: Element | null) {
+  if (!container) return undefined;
+  const aliases: Record<string, string> = { crsr: 'crs' };
+  const labels: Record<string, string> = {
+    kurs: 'crs',
+    course: 'crs',
+    gruppe: 'grp',
+    group: 'grp',
+    ordner: 'fold',
+    folder: 'fold',
+    sitzung: 'sess',
+    session: 'sess',
+    datei: 'file',
+    file: 'file',
+    kategorie: 'cat',
+    category: 'cat',
+  };
+  for (const icon of container.querySelectorAll('img')) {
+    const type = icon
+      .getAttribute('src')
+      ?.match(/icon_([a-z]+)[_.]/i)?.[1]
+      ?.toLowerCase();
+    if (type && type !== 'custom') return aliases[type] ?? type;
+    const label = icon.getAttribute('alt')?.trim().toLowerCase();
+    if (label && labels[label]) return labels[label];
+  }
+  return undefined;
 }
 export function labeledDate(
   row: Element | null,
@@ -101,23 +147,29 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
     throw new Error('Nicht unterstützte Domain');
   if (
     doc.querySelector('input[type="password"]') ||
+    doc.querySelector('a[href*="login.php"] .glyphicon-login') ||
     /\/login|shib_login/i.test(new URL(pageUrl).pathname)
   )
     throw new Error('ILIAS-Anmeldung erforderlich');
   const links = new Map<string, IliasLink>();
+  let unrecognizedItems = 0;
   for (const anchor of doc.querySelectorAll<HTMLAnchorElement>(ADAPTER.links)) {
     if (anchor.closest('header, footer, .il-maincontrols')) continue;
     const row = anchor.closest(ADAPTER.row);
-    const icon = row
-      ?.querySelector('img[src*="icon_"]')
-      ?.getAttribute('src')
-      ?.match(/icon_([a-z]+)[_.]/i)?.[1];
+    const icon = iconType(anchor.closest(ADAPTER.typeContainer) ?? row);
     const identity = identifyLink(
       anchor.getAttribute('href') ?? '',
       pageUrl,
       icon,
     );
     const title = anchor.textContent?.trim().replace(/\s+/g, ' ').slice(0, 300);
+    if (
+      !identity &&
+      !icon &&
+      anchor.matches('.il_ContainerItemTitle, .il-item-title a') &&
+      /ref_id=|goto/i.test(anchor.getAttribute('href') ?? '')
+    )
+      unrecognizedItems++;
     if (!identity || !title || links.has(identity.id)) continue;
     const description = (
       row?.querySelector('.il_Description,.il-item-description,.description')
@@ -164,21 +216,31 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
       : (breadcrumbs.at(-1) ?? null);
   const ref = new URL(pageUrl).searchParams.get('ref_id');
   const navigation: NonNullable<PageSnapshot['navigation']> = [];
-  for (const a of doc.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-    const text = (a.textContent ?? '').trim();
-    const kind = /meine kurse|my courses|mitgliedschaften|memberships/i.test(
-      text,
-    )
-      ? 'memberships'
-      : /^dashboard$/i.test(text)
-        ? 'dashboard'
-        : /^(weiter|next|nächste(?: seite)?|›|»)$/i.test(text) ||
-            a.rel === 'next'
-          ? 'next'
-          : null;
-    if (!kind) continue;
+  for (const a of doc.querySelectorAll(ADAPTER.navigation)) {
+    const text = (
+      a.textContent?.trim() ||
+      a.getAttribute('aria-label') ||
+      ''
+    ).trim();
     try {
-      const url = new URL(a.getAttribute('href')!, pageUrl);
+      const url = new URL(
+        a.getAttribute('href') ?? a.getAttribute('data-action') ?? '',
+        pageUrl,
+      );
+      const baseClass = url.searchParams.get('baseClass')?.toLowerCase();
+      const kind =
+        /^(weiter|next|nächste(?: seite)?|›|»)$/i.test(text) ||
+        a.getAttribute('rel')?.split(/\s+/).includes('next')
+          ? 'next'
+          : baseClass === 'ilmembershipoverviewgui' ||
+              /^(meine kurse(?: und gruppen)?|my courses(?: and groups)?|mitgliedschaften|memberships)$/i.test(
+                text,
+              )
+            ? 'memberships'
+            : baseClass === 'ildashboardgui' || /^dashboard$/i.test(text)
+              ? 'dashboard'
+              : null;
+      if (!kind) continue;
       if (
         url.origin !== KIT_ORIGIN ||
         /logout|login|join|subscribe|enrol|sendfile/i.test(url.href)
@@ -205,6 +267,7 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
       ? title
       : null,
     navigation,
+    unrecognizedItems,
     discoveryKind: /meine kurse|my courses|mitgliedschaften|memberships/i.test(
       title,
     )

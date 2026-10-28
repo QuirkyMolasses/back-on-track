@@ -2,9 +2,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { extractPage, KIT_ORIGIN } from '../packages/ilias/src/index';
+import {
+  extractPage,
+  KIT_ORIGIN,
+  KIT_MEMBERSHIPS_URL,
+} from '../packages/ilias/src/index';
 import {
   crawlPages,
+  discoverySeeds,
   discoveredCourses,
   snapshotsToBatch,
   type CrawlDependencies,
@@ -30,6 +35,38 @@ function deps(fetcher: typeof fetch): CrawlDependencies {
   };
 }
 describe('course and session discovery', () => {
+  it('uses the verified membership view when the open tab has no navigation link', () => {
+    const page = extractPage(
+      parse('<h1>Dashboard</h1><a href="/goto.php/crs/1">Favorit</a>'),
+      KIT_ORIGIN + '/ilias.php?baseClass=ildashboardgui',
+    );
+    expect(discoverySeeds(page).map((s) => s.url)).toEqual([
+      KIT_MEMBERSHIPS_URL,
+    ]);
+  });
+  it('follows first-page pagination even when discovery starts directly in memberships', async () => {
+    const page = extractPage(
+      parse(html('ilias-memberships-outer-icons.html')),
+      KIT_MEMBERSHIPS_URL,
+    );
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          '<h1>Meine Kurse und Gruppen</h1><a href="/goto.php/crs/102">Weiterer Kurs</a>',
+          { headers: { 'Content-Type': 'text/html' } },
+        ),
+      );
+    const result = await crawlPages(page, discoverySeeds(page), deps(fetcher), {
+      discovery: true,
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(discoveredCourses(result.pages).courses.map((c) => c.id)).toEqual([
+      'kit:crs:100',
+      'kit:crs:101',
+      'kit:crs:102',
+    ]);
+  });
   it('does not equate favorites with memberships or confuse groups and folders with courses', () => {
     const dashboard = discoveredCourses([first()]);
     expect(dashboard.coverage).toBe('visible-only');

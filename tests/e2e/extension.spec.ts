@@ -1,6 +1,85 @@
 import { chromium, test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
+test('discovery uses the verified membership fallback, sibling icons and pagination without a dashboard navigation link', async ({
+  page,
+}) => {
+  const memberships = await readFile(
+    'tests/fixtures/ilias-memberships-outer-icons.html',
+    'utf8',
+  );
+  const requested: string[] = [];
+  await page.route('https://ilias.studium.kit.edu/**', async (route) => {
+    const url = new URL(route.request().url());
+    const membership =
+      url.searchParams.get('baseClass')?.toLowerCase() ===
+      'ilmembershipoverviewgui';
+    if (membership) requested.push(url.href);
+    await route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: membership
+        ? url.searchParams.has('offset')
+          ? '<h1>Meine Kurse und Gruppen</h1><a href="/goto.php/crs/102">Weiterer Kurs</a>'
+          : memberships
+        : '<h1>Dashboard</h1>',
+    });
+  });
+  await page.goto(
+    'https://ilias.studium.kit.edu/ilias.php?baseClass=ildashboardgui',
+  );
+  await page.addScriptTag({
+    path: resolve('apps/extension/dist/content-sync.js'),
+  });
+  const discovered = await page.evaluate(() =>
+    window.__backOnTrackSync!('discovery', [], {}),
+  );
+  expect(discovered.discovery.courses.map((c) => c.id)).toEqual([
+    'kit:crs:100',
+    'kit:crs:101',
+    'kit:crs:102',
+  ]);
+  expect(discovered.discovery.coverage).toBe('memberships');
+  expect(discovered.complete).toBe(true);
+  expect(requested).toHaveLength(2);
+  // A fresh explicit discovery must not replay the previous 30-minute inventory.
+  await page.evaluate(
+    (cache) => window.__backOnTrackSync!('discovery', [], cache),
+    discovered.cache,
+  );
+  expect(requested).toHaveLength(4);
+});
+test('a guest membership response leaves discovery incomplete rather than hiding known courses', async ({
+  page,
+}) => {
+  const guest = await readFile(
+    'tests/fixtures/kit-memberships-guest-observed.html',
+    'utf8',
+  );
+  await page.route('https://ilias.studium.kit.edu/**', async (route) =>
+    route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body:
+        new URL(route.request().url()).searchParams.get('baseClass') ===
+        'ilmembershipoverviewgui'
+          ? guest
+          : '<h1>Dashboard</h1>',
+    }),
+  );
+  await page.goto(
+    'https://ilias.studium.kit.edu/ilias.php?baseClass=ildashboardgui',
+  );
+  await page.addScriptTag({
+    path: resolve('apps/extension/dist/content-sync.js'),
+  });
+  const result = await page.evaluate(() =>
+    window.__backOnTrackSync!('discovery', [], {}),
+  );
+  expect(result.complete).toBe(false);
+  expect(result.discovery.coverage).toBe('visible-only');
+  expect(result.discovery.courses).toHaveLength(0);
+  expect(result.warnings.join(' ')).toContain('Anmeldung');
+  expect(result.warnings.join(' ')).toContain('Keine Kurse erkannt');
+});
 test('version-2 bundled discovery reads memberships and normalizes session documents', async ({
   page,
 }) => {

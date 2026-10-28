@@ -1,6 +1,7 @@
 import {
   extractPage,
   KIT_ORIGIN,
+  KIT_MEMBERSHIPS_URL,
   type PageSnapshot,
   type IliasLink,
 } from './index';
@@ -37,6 +38,21 @@ export interface CrawlResult {
   warnings: string[];
   cache: Record<string, CachedPage>;
   backoffUntil: number | null;
+}
+export function discoverySeeds(first: PageSnapshot) {
+  const navigation = first.navigation ?? [];
+  const memberships = navigation.filter((n) => n.kind === 'memberships');
+  const urls =
+    first.discoveryKind === 'memberships'
+      ? navigation.filter((n) => n.kind === 'next').map((n) => n.url)
+      : memberships.length
+        ? memberships.map((n) => n.url)
+        : [KIT_MEMBERSHIPS_URL];
+  return [...new Set(urls)].map((url) => ({
+    url,
+    course: null,
+    path: [] as string[],
+  }));
 }
 export async function crawlPages(
   first: PageSnapshot,

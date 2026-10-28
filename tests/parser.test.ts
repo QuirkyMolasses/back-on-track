@@ -70,6 +70,62 @@ describe('modular ILIAS link adapter', () => {
     ).toBeNull();
     expect(page.links.filter((l) => l.id === 'kit:file:204')).toHaveLength(1);
   });
+  it('finds sibling type icons and custom-icon alt labels without mistaking groups/categories for courses', () => {
+    const page = extractPage(
+      fixture('ilias-memberships-outer-icons.html'),
+      `${KIT_ORIGIN}/ilias.php?baseClass=ilmembershipoverviewgui`,
+    );
+    expect(page.links.filter((l) => l.type === 'crs').map((l) => l.id)).toEqual(
+      ['kit:crs:100', 'kit:crs:101'],
+    );
+    expect(page.links.find((l) => l.id === 'kit:grp:200')?.type).toBe('grp');
+    expect(page.links.some((l) => l.id.endsWith(':300'))).toBe(false);
+    expect(page.unrecognizedItems).toBe(0);
+    expect(page.discoveryKind).toBe('memberships');
+    expect(page.navigation?.[0]?.kind).toBe('next');
+  });
+  it('recognizes a typed course controller but never guesses from ref_id alone', () => {
+    expect(
+      identifyLink(
+        '/ilias.php?baseClass=ilrepositorygui&cmdClass=ilObjCourseGUI&ref_id=100',
+        KIT_ORIGIN,
+      )?.id,
+    ).toBe('kit:crs:100');
+    expect(
+      identifyLink(
+        '/ilias.php?baseClass=ilrepositorygui&ref_id=100',
+        KIT_ORIGIN,
+      ),
+    ).toBeNull();
+  });
+  it('reports unrecognized object titles for incomplete-discovery diagnostics', () => {
+    const page = extractPage(
+      new DOMParser().parseFromString(
+        '<h1>Meine Kurse und Gruppen</h1><a class="il_ContainerItemTitle" href="/ilias.php?ref_id=123">Unknown</a>',
+        'text/html',
+      ),
+      KIT_ORIGIN + '/ilias.php?baseClass=ilmembershipoverviewgui',
+    );
+    expect(page.unrecognizedItems).toBe(1);
+  });
+  it('does not mistake an HTTP-200 error page for a verified membership inventory', () => {
+    const page = extractPage(
+      new DOMParser().parseFromString(
+        '<h1>Zugriff nicht möglich</h1>',
+        'text/html',
+      ),
+      KIT_ORIGIN + '/ilias.php?baseClass=ilmembershipoverviewgui',
+    );
+    expect(page.discoveryKind).toBe('page');
+  });
+  it('rejects the publicly observed guest membership page instead of accepting it as an empty account', () => {
+    expect(() =>
+      extractPage(
+        fixture('kit-memberships-guest-observed.html'),
+        KIT_ORIGIN + '/ilias.php?baseClass=ilmembershipoverviewgui',
+      ),
+    ).toThrow('Anmeldung');
+  });
   it('merges nested snapshots into a single course and deduplicates materials', () => {
     const pages = [
       extractPage(
