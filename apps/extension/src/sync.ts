@@ -40,6 +40,14 @@ async function api(path: string, method = 'GET', body?: unknown) {
   return raw;
 }
 let running = false;
+function retryMessage(until: number, reason: string) {
+  const time = new Date(until).toLocaleTimeString('de-DE', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  return `${reason} Erneut ab ${time} (noch ${Math.ceil((until - Date.now()) / 1000)} Sekunden). Erneutes Klicken verlängert die Pause nicht.`;
+}
 export async function runSync(
   mode: 'discovery' | 'sync',
   automatic = false,
@@ -48,6 +56,7 @@ export async function runSync(
   if (running) throw new Error('Eine Prüfung läuft bereits.');
   running = true;
   const leaseId = crypto.randomUUID();
+  let scanning = false;
   try {
     const stored = await chrome.storage.local.get([
       'syncLease',
@@ -67,7 +76,9 @@ export async function runSync(
         'Eine Prüfung läuft oder wird nach einem Browserneustart noch gesperrt.',
       );
     if (Number(stored.backoffUntil) > Date.now())
-      throw new Error('ILIAS-Pause aktiv. Später erneut prüfen.');
+      throw new Error(
+        retryMessage(Number(stored.backoffUntil), 'ILIAS-Pause aktiv.'),
+      );
     const config = configSchema.parse(await api('/api/integration'));
     if (
       automatic &&
@@ -78,7 +89,10 @@ export async function runSync(
       return;
     if (!automatic && Date.now() - Number(stored.lastAttempt ?? 0) < 60000)
       throw new Error(
-        'Bitte mindestens eine Minute zwischen Prüfungen warten.',
+        retryMessage(
+          Number(stored.lastAttempt) + 60000,
+          'Bitte eine Minute zwischen Prüfungen warten.',
+        ),
       );
     const permission = await chrome.permissions.contains({
       origins: [`${KIT_ORIGIN}/*`],
@@ -102,6 +116,7 @@ export async function runSync(
       lastAttempt: Date.now(),
       syncStatus: 'ILIAS wird geprüft …',
     });
+    scanning = true;
     await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       files: ['content-sync.js'],
@@ -138,6 +153,7 @@ export async function runSync(
     });
     const scan = result[0]?.result;
     if (!scan) throw new Error('ILIAS-Adapter lieferte keine Daten.');
+    scanning = false;
     await chrome.storage.local.set({
       pageCache: scan.cache,
       backoffUntil: scan.backoffUntil ?? 0,
@@ -198,6 +214,12 @@ export async function runSync(
       });
   } catch (e) {
     const message = safeDiagnostic(e);
+    if (!scanning) {
+      // Waiting, missing permissions/tabs and backend errors are not failed
+      // ILIAS requests. In particular, retries during a pause must not extend it.
+      await chrome.storage.local.set({ syncStatus: message });
+      throw new Error(message);
+    }
     const state = await chrome.storage.local.get(['failures', 'backoffUntil']);
     const failures = Number(state.failures ?? 0) + 1;
     await chrome.storage.local.set({
