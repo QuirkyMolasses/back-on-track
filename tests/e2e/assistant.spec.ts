@@ -95,11 +95,24 @@ test('prefixes typed questions and transcripts and encrypts each request before 
           return;
         }
         const spoken = content.endsWith('My edited transcript');
+        if (spoken) {
+          await route.fulfill({
+            json: { answer: 'Reply to recording', proposals: [] },
+          });
+          return;
+        }
+        // Typed questions ask for a streamed reply, relayed in parts.
+        expect(request.stream).toBe(true);
         await route.fulfill({
-          json: {
-            answer: spoken ? 'Reply to recording' : 'Reply to question',
-            proposals: [],
-          },
+          contentType: 'application/x-ndjson',
+          body: [
+            { type: 'text', text: 'Reply ' },
+            { type: 'text', text: 'to ques' },
+            { type: 'reset', text: 'Reply to question' },
+            { type: 'done', answer: 'Reply to question', proposals: [] },
+          ]
+            .map((event) => JSON.stringify(event) + '\n')
+            .join(''),
         });
       },
     );

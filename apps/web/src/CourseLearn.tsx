@@ -109,6 +109,10 @@ function LearningWorkspace({
   const [sending, setSending] = useState(false);
   // True once the encrypted request has left the browser.
   const [waiting, setWaiting] = useState(false);
+  // The prompt being answered and the reply so far, while it streams.
+  const [draft, setDraft] = useState<{ prompt: string; text: string } | null>(
+    null,
+  );
   const busy = sending || !!sources.busy;
   const [error, setError] = useState('');
   const lifetime = useRef<AbortSignal>(null);
@@ -143,7 +147,7 @@ function LearningWorkspace({
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [messages, busy]);
+  }, [messages, busy, draft]);
 
   useEffect(() => {
     if (!question && input.current) input.current.style.height = '';
@@ -171,7 +175,10 @@ function LearningWorkspace({
       if (!signal.aborted) setError(errorText(failure));
     } finally {
       operation.current = null;
-      if (!lifetimeSignal.aborted) setSending(false);
+      if (!lifetimeSignal.aborted) {
+        setDraft(null);
+        setSending(false);
+      }
     }
   }
 
@@ -190,17 +197,25 @@ function LearningWorkspace({
         ? packCourseContext(excerpts)
         : [contextForQuestion(excerpts, prompt, sourceNames)];
       // Summary parts are independent requests; run a few at once and keep
-      // their answers in document order.
-      const results = await mapLimited(batches, 3, (batch) =>
-        runAgent(
+      // their answers in document order, also while they stream.
+      const parts = batches.map(() => '');
+      setDraft({ prompt, text: '' });
+      const results = await mapLimited(batches, 3, (batch) => {
+        const part = batches.indexOf(batch);
+        return runAgent(
           account,
           encryptionKey,
           batches.length > 1 ? t('learnSummaryPartPrompt') : prompt,
           approvedAgentContext(batch, approved),
           signal,
           () => setWaiting(true),
-        ),
-      );
+          (text) => {
+            parts[part] = text;
+            if (!signal.aborted)
+              setDraft({ prompt, text: parts.filter(Boolean).join('\n\n') });
+          },
+        );
+      });
       const answers = results.map(({ answer }) => answer);
       const suggestions: AgentMemoryProposal[] = results.flatMap(
         ({ proposals }) => proposals,
@@ -396,6 +411,7 @@ function LearningWorkspace({
           className="course-learn-log"
           role="log"
           aria-label={chatLabel}
+          aria-busy={!!draft?.text}
         >
           <div className="course-learn-thread">
             {!messages.length && (
@@ -427,7 +443,21 @@ function LearningWorkspace({
                 )}
               </div>
             ))}
-            {sending && (
+            {draft && (
+              <>
+                <div className="course-learn-message user">
+                  <strong className="sr-only">{t('learnYou')}</strong>
+                  <p>{draft.prompt}</p>
+                </div>
+                {draft.text && (
+                  <div className="course-learn-message assistant">
+                    <strong className="sr-only">{t('assistant')}</strong>
+                    <p>{draft.text}</p>
+                  </div>
+                )}
+              </>
+            )}
+            {sending && !draft?.text && (
               <p className="course-learn-typing" role="status">
                 <span aria-hidden="true" />
                 {t(waiting ? 'assistantWaiting' : 'assistantSending')}

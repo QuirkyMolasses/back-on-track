@@ -168,6 +168,10 @@ function AssistantTurn({
   const [savedPreprompt, setSavedPreprompt] = useState(false);
   const [recording, setRecording] = useState<Blob | string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
+  // The question being answered and the reply so far, while it streams.
+  const [draft, setDraft] = useState<{ question: string; text: string } | null>(
+    null,
+  );
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [phase, setPhase] = useState<'idle' | keyof typeof phaseStatus>('idle');
@@ -191,7 +195,7 @@ function AssistantTurn({
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [turns, phase, proposals]);
+  }, [turns, phase, proposals, draft]);
   useEffect(() => {
     if (!text && input.current) input.current.style.height = '';
   }, [text]);
@@ -278,13 +282,18 @@ function AssistantTurn({
         sources.approved(signal),
       ]);
       const selected = contextForQuestion(excerpts, question, sourceNames);
+      const asked = question;
+      setDraft({ question: asked, text: '' });
       const result = await runAgent(
         account,
         encryptionKey,
-        question,
+        asked,
         approvedAgentContext(selected, approved),
         signal,
         () => setPhase('waiting'),
+        (text) => {
+          if (!signal.aborted) setDraft({ question: asked, text });
+        },
       );
       if (signal.aborted) return;
       setTurns((current) => [
@@ -306,7 +315,10 @@ function AssistantTurn({
     } catch (error) {
       if (!signal.aborted) setError(errorText(error));
     } finally {
-      if (!signal.aborted) setPhase('idle');
+      if (!signal.aborted) {
+        setDraft(null);
+        setPhase('idle');
+      }
     }
   }
 
@@ -388,6 +400,7 @@ function AssistantTurn({
           role="log"
           aria-label={t('assistant')}
           aria-live="polite"
+          aria-busy={!!draft?.text}
         >
           <div className="course-learn-thread">
             {!turns.length && (
@@ -431,7 +444,21 @@ function AssistantTurn({
                 </div>
               </div>
             ))}
-            {busy && (
+            {draft && (
+              <div className="assistant-turn">
+                <div className="course-learn-message user">
+                  <strong className="sr-only">{t('learnYou')}</strong>
+                  <p>{draft.question}</p>
+                </div>
+                {draft.text && (
+                  <div className="course-learn-message assistant">
+                    <strong className="sr-only">{t('assistantReply')}</strong>
+                    <p className="assistant-reply">{draft.text}</p>
+                  </div>
+                )}
+              </div>
+            )}
+            {busy && !draft?.text && (
               <p className="course-learn-typing" role="status">
                 <span aria-hidden="true" />
                 {t(phaseStatus[phase])}

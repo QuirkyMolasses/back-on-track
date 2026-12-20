@@ -6,6 +6,10 @@ import {
 import { COURSE_RESPONSE_TIMEOUT } from '../../../packages/domain/src/course-learning';
 import { accountAccessToken } from './api-transport';
 import {
+  AGENT_STREAM_TYPE,
+  agentStreamEventSchema,
+} from '../../../packages/domain/src/agent-stream';
+import {
   AGENT_PROMPT,
   agentResultSchema,
   projectProposals,
@@ -154,6 +158,8 @@ export async function runAgent(
   signal: AbortSignal,
   /** Called once the encrypted request is recorded and leaves the browser. */
   onSending?: () => void,
+  /** Receives the answer so far while the model writes it (streaming). */
+  onText?: (text: string) => void,
 ) {
   const [token, instructions] = await Promise.all([
     accountAccessToken(account),
@@ -172,13 +178,47 @@ export async function runAgent(
       context,
       store: false,
       max_tokens: 2_000,
+      ...(onText && { stream: true as const }),
     },
     signal,
     onSending,
   );
-  const result = agentResultSchema.parse(await readReply(response));
+  const result = agentResultSchema.parse(
+    response.ok &&
+      response.headers.get('content-type')?.includes(AGENT_STREAM_TYPE)
+      ? await readAgentStream(response, onText)
+      : await readReply(response),
+  );
   return {
     answer: result.answer,
     proposals: projectProposals(result.proposals, context.project.memory),
   };
+}
+
+/** Reads a streamed reply, reporting the visible answer as it grows. */
+async function readAgentStream(
+  response: Response,
+  onText?: (text: string) => void,
+) {
+  const reader = response
+    .body!.pipeThrough(new TextDecoderStream())
+    .getReader();
+  let pending = '';
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) pending += value;
+    const lines = pending.split('\n');
+    pending = done ? '' : (lines.pop() ?? '');
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const event = agentStreamEventSchema.parse(JSON.parse(line));
+      if (event.type === 'error') throw new Error(event.error);
+      if (event.type === 'done')
+        return { answer: event.answer, proposals: event.proposals };
+      text = event.type === 'text' ? text + event.text : event.text;
+      onText?.(text);
+    }
+    if (done) throw new Error('The assistant reply was interrupted.');
+  }
 }

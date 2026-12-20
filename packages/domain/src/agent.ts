@@ -53,6 +53,8 @@ export const agentRequestSchema = z
     context: agentContextSchema,
     store: z.literal(false),
     max_tokens: z.literal(2_000),
+    /** Ask the server to relay the answer while the model writes it. */
+    stream: z.literal(true).optional(),
   })
   .refine(
     ({ context }) =>
