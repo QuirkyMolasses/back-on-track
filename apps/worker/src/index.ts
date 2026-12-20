@@ -267,9 +267,21 @@ async function api(
         'This account does not have access to the assistant.',
       );
     if (path === '/api/assistant' && request.method === 'GET') {
-      // Only the model name is shared; never the provider key or URL.
-      const { model } = assistantAgentProvider(env);
-      return Response.json({ available: true, model });
+      // Only model names are shared; never the provider key or URL.
+      const agent = assistantAgentProvider(env).model;
+      const provider = assistantProvider(env);
+      return Response.json({
+        available: true,
+        model: agent,
+        models: {
+          agent,
+          chat: provider.model,
+          course: provider.courseModel,
+          transcription: provider.transcriptionModel || null,
+          speech: provider.speechModel || null,
+          voice: provider.speechVoice || null,
+        },
+      });
     }
     if (request.method !== 'POST')
       throw new ApiError(405, 'Method not allowed.');

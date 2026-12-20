@@ -14,7 +14,8 @@ import {
   ASSISTANT_TEXT_LIMIT,
 } from '../../../packages/domain/src/assistant';
 import {
-  assistantModel,
+  assistantModels,
+  type AssistantModels,
   runAgent,
   synthesizeAssistantReply,
   transcribeAssistantRecording,
@@ -125,6 +126,7 @@ const phaseStatus = {
   saving: 'assistantSavingPreprompt',
   transcribing: 'assistantTranscribing',
   sending: 'assistantSending',
+  waiting: 'assistantWaiting',
   speaking: 'assistantSpeaking',
 } as const;
 
@@ -250,8 +252,8 @@ function AssistantTurn({
     if (!(voice instanceof Blob) && !question.trim()) return;
     setPhase(voice instanceof Blob ? 'transcribing' : 'sending');
     setError('');
+    const typedPreprompt = preprompt;
     try {
-      if (preprompt.trim()) await persistPreprompt(preprompt, signal);
       if (voice instanceof Blob) {
         const wav = await recordingAsWav(voice);
         signal.throwIfAborted();
@@ -266,7 +268,12 @@ function AssistantTurn({
         setRecording(question);
         setPhase('sending');
       }
-      const [approved, { sourceNames, excerpts }] = await Promise.all([
+      // Saving the instructions and gathering memory and documents are
+      // independent, so they run at the same time.
+      const [, approved, { sourceNames, excerpts }] = await Promise.all([
+        typedPreprompt.trim()
+          ? persistPreprompt(typedPreprompt, signal)
+          : undefined,
         memory.approved(),
         sources.approved(signal),
       ]);
@@ -277,6 +284,7 @@ function AssistantTurn({
         question,
         approvedAgentContext(selected, approved),
         signal,
+        () => setPhase('waiting'),
       );
       if (signal.aborted) return;
       setTurns((current) => [
@@ -629,7 +637,7 @@ function AssistantSettings({
   t: T;
 }) {
   const [current, setCurrent] = useState<string | null>(null);
-  const [model, setModel] = useState<string | null>(null);
+  const [models, setModels] = useState<AssistantModels | null>(null);
   useEffect(() => {
     let active = true;
     void readPrepromptForSend(account, encryptionKey)
@@ -643,8 +651,8 @@ function AssistantSettings({
   }, [account, encryptionKey, savedPreprompt]);
   useEffect(() => {
     const controller = new AbortController();
-    void assistantModel(account, controller.signal)
-      .then(setModel)
+    void assistantModels(account, controller.signal)
+      .then(setModels)
       .catch(() => {});
     return () => controller.abort();
   }, [account]);
@@ -724,7 +732,23 @@ function AssistantSettings({
         <h3>{t('assistantRequestSection')}</h3>
         <dl className="assistant-settings-list">
           <dt>{t('assistantModel')}</dt>
-          <dd>{model ?? t('assistantModelUnknown')}</dd>
+          <dd>{models?.agent ?? t('assistantModelUnknown')}</dd>
+          <dt>{t('assistantChatModel')}</dt>
+          <dd>{models?.chat ?? t('assistantModelUnknown')}</dd>
+          <dt>{t('assistantTranscriptionModel')}</dt>
+          <dd>
+            {models
+              ? (models.transcription ?? t('assistantProviderDefault'))
+              : t('assistantModelUnknown')}
+          </dd>
+          <dt>{t('assistantSpeechModel')}</dt>
+          <dd>
+            {models
+              ? `${models.speech ?? t('assistantProviderDefault')}${
+                  models.voice ? ` · ${models.voice}` : ''
+                }`
+              : t('assistantModelUnknown')}
+          </dd>
           <dt>{t('assistantMaxTokens')}</dt>
           <dd>{t('assistantMaxTokensValue')}</dd>
           <dt>{t('assistantProviderStorage')}</dt>

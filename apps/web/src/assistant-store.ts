@@ -209,13 +209,14 @@ export async function recordAssistantRequest(
     createdAt: new Date().toISOString(),
     request: sent,
   });
-  await writeRecord('requests', (store) => store.add(payload, [account, id]));
-  return async () => {
-    const value = (await decryptVault(key, scope, 1, payload)) as {
-      request: unknown;
-    };
-    return assistantOutboundSchema.parse(value.request);
-  };
+  // The local record and the check that the encrypted copy opens back to the
+  // same request are independent, so they run together. Only the decrypted
+  // copy is sent, and only after the record is safely written.
+  const [, value] = await Promise.all([
+    writeRecord('requests', (store) => store.add(payload, [account, id])),
+    decryptVault(key, scope, 1, payload) as Promise<{ request: unknown }>,
+  ]);
+  return assistantOutboundSchema.parse(value.request);
 }
 
 function documentScope(account: string, course: string, id: string) {

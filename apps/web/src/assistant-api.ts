@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   assistantTranscriptSchema,
   type AssistantOutbound,
@@ -23,8 +24,18 @@ async function readReply(response: Response): Promise<unknown> {
   throw new Error('The assistant backend is unavailable.');
 }
 
-/** The agent model configured on the server, for the settings view. */
-export async function assistantModel(account: string, signal: AbortSignal) {
+export const assistantModelsSchema = z.object({
+  agent: z.string(),
+  chat: z.string(),
+  course: z.string(),
+  transcription: z.string().nullable(),
+  speech: z.string().nullable(),
+  voice: z.string().nullable(),
+});
+export type AssistantModels = z.infer<typeof assistantModelsSchema>;
+
+/** The models configured on the server, for the settings view. */
+export async function assistantModels(account: string, signal: AbortSignal) {
   const token = await accountAccessToken(account);
   const reply = await readReply(
     await fetch('/api/assistant', {
@@ -33,12 +44,8 @@ export async function assistantModel(account: string, signal: AbortSignal) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
     }),
   );
-  return typeof reply === 'object' &&
-    reply &&
-    'model' in reply &&
-    typeof reply.model === 'string'
-    ? reply.model
-    : null;
+  const parsed = z.object({ models: assistantModelsSchema }).safeParse(reply);
+  return parsed.success ? parsed.data.models : null;
 }
 export async function checkAssistant(account: string, signal: AbortSignal) {
   const token = await accountAccessToken(account);
@@ -64,12 +71,14 @@ async function sendRecordedRequest(
   token: string,
   request: AssistantOutbound,
   signal: AbortSignal,
+  onSending?: () => void,
 ) {
   signal.throwIfAborted();
-  const decryptForSend = await recordAssistantRequest(account, key, request);
+  const body = JSON.stringify(
+    await recordAssistantRequest(account, key, request),
+  );
   signal.throwIfAborted();
-  const body = JSON.stringify(await decryptForSend());
-  signal.throwIfAborted();
+  onSending?.();
   const paths = {
     question: '/api/assistant',
     transcription: '/api/assistant/transcription',
@@ -143,10 +152,14 @@ export async function runAgent(
   task: string,
   context: AgentContext,
   signal: AbortSignal,
+  /** Called once the encrypted request is recorded and leaves the browser. */
+  onSending?: () => void,
 ) {
-  const token = await accountAccessToken(account);
+  const [token, instructions] = await Promise.all([
+    accountAccessToken(account),
+    readPrepromptForSend(account, key),
+  ]);
   signal.throwIfAborted();
-  const instructions = await readPrepromptForSend(account, key);
   const response = await sendRecordedRequest(
     account,
     key,
@@ -161,6 +174,7 @@ export async function runAgent(
       max_tokens: 2_000,
     },
     signal,
+    onSending,
   );
   const result = agentResultSchema.parse(await readReply(response));
   return {

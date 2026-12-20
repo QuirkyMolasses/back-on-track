@@ -107,6 +107,8 @@ function LearningWorkspace({
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [sending, setSending] = useState(false);
+  // True once the encrypted request has left the browser.
+  const [waiting, setWaiting] = useState(false);
   const busy = sending || !!sources.busy;
   const [error, setError] = useState('');
   const lifetime = useRef<AbortSignal>(null);
@@ -161,6 +163,7 @@ function LearningWorkspace({
     operation.current = controller;
     const signal = AbortSignal.any([lifetimeSignal, controller.signal]);
     setSending(true);
+    setWaiting(false);
     setError('');
     try {
       await action(signal);
@@ -179,24 +182,29 @@ function LearningWorkspace({
     // On narrow screens the sidebar is a drawer over the chat; reveal the answer.
     if (narrowScreen()) setSidebarOpen(false);
     void run(async (signal) => {
-      const approved = await memory.approved();
-      const { sourceNames, excerpts } = await sources.approved(signal);
+      const [approved, { sourceNames, excerpts }] = await Promise.all([
+        memory.approved(),
+        sources.approved(signal),
+      ]);
       const batches = summarize
         ? packCourseContext(excerpts)
         : [contextForQuestion(excerpts, prompt, sourceNames)];
-      const answers = [];
-      const suggestions: AgentMemoryProposal[] = [];
-      for (const batch of batches) {
-        const result = await runAgent(
+      // Summary parts are independent requests; run a few at once and keep
+      // their answers in document order.
+      const results = await mapLimited(batches, 3, (batch) =>
+        runAgent(
           account,
           encryptionKey,
           batches.length > 1 ? t('learnSummaryPartPrompt') : prompt,
           approvedAgentContext(batch, approved),
           signal,
-        );
-        answers.push(result.answer);
-        suggestions.push(...result.proposals);
-      }
+          () => setWaiting(true),
+        ),
+      );
+      const answers = results.map(({ answer }) => answer);
+      const suggestions: AgentMemoryProposal[] = results.flatMap(
+        ({ proposals }) => proposals,
+      );
       const citations = [
         ...new Set(
           batches.flatMap((batch) => batch.map(({ source }) => source)),
@@ -422,7 +430,7 @@ function LearningWorkspace({
             {sending && (
               <p className="course-learn-typing" role="status">
                 <span aria-hidden="true" />
-                {t('assistantSending')}
+                {t(waiting ? 'assistantWaiting' : 'assistantSending')}
               </p>
             )}
             <AgentProposals
@@ -457,4 +465,31 @@ function LearningWorkspace({
       </section>
     </div>
   );
+}
+
+/** Runs `work` over `items` with at most `limit` running at once, in order. */
+async function mapLimited<T, R>(
+  items: readonly T[],
+  limit: number,
+  work: (item: T) => Promise<R>,
+) {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    // After a failure no further item starts; the error is reported once.
+    while (!failed && next < items.length) {
+      const index = next++;
+      try {
+        results[index] = await work(items[index]!);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, worker),
+  );
+  return results;
 }

@@ -25,8 +25,10 @@ export async function accountAccess(
   const admin = adminEmail(env);
   if (!admin) return { status: 'approved', admin: false };
   const isAdmin = email?.toLowerCase() === admin;
-  if (!isAdmin && (approvedUntil.get(userId) ?? 0) > Date.now())
-    return { status: 'approved', admin: false };
+  // Recently confirmed approvals skip the database; the administrator is
+  // re-identified by the verified email on every request regardless.
+  if ((approvedUntil.get(userId) ?? 0) > Date.now())
+    return { status: 'approved', admin: isAdmin };
   const found = await db
     .from('account_approvals')
     .select('status')
