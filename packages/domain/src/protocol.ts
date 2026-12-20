@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { fileScanDetailsSchema } from './file-inventory';
+import { isSolutionDocument } from './document-filters';
 import {
   dateSchema,
   iliasUrlSchema,
@@ -10,9 +12,22 @@ export const PROTOCOL_VERSION = 1;
 export const MAX_IMPORT_BYTES = 5_000_000;
 export const extensionCommandSchema = z
   .object({
-    kind: z.enum(['back-on-track/run-sync', 'back-on-track/discover']),
+    kind: z.enum([
+      'back-on-track/run-sync',
+      'back-on-track/discover',
+      'back-on-track/check-files',
+      'back-on-track/file-check-status',
+      'back-on-track/file-check-details',
+      'back-on-track/enable-file-checks',
+      'back-on-track/disable-file-checks',
+    ]),
     version: z.literal(2),
     nonce: z.string().uuid(),
+    accountId: z.string().uuid().optional(),
+    courseSourceId: z
+      .string()
+      .regex(/^kit:crs:\d+$/)
+      .optional(),
   })
   .strict();
 export const extensionCommandResponseSchema = z
@@ -21,6 +36,13 @@ export const extensionCommandResponseSchema = z
     nonce: z.string().uuid(),
     ok: z.boolean(),
     error: z.string().max(2000).optional(),
+    running: z.boolean().optional(),
+    automatic: z.boolean().optional(),
+    operation: z.enum(['sync', 'files']).nullable().optional(),
+    fileStatus: z.string().nullable().optional(),
+    lastFileCheckSuccess: z.number().optional(),
+    message: z.string().nullable().optional(),
+    fileDetails: fileScanDetailsSchema.nullable().optional(),
   })
   .strict();
 export const importedCourseSchema = z
@@ -111,6 +133,19 @@ export function mergeCourse(
     updated = 0;
   const seen = new Set<string>();
   for (const data of incoming.items) {
+    if (
+      isSolutionDocument({
+        title: data.title,
+        folderPath: data.category ? [data.category] : [],
+      })
+    ) {
+      const previous = items.find((item) => item.source?.id === data.id);
+      if (previous) {
+        previous.relevant = false;
+        if (previous.source) previous.source.title = data.title;
+      }
+      continue;
+    }
     if (seen.has(data.id)) {
       warnings.push(`Doppelte Quell-ID übersprungen: ${data.id}`);
       continue;

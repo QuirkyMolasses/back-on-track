@@ -10,6 +10,8 @@ export default tseslint.config(
       'test-results/**',
       'coverage/**',
       '.wrangler/**',
+      '.test-artifacts/**',
+      '.test-auth/**',
       'supabase/.temp/**',
     ],
   },

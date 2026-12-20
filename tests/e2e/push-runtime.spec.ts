@@ -1,0 +1,130 @@
+import { test, expect, type CDPSession, type Page } from '@playwright/test';
+test.use({ channel: 'chromium' });
+const origin = 'http://localhost:5173';
+async function notifications(page: Page) {
+  return page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return (await registration!.getNotifications()).map((n) => ({
+      title: n.title,
+      body: n.body,
+      tag: n.tag,
+      data: n.data,
+    }));
+  });
+}
+async function deliver(cdp: CDPSession, registrationId: string, data: unknown) {
+  await cdp.send('ServiceWorker.deliverPushMessage', {
+    origin,
+    registrationId,
+    data: JSON.stringify(data),
+  });
+}
+
+test('real service worker displays safe notifications and remembers duplicates after a worker restart', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['notifications'], { origin });
+  const cdp = await context.newCDPSession(page);
+  const errors: unknown[] = [];
+  cdp.on('ServiceWorker.workerErrorReported', (e) => errors.push(e));
+  let registrationId = '';
+  cdp.on('ServiceWorker.workerRegistrationUpdated', (event) => {
+    for (const registration of event.registrations)
+      if (registration.scopeURL === origin + '/')
+        registrationId = registration.registrationId;
+  });
+  await cdp.send('ServiceWorker.enable');
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    await navigator.serviceWorker.ready;
+  });
+  await expect.poll(() => registrationId).not.toBe('');
+  const eventId = crypto.randomUUID();
+  const payload = {
+    version: 1,
+    eventId,
+    title: 'Back on Track',
+    body: 'Neues Lernmaterial',
+    url: 'https://ilias.studium.kit.edu/goto.php/file/1',
+  };
+  expect(await page.evaluate(() => Notification.permission)).toBe('granted');
+  await deliver(cdp, registrationId, payload);
+  await expect
+    .poll(() => notifications(page))
+    .toEqual([
+      {
+        title: payload.title,
+        body: payload.body,
+        tag: `bot:${eventId}`,
+        data: { url: payload.url, eventId },
+      },
+    ]);
+  await page.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration();
+    (await r!.getNotifications()).forEach((n) => n.close());
+  });
+  await cdp.send('ServiceWorker.stopAllWorkers');
+  await deliver(cdp, registrationId, {
+    ...payload,
+    title: 'Duplicate must stay hidden',
+  });
+  const barrier = {
+    ...payload,
+    eventId: crypto.randomUUID(),
+    title: 'Next event',
+  };
+  await deliver(cdp, registrationId, barrier);
+  await expect
+    .poll(async () => (await notifications(page)).map((n) => n.title))
+    .toEqual(['Next event']);
+  await deliver(cdp, registrationId, {
+    ...payload,
+    eventId: crypto.randomUUID(),
+    url: 'https://evil.example/steal',
+  });
+  await deliver(cdp, registrationId, {
+    ...payload,
+    eventId: crypto.randomUUID(),
+    url: 'javascript:alert(1)',
+  });
+  const final = {
+    ...payload,
+    eventId: crypto.randomUUID(),
+    title: 'Final event',
+  };
+  await deliver(cdp, registrationId, final);
+  await expect
+    .poll(async () => (await notifications(page)).map((n) => n.title).sort())
+    .toEqual(['Final event', 'Next event']);
+  expect(errors).toEqual([]);
+});
+
+test('an active production service worker leaves API responses and new application assets uncached', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  expect(
+    await page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
+  ).toBe(true);
+  let revision = 0;
+  await page.route('**/api/config', (route) =>
+    route.fulfill({ json: { revision: ++revision } }),
+  );
+  const revisions = await page.evaluate(async () => {
+    const results: number[] = [];
+    for (let i = 0; i < 2; i++)
+      results.push(
+        (await (await fetch('/api/config', { cache: 'no-store' })).json())
+          .revision,
+      );
+    return results;
+  });
+  expect(revisions).toEqual([1, 2]);
+});

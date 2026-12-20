@@ -1,16 +1,23 @@
 # Back on Track
 
-A free academic progress tracker, initially built for KIT students. React 19, TypeScript, Vite, Supabase, and a Chromium Manifest V3 extension. German by default, with English localization and light/dark themes. No accounts or credentials are required for local use.
+A study-progress tracker for KIT ILIAS, built with React, TypeScript, a Chromium extension, Supabase and Cloudflare Workers. German and English, light and dark themes, and local use without an account are supported.
 
-## ILIAS synchronization and notifications
+## User workflows
 
-The repository now includes Dashboard-favorites course discovery, document-aware synchronization, grouped learning tasks, scoped extension pairing, opt-in background checks, desktop notifications, an installable PWA, encrypted standards-based Web Push, multi-device management, history and a leased server-side delivery queue. Original upload, modified and first-seen dates stay separate. Existing manual work and progress are preserved.
+- **Connect and synchronize:** pair the extension once, then manually synchronize dashboard favourites. Local WebLLM can identify and verify material folders across multiple links; the parser counts the selected materials. Model selection, downloads and activity are visible in the extension.
+- **Track study progress:** enter total and completed counts for lectures, exercises, exercise sheets, tutorials and tutorial sheets. Set a weight per element directly beside the counts. Solutions are excluded and alternate formats stay grouped. Manual counts and weights survive learning sync; optional material groups provide defaults for imported units. Source, folder and individual-material cards are omitted from course pages.
+- **Keep personal notes:** each course page has a small notes box for reminders, questions and next steps. Notes save automatically with the workspace, including encrypted accounts.
+- **See your pace:** each material type and course shows days ahead or behind. Enter course ECTS to calculate the weighted overall result. In Stay on track mode, enter a learning deadline directly in the plan, independently of the actual exam date. Missing planning data or ECTS is explicit. See [calculation and manual-count rules](docs/material-planning.md).
+- **Plan exams:** the exam timeline shows dates horizontally and the calendar-day gaps between them.
+- **Track fitness:** the separate **Fitness** dashboard tracks aerobic minutes and muscle training with cumulative ahead/behind progress, preserved daily history and configurable targets. See [Fitness accounting and synchronization](docs/fitness.md).
+- **Monitor new files:** create a course inventory, then check daily or with the manual button. The first complete inventory establishes a silent baseline; later new files create notifications. Details lets you browse the recorded page/link hierarchy, including permitted GitHub links. Daily monitoring uses the parser; AI synchronization starts only manually. See [file monitoring](docs/file-monitoring.md).
+- **Keep work across devices:** cloud changes save automatically. Offline edits, interrupted saves, conflicts and closed tabs retain recoverable work. Backup and recovery are available in Settings. Removed favourites are archived with their progress.
+- **Encrypt account content:** set a separate encryption password in **Settings → Content encryption** to encrypt courses, history, habits, Pomodoro, Fitness and importer content before upload. The same password unlocks it on other devices; the server receives no password or content key. See [activation, migration and limitations](docs/private-encryption.md).
+- **Ask the Assistant.** Type a question or record up to 30 seconds. The assistant returns text and playable speech. Every outbound request is encrypted and saved in this browser before it is sent. See [assistant setup and storage](docs/assistant.md).
 
-Deployment remains **Cloudflare Workers Static Assets** at **https://back-on-track-web.yavuzcagan.workers.dev**. The new backend requires the additive migrations and server secrets. See the [complete setup commands](docs/worker-deployment.md), [security boundaries](docs/integration-security.md), and [current verification report](docs/integration-verification.md).
+Learning pages show counts and progress. The monitoring Details view exposes links for checking what the reader found. Notifications can use browser desktop delivery or a registered Web Push device. Automatic ILIAS file discovery requires the browser to be running and the ILIAS login to remain valid; an explicitly configured suitable feed is the separate server-side option.
 
-A public KIT RSS endpoint was verified. An opt-in encrypted feed adapter supports independent scheduled discovery **only when a suitable authorized course feed is configured and verified**. Without that source, discovery requires running Chrome and a reachable ILIAS session. Real private-course coverage and physical phone push require the documented live tests.
-
-## Run
+## Run and verify
 
 Requires Node.js 24 and npm.
 
@@ -19,67 +26,43 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:5173** (use this exact hostname for extension communication). Start with an empty workspace: create a course, choose dates, create your own activity categories and weights, and add materials. No sample data is presented as real work. Data is saved in this browser after each valid change.
-
-Optional cloud configuration: copy `.env.example` to `.env`, provide your Supabase URL and **public anon/publishable key**, and apply the database migration. Never put a service-role or secret key in any `VITE_` variable. See [deployment instructions](docs/deployment.md).
-
-## Verification
+Open **http://localhost:5173**. Create a course for local use. For cloud use, configure the public Supabase values in `.env` using `.env.example`, apply pending migrations and configure the Worker as described in [deployment](docs/worker-deployment.md). Server secrets belong in the Worker environment.
 
 ```sh
-npm run check          # strict TypeScript, ESLint, Prettier, Vitest, production builds
-npm run test:database  # real PostgreSQL migration / RLS / atomicity tests in PGlite
+npm run check
 npx playwright install chromium
-npm run test:e2e       # desktop, mobile, and the actual built MV3 extension
-npm audit --audit-level=high
+npm run test:e2e
+npm run build:worker:check
 ```
 
-`npm run test:e2e` expects an extension build from `npm run build` and the default localhost origin. CI runs the whole sequence and uploads build artifacts. Parser fixtures are explicitly labeled as public observations or synthetic authenticated-layout examples.
+`check` runs strict TypeScript, lint, formatting, all unit/database tests and production builds. Browser tests cover desktop, mobile and the installed extension with isolated fixtures. [Advanced verification](docs/advanced-testing.md) documents recovery, concurrency and opt-in live ILIAS tests. Model decisions in automated tests are fixtures, not a physical-GPU accuracy or performance benchmark.
 
-## Build and install the extension
+## Build and install
 
 ```sh
-npm run build
+BOT_APP_ORIGIN=https://back-on-track-web.yavuzcagan.workers.dev npm run build
 ```
 
-- Website: `apps/web/dist` — served by the existing Cloudflare Worker Static Assets binding.
-- Extension: `apps/extension/dist` — open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select this directory.
-- For a deployed website, run `BOT_APP_ORIGIN=https://YOUR-SITE.pages.dev npm run build` and reload the extension. An exact HTTPS origin is required; wildcard domains and preview subdomains are intentionally excluded. `.env` is read by Vite; `BOT_APP_ORIGIN` must be provided to the build command as shown.
+- `apps/web/dist`: website assets served by the existing Cloudflare Worker.
+- `apps/worker/dist`: bundled backend.
+- `apps/extension/dist`: load unpacked from `chrome://extensions` in Brave/Chrome Developer mode.
 
-Open an authenticated KIT ILIAS course, click the extension, and choose **Aktuelle ILIAS-Seite lesen**. Optionally include linked courses and folders. In the website, open **Import & Backup**, enter the extension ID shown in the popup, and choose **Sync von ILIAS**. Review course mappings and approve the import. Alternatively export JSON in the popup and open that file on the website.
+For local extension use, build with `BOT_APP_ORIGIN=http://localhost:5173`. Pair through the website's **Settings → ILIAS synchronization** section and the extension popup. Then use **Dashboard lesen & synchronisieren**. Learning sync is manually triggered; enable daily file checks separately. The **Pomodoro** menu tracks actual study time and adds productivity statistics; see [Pomodoro](docs/pomodoro.md). **Habits** provides daily calendars, streaks and vacation freezes; see [Habits](docs/habits.md). Apply pending database migrations before publishing a website/Worker update. See [deployment](docs/worker-deployment.md), [local AI](docs/local-ai.md), [security boundaries](docs/integration-security.md) and the [verification log](docs/integration-verification.md).
 
-New materials default to **irrelevant** until a classification rule matches or you explicitly mark them relevant. Unknown upload dates remain empty. Review them before relying on Stay on Track calculations. See the [first live import and verification guide](docs/ilias-verification.md).
+## Code boundaries
 
-## How progress works
+| Area                                                      | Responsibility                                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `packages/domain`                                         | Shared material kinds, schemas, calendar dates, counts, weighted pace and workspace merging |
+| `packages/ilias`                                          | HTML adapters, URL identities, learning traversal and independent file inventories          |
+| `packages/push`                                           | Web Push protocol and encryption                                                            |
+| `apps/web/src/App.tsx`                                    | Authentication, navigation, workspace coordination and confirmations                        |
+| `Overview`, `SettingsPage`, `NewCourseDialog`             | Overview, preferences/account access and course creation                                    |
+| `CourseDetail`, `CourseProgressEditor`, `MaterialSummary` | Planning dates, material groups and aggregate counters                                      |
+| `apps/web/src/useWorkspace.tsx`                           | Automatic saves, realtime updates and recovery coordination                                 |
+| `apps/web/src/workspace-store.ts`                         | Durable pending edits, coalescing, acknowledgements and in-flight request identity          |
+| `apps/extension`                                          | Browser-session reading, local AI, manual sync and scheduled file monitoring                |
+| `apps/worker`                                             | Authenticated APIs, atomic database operations and notification delivery                    |
+| `supabase/migrations`                                     | Ordered additive schema history and ownership policies                                      |
 
-All calculations are pure functions in `packages/domain`; future Android/iOS clients can reuse the package without React or browser dependencies. Dates represent calendar dates in **Europe/Berlin**. UTC day numbers implement day arithmetic, so daylight-saving changes never create fractional-day drift.
-
-```text
-actual   = Σ(relevant item weight × completion) / Σ(relevant item weight)
-expected = clamp((today − start) / (deadline − start), 0, 1)
-days Δ   = (actual − expected) × (deadline − start)
-```
-
-Item weights inherit their category's weight unless overridden, including a valid override of zero. Only known relevant materials contribute. Exam deadline = exam date minus buffer days. Stay on Track has **one course deadline** = latest known relevant upload date plus a configurable offset (default 7 days).
-
-Empty or zero-weight workloads have no invented completion percentage. Missing dates and non-positive intervals have explicit states. Before the start, no day delta is reported. The deadline date is the last planning day; afterward unfinished work is **overdue**, with the original deadline and overdue day count retained. Completed work stays completed. Partially known upload dates produce a provisional-deadline warning. The detail view exposes the actual inputs and formula.
-
-## Structure
-
-| Directory         | Responsibility                                                                      |
-| ----------------- | ----------------------------------------------------------------------------------- |
-| `packages/domain` | Schemas, calendar dates, calculation engine, classification, import merge, protocol |
-| `packages/ilias`  | Isolated DOM adapter and URL parser, snapshot normalization                         |
-| `apps/web`        | Responsive UI, local persistence, Supabase auth and versioned cloud sync            |
-| `apps/extension`  | User-triggered browser-session extraction, bounded folder traversal, local exchange |
-| `supabase`        | Normalized PostgreSQL schema, RLS policies, atomic revision-checked RPCs            |
-| `tests`           | Calculation, import, parser, UI, SDK, database, and browser tests                   |
-
-Cloud saves are explicit; clean/empty workspaces can refresh incoming cloud changes automatically, while unsaved local edits are retained. Manual controls remain: **In Cloud speichern** and **Cloud laden**. It uses revision checks to reject overwriting concurrent cloud changes. Local guest and authenticated account workspaces are separate. To move guest data into an account, export a guest backup, sign in, import that backup, then upload it. Local data is not uploaded just because you sign in. Backups and cloud download require a visible replacement confirmation.
-
-Imports never remove missing source items and never overwrite completion, custom weights, category assignments, renamed categories, or explicit title/relevance/date overrides. Source metadata remains separate from editable fields. Repeat imports reuse stable source IDs. JSON imports are size-limited and schema-validated; source URLs are canonical, same-origin KIT links. React renders imported text without interpreting HTML.
-
-## Deployment and remaining verification
-
-See [deployment](docs/deployment.md), [ILIAS verification](docs/ilias-verification.md), and [protocol/security](docs/security.md). The project can run within Cloudflare Workers and Supabase free-tier quotas and uses no paid APIs. Provider quotas and email configuration still apply.
-
-Public KIT links were inspected; authenticated course layouts, pagination, and timestamp labels require your real-browser verification. A KIT REST API available to ordinary students was **not established**; the implementation uses your authorized browser session and observed links. No KIT passwords, session cookies, or authentication tokens are exported to the website or Supabase.
+Stored schemas, migration history, import compatibility and recovery paths are retained for existing workspaces. The old manual cloud save/load client and disconnected document/rules screens have been removed. Current cloud editing uses the field-change API; data-recovery controls stay separate from normal synchronization.

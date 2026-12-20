@@ -102,19 +102,19 @@ export async function pollFeeds(env: Env, fetcher: typeof fetch = fetch) {
       }
       const entries = parseFeed(new TextDecoder().decode(bytes));
       const course = z
-        .object({ title: z.string(), url: z.string(), selected: z.boolean() })
+        .object({ title: z.string(), url: z.string(), available: z.boolean() })
         .parse(
           result(
             await db
               .from('ilias_courses')
-              .select('title,url,selected')
+              .select('title,url,available')
               .eq('user_id', source.user_id)
               .eq('source_id', source.course_source_id)
               .single(),
           ),
         );
       let supportedEntries = 0;
-      if (course.selected) {
+      if (course.available) {
         const docs = entries.flatMap((entry) => {
           const identity = identifyLink(entry.url, KIT_ORIGIN);
           if (

@@ -16,28 +16,89 @@
       <span id="connection-state" class="badge">Einrichtung</span>
     </header>
     <main>
-      <button id="read-dashboard" class="primary" type="button" disabled>
+      <button id="read-dashboard" class="primary" type="button">
         <span class="button-icon" aria-hidden="true">↻</span>
         <span id="read-label">Dashboard lesen &amp; synchronisieren</span>
       </button>
       <p class="hint">
-        Liest deine Favoriten und die Materialien deiner ausgewählten Kurse.
+        Öffnet alle deine Favoriten-Kurse in einem Hilfstab und liest
+        Vorlesungsordner, Sitzungen und Dokumentlisten automatisch.
       </p>
+      <button id="check-files" class="secondary" type="button">
+        Jetzt auf neue Dateien prüfen
+      </button>
+      <p class="hint">
+        Prüft alle Dateien deiner Favoriten ohne KI. Die erste vollständige
+        Prüfung legt eine Ausgangsbasis an.
+      </p>
+      <p id="file-status" class="hint" role="status" aria-live="polite">
+        Noch keine Dateiprüfung.
+      </p>
+      <section
+        id="external-access"
+        hidden
+        aria-labelledby="external-access-heading"
+      >
+        <h2 id="external-access-heading">Verlinkte Kursseiten</h2>
+        <p class="hint">
+          Diese Websites wurden in deinen Kursen gefunden. Erlaube sie einmal,
+          damit die Dateiprüfung dort Unterseiten und Dokumentlinks lesen kann.
+        </p>
+        <ul id="external-sites"></ul>
+        <button id="allow-external" type="button" class="secondary">
+          Externe Kursseiten erlauben
+        </button>
+      </section>
       <p id="status" role="status" aria-live="polite" aria-atomic="true">
         Dashboard öffnen. Mit einem Klick alles aktualisieren.
       </p>
       <a id="app" class="app-link" target="_blank" rel="noopener"
         >Back on Track öffnen <span aria-hidden="true">↗</span></a
       >
+      <section class="model-panel" aria-labelledby="model-status-heading">
+        <h2 id="model-status-heading">Lokale Modelle</h2>
+        <dl class="model-state">
+          <div>
+            <dt>Ausgewählt</dt>
+            <dd id="local-ai-selected">Kein Modell</dd>
+          </div>
+          <div>
+            <dt>Gerade aktiv</dt>
+            <dd id="local-ai-current" role="status" aria-live="polite">
+              Kein Modell aktiv
+            </dd>
+          </div>
+        </dl>
+        <div id="local-ai-download" hidden>
+          <p id="local-ai-download-label" class="subtle"></p>
+          <progress
+            id="local-ai-download-progress"
+            max="1"
+            aria-labelledby="local-ai-download-label"
+          ></progress>
+        </div>
+        <h3>Auf diesem Gerät heruntergeladen</h3>
+        <p id="local-ai-cache-status" class="subtle" role="status">
+          Modelldownloads werden geprüft …
+        </p>
+        <ul id="local-ai-downloaded" class="model-list"></ul>
+        <button type="button" class="text-button" id="local-ai-cache-refresh">
+          Downloads aktualisieren
+        </button>
+        <p class="subtle">
+          Nach der Zuordnung wird das Modell entladen. Der Download bleibt für
+          den nächsten Lauf gespeichert.
+        </p>
+      </section>
       <details id="settings">
         <summary>Einstellungen</summary>
         <div class="settings-content">
           <section aria-labelledby="pair-heading">
             <h2 id="pair-heading">Verbindung</h2>
             <p class="hint">
-              In Back on Track → Import &amp; Backup diese ID eintragen, einen
-              Verbindungscode erstellen und hier einfügen. Dort einmalig deine
-              Kurse auswählen.
+              In Back on Track → ILIAS diese ID eintragen, einen Verbindungscode
+              erstellen und hier einfügen. Danach genügt ein Klick auf
+              Synchronisieren.
             </p>
             <label for="extension-id">Erweiterungs-ID</label
             ><code id="extension-id"></code>
@@ -48,46 +109,54 @@
           <section aria-labelledby="permissions-heading">
             <h2 id="permissions-heading">Berechtigungen</h2>
             <button id="allow-auto" type="button" class="secondary">
-              Automatische ILIAS-Prüfung erlauben
+              Tägliche Dateiprüfung aktivieren
             </button>
             <button id="allow-notifications" type="button" class="secondary">
               Desktop-Benachrichtigungen erlauben
             </button>
             <p class="hint">
-              Automatik zusätzlich in der Website aktivieren. Browser und
-              angemeldete ILIAS-Registerkarte müssen geöffnet sein.
+              Einmal aktivieren, dann einmal täglich ohne KI automatisch prüfen.
+              Der Browser muss geöffnet und deine ILIAS-Anmeldung gültig sein.
+              KI-Synchronisation startet ausschließlich manuell.
             </p>
           </section>
-          <details id="tools">
-            <summary>Importwerkzeuge</summary>
-            <div class="tools-content">
-              <button id="discover" type="button" class="secondary">
-                Nur Favoriten-Kurse entdecken
-              </button>
-              <button id="sync-now" type="button" class="secondary">
-                Nur ausgewählte Kurse synchronisieren
-              </button>
-              <label class="checkbox"
-                ><input type="checkbox" id="nested" /> Unterordner beim
-                manuellen Lesen einbeziehen</label
+          <section aria-labelledby="local-ai-heading">
+            <h2 id="local-ai-heading">Lokale KI · optional</h2>
+            <p class="hint">
+              Findet bei der Synchronisation zuerst die Materiallinks im Kurs.
+              Danach zählt der Parser die Inhalte ohne Lösungen. Die
+              Verarbeitung läuft auf diesem Gerät. Das Modell wird beim ersten
+              Einsatz heruntergeladen.
+            </p>
+            <form id="local-ai-form">
+              <label class="checkbox" for="local-ai-enabled"
+                ><input id="local-ai-enabled" type="checkbox" />Bei der
+                Synchronisation lokal zuordnen</label
               >
-              <button id="scan" type="button" class="secondary">
-                Aktuelle ILIAS-Seite manuell lesen
+              <label for="local-ai-model">Modell</label>
+              <select id="local-ai-model">
+                <option value="">Modell später auswählen</option>
+              </select>
+              <button type="submit" class="secondary" id="local-ai-save">
+                KI-Einstellung speichern
               </button>
-              <button id="download" type="button" class="secondary" disabled>
-                JSON exportieren
-              </button>
-              <button id="clear" type="button" class="text-button">
-                Lokale Importdaten löschen
-              </button>
-              <button id="reset-pause" type="button" class="secondary">
-                Alte/lokale Fehlerpause zurücksetzen
-              </button>
-              <p class="hint">
-                Pausen nach einer ILIAS-Antwort HTTP 429/503 bleiben bestehen.
-              </p>
-            </div>
-          </details>
+            </form>
+            <button type="button" class="secondary" id="local-ai-probe">
+              Gerät prüfen · ohne Modelldownload
+            </button>
+            <button type="button" class="text-button" id="local-ai-retry">
+              Materialquellen erneut prüfen
+            </button>
+            <p
+              class="hint"
+              id="local-ai-status"
+              role="status"
+              aria-live="polite"
+            >
+              Noch kein Modell ausgewählt. Normale Synchronisation ist
+              verfügbar.
+            </p>
+          </section>
           <button id="disconnect" type="button" class="text-button">
             Verbindung entfernen
           </button>

@@ -1,0 +1,170 @@
+import {
+  assistantTranscriptSchema,
+  type AssistantOutbound,
+} from '../../../packages/domain/src/assistant';
+import { COURSE_RESPONSE_TIMEOUT } from '../../../packages/domain/src/course-learning';
+import { accountAccessToken } from './api-transport';
+import {
+  AGENT_PROMPT,
+  agentResultSchema,
+  projectProposals,
+  type AgentContext,
+} from '../../../packages/domain/src/agent';
+import {
+  readPrepromptForSend,
+  recordAssistantRequest,
+} from './assistant-store';
+
+async function readReply(response: Response): Promise<unknown> {
+  const reply: unknown = await response.json().catch(() => null);
+  if (response.ok && reply) return reply;
+  if (reply && typeof reply === 'object' && 'error' in reply)
+    throw new Error(String(reply.error));
+  throw new Error('The assistant backend is unavailable.');
+}
+
+/** The agent model configured on the server, for the settings view. */
+export async function assistantModel(account: string, signal: AbortSignal) {
+  const token = await accountAccessToken(account);
+  const reply = await readReply(
+    await fetch('/api/assistant', {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    }),
+  );
+  return typeof reply === 'object' &&
+    reply &&
+    'model' in reply &&
+    typeof reply.model === 'string'
+    ? reply.model
+    : null;
+}
+export async function checkAssistant(account: string, signal: AbortSignal) {
+  const token = await accountAccessToken(account);
+  const reply = await readReply(
+    await fetch('/api/assistant', {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    }),
+  );
+  if (!(
+    typeof reply === 'object' &&
+    reply &&
+    'available' in reply &&
+    reply.available === true
+  ))
+    throw new Error('The assistant backend is unavailable.');
+}
+
+async function sendRecordedRequest(
+  account: string,
+  key: CryptoKey,
+  token: string,
+  request: AssistantOutbound,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const decryptForSend = await recordAssistantRequest(account, key, request);
+  signal.throwIfAborted();
+  const body = JSON.stringify(await decryptForSend());
+  signal.throwIfAborted();
+  const paths = {
+    question: '/api/assistant',
+    transcription: '/api/assistant/transcription',
+    speech: '/api/assistant/speech',
+    course: '/api/assistant/course',
+    agent: '/api/assistant/agent',
+  };
+  return fetch(paths[request.kind], {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body,
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(
+        (request.kind === 'course' || request.kind === 'agent'
+          ? COURSE_RESPONSE_TIMEOUT
+          : 60_000) + 5_000,
+      ),
+    ]),
+  });
+}
+
+export async function transcribeAssistantRecording(
+  account: string,
+  key: CryptoKey,
+  wav: string,
+  signal: AbortSignal,
+) {
+  const token = await accountAccessToken(account);
+  const result = await sendRecordedRequest(
+    account,
+    key,
+    token,
+    {
+      kind: 'transcription',
+      file: { data: wav, name: 'recording.wav', type: 'audio/wav' },
+    },
+    signal,
+  );
+  return assistantTranscriptSchema.parse(await readReply(result)).text;
+}
+
+export async function synthesizeAssistantReply(
+  account: string,
+  key: CryptoKey,
+  input: string,
+  signal: AbortSignal,
+) {
+  const token = await accountAccessToken(account);
+  const result = await sendRecordedRequest(
+    account,
+    key,
+    token,
+    { kind: 'speech', input },
+    signal,
+  );
+  if (!result.ok) await readReply(result);
+  if (!result.headers.get('content-type')?.startsWith('audio/'))
+    throw new Error('The assistant did not return playable audio.');
+  return result.blob();
+}
+
+export async function runAgent(
+  account: string,
+  key: CryptoKey,
+  task: string,
+  context: AgentContext,
+  signal: AbortSignal,
+) {
+  const token = await accountAccessToken(account);
+  signal.throwIfAborted();
+  const instructions = await readPrepromptForSend(account, key);
+  const response = await sendRecordedRequest(
+    account,
+    key,
+    token,
+    {
+      kind: 'agent',
+      system: AGENT_PROMPT,
+      instructions,
+      task,
+      context,
+      store: false,
+      max_tokens: 2_000,
+    },
+    signal,
+  );
+  const result = agentResultSchema.parse(await readReply(response));
+  return {
+    answer: result.answer,
+    proposals: projectProposals(result.proposals, context.project.memory),
+  };
+}

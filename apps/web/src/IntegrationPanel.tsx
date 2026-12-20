@@ -11,16 +11,18 @@ import {
 } from '../../../packages/domain/src/index';
 import { apiRequest, enablePush, pushSupport } from './push';
 import { cloud } from './persistence';
+import { useWorkspaceSnapshot } from './useWorkspace';
 import { Field, errorText, formData, str } from './ui';
+import { FileCheckPanel } from './FileCheckPanel';
 export function IntegrationPanel({
-  workspace,
   section = 'integration',
   onRefresh,
 }: {
   workspace: Workspace;
-  section?: 'integration' | 'notifications';
+  section?: 'integration' | 'notifications' | 'rules';
   onRefresh?: () => void;
 }) {
+  const { snapshot } = useWorkspaceSnapshot();
   const [status, setStatus] = useState<IntegrationStatus | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -40,10 +42,9 @@ export function IntegrationPanel({
     }
   }, []);
   useEffect(() => {
-    void reload();
-    const timer = setInterval(() => void reload(), 60000);
-    return () => clearInterval(timer);
-  }, [reload]);
+    if (snapshot?.integration) setStatus(snapshot.integration);
+    else void reload();
+  }, [snapshot?.integration, reload]);
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError('');
@@ -51,6 +52,7 @@ export function IntegrationPanel({
     try {
       await action();
       await reload();
+      onRefresh?.();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -80,9 +82,8 @@ export function IntegrationPanel({
             : 'Benachrichtigungen'}
         </h2>
         <p>
-          Für automatische Synchronisation und geräteübergreifende
-          Benachrichtigungen bitte anmelden. Das Workers-Backend und die neuen
-          Migrationen müssen bereitgestellt sein.
+          Melde dich in den Einstellungen an, um deine ILIAS-Favoriten und
+          Materialien automatisch zu übernehmen.
         </p>
         {error && (
           <div className="alert error" role="alert">
@@ -127,8 +128,8 @@ export function IntegrationPanel({
               ILIAS-Synchronisation
             </h2>
             <p>
-              Verbinde die Erweiterung einmalig. Sie synchronisiert nur
-              ausgewählte Kurse und erhält kein Supabase-Anmeldetoken.
+              Verbinde die Erweiterung einmalig. Sie synchronisiert nur alle
+              Kurse in deinen ILIAS-Favoriten.
             </p>
             <dl className="calculation-inputs">
               <div>
@@ -159,33 +160,11 @@ export function IntegrationPanel({
             {status.last_error && (
               <div className="alert warning">{status.last_error}</div>
             )}
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={status.settings.automatic}
-                disabled={busy}
-                onChange={(e) =>
-                  settings({ ...status.settings, automatic: e.target.checked })
-                }
-              />
-              Automatische Prüfung erlauben (Chrome und eine angemeldete
-              ILIAS-Registerkarte erforderlich)
-            </label>
-            <Field label="Prüfintervall (Minuten, mindestens 60)">
-              <input
-                type="number"
-                min={60}
-                max={1440}
-                defaultValue={status.settings.interval_minutes}
-                onBlur={(e) => {
-                  if (e.target.validity.valid)
-                    settings({
-                      ...status.settings,
-                      interval_minutes: Number(e.target.value),
-                    });
-                }}
-              />
-            </Field>
+            <p>
+              KI-Synchronisation startet nur manuell. Tägliche Prüfungen auf
+              neue Dateien kannst du unter Benachrichtigungen oder in der
+              Erweiterung aktivieren. Sie laufen ohne KI.
+            </p>
             <div className="button-row">
               <button
                 className="primary"
@@ -199,7 +178,7 @@ export function IntegrationPanel({
                       !chrome.runtime?.sendMessage
                     )
                       throw new Error(
-                        'Erweiterungs-ID unten eintragen und gekoppelte Erweiterung laden.',
+                        'Verbinde deine Erweiterung zuerst mit dem Formular unten.',
                       );
                     const nonce = crypto.randomUUID();
                     const response: unknown = await chrome.runtime.sendMessage(
@@ -207,6 +186,7 @@ export function IntegrationPanel({
                       {
                         kind: 'back-on-track/run-sync',
                         version: 2,
+                        accountId: (await cloud!.auth.getUser()).data.user?.id,
                         nonce,
                       },
                     );
@@ -217,16 +197,13 @@ export function IntegrationPanel({
                         checked.error ?? 'Synchronisation fehlgeschlagen',
                       );
                     setNotice(
-                      'Synchronisation abgeschlossen. Cloud-Daten können jetzt übernommen werden.',
+                      'Synchronisation abgeschlossen. Die Übersicht wird automatisch aktualisiert.',
                     );
                     onRefresh?.();
                   })
                 }
               >
                 Jetzt synchronisieren
-              </button>
-              <button className="secondary" onClick={onRefresh}>
-                Cloud-Daten übernehmen
               </button>
             </div>
             <form
@@ -314,119 +291,146 @@ export function IntegrationPanel({
               ))}
           </section>
           <section className="panel">
-            <h2>Kurse auswählen</h2>
+            <h2>Deine Favoriten</h2>
             <p>
-              Dashboard-Favoriten sind die Quelle der Kurserkennung. In der
-              Erweiterung zuerst „Favoriten-Kurse entdecken“ wählen. Unbekannte
-              Kurse bleiben ausgeschlossen, bis du sie auswählst. Bestehende
-              Kurse anhand ihrer Quelle oder manuell zuordnen.
+              Alle Favoriten werden gelesen. Entfernte Favoriten werden mit
+              ihrem Fortschritt archiviert.
             </p>
-            {status.courses.map((c) => (
-              <div className="sync-course" key={c.source_id}>
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={c.selected}
-                    disabled={busy}
-                    onChange={(e) =>
-                      saveCourse(c, { selected: e.target.checked })
-                    }
-                  />
-                  <strong>{c.title}</strong>
-                </label>
-                <small className="subtle">
-                  {c.source_id} ·{' '}
-                  {c.available
-                    ? 'Zuletzt erreichbar'
-                    : 'In letzter vollständiger Kursauswahl nicht erkannt; Daten bleiben erhalten'}
-                </small>
-                <div className="form-grid">
-                  <Field label="Back-on-Track-Kurs">
-                    <select
-                      value={c.course_id ?? ''}
-                      disabled={busy}
-                      onChange={(e) =>
-                        saveCourse(c, { course_id: e.target.value || null })
-                      }
-                    >
-                      <option value="">
-                        Automatisch anhand der Quell-ID / neuer Kurs
-                      </option>
-                      {workspace.courses.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={c.notify}
-                      disabled={busy}
-                      onChange={(e) =>
-                        saveCourse(c, { notify: e.target.checked })
-                      }
-                    />
-                    Benachrichtigungen für diesen Kurs
-                  </label>
-                </div>
-              </div>
-            ))}
-          </section>
-          <section className="panel">
-            <h2>Automatische Klassifikation</h2>
-            <p>
-              Erste passende Regel gewinnt. Titel, Ordnerpfad, Objektart und
-              Beschreibung werden geprüft. Unklare Treffer bleiben zur Prüfung
-              markiert. Gleiche Nummer und Aufgabenfamilie bündeln
-              zusammengehörige Dokumente.
-            </p>
-            <form
-              onSubmit={(e) => {
-                const d = formData(e);
-                try {
-                  const rules = z
-                    .array(syncRuleSchema)
-                    .max(100)
-                    .parse(JSON.parse(str(d, 'rules')));
-                  settings({ ...status.settings, rules });
-                } catch {
-                  setError(
-                    'Ungültige Regeln. Die unten beschriebenen Felder prüfen.',
-                  );
-                }
-              }}
-            >
-              <Field label="Regeln (JSON, Reihenfolge = Priorität)">
-                <textarea
-                  name="rules"
-                  rows={9}
-                  key={JSON.stringify(status.settings.rules)}
-                  defaultValue={JSON.stringify(status.settings.rules, null, 2)}
-                />
-              </Field>
-              <small>
-                Felder: contains, category, relevant, family, groupBy („number“
-                oder „document“), field („title“, „path“, „description“, „all“).
-              </small>
-              <div className="modal-actions">
-                <button className="secondary" disabled={busy}>
-                  Klassifikationsregeln speichern
-                </button>
-              </div>
-            </form>
+            {status.courses
+              .filter((c) => c.available)
+              .map((c) => (
+                <p key={c.source_id}>
+                  {c.course_id ? (
+                    <a href={`#course/${c.course_id}`}>{c.title}</a>
+                  ) : (
+                    c.title
+                  )}
+                </p>
+              ))}
+            {!status.courses.some((c) => c.available) && (
+              <p>
+                Noch keine Favoriten gelesen. Klicke nach dem Verbinden auf
+                „Jetzt synchronisieren“.
+              </p>
+            )}
           </section>
         </>
+      ) : section === 'rules' ? (
+        <section className="panel">
+          <h2>Materialien erkennen</h2>
+          <p>
+            Materialien zählen automatisch zur Planung. Optional kannst du
+            Wörter vorgeben, um sie zuzuordnen. Die erste passende Regel gilt.
+            Eigene Korrekturen bleiben erhalten.
+          </p>
+          {status.settings.rules.map((rule, index) => (
+            <div className="rule-row" key={index}>
+              <span>
+                „{rule.contains}“ → {rule.category}
+                {rule.relevant ? '' : ' · Ohne Planung'}
+              </span>
+              <button
+                className="text-button"
+                disabled={busy}
+                onClick={() =>
+                  settings({
+                    ...status.settings,
+                    rules: status.settings.rules.filter((_, i) => i !== index),
+                  })
+                }
+              >
+                Entfernen
+              </button>
+            </div>
+          ))}
+          <form
+            onSubmit={(e) => {
+              const d = formData(e);
+              const rule = syncRuleSchema.parse({
+                contains: str(d, 'contains'),
+                category: str(d, 'category'),
+                relevant: d.has('relevant'),
+                family: str(d, 'family'),
+                groupBy: str(d, 'group'),
+                field: str(d, 'field'),
+              });
+              settings({
+                ...status.settings,
+                rules: [rule, ...status.settings.rules],
+              });
+              e.currentTarget.reset();
+            }}
+          >
+            <div className="form-grid">
+              <Field label="Wort oder Teil des Namens">
+                <input
+                  name="contains"
+                  required
+                  maxLength={100}
+                  placeholder="z. B. Skript"
+                />
+              </Field>
+              <Field label="Kategorie">
+                <input
+                  name="category"
+                  required
+                  maxLength={100}
+                  placeholder="z. B. Vorlesung"
+                />
+              </Field>
+              <Field label="Suchen in">
+                <select name="field">
+                  <option value="all">Name, Ordner und Beschreibung</option>
+                  <option value="title">Nur Name</option>
+                  <option value="path">Nur Ordner</option>
+                  <option value="description">Nur Beschreibung</option>
+                </select>
+              </Field>
+              <Field label="Art des Materials">
+                <select name="family">
+                  <option value="lecture">Vorlesung</option>
+                  <option value="exercise">Übung und Lösung</option>
+                  <option value="tutorial">Tutorium</option>
+                  <option value="material">Sonstiges Material</option>
+                  <option value="admin">Organisation</option>
+                </select>
+              </Field>
+              <Field label="Lernaufgaben bilden">
+                <select name="group">
+                  <option value="document">Eine pro Dokument</option>
+                  <option value="number">Gleiche Nummer zusammenfassen</option>
+                </select>
+              </Field>
+            </div>
+            <label className="checkbox-label">
+              <input type="checkbox" name="relevant" defaultChecked />
+              In der Planung berücksichtigen
+            </label>
+            <button className="secondary" disabled={busy}>
+              Regel hinzufügen und anwenden
+            </button>
+          </form>
+        </section>
       ) : (
         <>
           <div className="page-heading">
             <div>
               <div className="eyebrow">BACK ON TRACK</div>
               <h1>Benachrichtigungen</h1>
-              <p>Neue Materialien, auf deinen Geräten.</p>
+              <p>Neue Dateien, auf deinen Geräten.</p>
+              <p>
+                Neue Materialien werden erkannt, solange dein Browser geöffnet
+                und deine ILIAS-Anmeldung gültig ist.
+              </p>
             </div>
           </div>
+          <FileCheckPanel
+            status={status}
+            onRefresh={() => {
+              void reload();
+              onRefresh?.();
+            }}
+          />
           <section className="panel">
             <h2>
               <Bell size={20} />
@@ -495,7 +499,7 @@ export function IntegrationPanel({
             </p>
             {!status.pushConfigured && (
               <div className="alert warning">
-                Push-Backend benötigt die serverseitigen VAPID-Schlüssel.
+                Telefon-Benachrichtigungen sind noch nicht verfügbar.
               </div>
             )}
             {support.needsHomeScreen && (
@@ -536,9 +540,7 @@ export function IntegrationPanel({
                   onClick={() =>
                     void run(async () => {
                       await apiRequest('/api/notifications/test', 'POST', {});
-                      setNotice(
-                        'Testnachricht in die Zustellwarteschlange aufgenommen.',
-                      );
+                      setNotice('Testnachricht wird gesendet.');
                     })
                   }
                 >
@@ -582,23 +584,10 @@ export function IntegrationPanel({
           </section>
           <section className="panel">
             <h2>Benachrichtigungsverlauf</h2>
-            {(status.deliveries ?? []).length > 0 && (
-              <details>
-                <summary>Push-Zustellstatus</summary>
-                {(status.deliveries ?? []).map((d) => (
-                  <p key={d.id}>
-                    {status.devices.find((v) => v.id === d.device_id)?.label ??
-                      'Gerät'}
-                    : {d.status} · Versuch {d.attempts}
-                    {d.last_status ? ` · HTTP ${d.last_status}` : ''}
-                    {d.last_error ? ` · ${d.last_error}` : ''}
-                  </p>
-                ))}
-              </details>
-            )}
             <p>
-              Beim ersten Import wird eine Ausgangsbasis angelegt. Bereits
-              bekannte Dokumente lösen keine neue Benachrichtigung aus.
+              Bei der ersten vollständigen Dateiprüfung wird eine Ausgangsbasis
+              angelegt. Bereits bekannte Dokumente lösen keine neue
+              Benachrichtigung aus.
             </p>
             {status.events.length ? (
               status.events.map((event) => (
@@ -632,105 +621,24 @@ export function IntegrationPanel({
           </section>
         </>
       )}
-      <section className="panel">
-        <h2>Entdeckung bei ausgeschaltetem Computer</h2>
-        <p>
-          {status.feeds.some(
-            (f) => f.enabled && f.last_success_at && !f.last_error,
-          )
-            ? 'Autorisierter Feed wurde erfolgreich gelesen. Nur im Feed veröffentlichte Materiallinks werden unabhängig vom Browser geprüft.'
-            : 'Kein erfolgreich geprüfter, unabhängiger Feed eingerichtet. Die Erweiterung entdeckt neue Materialien nur mit laufendem Chrome und erreichbarer ILIAS-Sitzung.'}
-        </p>
-        <p>
-          Feed-Quellen werden höchstens stündlich geprüft. Ein erreichbarer Feed
-          garantiert nicht, dass der Kurs alle Dateiänderungen darüber
-          veröffentlicht. Verifiziere dies mit einem echten neuen Upload.
-        </p>
-        {status.feeds.map((f) => (
-          <div className="history-row" key={f.id}>
-            <div>
-              <strong>
-                {
-                  status.courses.find((c) => c.source_id === f.course_source_id)
-                    ?.title
-                }
-              </strong>
-              <small>
-                {f.last_success_at
-                  ? `Feed zuletzt erfolgreich: ${new Date(f.last_success_at).toLocaleString()}`
-                  : 'Feed noch nicht erfolgreich geprüft'}
-              </small>
-              {f.last_error && <p className="negative">{f.last_error}</p>}
-            </div>
-            <button
-              className="text-button"
-              onClick={() =>
-                void run(async () => {
-                  await apiRequest('/api/feeds', 'DELETE', { id: f.id });
-                })
-              }
-            >
-              Feed entfernen
-            </button>
-          </div>
-        ))}
-        {section === 'integration' && (
-          <form
-            onSubmit={(e) => {
-              const d = formData(e);
-              const form = e.currentTarget;
-              void run(async () => {
-                await apiRequest('/api/feeds', 'POST', {
-                  courseSourceId: str(d, 'course'),
-                  url: str(d, 'url'),
-                  consent: true,
-                });
-                form.reset();
-                setNotice(
-                  'Feed sicher gespeichert. Status nach der Prüfung aktualisieren.',
-                );
-              });
-            }}
-          >
-            <div className="form-grid">
-              <Field label="Ausgewählter Kurs">
-                <select name="course" required>
-                  {status.courses
-                    .filter((c) => c.selected)
-                    .map((c) => (
-                      <option key={c.source_id} value={c.source_id}>
-                        {c.title}
-                      </option>
-                    ))}
-                </select>
-              </Field>
-              <Field label="Von ILIAS bereitgestellte Feed-URL">
+      {section === 'notifications' && (
+        <section className="panel">
+          <h2>Kurse mit Benachrichtigungen</h2>
+          {status.courses
+            .filter((c) => c.available)
+            .map((c) => (
+              <label className="checkbox-label" key={c.source_id}>
                 <input
-                  name="url"
-                  type="url"
-                  required
-                  autoComplete="off"
-                  placeholder="https://ilias.studium.kit.edu/feed.php?..."
+                  type="checkbox"
+                  checked={c.notify}
+                  disabled={busy}
+                  onChange={(e) => saveCourse(c, { notify: e.target.checked })}
                 />
-              </Field>
-            </div>
-            <label className="checkbox-label">
-              <input type="checkbox" required />
-              Ich erlaube dem Server, ausschließlich diesen Feed ohne
-              KIT-Passwort oder Sitzungscookies regelmäßig abzurufen. Die URL
-              wird verschlüsselt gespeichert.
-            </label>
-            <div className="modal-actions">
-              <button
-                className="secondary"
-                disabled={busy || !status.feedConfigured}
-              >
-                Autorisierten Feed verbinden
-              </button>
-            </div>
-          </form>
-        )}
-      </section>
+                {c.title}
+              </label>
+            ))}
+        </section>
+      )}
     </>
   );
 }

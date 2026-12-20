@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { externalInventoryUrl } from '../../../packages/domain/src/inventory-address';
 const worker = self as unknown as ServiceWorkerGlobalScope;
 interface PushPayload {
   version: 1;
@@ -7,6 +8,7 @@ interface PushPayload {
   body: string;
   url: string;
   tag: string;
+  documentSourceId?: string;
 }
 export function safePushPayload(
   raw: unknown,
@@ -30,6 +32,10 @@ export function safePushPayload(
     if (u.username || u.password) return null;
     if (
       u.origin !== origin &&
+      !(
+        externalInventoryUrl(u.href) === u.href &&
+        p.documentSourceId === 'web:' + u.href
+      ) &&
       !/^https:\/\/ilias\.studium\.kit\.edu\/(?:goto\.php\/[a-z]+\/\d+)?$/.test(
         u.href,
       )
@@ -41,6 +47,9 @@ export function safePushPayload(
       title: p.title,
       body: p.body,
       url: u.href,
+      ...(typeof p.documentSourceId === 'string'
+        ? { documentSourceId: p.documentSourceId }
+        : {}),
       tag: `bot:${p.eventId}`,
     };
   } catch {
@@ -114,7 +123,13 @@ worker.addEventListener('push', (event) => {
           tag: payload.tag,
           icon: '/icons/icon-192.png',
           badge: '/icons/icon-192.png',
-          data: { url: payload.url, eventId: payload.eventId },
+          data: {
+            url: payload.url,
+            eventId: payload.eventId,
+            ...(payload.documentSourceId
+              ? { documentSourceId: payload.documentSourceId }
+              : {}),
+          },
         });
     })(),
   );
@@ -123,7 +138,8 @@ worker.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(
     (async () => {
-      const raw = event.notification.data as { url?: unknown } | undefined;
+      const raw = event.notification.data as
+        { url?: unknown; documentSourceId?: unknown } | undefined;
       if (typeof raw?.url !== 'string') return;
       const safe = safePushPayload(
         {
@@ -132,6 +148,7 @@ worker.addEventListener('notificationclick', (event) => {
           title: '',
           body: '',
           url: raw.url,
+          documentSourceId: raw.documentSourceId,
         },
         worker.location.origin,
       );

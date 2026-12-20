@@ -1,0 +1,17 @@
+{
+  "favourites": [
+    { "id": "kit:crs:100", "title": "Replace with a known favourite course" }
+  ],
+  "pages": [
+    {
+      "url": "https://ilias.studium.kit.edu/goto.php/crs/100",
+      "documents": [
+        {
+          "id": "kit:file:200",
+          "title": "Replace with a known document.pdf",
+          "uploadedOn": null
+        }
+      ]
+    }
+  ]
+}

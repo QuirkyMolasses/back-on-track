@@ -10,3 +10,6 @@ coverage
 
 supabase/.temp
 .wrangler
+
+.test-artifacts/
+.test-auth/

@@ -12,7 +12,9 @@ export default defineConfig({
         server.middlewares.use('/sw.js', async (_request, response) => {
           try {
             const source = await readFile(
-              new URL('./dist/sw.js', import.meta.url),
+              process.env.BOT_E2E_BUILD === '1'
+                ? new URL('../../.test-artifacts/sw.js', import.meta.url)
+                : new URL('./dist/sw.js', import.meta.url),
             );
             response.setHeader(
               'Content-Type',

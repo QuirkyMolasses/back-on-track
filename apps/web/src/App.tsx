@@ -1,63 +1,72 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   Bell,
-  ArrowRight,
-  ArrowUpRight,
-  BookOpen,
+  Dumbbell,
+  ChartNoAxesCombined,
+  Timer,
   CalendarDays,
-  Check,
-  ChevronRight,
-  Cloud,
-  Download,
-  FileText,
+  CalendarCheck,
   Flag,
-  FolderSync,
+  FolderKanban,
   LayoutDashboard,
-  Leaf,
-  LogOut,
+  MessageCircle,
   Moon,
   Plus,
   Settings,
   Sun,
-  Upload,
   X,
 } from 'lucide-react';
 import {
   calculateProgress,
-  createCourse,
   todayInBerlin,
-  workspaceSchema,
+  examBufferPaces,
+  weightedPace,
+  habitProgramBuffer,
   type Course,
-  type Workspace,
+  type WorkspaceConflict,
 } from '../../../packages/domain/src/index';
-import {
-  cloud,
-  loadCloud,
-  loadLocal,
-  saveCloud,
-  saveLocal,
-} from './persistence';
+import { cloud } from './persistence';
+import { useWorkspace, WorkspaceContext } from './useWorkspace';
 import { translator } from './i18n';
 import { CourseDetail } from './CourseDetail';
-import { ImportPage } from './ImportPage';
-import { RulesEditor } from './RulesEditor';
+import { Overview } from './Overview';
+import { ProjectsPage } from './ProjectsPage';
+import { StatisticsPage } from './StatisticsPage';
+import { FitnessPage } from './FitnessPage';
+import { useFitness } from './useFitness';
+import { PomodoroProvider } from './usePomodoro';
+import { PomodoroPage, PomodoroMini } from './PomodoroPage';
+import { HabitsPage } from './HabitsPage';
+import { useHabits } from './useHabits';
+import { readBufferScenario } from './BufferComparison';
+import { SettingsPage } from './SettingsPage';
+import { AssistantPage } from './AssistantPage';
+import { NewCourseDialog } from './NewCourseDialog';
+import { ExamProgram } from './ExamProgram';
 import { IntegrationPanel } from './IntegrationPanel';
-import {
-  Modal,
-  Field,
-  ProgressBars,
-  ProgressLabel,
-  Stat,
-  colors,
-  errorText,
-  formatDate,
-  formData,
-  str,
-  nullable,
-  type Update,
-  type Confirm,
-} from './ui';
+import { Modal, colors, errorText, type Confirm } from './ui';
+import { PrivateVaultGate } from './PrivateVault';
+import { AccessGate } from './AccessGate';
+import { forgetAllDeviceKeys } from './device-key-store';
+
+const hashPages = [
+  'fitness',
+  'projects',
+  'exams',
+  'statistics',
+  'pomodoro',
+  'habits',
+  'assistant',
+  'settings',
+] as const;
+type Page = (typeof hashPages)[number] | 'overview' | 'notifications';
+
+function pageFromHash(hash: string) {
+  if (hash === '#settings/ilias' || hash === '#imports') return 'settings';
+  return hashPages.find((page) => hash === `#${page}`);
+}
+
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(
     cloud ? undefined : null,
@@ -65,19 +74,37 @@ export function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   useEffect(() => {
     if (!cloud) return;
-    const { data } = cloud.auth.onAuthStateChange((_event, session) =>
-      setUser(session?.user ?? null),
-    );
-    void cloud.auth.getSession().then(({ data, error }) => {
-      if (error) setAuthError(error.message);
-      setUser(data.session?.user ?? null);
+    const { data } = cloud.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') void forgetAllDeviceKeys().catch(() => {});
+      setUser(session?.user ?? null);
     });
+    void cloud.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (error) setAuthError(error.message);
+        setUser(data.session?.user ?? null);
+      })
+      .catch((error: unknown) => {
+        // Never leave the app on the loading screen: continue signed out.
+        setAuthError(error instanceof Error ? error.message : String(error));
+        setUser((current) => (current === undefined ? null : current));
+      });
     return () => data.subscription.unsubscribe();
   }, []);
   if (user === undefined)
     return <main className="fatal">Back on Track · Lädt …</main>;
   return (
-    <WorkspaceApp key={user?.id ?? 'local'} user={user} authError={authError} />
+    <AccessGate
+      key={user?.id ?? 'local'}
+      user={user}
+      t={translator(navigator.language.startsWith('de') ? 'de' : 'en')}
+    >
+      <PrivateVaultGate key={user?.id ?? 'local'} user={user}>
+        <PomodoroProvider key={user?.id ?? 'local'} account={user?.id}>
+          <WorkspaceApp user={user} authError={authError} />
+        </PomodoroProvider>
+      </PrivateVaultGate>
+    </AccessGate>
   );
 }
 function WorkspaceApp({
@@ -87,14 +114,12 @@ function WorkspaceApp({
   user: User | null;
   authError: string | null;
 }) {
-  const storageKey = `back-on-track:v1:${user?.id ?? 'local'}`;
-  const [initial] = useState(() => loadLocal(storageKey));
-  const [workspace, setWorkspace] = useState(initial.workspace);
-  const [error, setError] = useState<string | null>(initial.error ?? authError);
-  const [blocked, setBlocked] = useState(Boolean(initial.error));
-  const [page, setPage] = useState<
-    'overview' | 'imports' | 'settings' | 'notifications'
-  >('overview');
+  const sync = useWorkspace(user?.id);
+  const { workspace, update, snapshot } = sync;
+  const [error, setError] = useState<string | null>(authError);
+  const [page, setPage] = useState<Page>(
+    () => pageFromHash(location.hash) ?? 'overview',
+  );
   const [selected, setSelected] = useState<string | null>(
     location.hash.startsWith('#course/') ? location.hash.slice(8) : null,
   );
@@ -103,11 +128,6 @@ function WorkspaceApp({
     text: string;
     action: () => void;
   } | null>(null);
-  const [revision, setRevision] = useState(0);
-  const syncedSignature = useRef<string | null>(null);
-  const knownRevision = useRef(0);
-  const currentWorkspace = useRef(workspace);
-  currentWorkspace.current = workspace;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const t = translator(workspace.preferences.locale);
@@ -116,30 +136,6 @@ function WorkspaceApp({
     (workspace.preferences.theme === 'system' &&
       window.matchMedia('(prefers-color-scheme: dark)').matches);
   const confirm: Confirm = (text, action) => setConfirmation({ text, action });
-  const update: Update = (next) => {
-    try {
-      const validated = workspaceSchema.parse(next);
-      if (blocked)
-        throw new Error(initial.error ?? 'Importiere ein gültiges Backup.');
-      saveLocal(storageKey, validated);
-      setWorkspace(validated);
-      setError(null);
-      setNotice('');
-    } catch (e) {
-      setError(errorText(e));
-    }
-  };
-  const replace: Update = (next) => {
-    try {
-      const valid = workspaceSchema.parse(next);
-      saveLocal(storageKey, valid);
-      setWorkspace(valid);
-      setBlocked(false);
-      setError(null);
-    } catch (e) {
-      setError(errorText(e));
-    }
-  };
   const updateCourse = (course: Course) =>
     update({
       ...workspace,
@@ -160,10 +156,18 @@ function WorkspaceApp({
     return () => media.removeEventListener('change', apply);
   }, [workspace.preferences.theme, workspace.preferences.locale]);
   useEffect(() => {
-    const listener = () =>
+    const listener = () => {
       setSelected(
         location.hash.startsWith('#course/') ? location.hash.slice(8) : null,
       );
+      setPage(
+        (previous) =>
+          pageFromHash(location.hash) ??
+          (location.hash === '' && previous !== 'notifications'
+            ? 'overview'
+            : previous),
+      );
+    };
     window.addEventListener('hashchange', listener);
     return () => window.removeEventListener('hashchange', listener);
   }, []);
@@ -172,13 +176,32 @@ function WorkspaceApp({
     const timer = setInterval(() => setToday(todayInBerlin()), 60000);
     return () => clearInterval(timer);
   }, []);
+  const habits = useHabits(today, user?.id);
+  const fitness = useFitness(user?.id);
+  const [legacyProgram] = useState(() =>
+    readBufferScenario('back-on-track:overview-buffer:v1'),
+  );
+  const overviewProgram = habits.snapshot.program ?? legacyProgram;
+  useEffect(() => {
+    if (habits.ready && !habits.snapshot.program)
+      void habits.change({ type: 'program', program: legacyProgram }, true);
+  }, [habits.ready, habits.snapshot.program, legacyProgram]); // eslint-disable-line react-hooks/exhaustive-deps
+  const overviewDays = weightedPace(
+    examBufferPaces(
+      workspace.courses,
+      today,
+      habitProgramBuffer(overviewProgram),
+      snapshot?.documents,
+    ).rows,
+  ).days;
+  const behind = overviewDays !== null && overviewDays < -1e-9;
   const openCourse = (id: string) => {
     setSelected(id);
     location.hash = `course/${id}`;
   };
-  const navigate = (next: typeof page) => {
+  const navigate = (next: Page) => {
     setSelected(null);
-    location.hash = '';
+    location.hash = next === 'overview' || next === 'notifications' ? '' : next;
     setPage(next);
   };
   const selectedCourse = workspace.courses.find((c) => c.id === selected);
@@ -193,619 +216,506 @@ function WorkspaceApp({
       setBusy(false);
     }
   }
-  const cloudSave = () =>
-    void run(async () => {
-      const r = await saveCloud(workspace, revision);
-      setRevision(r);
-      knownRevision.current = r;
-      syncedSignature.current = JSON.stringify(workspace);
-      setNotice(t('cloudSuccess'));
-    });
-  const cloudLoad = () =>
-    void run(async () => {
-      const remote = await loadCloud();
-      if (!remote.workspace) {
-        setRevision(remote.revision);
-        knownRevision.current = remote.revision;
-        setNotice('Cloud ist leer. Du kannst deinen lokalen Stand hochladen.');
-        return;
+  const conflictValue = (conflict: WorkspaceConflict, value: unknown) => {
+    if (value === null || value === undefined) return 'Entfernen';
+    if (typeof value === 'boolean') return value ? 'Ja' : 'Nein';
+    if (conflict.path.at(-1) === 'completion' && typeof value === 'number')
+      return `${Math.round(value * 100)} %`;
+    if (typeof value === 'object') {
+      const entity = value as {
+        name?: string;
+        title?: string;
+        id?: string;
+        kind?: string;
+        weight?: number;
+        startDate?: string;
+        deadline?: string | null;
+      };
+      if (conflict.path[0] === 'projects' && conflict.path[2] === 'dates')
+        return `${entity.startDate} · ${entity.deadline ?? t('projectNoDeadline')}`;
+      if (conflict.path[0] === 'projects' && conflict.path[2] === 'links') {
+        const items =
+          entity.kind === 'project' ? workspace.projects : workspace.processes;
+        const target = items?.find((item) => item.id === entity.id);
+        return `${target?.name ?? t('projectLinkTarget')} · ${t('weight')} ${entity.weight}`;
       }
-      confirm(t('replaceBackup'), () => {
-        replace(remote.workspace!);
-        setRevision(remote.revision);
-        knownRevision.current = remote.revision;
-        syncedSignature.current = JSON.stringify(remote.workspace);
-        setNotice(t('cloudSuccess'));
-      });
-    });
-  useEffect(() => {
-    if (!user || !cloud) return;
-    let cancelled = false;
-    async function poll() {
-      try {
-        const remote = await loadCloud();
-        if (
-          cancelled ||
-          !remote.workspace ||
-          remote.revision === knownRevision.current
-        )
-          return;
-        const local = currentWorkspace.current;
-        const signature = JSON.stringify(local);
-        const remoteSignature = JSON.stringify(remote.workspace);
-        if (
-          syncedSignature.current === signature ||
-          signature === remoteSignature ||
-          (local.courses.length === 0 && local.history.length === 0)
-        ) {
-          saveLocal(storageKey, remote.workspace);
-          setWorkspace(remote.workspace);
-          setRevision(remote.revision);
-          knownRevision.current = remote.revision;
-          syncedSignature.current = remoteSignature;
-        } else
-          setNotice(
-            'Neue Cloud-Daten verfügbar. Ungespeicherte lokale Änderungen bleiben erhalten; Cloud laden oder zuerst ein Backup sichern.',
-          );
-      } catch {
-        /* An explicit cloud action still displays detailed connection errors. Local editing remains available. */
-      }
+      return entity.name ?? entity.title ?? 'Gespeicherten Eintrag behalten';
     }
-    void poll();
-    const timer = setInterval(() => void poll(), 60000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [user, storageKey]);
-  const completed = workspace.courses.filter(
-    (c) => calculateProgress(c, today).status === 'completed',
-  ).length;
+    return String(value);
+  };
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <a
-          className="brand"
-          href="#"
-          onClick={() => navigate('overview')}
-          aria-label="Back on Track"
-        >
-          <span className="brand-mark">
-            <Flag size={21} />
-          </span>
-          <span>
-            back on track<span className="brand-dot">.</span>
-          </span>
-        </a>
-        <div className="workspace-label">{t('workspace')}</div>
-        <nav aria-label="Hauptnavigation">
-          <button
-            className={
-              !selected && page === 'notifications'
-                ? 'nav-item selected'
-                : 'nav-item'
-            }
-            onClick={() => navigate('notifications')}
-          >
-            <Bell size={18} />
-            {t('notifications')}
-          </button>
-          <button
-            className={
-              !selected && page === 'overview'
-                ? 'nav-item selected'
-                : 'nav-item'
-            }
+    <WorkspaceContext.Provider value={{ snapshot, refresh: sync.refresh }}>
+      <div className="app-shell">
+        <aside className="sidebar">
+          <a
+            className="brand"
+            href="#"
             onClick={() => navigate('overview')}
+            aria-label="Back on Track"
           >
-            <LayoutDashboard size={18} />
-            {t('overview')}
-          </button>
-          <button
-            className={
-              !selected && page === 'imports' ? 'nav-item selected' : 'nav-item'
-            }
-            onClick={() => navigate('imports')}
-          >
-            <FolderSync size={18} />
-            {t('imports')}
-          </button>
-          <button
-            className={
-              !selected && page === 'settings'
-                ? 'nav-item selected'
-                : 'nav-item'
-            }
-            onClick={() => navigate('settings')}
-          >
-            <Settings size={18} />
-            {t('settings')}
-          </button>
-        </nav>
-        <div className="sidebar-course-heading">
-          <span>{t('courses')}</span>
-          <button
-            className="icon-button"
-            aria-label={t('newCourse')}
-            onClick={() => setNewCourse(true)}
-          >
-            <Plus size={16} />
-          </button>
-        </div>
-        <div className="sidebar-courses">
-          {workspace.courses.map((c, i) => (
-            <button
-              key={c.id}
-              className={`course-link ${selected === c.id ? 'current' : ''}`}
-              onClick={() => openCourse(c.id)}
-            >
-              <span
-                className="course-dot"
-                style={{ background: colors[i % colors.length] }}
-              />
-              <span>{c.name}</span>
-            </button>
-          ))}
-        </div>
-        <div className="sidebar-bottom">
-          <div className="note">
-            <Leaf size={22} />
-            <strong>{t('studyNote')}</strong>
-            <p>{t('studyNoteText')}</p>
-          </div>
-          <button className="account" onClick={() => navigate('settings')}>
-            <span className="avatar">
-              {user?.email?.[0]?.toUpperCase() ?? 'B'}
+            <span className="brand-mark">
+              <Flag size={21} />
             </span>
             <span>
-              <strong>{user?.email ?? 'Back on Track'}</strong>
-              <small>{user ? t('cloud') : t('localOnly')}</small>
+              back on track<span className="brand-dot">.</span>
             </span>
-            <Settings size={15} />
-          </button>
-        </div>
-      </aside>
-      <div className="main-shell">
-        <header className="topbar">
-          <div className="breadcrumb-text">
-            {t('workspace')}
-            <ChevronRight size={13} />
-            <span>{selectedCourse?.name ?? t(page)}</span>
-          </div>
-          <div className="topbar-right">
-            <span className="saved-status">
-              <span />
-              {t('local')}
-            </span>
+          </a>
+          <nav aria-label="Hauptnavigation">
+            <button
+              className={
+                !selected && page === 'overview'
+                  ? 'nav-item selected'
+                  : 'nav-item'
+              }
+              onClick={() => navigate('overview')}
+            >
+              <LayoutDashboard size={18} />
+              <span className="nav-label">{t('overview')}</span>
+            </button>
+            <button
+              className={
+                !selected && page === 'projects'
+                  ? 'nav-item selected'
+                  : 'nav-item'
+              }
+              aria-current={
+                !selected && page === 'projects' ? 'page' : undefined
+              }
+              aria-label={t('projects')}
+              onClick={() => navigate('projects')}
+            >
+              <FolderKanban size={18} />
+              <span className="nav-label">{t('projects')}</span>
+            </button>
+            <button
+              className={
+                !selected && page === 'exams' ? 'nav-item selected' : 'nav-item'
+              }
+              onClick={() => navigate('exams')}
+            >
+              <CalendarDays size={18} />
+              <span className="nav-label">{t('exams')}</span>
+            </button>
+            <button
+              className={
+                !selected && page === 'statistics'
+                  ? 'nav-item selected'
+                  : 'nav-item'
+              }
+              onClick={() => navigate('statistics')}
+            >
+              <ChartNoAxesCombined size={18} />
+              <span className="nav-label">{t('statistics')}</span>
+            </button>
+            <button
+              className={
+                !selected && page === 'pomodoro'
+                  ? 'nav-item selected'
+                  : 'nav-item'
+              }
+              onClick={() => navigate('pomodoro')}
+            >
+              <Timer size={18} />
+              <span className="nav-label">Pomodoro</span>
+            </button>
+            <button
+              className={
+                !selected && page === 'habits'
+                  ? 'nav-item selected'
+                  : 'nav-item'
+              }
+              onClick={() => navigate('habits')}
+            >
+              <CalendarCheck size={18} />
+              <span className="nav-label">{t('habits')}</span>
+            </button>
+            <button
+              className={
+                !selected && page === 'fitness'
+                  ? 'nav-item selected'
+                  : 'nav-item'
+              }
+              onClick={() => navigate('fitness')}
+            >
+              <Dumbbell size={18} />
+              <span className="nav-label">Fitness</span>
+            </button>
+            <button
+              className={
+                !selected && page === 'assistant'
+                  ? 'nav-item selected'
+                  : 'nav-item'
+              }
+              aria-current={
+                !selected && page === 'assistant' ? 'page' : undefined
+              }
+              aria-label={t('assistant')}
+              onClick={() => navigate('assistant')}
+            >
+              <MessageCircle size={18} />
+              <span className="nav-label">{t('assistant')}</span>
+            </button>
+            <button
+              className={
+                !selected && page === 'notifications'
+                  ? 'nav-item selected'
+                  : 'nav-item'
+              }
+              onClick={() => navigate('notifications')}
+            >
+              <Bell size={18} />
+              <span className="nav-label">{t('notifications')}</span>
+            </button>
+            <button
+              className={
+                !selected && page === 'settings'
+                  ? 'nav-item selected'
+                  : 'nav-item'
+              }
+              onClick={() => navigate('settings')}
+            >
+              <Settings size={18} />
+              <span className="nav-label">{t('settings')}</span>
+            </button>
+          </nav>
+          <div className="sidebar-course-heading">
+            <span>{t('courses')}</span>
             <button
               className="icon-button"
-              aria-label={t('theme')}
-              onClick={() =>
-                update({
-                  ...workspace,
-                  preferences: {
-                    ...workspace.preferences,
-                    theme: isDark ? 'light' : 'dark',
-                  },
-                })
-              }
+              aria-label={t('newCourse')}
+              onClick={() => setNewCourse(true)}
             >
-              {isDark ? <Sun size={18} /> : <Moon size={18} />}
+              <Plus size={16} />
             </button>
           </div>
-        </header>
-        <main>
-          {error && (
-            <div className="alert error" role="alert">
-              {error}
+          <div className="sidebar-courses">
+            {workspace.courses.map((c, i) => (
+              <button
+                key={c.id}
+                className={`course-link ${selected === c.id ? 'current' : ''}`}
+                onClick={() => openCourse(c.id)}
+              >
+                <span
+                  className="course-dot"
+                  style={{ background: colors[i % colors.length] }}
+                />
+                <span>{c.name}</span>
+              </button>
+            ))}
+          </div>
+          <div className="sidebar-bottom">
+            <button className="account" onClick={() => navigate('settings')}>
+              <span className="avatar">
+                {user?.email?.[0]?.toUpperCase() ?? 'B'}
+              </span>
+              <span>
+                <strong>{user?.email ?? 'Back on Track'}</strong>
+                <small>{user ? t('cloud') : t('localOnly')}</small>
+              </span>
+              <Settings size={15} />
+            </button>
+          </div>
+        </aside>
+        <div className="main-shell">
+          <header className="topbar">
+            <div className="breadcrumb-text">
+              <span>{selectedCourse?.name ?? t(page)}</span>
+            </div>
+            <div className="topbar-right">
+              <PomodoroMini t={t} />
+              <span className="saved-status" role="status" aria-live="polite">
+                <span />
+                {sync.status}
+              </span>
               <button
                 className="icon-button"
-                aria-label={t('close')}
-                onClick={() => setError(null)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-          )}
-          {notice && (
-            <div className="alert success" role="status">
-              {notice}
-            </div>
-          )}
-          {selected && !selectedCourse ? (
-            <div className="empty-state">
-              <h1>Kurs nicht gefunden</h1>
-              <button onClick={() => navigate('overview')}>{t('back')}</button>
-            </div>
-          ) : selectedCourse ? (
-            <CourseDetail
-              course={selectedCourse}
-              update={updateCourse}
-              today={today}
-              t={t}
-              locale={workspace.preferences.locale}
-              confirm={confirm}
-              onBack={() => navigate('overview')}
-              onDelete={() =>
-                confirm(t('deleteCourse'), () => {
+                aria-label={t('theme')}
+                onClick={() =>
                   update({
                     ...workspace,
-                    courses: workspace.courses.filter(
-                      (c) => c.id !== selectedCourse.id,
-                    ),
-                  });
-                  navigate('overview');
-                })
-              }
-            />
-          ) : page === 'overview' ? (
-            <>
-              <div className="page-heading">
-                <div>
-                  <div className="eyebrow">
-                    {new Intl.DateTimeFormat(workspace.preferences.locale, {
-                      weekday: 'long',
-                      day: 'numeric',
-                      month: 'long',
-                      timeZone: 'Europe/Berlin',
-                    }).format(new Date())}
-                  </div>
-                  <h1>{t('overviewTitle')}</h1>
-                  <p>{t('overviewSubtitle')}</p>
-                </div>
-                <button className="primary" onClick={() => setNewCourse(true)}>
-                  <Plus size={17} />
-                  {t('newCourse')}
+                    preferences: {
+                      ...workspace.preferences,
+                      theme: isDark ? 'light' : 'dark',
+                    },
+                  })
+                }
+              >
+                {isDark ? <Sun size={18} /> : <Moon size={18} />}
+              </button>
+            </div>
+          </header>
+          <main>
+            {(error || sync.error) && (
+              <div className="alert error" role="alert">
+                {error || sync.error}
+                <button
+                  className="icon-button"
+                  aria-label={t('close')}
+                  onClick={() => {
+                    setError(null);
+                    sync.setError(null);
+                  }}
+                >
+                  <X size={16} />
                 </button>
               </div>
-              <div className="stats-grid">
-                <Stat
-                  icon={<BookOpen size={19} />}
-                  label={t('activeCourses')}
-                  value={workspace.courses.length}
-                  note={t('yourCourses')}
-                />
-                <Stat
-                  icon={<Check size={19} />}
-                  label={t('completed')}
-                  value={completed}
-                  note={t('completed')}
-                />
-                <Stat
-                  icon={<FileText size={19} />}
-                  label={t('materials')}
-                  value={workspace.courses.reduce(
-                    (n, c) => n + c.items.length,
-                    0,
-                  )}
-                  note={t('total')}
-                />
+            )}
+            {notice && (
+              <div className="alert success" role="status">
+                {notice}
               </div>
-              <div className="section-heading">
-                <h2>
-                  {t('yourCourses')}{' '}
-                  <span className="count">{workspace.courses.length}</span>
-                </h2>
-                <span className="subtle">{t('tagline')}</span>
+            )}
+            {selected && !selectedCourse ? (
+              <div className="empty-state">
+                <h1>Kurs nicht gefunden</h1>
+                <button onClick={() => navigate('overview')}>
+                  {t('back')}
+                </button>
               </div>
-              {workspace.courses.length ? (
-                <div className="course-grid">
-                  {workspace.courses.map((course, index) => {
-                    const p = calculateProgress(course, today);
-                    return (
-                      <button
-                        className="course-card"
-                        key={course.id}
-                        onClick={() => openCourse(course.id)}
-                      >
-                        <div className="card-top">
-                          <span
-                            className="course-icon"
-                            style={{
-                              color: colors[index % colors.length],
-                              background: `${colors[index % colors.length]}16`,
-                            }}
-                          >
-                            <BookOpen size={20} />
-                          </span>
-                          <span
-                            className={`pill ${p.status === 'overdue' ? 'danger' : ''}`}
-                          >
-                            {t(course.mode)}
-                          </span>
-                          <ArrowUpRight className="card-arrow" size={18} />
-                        </div>
-                        <h3>{course.name}</h3>
-                        <p className="course-description">
-                          {course.description ||
-                            `${course.items.length} ${t('materials')}`}
-                        </p>
-                        <ProgressLabel p={p} t={t} large />
-                        <ProgressBars progress={p} t={t} compact />
-                        <div className="card-footer">
-                          <span>
-                            <CalendarDays size={14} />
-                            {formatDate(
-                              p.deadline,
-                              workspace.preferences.locale,
-                            )}
-                          </span>
-                          <span>
-                            {course.items.length} {t('materials')}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="empty-state">
-                  <div className="empty-art">
-                    <BookOpen size={38} />
-                    <span>
-                      <Plus size={18} />
-                    </span>
-                  </div>
-                  <h2>{t('emptyTitle')}</h2>
-                  <p>{t('emptyText')}</p>
+            ) : selectedCourse ? (
+              <CourseDetail
+                key={selectedCourse.id}
+                course={selectedCourse}
+                account={user?.id}
+                onSettings={() => navigate('settings')}
+                update={updateCourse}
+                today={today}
+                t={t}
+                locale={workspace.preferences.locale}
+                confirm={confirm}
+                onBack={() => navigate('overview')}
+                onDelete={() =>
+                  confirm(t('deleteCourse'), () => {
+                    update({
+                      ...workspace,
+                      courses: workspace.courses.filter(
+                        (c) => c.id !== selectedCourse.id,
+                      ),
+                    });
+                    navigate('overview');
+                  })
+                }
+              />
+            ) : page === 'overview' ? (
+              <Overview
+                workspace={workspace}
+                today={today}
+                t={t}
+                openCourse={openCourse}
+                updateCourse={updateCourse}
+                onNewCourse={() => setNewCourse(true)}
+                program={overviewProgram}
+                habits={habits}
+                fitness={fitness}
+                programReady={habits.ready}
+                onProgramChange={(program) =>
+                  void habits.change({ type: 'program', program })
+                }
+              />
+            ) : page === 'projects' ? (
+              <ProjectsPage
+                workspace={workspace}
+                fitness={fitness}
+                save={update}
+                today={today}
+                locale={workspace.preferences.locale}
+                t={t}
+                ready={sync.ready}
+                account={user?.id}
+                onSettings={() => navigate('settings')}
+                confirm={confirm}
+              />
+            ) : page === 'exams' ? (
+              <ExamProgram
+                courses={workspace.courses}
+                today={today}
+                locale={workspace.preferences.locale}
+                t={t}
+                onOpenCourse={openCourse}
+                onUpdateCourse={updateCourse}
+                onNewCourse={() => setNewCourse(true)}
+              />
+            ) : page === 'statistics' ? (
+              <StatisticsPage
+                workspace={workspace}
+                today={today}
+                account={user?.id}
+                revision={snapshot?.revision}
+                t={t}
+              />
+            ) : page === 'fitness' ? (
+              <FitnessPage
+                key={user?.id ?? 'local'}
+                store={fitness}
+                account={user?.id}
+                locale={workspace.preferences.locale}
+                t={t}
+              />
+            ) : page === 'notifications' ? (
+              <IntegrationPanel
+                workspace={workspace}
+                section="notifications"
+                onRefresh={() => void sync.refresh()}
+              />
+            ) : page === 'pomodoro' ? (
+              <PomodoroPage t={t} />
+            ) : page === 'assistant' ? (
+              <AssistantPage
+                account={user?.id}
+                workspace={workspace}
+                onSettings={() => navigate('settings')}
+                t={t}
+                confirm={confirm}
+              />
+            ) : page === 'habits' ? (
+              <HabitsPage
+                key={user?.id ?? 'local'}
+                today={today}
+                locale={workspace.preferences.locale}
+                account={user?.id}
+                store={habits}
+                behind={behind}
+                t={t}
+                confirm={confirm}
+              />
+            ) : (
+              <SettingsPage
+                workspace={workspace}
+                update={update}
+                user={user}
+                status={sync.status}
+                busy={busy}
+                run={run}
+                onNotice={setNotice}
+                onRefresh={() => void sync.refresh()}
+                t={t}
+                confirm={confirm}
+              />
+            )}
+            {snapshot?.conflicts.map((conflict) => (
+              <section className="panel" key={conflict.id}>
+                <h2>Welche Änderung möchtest du behalten?</h2>
+                <p>
+                  {(conflict.path[0] === 'projects'
+                    ? workspace.projects
+                    : conflict.path[0] === 'processes'
+                      ? workspace.processes
+                      : workspace.courses
+                  )?.find((item) => item.id === conflict.path[1])?.name ??
+                    'Einstellung'}{' '}
+                  ·{' '}
+                  {conflict.path[2] === 'links'
+                    ? t('projectLinks')
+                    : conflict.path[0] === 'processes' && conflict.path[3]
+                      ? conflict.path[3]
+                      : ((
+                          {
+                            completion: 'Fortschritt',
+                            title: 'Titel',
+                            name: 'Name',
+                            examDate: 'Prüfungstermin',
+                            relevant: 'In Planung berücksichtigen',
+                            weight: 'Gewichtung',
+                          } as Record<string, string>
+                        )[conflict.path.at(-1)!] ?? 'Kursangabe')}
+                </p>
+                <div className="button-row">
                   <button
-                    className="primary"
-                    onClick={() => setNewCourse(true)}
+                    onClick={() => void sync.resolve(conflict.id, 'local')}
                   >
-                    <Plus size={17} />
-                    {t('create')}
+                    Meine Änderung: {conflictValue(conflict, conflict.local)}
+                  </button>
+                  <button
+                    onClick={() => void sync.resolve(conflict.id, 'remote')}
+                  >
+                    Andere Änderung: {conflictValue(conflict, conflict.remote)}
                   </button>
                 </div>
-              )}
-              <div className="import-banner">
-                <span className="banner-icon">
-                  <FolderSync size={25} />
-                </span>
-                <div>
-                  <strong>KIT ILIAS × Back on Track</strong>
-                  <p>{t('syncText')}</p>
-                </div>
-                <button
-                  className="secondary"
-                  onClick={() => navigate('imports')}
-                >
-                  {t('imports')}
-                  <ArrowRight size={15} />
-                </button>
-              </div>
-            </>
-          ) : page === 'notifications' ? (
-            <IntegrationPanel
-              workspace={workspace}
-              section="notifications"
-              onRefresh={cloudLoad}
-            />
-          ) : page === 'imports' ? (
-            <ImportPage
-              onCloudRefresh={cloudLoad}
-              workspace={workspace}
-              update={update}
-              replace={replace}
-              t={t}
-              confirm={confirm}
-              onError={setError}
-            />
-          ) : (
-            <>
-              <div className="page-heading">
-                <div>
-                  <div className="eyebrow">BACK ON TRACK</div>
-                  <h1>{t('settings')}</h1>
-                  <p>{t('tagline')}</p>
-                </div>
-              </div>
-              <section className="panel">
-                <h2>{t('theme')}</h2>
-                <div className="form-grid">
-                  <Field label={t('theme')}>
-                    <select
-                      value={workspace.preferences.theme}
-                      onChange={(e) =>
-                        update({
-                          ...workspace,
-                          preferences: {
-                            ...workspace.preferences,
-                            theme: e.target
-                              .value as Workspace['preferences']['theme'],
-                          },
-                        })
-                      }
-                    >
-                      {(['light', 'dark', 'system'] as const).map((v) => (
-                        <option key={v} value={v}>
-                          {t(v)}
-                        </option>
+              </section>
+            ))}
+            {page === 'overview' && !selected && (
+              <details className="overview-archive">
+                <summary>
+                  {t('archivedCourses')} ({snapshot?.archive.length ?? 0})
+                </summary>
+                <p>
+                  {snapshot?.archive.length
+                    ? t('archivedCoursesHint')
+                    : t('archivedCoursesEmpty')}
+                </p>
+                {snapshot?.archive.map(({ course }) => (
+                  <details key={course.id}>
+                    <summary>
+                      {course.name} ·{' '}
+                      {Math.round(
+                        (calculateProgress(course, today, snapshot?.documents)
+                          .actual ?? 0) * 100,
+                      )}{' '}
+                      %
+                    </summary>
+                    <ul>
+                      {course.items.map((item) => (
+                        <li key={item.id}>
+                          {item.title} · {Math.round(item.completion * 100)} %
+                        </li>
                       ))}
-                    </select>
-                  </Field>
-                  <Field label={t('language')}>
-                    <select
-                      value={workspace.preferences.locale}
-                      onChange={(e) =>
-                        update({
-                          ...workspace,
-                          preferences: {
-                            ...workspace.preferences,
-                            locale: e.target.value as 'de' | 'en',
-                          },
-                        })
-                      }
-                    >
-                      <option value="de">Deutsch</option>
-                      <option value="en">English</option>
-                    </select>
-                  </Field>
-                </div>
-              </section>
-              <section className="panel">
-                <h2>
-                  <Cloud size={20} />
-                  {t('cloud')}
-                </h2>
-                <p>{t('cloudText')}</p>
-                {!cloud ? (
-                  <div className="alert">{t('unconfigured')}</div>
-                ) : user ? (
-                  <>
-                    <p className="signed-in">{user.email}</p>
-                    <div className="button-row">
-                      <button
-                        className="primary"
-                        disabled={busy}
-                        onClick={cloudSave}
-                      >
-                        <Upload size={16} />
-                        {t('uploadCloud')}
-                      </button>
-                      <button
-                        className="secondary"
-                        disabled={busy}
-                        onClick={cloudLoad}
-                      >
-                        <Download size={16} />
-                        {t('downloadCloud')}
-                      </button>
-                      <button
-                        className="text-button"
-                        onClick={() =>
-                          void run(async () => {
-                            const { error } = await cloud!.auth.signOut();
-                            if (error) throw error;
-                          })
-                        }
-                      >
-                        <LogOut size={16} />
-                        {t('signOut')}
-                      </button>
-                    </div>
-                    <small className="subtle">
-                      Cloud-Revision: {revision}. {busy ? t('waiting') : ''}
-                    </small>
-                  </>
-                ) : (
-                  <form
-                    onSubmit={(e) => {
-                      const data = formData(e);
-                      void run(async () => {
-                        const { error } = await cloud!.auth.signInWithOtp({
-                          email: str(data, 'email'),
-                          options: { emailRedirectTo: location.origin },
-                        });
-                        if (error) throw error;
-                        setNotice(t('emailSent'));
-                      });
-                    }}
-                    className="auth-form"
-                  >
-                    <Field label={t('email')}>
-                      <input
-                        name="email"
-                        type="email"
-                        required
-                        autoComplete="email"
-                        placeholder="du@example.de"
-                      />
-                    </Field>
-                    <button className="primary" disabled={busy}>
-                      {t('signIn')}
-                    </button>
-                  </form>
-                )}
-              </section>
-              <RulesEditor workspace={workspace} update={update} t={t} />
-            </>
-          )}
-          <footer className="page-footer">
-            <span>back on track.</span>
-            <span>{t('datePolicy')}</span>
-          </footer>
-        </main>
-      </div>
-      {newCourse && (
-        <Modal title={t('create')} onClose={() => setNewCourse(false)}>
-          <form
-            onSubmit={(e) => {
-              const d = formData(e);
-              const course = createCourse(str(d, 'name'), str(d, 'start'));
-              course.description = str(d, 'description');
-              course.examDate = nullable(d, 'exam');
+                    </ul>
+                    {snapshot.documents
+                      .filter((d) => d.courseId === course.id)
+                      .map((d) => (
+                        <p key={d.id}>
+                          <a href={d.url} target="_blank" rel="noreferrer">
+                            {d.title}
+                          </a>
+                        </p>
+                      ))}
+                  </details>
+                ))}
+              </details>
+            )}
+            <footer className="page-footer">
+              <span>back on track.</span>
+              <span>{t('datePolicy')}</span>
+            </footer>
+          </main>
+        </div>
+        {newCourse && (
+          <NewCourseDialog
+            today={today}
+            t={t}
+            onClose={() => setNewCourse(false)}
+            onCreate={(course) => {
               update({ ...workspace, courses: [...workspace.courses, course] });
               setNewCourse(false);
               openCourse(course.id);
             }}
-          >
-            <Field label={t('name')}>
-              <input
-                name="name"
-                required
-                maxLength={300}
-                placeholder="z. B. Lineare Algebra"
-                autoFocus
-              />
-            </Field>
-            <Field label={t('description')}>
-              <textarea name="description" maxLength={3000} rows={2} />
-            </Field>
-            <div className="form-grid">
-              <Field label={t('startDate')}>
-                <input
-                  name="start"
-                  type="date"
-                  min="1900-01-01"
-                  max="9999-12-31"
-                  required
-                  defaultValue={today}
-                />
-              </Field>
-              <Field label={t('examDate')}>
-                <input
-                  name="exam"
-                  type="date"
-                  min="1900-01-01"
-                  max="9999-12-31"
-                />
-              </Field>
-            </div>
+          />
+        )}
+        {confirmation && (
+          <Modal title={t('review')} onClose={() => setConfirmation(null)}>
+            <p>{confirmation.text}</p>
             <div className="modal-actions">
               <button
-                type="button"
                 className="secondary"
-                onClick={() => setNewCourse(false)}
+                onClick={() => setConfirmation(null)}
               >
                 {t('cancel')}
               </button>
-              <button className="primary">
-                {t('create')}
-                <ArrowRight size={16} />
+              <button
+                className="primary"
+                onClick={() => {
+                  confirmation.action();
+                  setConfirmation(null);
+                }}
+              >
+                {workspace.preferences.locale === 'de'
+                  ? 'Bestätigen'
+                  : 'Confirm'}
               </button>
             </div>
-          </form>
-        </Modal>
-      )}
-      {confirmation && (
-        <Modal title={t('review')} onClose={() => setConfirmation(null)}>
-          <p>{confirmation.text}</p>
-          <div className="modal-actions">
-            <button className="secondary" onClick={() => setConfirmation(null)}>
-              {t('cancel')}
-            </button>
-            <button
-              className="primary"
-              onClick={() => {
-                confirmation.action();
-                setConfirmation(null);
-              }}
-            >
-              {t('confirmReplace')}
-            </button>
-          </div>
-        </Modal>
-      )}
-    </div>
+          </Modal>
+        )}
+      </div>
+    </WorkspaceContext.Provider>
   );
 }

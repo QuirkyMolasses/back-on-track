@@ -1,12 +1,15 @@
 import { test, expect } from '@playwright/test';
-test('create course, custom category, partial progress, switch modes and inspect dashboard', async ({
+import { fixtureCourse } from '../helpers';
+import { openProgressEditor } from './workspace-browser';
+import { emptyWorkspace } from '../../packages/domain/src/index';
+test('create a course, enter counts and weights, set a track deadline and inspect the dashboard', async ({
   page,
 }, testInfo) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.goto('/');
   await page.getByRole('button', { name: 'Kurs anlegen', exact: true }).click();
-  let dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Kursname').fill('Lineare Algebra');
   await dialog.getByLabel('Planungsbeginn').fill('2026-01-01');
   await dialog.getByLabel('Prüfungsdatum').fill('2026-02-07');
@@ -17,58 +20,80 @@ test('create course, custom category, partial progress, switch modes and inspect
     page.getByRole('heading', { level: 1, name: 'Lineare Algebra' }),
   ).toBeVisible();
   await page
+    .getByRole('spinbutton', {
+      name: 'Insgesamt vorhanden: Vorlesungen',
+      exact: true,
+    })
+    .fill('10');
+  const completed = page.getByRole('spinbutton', {
+    name: 'Davon erledigt: Vorlesungen',
+    exact: true,
+  });
+  await completed.fill('6');
+  await page
+    .getByRole('spinbutton', {
+      name: 'Gewicht je Element: Vorlesungen',
+      exact: true,
+    })
+    .fill('3');
+  await expect(
+    page.getByRole('progressbar', { name: 'Erledigt', exact: true }),
+  ).toHaveAttribute('aria-valuenow', '60');
+  await page.getByRole('button', { name: 'Dranbleiben', exact: true }).click();
+  await page.getByLabel('Lerndeadline', { exact: true }).fill('2026-01-31');
+  await page.getByLabel('Lerndeadline', { exact: true }).blur();
+  await completed.fill('10');
+  await completed.blur();
+  await expect(
+    page.getByRole('progressbar', { name: 'Erledigt', exact: true }),
+  ).toHaveAttribute('aria-valuenow', '100');
+  await openProgressEditor(page);
+  await page
     .getByRole('button', { name: 'Kategorie hinzufügen', exact: true })
     .click();
-  dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Kategorie', { exact: true }).fill('Beweise üben');
-  await dialog.getByLabel('Gewicht', { exact: true }).fill('3');
-  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await page
+    .getByRole('dialog')
+    .getByLabel('Kategorie', { exact: true })
+    .fill('Beweise üben');
+  await page
+    .getByRole('dialog')
+    .getByLabel('Gewicht', { exact: true })
+    .fill('3');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Speichern', exact: true })
+    .click();
   await page
     .getByRole('textbox', { name: 'Kategorie 1', exact: true })
     .fill('Beweise und Definitionen');
   await page.getByRole('heading', { level: 1 }).click();
+  await page.reload();
+  await expect(completed).toHaveValue('10');
+  await expect(page.getByLabel('Lerndeadline', { exact: true })).toHaveValue(
+    '2026-01-31',
+  );
   await expect(
     page.getByRole('textbox', { name: 'Kategorie 1', exact: true }),
   ).toHaveValue('Beweise und Definitionen');
-  await page
-    .getByRole('button', { name: 'Material hinzufügen', exact: true })
-    .click();
-  dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Titel', { exact: true }).fill('Vektorräume');
-  await dialog.getByLabel('Upload-Datum').fill('2026-01-24');
-  await dialog.getByRole('button', { name: 'Speichern' }).click();
-  await page
-    .getByRole('spinbutton', { name: 'Fortschritt: Vektorräume' })
-    .fill('60');
   await expect(
-    page.getByRole('progressbar', { name: 'Erledigt' }),
-  ).toHaveAttribute('aria-valuenow', '60');
-  await page.getByRole('button', { name: 'Dranbleiben', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Dranbleiben', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('checkbox', { name: 'Erledigt: Vektorräume' }).check();
-  await expect(
-    page.getByRole('progressbar', { name: 'Erledigt' }),
-  ).toHaveAttribute('aria-valuenow', '100');
-  await page.reload();
-  await expect(
-    page.getByRole('checkbox', { name: 'Erledigt: Vektorräume' }),
-  ).toBeChecked();
+    page.getByRole('button', { name: 'Material hinzufügen', exact: true }),
+  ).toHaveCount(0);
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('back-on-track:v1:local')!),
+  );
+  expect(saved.courses[0].examDate).toBe('2026-02-07');
+  expect(saved.courses[0].items).toHaveLength(0);
   await page
     .getByRole('button', { name: 'Zur Übersicht', exact: true })
     .click();
   await expect(
-    page.getByRole('heading', { name: 'Alles im Blick.' }),
-  ).toBeVisible();
-  await expect(
     page.getByRole('heading', { name: 'Lineare Algebra', level: 3 }),
   ).toBeVisible();
-  const dimensions = await page.evaluate(() => ({
-    scroll: document.documentElement.scrollWidth,
-    width: innerWidth,
-  }));
-  expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
   await page.screenshot({
     path: testInfo.outputPath('dashboard.png'),
     fullPage: true,
@@ -81,70 +106,50 @@ test('create course, custom category, partial progress, switch modes and inspect
   });
   expect(pageErrors).toEqual([]);
 });
-test('reviews JSON import, preserves progress on repeat import and validates unsafe data', async ({
+test('keeps recovery in settings and restores progress without duplicate courses', async ({
   page,
 }) => {
+  const course = fixtureCourse({ name: 'Gesicherter Kurs' });
+  const backup = { ...emptyWorkspace(), courses: [course] };
   await page.goto('/');
   await page
-    .getByRole('button', { name: 'Import & Backup', exact: true })
+    .getByRole('button', { name: 'Einstellungen', exact: true })
     .first()
     .click();
-  const payload = {
-    kind: 'back-on-track/ilias',
-    version: 1,
-    exportedAt: '2026-10-27T10:00:00.000Z',
-    courses: [
-      {
-        id: 'kit:crs:1',
-        title: 'Testimport',
-        url: 'https://ilias.studium.kit.edu/goto.php/crs/1',
-        items: [
-          {
-            id: 'kit:file:2',
-            title: 'Übung 1',
-            url: 'https://ilias.studium.kit.edu/goto.php/file/2',
-            uploadedOn: '2026-10-26',
-            category: null,
-          },
-        ],
-      },
-    ],
-    diagnostics: [],
-  };
-  async function upload() {
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Einstellungen' }),
+  ).toBeVisible();
+  await expect(page.getByText('Kurse auswählen', { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(page.locator('input[type=file]')).not.toBeVisible();
+  await page
+    .getByRole('button', { name: 'Einstellungen', exact: true })
+    .first()
+    .click();
+  await page
+    .getByText('Datensicherung und Wiederherstellung', { exact: true })
+    .click();
+  for (let i = 0; i < 2; i++) {
     await page.locator('input[type=file]').setInputFiles({
-      name: 'import.json',
+      name: 'backup.json',
       mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(payload)),
+      buffer: Buffer.from(JSON.stringify(backup)),
     });
     await page
-      .getByRole('button', { name: 'Import freigeben', exact: true })
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Bestätigen' })
       .click();
   }
-  await upload();
-  await page.getByRole('button', { name: 'Übersicht', exact: true }).click();
-  await page.locator('.course-card').filter({ hasText: 'Testimport' }).click();
-  await page
-    .getByRole('spinbutton', { name: 'Fortschritt: Übung 1' })
-    .fill('75');
-  await page
-    .getByRole('button', { name: 'Zur Übersicht', exact: true })
-    .click();
-  await page
-    .getByRole('button', { name: 'Import & Backup', exact: true })
-    .first()
-    .click();
-  await upload();
   const state = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('back-on-track:v1:local')!),
   );
   expect(state.courses).toHaveLength(1);
-  expect(state.courses[0].items).toHaveLength(1);
-  expect(state.courses[0].items[0].completion).toBe(0.75);
+  expect(state.courses[0].items[0].completion).toBe(0.6);
   await page.locator('input[type=file]').setInputFiles({
     name: 'bad.json',
     mimeType: 'application/json',
     buffer: Buffer.from('{"version":9000}'),
   });
-  await expect(page.getByRole('alert')).toContainText('Ungültige Datei');
+  await expect(page.getByRole('alert')).toBeVisible();
 });

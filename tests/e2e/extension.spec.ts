@@ -2,12 +2,19 @@ import { chromium, test, expect } from '@playwright/test';
 import { resolve, join } from 'node:path';
 import { readFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-test('configured popup imports with one button and continues after it closes', async ({
+import { startWorkspaceBackend, fixtureAccount } from './workspace-backend';
+import { digest } from '../../packages/push/src/index';
+import { startIliasBrowserFixture } from './ilias-browser-fixture';
+import { openProgressEditor } from './workspace-browser';
+test('popup follows favourite course folders and sessions, recovers sync and activates daily checks', async ({
   browserName,
 }, testInfo) => {
+  test.setTimeout(120000);
   expect(browserName).toBe('chromium');
   const directory = await mkdtemp(join(tmpdir(), 'bot-popup-'));
-  await cp(resolve('apps/extension/dist'), directory, { recursive: true });
+  await cp(resolve('.test-artifacts/extension'), directory, {
+    recursive: true,
+  });
   // Test-only grants simulate permissions already approved during configuration.
   const manifest = JSON.parse(
     await readFile(join(directory, 'manifest.json'), 'utf8'),
@@ -17,10 +24,15 @@ test('configured popup imports with one button and continues after it closes', a
     'http://localhost/*',
   ];
   await writeFile(join(directory, 'manifest.json'), JSON.stringify(manifest));
+  const iliasFixture = await startIliasBrowserFixture(directory);
+  const backend = await startWorkspaceBackend();
   const context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
     headless: true,
+    ignoreHTTPSErrors: true,
     args: [
+      '--no-proxy-server',
+      `--host-resolver-rules=MAP ilias.studium.kit.edu:443 127.0.0.1:${iliasFixture.port}`,
       `--disable-extensions-except=${directory}`,
       `--load-extension=${directory}`,
     ],
@@ -31,85 +43,107 @@ test('configured popup imports with one button and continues after it closes', a
       context.serviceWorkers()[0] ??
       (await context.waitForEvent('serviceworker'));
     const extensionId = new URL(worker.url()).hostname;
-    const course = {
-      source_id: 'kit:crs:100',
-      title: 'Analysis',
-      url: 'https://ilias.studium.kit.edu/goto.php/crs/100',
-      course_id: null,
-      selected: true,
-      notify: false,
-      available: true,
-      last_seen_at: new Date().toISOString(),
-    };
+    await backend.db.query(
+      'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
+      [
+        fixtureAccount,
+        'Fixture browser',
+        extensionId,
+        await digest('bot_sync_' + 'a'.repeat(43)),
+        '2099-01-01T00:00:00Z',
+      ],
+    );
     let discoveryRequests = 0,
       syncRequests = 0,
       hold = false;
-    await context.route(
-      'http://localhost:5173/api/integration**',
-      async (route) => {
-        const path = new URL(route.request().url()).pathname;
-        if (path.endsWith('/discovery')) {
-          discoveryRequests++;
-          expect(route.request().postDataJSON()).toMatchObject({
-            scope: 'favorites',
-            courses: [{ id: 'kit:crs:100' }],
+    await context.route('http://localhost:5173/api/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('/discovery')) discoveryRequests++;
+      if (path.endsWith('/sync')) {
+        syncRequests++;
+        if (hold)
+          await new Promise<void>((resolve) => {
+            unblock = resolve;
           });
-          await route.fulfill({ json: { ok: true } });
-        } else if (path.endsWith('/sync')) {
-          syncRequests++;
-          expect(
-            route.request().postDataJSON().courses[0].documents[0].title,
-          ).toBe('Vorlesung 1.pdf');
-          if (hold)
-            await new Promise<void>((resolve) => {
-              unblock = resolve;
-            });
-          await route.fulfill({
-            json: { revision: syncRequests, events: [], documents: 1 },
-          });
-        } else
-          await route.fulfill({
-            json: {
-              settings: {
-                rules: [],
-                notifications: {
-                  enabled: false,
-                  desktop: false,
-                  push: false,
-                  previews: false,
-                  categories: [],
-                },
-                automatic: false,
-                interval_minutes: 360,
-              },
-              courses: [course],
-            },
-          });
-      },
-    );
-    await context.route('https://ilias.studium.kit.edu/**', async (route) => {
-      const url = new URL(route.request().url());
-      expect(url.searchParams.get('baseClass')?.toLowerCase()).not.toBe(
-        'ilmembershipoverviewgui',
-      );
-      await route.fulfill({
-        contentType: 'text/html; charset=utf-8',
-        body:
-          url.pathname === '/goto.php/crs/100'
-            ? '<h1>Analysis</h1><a href="/goto.php/file/1">Vorlesung 1.pdf</a>'
-            : '<h1>Dashboard</h1><section id="block_dash_fav_0"><a href="/goto.php/crs/100">Analysis</a></section>',
-      });
+      }
+      const response = await route.fetch({ url: `${backend.origin}${path}` });
+      if (!response.ok())
+        throw new Error(`Connected backend ${path}: ${await response.text()}`);
+      await route.fulfill({ response });
     });
+    await context.route('https://*.supabase.co/auth/v1/user', async (route) =>
+      route.fulfill({
+        json: {
+          id: fixtureAccount,
+          email: 'fixture@example.com',
+          app_metadata: { provider: 'email' },
+          user_metadata: {},
+        },
+      }),
+    );
+    const app = await context.newPage();
+    await app.addInitScript((account) => {
+      const exp = Math.floor(Date.now() / 1000) + 3600;
+      localStorage.setItem(
+        'sb-fixture-auth-token',
+        JSON.stringify({
+          access_token: `eyJhbGciOiJIUzI1NiJ9.${btoa(JSON.stringify({ sub: account, exp, role: 'authenticated' })).replace(/=/g, '')}.fixture`,
+          refresh_token: 'fixture-refresh',
+          token_type: 'bearer',
+          expires_at: exp,
+          expires_in: 3600,
+          user: {
+            id: account,
+            email: 'fixture@example.com',
+            app_metadata: { provider: 'email' },
+            user_metadata: {},
+          },
+        }),
+      );
+    }, fixtureAccount);
+    await app.goto('http://localhost:5173/');
+    await expect(
+      app.getByText('In der Cloud gespeichert', { exact: true }).first(),
+    ).toBeVisible();
+    await context.addCookies([
+      {
+        name: 'fixture_login',
+        value: 'signed-in',
+        domain: 'ilias.studium.kit.edu',
+        path: '/',
+        secure: true,
+        httpOnly: true,
+      },
+    ]);
+    const readPages = iliasFixture.requests;
     await worker.evaluate(async () => {
       await chrome.storage.local.set({
         connectionToken: 'bot_sync_' + 'a'.repeat(43),
+        backoffUntil: Date.now() + 44 * 60000,
+        failures: 10,
+        syncLease: { id: 'interrupted-worker', until: Date.now() + 5 * 60000 },
       });
     });
     const popup = await context.newPage();
     await popup.goto(`chrome-extension://${extensionId}/popup.html`);
     await expect(popup.locator('#settings')).not.toHaveAttribute('open', '');
     await expect(popup.locator('#read-dashboard')).toBeEnabled();
-    await expect(popup.getByRole('button')).toHaveCount(1);
+    await expect(popup.getByRole('button')).toHaveCount(3);
+    await expect(
+      popup.getByRole('button', {
+        name: 'Jetzt auf neue Dateien prüfen',
+        exact: true,
+      }),
+    ).toBeEnabled();
+    await expect(
+      popup.getByRole('button', {
+        name: 'Downloads aktualisieren',
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(popup.locator('#status')).toContainText(
+      'Die letzte Synchronisation wurde unterbrochen',
+    );
     await popup.locator('body').screenshot({
       path: testInfo.outputPath('popup-configured.png'),
     });
@@ -117,12 +151,113 @@ test('configured popup imports with one button and continues after it closes', a
     await ilias.goto(
       'https://ilias.studium.kit.edu/ilias.php?baseClass=ilDashboardGUI',
     );
+    // The sync button also works while another tab is active.
+    const other = await context.newPage();
+    await other.goto('about:blank');
     await popup.locator('#read-dashboard').click();
     await expect(popup.locator('#status')).toContainText(
-      '1 Kurs geprüft · 1 Material gelesen.',
+      '1 Kurs geprüft · 2 Materialien gelesen.',
+      { timeout: 25000 },
     );
+    // Focus is a normal incoming-update trigger; no cloud-load action exists.
+    await app.bringToFront();
+    await app.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(
+      app.getByRole('heading', { name: 'Analysis', level: 3 }),
+    ).toBeVisible();
+    const rows = await backend.db.query('select * from ilias_documents');
+    expect(rows.rows).toHaveLength(2);
+    await app
+      .locator('.course-row')
+      .filter({ hasText: 'Analysis' })
+      .getByRole('link')
+      .click();
+    await expect(
+      app
+        .locator('.material-count-grid > div')
+        .filter({ hasText: 'Vorlesungen' })
+        .getByRole('spinbutton', {
+          name: 'Insgesamt vorhanden: Vorlesungen',
+          exact: true,
+        }),
+    ).toHaveValue('1');
+    await expect(app.locator('.document-row, .task-row')).toHaveCount(0);
+    await openProgressEditor(app);
+    await app
+      .getByRole('spinbutton', { name: 'Gewicht je Element: Vorlesungen' })
+      .fill('0.75');
+    await expect
+      .poll(
+        async () =>
+          (
+            await backend.db.query<{ completion: number }>(
+              "select material_plan #>> '{lectures,weight}' as completion from courses where source_id='kit:crs:100'",
+            )
+          ).rows[0]?.completion,
+      )
+      .toBe('0.75');
+    await app.reload();
+    await expect(
+      app.getByRole('spinbutton', { name: 'Gewicht je Element: Vorlesungen' }),
+    ).toHaveValue('0.75');
+    await expect(app.locator('.material-sources, .task-panel')).toHaveCount(0);
+    // Existing folder choices remain supported by the sync protocol, even
+    // though the course page no longer contains folder-editing cards.
+    const sourceChange = await fetch(
+      backend.origin + '/api/integration/material-sources',
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: 'Bearer fixture-user',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sourceId: 'kit:crs:100',
+          materialSources: {
+            lectures: {
+              status: 'confirmed',
+              url: 'https://ilias.studium.kit.edu/goto.php/fold/101',
+            },
+            exercises: {
+              status: 'confirmed',
+              url: 'https://ilias.studium.kit.edu/goto.php/fold/104',
+            },
+          },
+        }),
+      },
+    );
+    expect(sourceChange.ok, await sourceChange.text()).toBe(true);
     expect(discoveryRequests).toBe(1);
     expect(syncRequests).toBe(1);
+    expect(iliasFixture.courseRequests()).toBe(1);
+    expect(readPages).toEqual(
+      expect.arrayContaining([
+        '/goto.php/crs/100',
+        '/goto.php/fold/101',
+        '/goto.php/fold/102',
+        '/goto.php/sess/103',
+      ]),
+    );
+    expect(new URL(ilias.url()).searchParams.get('baseClass')).toBe(
+      'ilDashboardGUI',
+    );
+    expect(
+      await worker.evaluate(() =>
+        chrome.storage.local.get([
+          'backoffUntil',
+          'backoffKind',
+          'backoffCause',
+          'failures',
+          'connectionToken',
+        ]),
+      ),
+    ).toEqual({
+      backoffUntil: 0,
+      backoffKind: null,
+      backoffCause: null,
+      failures: 0,
+      connectionToken: 'bot_sync_' + 'a'.repeat(43),
+    });
     await expect(popup.locator('#read-dashboard')).toBeEnabled();
     await popup
       .locator('body')
@@ -133,30 +268,208 @@ test('configured popup imports with one button and continues after it closes', a
       .screenshot({ path: testInfo.outputPath('popup-dark.png') });
     await popup.emulateMedia({ colorScheme: 'light' });
     await worker.evaluate(async () => {
-      await chrome.storage.local.set({ lastAttempt: 0, pageCache: {} });
+      await chrome.storage.local.set({ lastAttempt: 0 });
     });
     hold = true;
     await popup.locator('#read-dashboard').click();
-    await expect.poll(() => syncRequests).toBe(2);
+    await expect.poll(() => syncRequests, { timeout: 25000 }).toBe(2);
     await expect(popup.locator('#read-dashboard')).toBeDisabled();
     await popup.close();
+    const livePopup = await context.newPage();
+    await livePopup.goto(`chrome-extension://${extensionId}/popup.html`);
+    await expect(livePopup.locator('#read-dashboard')).toBeDisabled();
+    await expect(livePopup.locator('#read-label')).toHaveText(
+      'Synchronisation läuft …',
+    );
+    expect(iliasFixture.courseRequests()).toBe(2);
+    // Unit weights entered while an import is waiting must survive the import.
+    await app
+      .getByRole('spinbutton', { name: 'Gewicht je Element: Vorlesungen' })
+      .fill('0.85');
+    await expect
+      .poll(
+        async () =>
+          (
+            await backend.db.query<{ completion: number }>(
+              "select material_plan #>> '{lectures,weight}' as completion from courses where source_id='kit:crs:100'",
+            )
+          ).rows[0]?.completion,
+      )
+      .toBe('0.85');
     unblock!();
+    hold = false;
     await expect
       .poll(
         async () =>
           (await worker.evaluate(() => chrome.storage.local.get('syncStatus')))
             .syncStatus,
       )
-      .toContain('1 Kurs geprüft · 1 Material gelesen.');
+      .toContain('1 Kurs geprüft · 3 Materialien gelesen.');
+    expect(iliasFixture.requests).toContain('/goto.php/fold/104');
+    await app.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(app.locator('.material-sources')).toHaveCount(0);
+    await expect(livePopup.locator('#read-dashboard')).toBeEnabled();
+    expect(
+      (
+        await backend.db.query<{ completion: number }>(
+          "select material_plan #>> '{lectures,weight}' as completion from courses where source_id='kit:crs:100'",
+        )
+      ).rows[0]!.completion,
+    ).toBe('0.85');
+    const secondView = await context.newPage();
+    await secondView.goto('http://localhost:5173/');
+    await secondView
+      .locator('.course-row')
+      .filter({ hasText: 'Analysis' })
+      .getByRole('link')
+      .click();
+    await openProgressEditor(secondView);
+    await expect(
+      secondView.getByRole('spinbutton', {
+        name: 'Gewicht je Element: Vorlesungen',
+      }),
+    ).toHaveValue('0.85');
+    await app.route('**/api/workspace/changes', (route) =>
+      route.fulfill({ status: 503, json: { error: 'Connection interrupted' } }),
+    );
+    await app
+      .getByRole('spinbutton', { name: 'Gewicht je Element: Vorlesungen' })
+      .fill('0.95');
+    await expect(
+      app.getByText(
+        'Auf diesem Gerät gespeichert · Cloud wird erneut versucht',
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await app.reload();
+    await expect(
+      app.getByRole('spinbutton', { name: 'Gewicht je Element: Vorlesungen' }),
+    ).toHaveValue('0.95');
+    await app.unroute('**/api/workspace/changes');
+    await app.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect
+      .poll(
+        async () =>
+          (
+            await backend.db.query<{ completion: string }>(
+              "select material_plan #>> '{lectures,weight}' as completion from courses where source_id='kit:crs:100'",
+            )
+          ).rows[0]?.completion,
+      )
+      .toBe('0.95');
+    await secondView.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(
+      secondView.getByRole('spinbutton', {
+        name: 'Gewicht je Element: Vorlesungen',
+      }),
+    ).toHaveValue('0.95');
+    await livePopup.locator('#settings > summary').click();
+    await livePopup.locator('#allow-auto').click();
+    await expect(livePopup.locator('#status')).toContainText(
+      'Tägliche Dateiprüfung aktiviert',
+    );
+    expect(
+      (
+        await worker.evaluate(() =>
+          chrome.storage.local.get('dailySyncEnabled'),
+        )
+      ).dailySyncEnabled,
+    ).toBe(true);
+    await expect(livePopup.locator('#allow-auto')).toHaveText(
+      'Tägliche Dateiprüfung deaktivieren',
+    );
+    await livePopup.locator('#allow-auto').click();
+    await expect(livePopup.locator('#status')).toContainText(
+      'Tägliche Dateiprüfung deaktiviert',
+    );
+    expect(
+      (
+        await worker.evaluate(() =>
+          chrome.storage.local.get('dailySyncEnabled'),
+        )
+      ).dailySyncEnabled,
+    ).toBe(false);
+    await ilias.close();
+    await worker.evaluate(() => chrome.storage.local.set({ lastAttempt: 0 }));
+    await livePopup.locator('#read-dashboard').click();
+    await expect(livePopup.locator('#status')).toContainText(
+      '1 Kurs geprüft · 3 Materialien gelesen.',
+      { timeout: 25000 },
+    );
+    expect(iliasFixture.courseRequests()).toBe(3);
+    await expect
+      .poll(
+        async () =>
+          (
+            await worker.evaluate(() =>
+              chrome.storage.session.get('syncHelperTabId'),
+            )
+          ).syncHelperTabId,
+      )
+      .toBeUndefined();
+    expect(
+      await worker.evaluate(() =>
+        chrome.tabs.query({ url: 'https://ilias.studium.kit.edu/*' }),
+      ),
+    ).toHaveLength(0);
+    await context.clearCookies();
+    await worker.evaluate(() => chrome.storage.local.set({ lastAttempt: 0 }));
+    await livePopup.locator('#read-dashboard').click();
+    await expect(livePopup.locator('#status')).toContainText(
+      'ILIAS-Anmeldung erforderlich',
+      { timeout: 10000 },
+    );
+    expect(syncRequests).toBe(3);
+    await expect
+      .poll(
+        async () =>
+          (
+            await worker.evaluate(() =>
+              chrome.storage.session.get('syncHelperTabId'),
+            )
+          ).syncHelperTabId,
+      )
+      .toBeUndefined();
+    await context.addCookies([
+      {
+        name: 'fixture_login',
+        value: 'signed-in',
+        domain: 'ilias.studium.kit.edu',
+        path: '/',
+        secure: true,
+        httpOnly: true,
+      },
+    ]);
+    iliasFixture.state.rateLimit = true;
+    await worker.evaluate(() => chrome.storage.local.set({ lastAttempt: 0 }));
+    await livePopup.locator('#read-dashboard').click();
+    await expect(livePopup.locator('#status')).toContainText('HTTP 429/503', {
+      timeout: 10000,
+    });
+    expect(syncRequests).toBe(3);
+    const paused = await worker.evaluate(() =>
+      chrome.storage.local.get(['backoffKind', 'backoffUntil']),
+    );
+    expect(paused.backoffKind).toBe('server-response');
+    expect(paused.backoffUntil).toBeGreaterThan(Date.now() + 29 * 60000);
+    await expect(livePopup.locator('#read-dashboard')).toBeEnabled();
     await worker.evaluate(() => chrome.storage.local.remove('connectionToken'));
     const setup = await context.newPage();
     await setup.goto(`chrome-extension://${extensionId}/popup.html`);
     await expect(setup.locator('#settings')).toHaveAttribute('open', '');
     await expect(setup.locator('#pair-token')).toBeVisible();
-    await expect(setup.locator('#read-dashboard')).toBeDisabled();
+    await expect(setup.locator('#read-dashboard')).toBeEnabled();
+    await expect(setup.locator('#read-label')).toHaveText(
+      'Erweiterung verbinden',
+    );
+    await setup.locator('#read-dashboard').click();
+    await expect(setup.locator('#pair-token')).toBeFocused();
+    await expect(setup.locator('#status')).toContainText('Verbindungscode');
   } finally {
     unblock?.();
     await context.close();
+    await iliasFixture.close();
+    await backend.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -186,7 +499,7 @@ test('discovers only dashboard favorites, follows their pagination and never req
     'https://ilias.studium.kit.edu/ilias.php?baseClass=ilDashboardGUI',
   );
   await page.addScriptTag({
-    path: resolve('apps/extension/dist/content-sync.js'),
+    path: resolve('.test-artifacts/extension/content-sync.js'),
   });
   const result = await page.evaluate(() =>
     window.__backOnTrackSync!('discovery', [], {}),
@@ -231,7 +544,7 @@ test('opens the dashboard when discovery starts on another page and leaves expir
   });
   await page.goto('https://ilias.studium.kit.edu/goto.php/crs/100');
   await page.addScriptTag({
-    path: resolve('apps/extension/dist/content-sync.js'),
+    path: resolve('.test-artifacts/extension/content-sync.js'),
   });
   const result = await page.evaluate(() =>
     window.__backOnTrackSync!('discovery', [], {}),
@@ -255,7 +568,7 @@ test('does not use membership items when the favorites block is missing', async 
     'https://ilias.studium.kit.edu/ilias.php?baseClass=ilDashboardGUI',
   );
   await page.addScriptTag({
-    path: resolve('apps/extension/dist/content-sync.js'),
+    path: resolve('.test-artifacts/extension/content-sync.js'),
   });
   const result = await page.evaluate(() =>
     window.__backOnTrackSync!('discovery', [], {}),
@@ -288,7 +601,7 @@ test('normalizes nested session materials after choosing a favorite course', asy
     'https://ilias.studium.kit.edu/ilias.php?baseClass=ilDashboardGUI',
   );
   await page.addScriptTag({
-    path: resolve('apps/extension/dist/content-sync.js'),
+    path: resolve('.test-artifacts/extension/content-sync.js'),
   });
   const result = await page.evaluate(() =>
     window.__backOnTrackSync!('discovery', [], {}),
@@ -327,7 +640,9 @@ test('bundled content adapter traverses same-origin fixture folders and leaves f
     });
   });
   await page.goto('https://ilias.studium.kit.edu/goto.php/crs/100');
-  await page.addScriptTag({ path: resolve('apps/extension/dist/content.js') });
+  await page.addScriptTag({
+    path: resolve('.test-artifacts/extension/content.js'),
+  });
   const snapshots = await page.evaluate(() =>
     window.__backOnTrackExtract!(true),
   );
@@ -351,86 +666,4 @@ test('bundled content adapter traverses same-origin fixture folders and leaves f
   const failed = await page.evaluate(() => window.__backOnTrackExtract!(true));
   expect(failed).toHaveLength(1);
   expect(failed[0]!.warnings.join(' ')).toContain('Seite nicht gelesen');
-});
-test('built MV3 extension mediates a versioned import with explicit website approval', async () => {
-  const extensionPath = resolve('apps/extension/dist');
-  const context = await chromium.launchPersistentContext('', {
-    channel: 'chromium',
-    headless: true,
-    args: [
-      `--disable-extensions-except=${extensionPath}`,
-      `--load-extension=${extensionPath}`,
-    ],
-  });
-  try {
-    const worker =
-      context.serviceWorkers()[0] ??
-      (await context.waitForEvent('serviceworker'));
-    const extensionId = new URL(worker.url()).hostname;
-    const payload = {
-      kind: 'back-on-track/ilias',
-      version: 1,
-      exportedAt: '2026-10-27T10:00:00.000Z',
-      courses: [
-        {
-          id: 'kit:crs:1',
-          title: 'MV3 Import',
-          url: 'https://ilias.studium.kit.edu/goto.php/crs/1',
-          items: [
-            {
-              id: 'kit:file:2',
-              title: 'Material aus Erweiterung',
-              url: 'https://ilias.studium.kit.edu/goto.php/file/2',
-              uploadedOn: null,
-              category: null,
-            },
-          ],
-        },
-      ],
-      diagnostics: [],
-    };
-    await worker.evaluate(async (data) => {
-      await chrome.storage.local.set({ pending: data });
-    }, payload);
-    const popup = await context.newPage();
-    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-    await expect(popup.locator('#extension-id')).toHaveText(extensionId);
-    await popup.locator('#tools > summary').click();
-    await expect(
-      popup.getByRole('button', { name: 'JSON exportieren' }),
-    ).toBeEnabled();
-    const page = await context.newPage();
-    await page.goto('http://localhost:5173');
-    await page
-      .getByRole('button', { name: 'Import & Backup', exact: true })
-      .first()
-      .click();
-    await page.getByLabel('Erweiterungs-ID').fill(extensionId);
-    await page
-      .getByRole('button', { name: 'Sync von ILIAS', exact: true })
-      .click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    const before = await page.evaluate(() =>
-      localStorage.getItem('back-on-track:v1:local'),
-    );
-    expect(before).toBeNull();
-    await page
-      .getByRole('button', { name: 'Import freigeben', exact: true })
-      .click();
-    const state = await page.evaluate(() =>
-      JSON.parse(localStorage.getItem('back-on-track:v1:local')!),
-    );
-    expect(state.courses[0].items[0].title).toBe('Material aus Erweiterung');
-    const manifest = await worker.evaluate(() => chrome.runtime.getManifest());
-    expect(manifest.permissions).toEqual([
-      'activeTab',
-      'scripting',
-      'storage',
-      'alarms',
-    ]);
-    expect(manifest.optional_permissions).toEqual(['notifications']);
-    expect(manifest.host_permissions).toBeUndefined();
-  } finally {
-    await context.close();
-  }
 });

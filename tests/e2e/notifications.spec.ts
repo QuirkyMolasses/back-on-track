@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
+  emptyWorkspace,
   DEFAULT_SYNC_RULES,
   DEFAULT_NOTIFICATION_PREFERENCES,
   type IntegrationStatus,
@@ -7,7 +8,7 @@ import {
 const userId = '00000000-0000-4000-8000-000000000001';
 test('signed-in notification settings, device management and history work without claiming offline discovery', async ({
   page,
-}) => {
+}, testInfo) => {
   const status: IntegrationStatus = {
     settings: {
       rules: DEFAULT_SYNC_RULES,
@@ -68,7 +69,24 @@ test('signed-in notification settings, device management and history work withou
     if (path === '/api/devices' && method === 'DELETE') status.devices = [];
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify(path === '/api/integration' ? status : { ok: true }),
+      body: JSON.stringify(
+        path === '/api/private-vault'
+          ? { vault: null }
+          : path === '/api/private-mode'
+            ? { accountId: userId, active: false, publicKey: null }
+            : path === '/api/integration'
+              ? status
+              : path === '/api/workspace'
+                ? {
+                    revision: 0,
+                    workspace: emptyWorkspace(),
+                    documents: [],
+                    archive: [],
+                    conflicts: [],
+                    integration: status,
+                  }
+                : { ok: true },
+      ),
     });
   });
   await page.goto('/');
@@ -109,7 +127,7 @@ test('signed-in notification settings, device management and history work withou
   await expect(page.getByText('Übung 7.pdf', { exact: false })).toBeVisible();
   await expect(
     page.getByText(
-      'Kein erfolgreich geprüfter, unabhängiger Feed eingerichtet.',
+      'Neue Materialien werden erkannt, solange dein Browser geöffnet',
       { exact: false },
     ),
   ).toBeVisible();
@@ -126,6 +144,22 @@ test('signed-in notification settings, device management and history work withou
     }),
   ).toBeChecked();
   expect(status.settings.notifications.enabled).toBe(true);
+  await expect(
+    page.getByRole('button', {
+      name: 'Jetzt auf neue Dateien prüfen',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Jetzt auf neue Dateien prüfen', exact: true })
+    .click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Dateiprüfungen laufen auf deinem Computer',
+  );
+  await page.screenshot({
+    path: testInfo.outputPath('file-monitoring.png'),
+    fullPage: true,
+  });
   await expect(
     page.getByRole('checkbox', {
       name: 'Private Kurs-/Dokumenttitel in Vorschauen anzeigen (standardmäßig aus)',

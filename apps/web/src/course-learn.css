@@ -1,0 +1,473 @@
+.course-view-tabs {
+  width: fit-content;
+  margin-bottom: 22px;
+}
+
+/* Learn mode: sidebar + centred conversation, modelled on a chat project page. */
+.course-learn {
+  position: relative;
+  display: flex;
+  height: clamp(520px, calc(100dvh - 190px), 1100px);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+
+.course-learn-scrim {
+  display: none;
+}
+
+/* Full-screen learning: covers the app; Info/Back sit in the top bar. */
+.course-learn.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+}
+
+.course-learn-subtitle {
+  margin-left: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.course-learn-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.course-learn-action:hover {
+  background: var(--hover);
+}
+
+.course-learn-sources {
+  flex: 0 0 272px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 10px 16px;
+  overflow-y: auto;
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.course-learn-sources[hidden] {
+  display: none;
+}
+
+.course-learn-sidebar-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.course-learn-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.course-learn-icon:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.course-learn-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.course-learn-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.course-learn-nav:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.course-learn-nav:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.course-learn-section {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 18px 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.course-learn-sources > p,
+.course-learn-sources .agent-documents,
+.course-learn-sources .agent-memory {
+  margin-inline: 10px;
+}
+
+.course-learn-sources > p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-documents h3,
+.agent-proposals h3 {
+  margin: 12px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.course-learn-upload {
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 13px;
+}
+
+.course-learn-files {
+  padding: 0;
+  margin: 6px 0;
+  list-style: none;
+}
+
+.course-learn-files li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 2px 2px 6px;
+  border-radius: 8px;
+}
+
+.course-learn-files li:hover {
+  background: var(--hover);
+}
+
+.course-learn-files label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.course-learn-files .icon-button {
+  flex-shrink: 0;
+  opacity: 0;
+}
+
+.course-learn-files li:hover .icon-button,
+.course-learn-files .icon-button:focus-visible {
+  opacity: 1;
+}
+
+/* Conversation */
+.course-learn-chat {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.course-learn-topbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 8px 12px;
+}
+
+.course-learn-topbar h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.course-learn-log {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.course-learn-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: min(760px, 100%);
+  margin: 0 auto;
+  padding: 12px 24px 24px;
+}
+
+.course-learn-welcome {
+  text-align: center;
+}
+
+.course-learn-welcome-title {
+  margin: 0 0 8px;
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 600;
+}
+
+.course-learn-hint,
+.course-learn-empty {
+  color: var(--muted);
+}
+
+.course-learn-message {
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.course-learn-message p {
+  margin: 0;
+  color: var(--text);
+  font-size: inherit;
+  white-space: pre-wrap;
+}
+
+.course-learn-message.user {
+  align-self: flex-end;
+  max-width: 78%;
+  padding: 10px 16px;
+  background: var(--soft);
+  border-radius: 20px;
+}
+
+.course-learn-message.assistant {
+  align-self: stretch;
+}
+
+.course-learn-message details {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.course-learn-message summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.course-learn-typing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.course-learn-typing span {
+  width: 10px;
+  height: 10px;
+  background: var(--text);
+  border-radius: 50%;
+  animation: course-learn-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes course-learn-pulse {
+  50% {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+}
+
+.course-learn-bottom {
+  width: min(760px, 100%);
+  margin: 0 auto;
+  padding: 0 24px 14px;
+}
+
+.course-learn-bottom .course-learn-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  text-align: center;
+}
+
+.course-learn-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 10px 10px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  box-shadow: 0 4px 18px #0000000f;
+}
+
+.course-learn-composer:focus-within {
+  border-color: var(--muted);
+}
+
+.course-learn-input {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.course-learn-input textarea {
+  width: 100%;
+  min-height: 0;
+  max-height: 220px;
+  padding: 7px 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  resize: none;
+}
+
+.course-learn-send {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--surface);
+  background: var(--text);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.course-learn-send:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.course-learn-error {
+  margin-bottom: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Empty conversation: title and composer centred together. */
+.course-learn.empty .course-learn-log {
+  flex: 0 1 auto;
+  margin-top: auto;
+}
+
+.course-learn.empty .course-learn-bottom {
+  margin-bottom: auto;
+  padding-bottom: 48px;
+}
+
+.agent-memory,
+.agent-proposals {
+  margin-top: 16px;
+}
+
+.agent-memory > summary {
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.agent-proposals {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.agent-memory-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+
+.agent-memory-list > li {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+/* Narrow screens: the sidebar slides over the conversation. */
+@media (max-width: 850px) {
+  .course-learn {
+    height: calc(100dvh - 150px);
+    min-height: 480px;
+    border-radius: 12px;
+  }
+
+  .course-learn-sources {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 3;
+    width: min(300px, 85%);
+    box-shadow: 4px 0 24px #00000026;
+  }
+
+  .course-learn-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    padding: 0;
+    background: #0000004d;
+    border: 0;
+  }
+
+  .course-learn-thread,
+  .course-learn-bottom {
+    padding-inline: 14px;
+  }
+
+  .course-learn-message.user {
+    max-width: 88%;
+  }
+}

@@ -1,0 +1,80 @@
+import { z } from 'zod';
+import { agentRequestSchema } from './agent';
+import { courseLearningRequestSchema } from './course-learning';
+
+export const ASSISTANT_TEXT_LIMIT = 4_000;
+export const ASSISTANT_PREPROMPT_LIMIT = 4_000;
+export const ASSISTANT_RECORDING_SECONDS = 30;
+export const ASSISTANT_SAMPLE_RATE = 24_000;
+const wavBytes = 44 + 2 * ASSISTANT_SAMPLE_RATE * ASSISTANT_RECORDING_SECONDS;
+export const ASSISTANT_BODY_LIMIT = 2_000_000;
+export const ASSISTANT_JSON_LIMIT = 60_000;
+
+export const assistantTranscriptionRequestSchema = z.strictObject({
+  kind: z.literal('transcription'),
+  file: z.strictObject({
+    data: z
+      .base64()
+      .min(60)
+      .max(4 * Math.ceil(wavBytes / 3)),
+    name: z.literal('recording.wav'),
+    type: z.literal('audio/wav'),
+  }),
+});
+export type AssistantTranscriptionRequest = z.infer<
+  typeof assistantTranscriptionRequestSchema
+>;
+export const assistantTranscriptSchema = z.object({
+  text: z.string().trim().min(1),
+});
+
+const userMessage = z.strictObject({
+  role: z.literal('user'),
+  content: z
+    .string()
+    .min(1)
+    .max(ASSISTANT_TEXT_LIMIT + ASSISTANT_PREPROMPT_LIMIT + 2),
+});
+export const assistantRequestSchema = z.strictObject({
+  kind: z.literal('question'),
+  store: z.literal(false),
+  max_tokens: z.literal(1_000),
+  messages: z.tuple([userMessage]),
+});
+export type AssistantRequest = z.infer<typeof assistantRequestSchema>;
+export const assistantSpeechRequestSchema = z.strictObject({
+  kind: z.literal('speech'),
+  input: z.string().min(1).max(8_000),
+});
+export type AssistantSpeechRequest = z.infer<
+  typeof assistantSpeechRequestSchema
+>;
+export const assistantOutboundSchema = z.discriminatedUnion('kind', [
+  assistantRequestSchema,
+  assistantTranscriptionRequestSchema,
+  assistantSpeechRequestSchema,
+  courseLearningRequestSchema,
+  agentRequestSchema,
+]);
+export type AssistantOutbound = z.infer<typeof assistantOutboundSchema>;
+
+export function assistantRequest(
+  text: string,
+  preprompt = '',
+): AssistantRequest {
+  return {
+    kind: 'question',
+    store: false,
+    max_tokens: 1_000,
+    messages: [
+      {
+        role: 'user',
+        content: [preprompt.trim(), text.trim()].filter(Boolean).join('\n\n'),
+      },
+    ],
+  };
+}
+
+export const assistantReplySchema = z.object({
+  text: z.string().min(1),
+});

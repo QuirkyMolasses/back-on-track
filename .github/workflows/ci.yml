@@ -5,6 +5,8 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      BOT_APP_ORIGIN: https://back-on-track-web.yavuzcagan.workers.dev
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

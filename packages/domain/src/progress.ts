@@ -1,5 +1,12 @@
 import type { Category, Course, LearningItem } from './model';
 import { addDays, dayNumber } from './dates';
+import { isExcludedSolutionItem, isSolutionDocument } from './document-filters';
+import {
+  materialPlanningStats,
+  type MaterialProgressKind,
+} from './material-summary';
+import type { StoredDocument } from './integration';
+import { MATERIAL_PROGRESS_KINDS } from './material-kinds';
 export type ProgressStatus =
   | 'empty'
   | 'missing-deadline'
@@ -21,13 +28,26 @@ export interface Progress {
   count: number;
   warnings: string[];
 }
+/** Learning time keeps advancing after the target; progress bars still stop at 100%. */
+export function signedPaceDays(
+  actual: number,
+  duration: number,
+  elapsed: number,
+) {
+  return actual * duration - Math.max(0, elapsed);
+}
 export function workload(items: LearningItem[], categories: Category[]) {
   const weights = new Map(categories.map((c) => [c.id, c.weight]));
   let totalWeight = 0,
     completedWeight = 0,
     count = 0;
   for (const item of items) {
-    if (!item.relevant) continue;
+    if (
+      !item.relevant ||
+      isExcludedSolutionItem(item) ||
+      isSolutionDocument(item)
+    )
+      continue;
     const weight = item.weightOverride ?? weights.get(item.categoryId) ?? 0;
     totalWeight += weight;
     completedWeight += weight * item.completion;
@@ -40,10 +60,33 @@ export function workload(items: LearningItem[], categories: Category[]) {
     actual: totalWeight > 0 ? completedWeight / totalWeight : null,
   };
 }
-export function calculateProgress(course: Course, today: string): Progress {
+export function calculateProgress(
+  course: Course,
+  today: string,
+  documents?: StoredDocument[],
+): Progress {
   const current = dayNumber(today);
-  const work = workload(course.items, course.categories);
-  const relevant = course.items.filter((i) => i.relevant);
+  let work = workload(course.items, course.categories);
+  if (MATERIAL_PROGRESS_KINDS.some((kind) => course.materialPlan?.[kind])) {
+    const stats = Object.values(materialPlanningStats(course, documents));
+    const totalWeight = stats.reduce(
+      (sum, group) => sum + group.totalWeight,
+      0,
+    );
+    const completedWeight = stats.reduce(
+      (sum, group) => sum + group.completedWeight,
+      0,
+    );
+    work = {
+      totalWeight,
+      completedWeight,
+      count: stats.reduce((sum, group) => sum + group.total, 0),
+      actual: totalWeight > 0 ? completedWeight / totalWeight : null,
+    };
+  }
+  const relevant = course.items.filter(
+    (i) => i.relevant && !isExcludedSolutionItem(i) && !isSolutionDocument(i),
+  );
   const uploads = relevant
     .flatMap((i) => (i.uploadedOn ? [i.uploadedOn] : []))
     .sort();
@@ -56,9 +99,8 @@ export function calculateProgress(course: Course, today: string): Progress {
         ? course.examDate
           ? addDays(course.examDate, -course.bufferDays)
           : null
-        : latest
-          ? addDays(latest, course.followUpDays)
-          : null;
+        : (course.materialPlan?.trackDeadline ??
+          (latest ? addDays(latest, course.followUpDays) : null));
   } catch {
     // A valid input at the supported calendar boundary may overflow after an offset.
     invalidDeadline = true;
@@ -66,6 +108,7 @@ export function calculateProgress(course: Course, today: string): Progress {
   const warnings: string[] = [];
   if (
     course.mode === 'track' &&
+    !course.materialPlan?.trackDeadline &&
     relevant.some((i) => !i.uploadedOn || i.uploadUncertain)
   )
     warnings.push('missing-upload-dates');
@@ -102,9 +145,91 @@ export function calculateProgress(course: Course, today: string): Progress {
     expected,
     duration,
     overdueDays,
-    daysDelta:
-      current >= start && current <= end
-        ? (work.actual - expected) * duration
+    daysDelta: signedPaceDays(work.actual, duration, current - start),
+  };
+}
+
+/** Signed pace includes elapsed days after the deadline, even at full completion. */
+export function coursePace(
+  course: Course,
+  today: string,
+  documents?: StoredDocument[],
+) {
+  const progress = calculateProgress(course, today, documents);
+  return {
+    progress,
+    days: progress.daysDelta,
+  };
+}
+
+export function materialPaces(
+  course: Course,
+  today: string,
+  documents?: StoredDocument[],
+) {
+  const { progress } = coursePace(course, today, documents);
+  const stats = materialPlanningStats(course, documents);
+  return Object.fromEntries(
+    Object.entries(stats).map(([kind, stat]) => [
+      kind,
+      {
+        ...stat,
+        days:
+          stat.totalWeight > 0 &&
+          progress.duration &&
+          progress.duration > 0 &&
+          progress.expected !== null
+            ? signedPaceDays(
+                stat.equivalent / stat.total,
+                progress.duration,
+                dayNumber(today) - dayNumber(course.startDate),
+              )
+            : null,
+      },
+    ]),
+  ) as Record<
+    MaterialProgressKind,
+    {
+      total: number;
+      equivalent: number;
+      totalWeight: number;
+      completedWeight: number;
+      unitWeight: number;
+      days: number | null;
+    }
+  >;
+}
+
+export function overallPace(
+  courses: Course[],
+  today: string,
+  documents?: StoredDocument[],
+) {
+  return weightedPace(
+    courses.map((course) => {
+      const { days } = coursePace(course, today, documents);
+      return { course, days };
+    }),
+  );
+}
+
+/** ECTS-weighted mean of already calculated course paces, including buffer scenarios. */
+export function weightedPace(paces: { course: Course; days: number | null }[]) {
+  const rows = paces.map(({ course, days }) => ({
+    course,
+    days,
+    included: days !== null && (course.ects ?? 0) > 0,
+  }));
+  const included = rows.filter((row) => row.included);
+  const ects = included.reduce((sum, row) => sum + row.course.ects!, 0);
+  return {
+    days:
+      ects > 0
+        ? included.reduce((sum, row) => sum + row.days! * row.course.ects!, 0) /
+          ects
         : null,
+    ects,
+    rows,
+    incomplete: rows.some((row) => row.course.ects !== 0 && !row.included),
   };
 }

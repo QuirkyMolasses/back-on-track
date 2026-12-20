@@ -1,44 +1,51 @@
 import { cloud } from './persistence';
+import { z } from 'zod';
 import { unbase64url } from '../../../packages/push/src/index';
-export class ApiResponseError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+import { apiTransport, ApiResponseError } from './api-transport';
+import { privateSessionFor, lockPrivateSession } from './private-session';
+export { ApiResponseError };
 export async function apiRequest(
   path: string,
   method = 'GET',
   body?: unknown,
+  expectedAccount?: string,
 ): Promise<unknown> {
   if (!cloud) throw new Error('Supabase ist nicht konfiguriert.');
   const { data, error } = await cloud.auth.getSession();
   if (error) throw error;
   if (!data.session) throw new Error('Bitte zuerst anmelden.');
-  const response = await fetch(path, {
-    method,
-    headers: {
-      Authorization: `Bearer ${data.session.access_token}`,
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    cache: 'no-store',
-  });
-  if (!response.headers.get('content-type')?.includes('application/json'))
+  const account = data.session.user.id;
+  if (expectedAccount && account !== expectedAccount)
     throw new Error(
-      'Workers-Backend nicht verfügbar. Backend und neue Migrationen bereitstellen.',
+      'Das Konto wurde gewechselt. Änderungen bleiben im ursprünglichen Konto gespeichert.',
     );
-  const raw: unknown = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ApiResponseError(
-      response.status,
-      raw && typeof raw === 'object' && 'error' in raw
-        ? String(raw.error)
-        : `API HTTP ${response.status}`,
-    );
-  return raw;
+  const privateSession = privateSessionFor(account);
+  if (
+    !privateSession &&
+    method !== 'GET' &&
+    !['/api/devices', '/api/integration/connections'].includes(path)
+  ) {
+    const mode = z
+      .object({
+        accountId: z.string().uuid(),
+        active: z.boolean(),
+        requiresEncryption: z.boolean().default(false),
+      })
+      .parse(
+        await apiTransport('/api/private-mode', 'GET', undefined, account),
+      );
+    if (mode.accountId !== account)
+      throw new Error('The storage identity does not match this account.');
+    if (mode.active || mode.requiresEncryption) {
+      lockPrivateSession(account, true);
+      throw new Error(
+        'This account was encrypted on another device. Reload and unlock it before saving content.',
+      );
+    }
+  }
+  return privateSession
+    ? privateSession(path, method, body)
+    : apiTransport(path, method, body, account);
 }
 export function pushSupport() {
   const ios =

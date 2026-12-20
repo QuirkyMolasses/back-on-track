@@ -15,6 +15,15 @@ function env(): Env {
   };
 }
 const ctx = { waitUntil: vi.fn() };
+function installLegacyFetch(fetcher: typeof fetch) {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (new URL(url).pathname === '/rest/v1/private_vaults')
+      return Promise.resolve(json([]));
+    return fetcher(input, init);
+  });
+}
+
 function json(value: unknown, status = 200) {
   return new Response(value === null ? null : JSON.stringify(value), {
     status,
@@ -59,17 +68,17 @@ describe('Workers API authorization and deployment boundary', () => {
                 { source_id: 'kit:crs:100' },
                 { source_id: 'kit:crs:999' },
               ]);
-            if (request.method === 'PATCH') {
+            if (url.pathname === '/rest/v1/rpc/reconcile_favourites') {
               writes.push({
                 url,
                 body: (await request.json()) as Record<string, unknown>,
               });
-              return new Response(null, { status: 204 });
+              return json(1);
             }
             throw new Error('Unexpected backend operation');
           },
         );
-      vi.stubGlobal('fetch', fetcher);
+      installLegacyFetch(fetcher);
       const r = await worker.fetch(
         new Request('https://app.example/api/integration/discovery', {
           method: 'POST',
@@ -94,24 +103,13 @@ describe('Workers API authorization and deployment boundary', () => {
         ctx,
       );
       expect(r.status).toBe(200);
-      const unavailable = writes.filter((w) => w.body.available === false);
-      expect(unavailable).toHaveLength(complete ? 1 : 0);
-      if (complete)
-        expect(unavailable[0]!.url.searchParams.get('source_id')).toBe(
-          'eq.kit:crs:999',
-        );
-      expect(
-        writes.every(
-          (w) => w.url.searchParams.get('user_id') === `eq.${userId}`,
-        ),
-      ).toBe(true);
-      expect(
-        writes.every((w) =>
-          ['/rest/v1/ilias_courses', '/rest/v1/ilias_integrations'].includes(
-            w.url.pathname,
-          ),
-        ),
-      ).toBe(true);
+      expect(writes).toHaveLength(1);
+      expect(writes[0]!.body).toMatchObject({
+        owner_id: userId,
+        complete,
+        confirmed: true,
+        inventory: [{ id: 'kit:crs:100', title: 'Favorit' }],
+      });
     },
   );
   it('preserves existing static routing and rejects missing auth on private APIs', async () => {
@@ -151,7 +149,7 @@ describe('Workers API authorization and deployment boundary', () => {
   });
   it('rejects arbitrary website origins before database access', async () => {
     const fetcher = vi.fn();
-    vi.stubGlobal('fetch', fetcher);
+    installLegacyFetch(fetcher);
     const r = await worker.fetch(
       new Request('https://app.example/api/integration', {
         headers: {
@@ -234,7 +232,7 @@ describe('Workers API authorization and deployment boundary', () => {
     const fetcher = vi
       .fn()
       .mockResolvedValue(json({ id: userId, email: 'fixture@example.com' }));
-    vi.stubGlobal('fetch', fetcher);
+    installLegacyFetch(fetcher);
     const e = {
       ...env(),
       VAPID_PUBLIC_KEY: 'public',

@@ -111,11 +111,11 @@ describe('linear weighted course planning', () => {
       ).toBe('invalid-interval');
     },
   );
-  it('clamps before start and withholds day delta', () => {
+  it('clamps the progress bar before start and preserves completed work in the day delta', () => {
     const p = calculateProgress(fixtureCourse(), '2025-12-31');
     expect(p.expected).toBe(0);
     expect(p.status).toBe('scheduled');
-    expect(p.daysDelta).toBeNull();
+    expect(p.daysDelta).toBeCloseTo(18);
   });
   it('keeps actual deadline and exposes overdue days after expiry', () => {
     const p = calculateProgress(fixtureCourse(), '2026-02-03');
@@ -123,7 +123,7 @@ describe('linear weighted course planning', () => {
     expect(p.deadline).toBe('2026-01-31');
     expect(p.status).toBe('overdue');
     expect(p.overdueDays).toBe(3);
-    expect(p.daysDelta).toBeNull();
+    expect(p.daysDelta).toBeCloseTo(-15);
   });
   it('counts the deadline date itself as the final planning day', () => {
     const p = calculateProgress(fixtureCourse(), '2026-01-31');
@@ -134,6 +134,7 @@ describe('linear weighted course planning', () => {
     const c = fixtureCourse();
     c.items[0]!.completion = 1;
     expect(calculateProgress(c, '2026-02-10').status).toBe('completed');
+    expect(calculateProgress(c, '2026-02-10').daysDelta).toBe(-10);
   });
   it('changing weights and modes recalculates from current known work', () => {
     const c = fixtureCourse();

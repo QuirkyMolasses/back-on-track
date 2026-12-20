@@ -4,7 +4,12 @@ vi.mock('../apps/web/src/persistence', () => ({
   cloud: {
     auth: {
       getSession: vi.fn().mockResolvedValue({
-        data: { session: { access_token: 'fixture-token' } },
+        data: {
+          session: {
+            access_token: 'fixture-token',
+            user: { id: '00000000-0000-4000-8000-000000000001' },
+          },
+        },
         error: null,
       }),
     },

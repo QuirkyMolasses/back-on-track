@@ -1,0 +1,451 @@
+import { z } from 'zod';
+import {
+  integrationSettingsSchema,
+  materialSourcesSchema,
+  syncBatchSchema,
+  fileCheckRequestSchema,
+  localClassificationRequestSchema,
+  storedDocumentSchema,
+  materialSourceId,
+} from '../../../packages/domain/src/index';
+import { workspaceSnapshot, changeWorkspace } from '../../worker/src/workspace';
+import { readFitness, changeFitness } from '../../worker/src/fitness';
+import { habitsSnapshot, changeHabits } from '../../worker/src/habits';
+import {
+  pomodoroSnapshot,
+  savePomodoro,
+  saveIntervals,
+} from '../../worker/src/pomodoro';
+import { statisticsPage } from '../../worker/src/statistics';
+import {
+  settingsFor,
+  applyBatch,
+  reclassifyDocuments,
+} from '../../worker/src/sync';
+import {
+  applyFileCheck,
+  fileCheckDetails,
+  fileCheckStatuses,
+} from '../../worker/src/file-checks';
+import { ApiError } from '../../worker/src/env';
+import { PrivateContentDatabase } from './private-content-db';
+
+export async function privateContentApi(
+  database: PrivateContentDatabase,
+  path: string,
+  method: string,
+  body?: unknown,
+) {
+  const db = database.asAdmin(),
+    owner = database.owner,
+    url = new URL(path, 'https://local.invalid'),
+    route = url.pathname;
+  if (route === '/_private/metadata') {
+    const data = z
+      .object({
+        connections: z.array(z.record(z.string(), z.unknown())),
+        devices: z.array(z.record(z.string(), z.unknown())),
+        pushConfigured: z.boolean().optional(),
+        alias: z
+          .object({
+            path: z.string(),
+            label: z.string(),
+            id: z.string().optional(),
+            extensionId: z.string().optional(),
+          })
+          .nullable()
+          .optional(),
+      })
+      .parse(body);
+    if (data.pushConfigured !== undefined)
+      database.one('_infrastructure').pushConfigured = data.pushConfigured;
+    for (const [table, rows] of [
+      ['extension_connections', data.connections],
+      ['push_subscriptions', data.devices],
+    ] as const) {
+      const old = database.rows(table);
+      database.state.tables[table] = rows.map((r) => ({
+        ...old.find((v) => v.id === r.id),
+        ...r,
+        user_id: owner,
+        label: old.find((v) => v.id === r.id)?.label ?? r.label,
+      }));
+    }
+    if (data.alias) {
+      const alias = data.alias,
+        table =
+          alias.path === '/api/devices'
+            ? 'push_subscriptions'
+            : 'extension_connections';
+      const row = database
+        .rows(table)
+        .find((r) =>
+          alias.id
+            ? r.id === alias.id
+            : r.extension_id === alias.extensionId && !r.revoked,
+        );
+      if (row) row.label = alias.label;
+    }
+    return { ok: true };
+  }
+  if (route === '/_private/inbox') {
+    const item = z
+      .object({
+        id: z.string().uuid(),
+        operation: z.unknown(),
+        envelope: z.unknown().optional(),
+      })
+      .parse(body);
+    if (database.rows('_inbox_receipts').some((r) => r.id === item.id))
+      return { ok: true };
+    try {
+      const operation = z
+        .object({
+          path: z.string(),
+          method: z.string(),
+          body: z.unknown().optional(),
+        })
+        .strict()
+        .parse(item.operation);
+      if (
+        ![
+          '/api/integration/discovery',
+          '/api/integration/sync',
+          '/api/integration/report',
+          '/api/integration/file-checks',
+          '/api/integration/local-classification',
+        ].includes(operation.path) ||
+        operation.method !== 'POST'
+      )
+        throw new Error('Unsupported encrypted import');
+      const candidate = new PrivateContentDatabase(
+        owner,
+        structuredClone(database.state),
+      );
+      await privateContentApi(
+        candidate,
+        operation.path,
+        operation.method,
+        operation.body,
+      );
+      database.state.tables = candidate.state.tables;
+    } catch (e) {
+      database.put('_rejected_imports', {
+        id: item.id,
+        operation: item.operation,
+        envelope: item.envelope,
+        error: e instanceof Error ? e.message : 'Encrypted import rejected',
+      });
+    }
+    database.put('_inbox_receipts', { id: item.id });
+    return { ok: true };
+  }
+  if (route === '/api/workspace' && method === 'GET')
+    return {
+      ...(await workspaceSnapshot(db, owner)),
+      integration: await integrationStatus(database),
+    };
+  if (route === '/api/workspace/changes' && method === 'POST')
+    return {
+      ...(await changeWorkspace(db, owner, body)),
+      integration: await integrationStatus(database),
+    };
+  if (route === '/api/fitness') {
+    if (method === 'GET')
+      return readFitness(
+        db,
+        owner,
+        url.searchParams.get('timeZone') ?? 'Europe/Berlin',
+      );
+    if (method === 'POST') return changeFitness(db, owner, body);
+  }
+  if (route === '/api/habits')
+    return method === 'GET'
+      ? habitsSnapshot(db, owner)
+      : changeHabits(db, owner, body);
+  if (route === '/api/pomodoro')
+    return method === 'GET'
+      ? pomodoroSnapshot(db, owner)
+      : savePomodoro(db, owner, body);
+  if (route === '/api/pomodoro/intervals' && method === 'POST')
+    return saveIntervals(db, owner, body);
+  if (route === '/api/pomodoro/alert' && method === 'POST') {
+    const r = z
+      .object({ deviceId: z.string().uuid(), phaseId: z.string().uuid() })
+      .strict()
+      .parse(body);
+    return {
+      claimed: database.call('claim_pomodoro_alert', {
+        owner_id: owner,
+        device_id: r.deviceId,
+        phase_id: r.phaseId,
+      }),
+    };
+  }
+  if (route === '/api/statistics' && method === 'GET')
+    return statisticsPage(db, owner, url.searchParams.get('before'));
+  if (route === '/api/documents' && method === 'GET')
+    return database.snapshot().documents;
+  if (route === '/api/documents' && method === 'PATCH') {
+    const r = z
+      .object({
+        courseSourceId: z.string(),
+        sourceId: z.string(),
+        overrides: storedDocumentSchema.shape.overrides,
+      })
+      .strict()
+      .parse(body);
+    const course = database
+      .rows('ilias_courses')
+      .find((c) => c.source_id === r.courseSourceId);
+    if (!course) throw new ApiError(404, 'Course not found');
+    return applyBatch(
+      db,
+      owner,
+      {
+        version: 2,
+        sourceKey: 'reclassify',
+        checkedAt: new Date().toISOString(),
+        courses: [
+          {
+            id: r.courseSourceId,
+            title: String(course.title),
+            url: String(course.url),
+            complete: false,
+            warnings: [],
+            documents: [],
+          },
+        ],
+      },
+      r,
+    );
+  }
+  if (route === '/api/integration' && method === 'GET')
+    return integrationStatus(database);
+  if (route === '/api/integration/settings' && method === 'PUT') {
+    const settings = integrationSettingsSchema.parse(body);
+    await settingsFor(db, owner);
+    Object.assign(database.one('ilias_integrations'), settings);
+    await reclassifyDocuments(db, owner);
+    return { ok: true };
+  }
+  if (route === '/api/integration/material-sources' && method === 'PUT') {
+    const r = z
+      .object({
+        sourceId: z.string().regex(/^kit:crs:\d+$/),
+        materialSources: materialSourcesSchema,
+      })
+      .strict()
+      .parse(body);
+    for (const role of [
+      'lectures',
+      'exercises',
+      'worksheets',
+      'tutorials',
+      'tutorialSheets',
+    ] as const) {
+      const choice = r.materialSources[role];
+      const id = choice?.url && materialSourceId(choice.url);
+      if (id?.startsWith('kit:crs:') && id !== r.sourceId)
+        throw new ApiError(
+          400,
+          'Bitte einen Materialordner dieses Kurses wählen.',
+        );
+    }
+    const { lectures, exercises } = r.materialSources;
+    if (lectures.url && lectures.url === exercises.url)
+      throw new ApiError(
+        400,
+        'Bitte unterschiedliche Ordner für Vorlesungen und Übungen wählen.',
+      );
+    await reclassifyDocuments(db, owner, r);
+    return { ok: true };
+  }
+  if (route === '/api/integration/courses' && method === 'PUT') {
+    const r = z
+      .object({
+        sourceId: z.string(),
+        selected: z.boolean(),
+        notify: z.boolean(),
+        courseId: z.string().uuid().nullable(),
+      })
+      .strict()
+      .parse(body);
+    if (
+      r.courseId &&
+      !database
+        .rows('courses')
+        .some((c) => c.id === r.courseId && !c.archived_at)
+    )
+      throw new ApiError(403, 'Unknown course');
+    const row = database
+      .rows('ilias_courses')
+      .find((c) => c.source_id === r.sourceId);
+    if (!row) throw new ApiError(404, 'Course not found');
+    Object.assign(row, {
+      selected: r.selected,
+      notify: r.notify,
+      course_id: r.courseId,
+    });
+    return { ok: true };
+  }
+  if (route === '/api/integration/discovery' && method === 'POST') {
+    await settingsFor(db, owner);
+    const r = z
+      .object({
+        accountId: z.string().optional(),
+        coverage: z.string(),
+        scope: z.literal('favorites'),
+        complete: z.boolean(),
+        sourceFound: z.boolean().optional(),
+        emptyConfirmed: z.boolean().optional(),
+        courses: z.array(
+          z.object({ id: z.string(), title: z.string(), url: z.string() }),
+        ),
+      })
+      .strict()
+      .parse(body);
+    if (r.accountId && r.accountId !== owner)
+      throw new ApiError(403, 'Wrong account');
+    const confirmed =
+      (r.sourceFound ?? r.courses.length > 0) &&
+      (r.courses.length > 0 || r.emptyConfirmed === true);
+    if (!confirmed)
+      throw new ApiError(
+        400,
+        'Favourites could not be confirmed; existing courses are retained.',
+      );
+    return {
+      ok: true,
+      revision: database.call('reconcile_favourites', {
+        owner_id: owner,
+        inventory: r.courses,
+        complete: r.complete,
+        confirmed,
+      }),
+    };
+  }
+  if (route === '/api/integration/sync' && method === 'POST') {
+    const { requestId, accountId, ...payload } = z
+      .object({
+        requestId: z.string().uuid().optional(),
+        accountId: z.string().uuid().optional(),
+      })
+      .passthrough()
+      .parse(body);
+    if (accountId && accountId !== owner)
+      throw new ApiError(403, 'Wrong account');
+    return applyBatch(
+      db,
+      owner,
+      syncBatchSchema.parse(payload),
+      undefined,
+      requestId,
+    );
+  }
+  if (route === '/api/integration/local-classification' && method === 'POST') {
+    const r = localClassificationRequestSchema.parse(body);
+    if (r.accountId !== owner) throw new ApiError(403, 'Wrong account');
+    const result = await applyBatch(
+      db,
+      owner,
+      {
+        version: 2,
+        sourceKey: 'local-ai',
+        checkedAt: new Date().toISOString(),
+        courses: [],
+      },
+      undefined,
+      r.requestId,
+      undefined,
+      r.items,
+    );
+    return { revision: result.revision, applied: result.localAiApplied ?? [] };
+  }
+  if (route === '/api/integration/report' && method === 'POST') {
+    const r = z
+      .object({ error: z.string().max(2000) })
+      .strict()
+      .parse(body);
+    await settingsFor(db, owner);
+    Object.assign(database.one('ilias_integrations'), {
+      last_checked_at: new Date().toISOString(),
+      last_error: r.error,
+    });
+    return { ok: true };
+  }
+  if (route === '/api/integration/file-checks' && method === 'GET')
+    return { courses: await fileCheckStatuses(db, owner) };
+  if (route === '/api/integration/file-checks' && method === 'POST')
+    return applyFileCheck(db, owner, fileCheckRequestSchema.parse(body));
+  if (route === '/api/integration/file-checks/details' && method === 'GET')
+    return fileCheckDetails(
+      db,
+      owner,
+      url.searchParams.get('courseSourceId') ?? '',
+    );
+  if (route === '/api/notifications/read' && method === 'POST') {
+    const r = z.object({ id: z.string().uuid() }).strict().parse(body);
+    const row = database.rows('notification_events').find((e) => e.id === r.id);
+    if (row) row.read_at = new Date().toISOString();
+    return { ok: true };
+  }
+  throw new ApiError(
+    400,
+    'This action is not a private content operation: ' + route,
+  );
+}
+export async function integrationStatus(database: PrivateContentDatabase) {
+  const { row, settings } = await settingsFor(
+    database.asAdmin(),
+    database.owner,
+  );
+  const metadata = (table: string, columns: string[]) =>
+    database
+      .rows(table)
+      .map((r) => Object.fromEntries(columns.map((k) => [k, r[k] ?? null])));
+  return {
+    settings,
+    courses: database.rows('ilias_courses'),
+    fileChecks: await fileCheckStatuses(database.asAdmin(), database.owner),
+    last_checked_at: row.last_checked_at,
+    last_success_at: row.last_success_at,
+    last_error: row.last_error,
+    discovery_coverage: row.discovery_coverage,
+    devices: metadata('push_subscriptions', [
+      'id',
+      'label',
+      'active',
+      'created_at',
+    ]),
+    events: metadata('notification_events', [
+      'id',
+      'title',
+      'category',
+      'url',
+      'course_id',
+      'created_at',
+      'read_at',
+    ]),
+    connections: metadata('extension_connections', [
+      'id',
+      'label',
+      'extension_id',
+      'expires_at',
+      'last_used_at',
+      'revoked',
+    ]),
+    feeds: metadata('ilias_feed_sources', [
+      'id',
+      'course_source_id',
+      'enabled',
+      'last_success_at',
+      'last_checked_at',
+      'last_error',
+    ]),
+    deliveries: [],
+    pushConfigured:
+      database.rows('_infrastructure')[0]?.pushConfigured === true,
+    feedConfigured: false,
+  };
+}

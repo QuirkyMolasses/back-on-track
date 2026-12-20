@@ -10,6 +10,7 @@ import {
   safeDiagnostic,
   pushMessage,
   retryAt,
+  isExcludedSolutionItem,
   type SyncBatch,
   type StoredDocument,
 } from '../packages/domain/src/index';
@@ -67,6 +68,106 @@ function sync(
   });
 }
 describe('document-aware synchronization', () => {
+  it('also hides older generically named tasks after their file moves into a solution folder', () => {
+    const first = sync(batch(['Kapitel 1.pdf', 'Kapitel 2.pdf']));
+    first.workspace.courses[0]!.items[1]!.completion = 0.9;
+    const next = batch(['Kapitel 1.pdf', 'Kapitel 2.pdf']);
+    next.courses[0]!.documents[1]!.folderPath = [
+      'Übungen',
+      'Musterlösungen',
+      'Woche 1',
+    ];
+    const result = sync(next, first.documents, true, first.workspace);
+    expect(result.documents[1]).toMatchObject({
+      relevant: false,
+      taskId: null,
+    });
+    expect(result.workspace.courses[0]!.items[1]).toMatchObject({
+      completion: 0.9,
+      relevant: false,
+    });
+    expect(isExcludedSolutionItem(result.workspace.courses[0]!.items[1]!)).toBe(
+      true,
+    );
+  });
+  it('excludes imported solution tasks from totals and deadlines even before a resync', () => {
+    const result = sync();
+    const course = result.workspace.courses[0]!;
+    course.mode = 'track';
+    course.items[0]!.completion = 0.5;
+    course.items.push({
+      ...course.items[0]!,
+      id: crypto.randomUUID(),
+      completion: 1,
+      uploadedOn: '2026-12-30',
+      source: {
+        ...course.items[0]!.source!,
+        id: 'kit:file:99',
+        title: 'Musterlösung 7.pdf',
+      },
+    });
+    expect(calculateProgress(course, '2026-01-25')).toMatchObject({
+      count: 1,
+      actual: 0.5,
+      deadline: '2026-01-31',
+    });
+  });
+  it('excludes old solution tasks while preserving each task record and worksheet progress', () => {
+    const oldBatch = batch(['Material A.pdf', 'Material B.pdf']);
+    oldBatch.courses[0]!.documents.forEach((doc) => {
+      doc.folderPath = [];
+    });
+    const initial = sync(oldBatch);
+    const course = initial.workspace.courses[0]!;
+    expect(course.items).toHaveLength(2);
+    course.items[0]!.completion = 0.4;
+    course.items[0]!.weightOverride = 2;
+    course.items[1]!.completion = 0.8;
+    course.items[1]!.weightOverride = 3;
+    const merged = sync(
+      batch(['Übungsblatt 1.pdf', 'Lösung 1.pdf']),
+      initial.documents,
+      true,
+      initial.workspace,
+    );
+    const active = merged.workspace.courses[0]!.items.filter(
+      (item) => item.relevant,
+    );
+    expect(active).toHaveLength(1);
+    expect(active[0]).toMatchObject({
+      id: course.items[0]!.id,
+      completion: 0.4,
+      weightOverride: 2,
+      title: 'Übungsblatt 1.pdf',
+    });
+    expect(merged.documents.map((doc) => doc.taskId)).toEqual([
+      active[0]!.id,
+      null,
+    ]);
+    expect(merged.workspace.courses[0]!.items[1]).toMatchObject({
+      completion: 0.8,
+      weightOverride: 3,
+      relevant: false,
+    });
+    const again = sync(
+      batch(['Übungsblatt 1.pdf', 'Lösung 1.pdf']),
+      merged.documents,
+      true,
+      merged.workspace,
+    );
+    expect(
+      again.workspace.courses[0]!.items.filter((item) => item.relevant),
+    ).toHaveLength(1);
+    expect(again.workspace.courses[0]!.items).toHaveLength(2);
+  });
+  it('keeps a standalone solution visible without adding an exercise to the workload', () => {
+    const result = sync(batch(['Lösung 7.pdf']));
+    expect(result.documents).toHaveLength(1);
+    expect(result.documents[0]!.taskId).toBeNull();
+    expect(
+      result.workspace.courses[0]!.items.filter((item) => item.relevant),
+    ).toHaveLength(0);
+  });
   it('does not duplicate weighted groups when the same files arrive through legacy JSON', () => {
     const first = sync(batch(['Übung 7.pdf', 'Musterlösung 7.pdf']));
     const course = first.workspace.courses[0]!;
@@ -118,10 +219,13 @@ describe('document-aware synchronization', () => {
     expect(result.events).toHaveLength(0);
     expect(result.workspace.courses[0]!.items).toHaveLength(1);
   });
-  it('groups an exercise and its solution into one weighted task', () => {
+  it('creates a task only for the worksheet and excludes its solution', () => {
     const result = sync(batch(['Übung 7.pdf', 'Musterlösung 7.pdf']));
     expect(result.documents).toHaveLength(2);
-    expect(result.documents[0]!.taskId).toBe(result.documents[1]!.taskId);
+    expect(result.documents[1]).toMatchObject({
+      taskId: null,
+      relevant: false,
+    });
     expect(result.workspace.courses[0]!.items).toHaveLength(1);
   });
   it('notifies only genuinely new relevant records after the baseline', () => {
@@ -211,7 +315,7 @@ describe('document-aware synchronization', () => {
     c.mode = 'track';
     expect(calculateProgress(c, '2026-01-25').status).toBe('missing-deadline');
   });
-  it('uses newest reliable grouped upload and warns about unknown companion uploads', () => {
+  it('ignores solution dates when calculating deadlines and missing-upload warnings', () => {
     const b = batch(['Übung 7.pdf', 'Musterlösung 7.pdf']);
     b.courses[0]!.documents[1]!.uploadedOn = null;
     const result = sync(b);
@@ -219,7 +323,7 @@ describe('document-aware synchronization', () => {
     c.startDate = '2026-01-01';
     c.mode = 'track';
     expect(calculateProgress(c, '2026-01-25').deadline).toBe('2026-01-31');
-    expect(calculateProgress(c, '2026-01-25').warnings).toContain(
+    expect(calculateProgress(c, '2026-01-25').warnings).not.toContain(
       'missing-upload-dates',
     );
     c.mode = 'exam';
@@ -251,12 +355,12 @@ describe('document-aware synchronization', () => {
       next.workspace.courses[0]!.items.filter((i) => i.relevant),
     ).toHaveLength(1);
   });
-  it('marks folder-only matches low confidence and unknown documents irrelevant', () => {
+  it('marks folder-only matches low confidence and includes unknown study materials', () => {
     const b = batch(['material.pdf', 'foo.pdf']);
     b.courses[0]!.documents[1]!.folderPath = [];
     const r = sync(b);
     expect(r.documents[0]!.needsReview).toBe(true);
-    expect(r.documents[1]!.relevant).toBe(false);
+    expect(r.documents[1]!.relevant).toBe(true);
   });
   it('ignores unselected courses and duplicate input IDs', () => {
     const b = batch();

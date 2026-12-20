@@ -9,6 +9,19 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
   SOURCE_ENCRYPTION_KEY?: string;
+  ASSISTANT_API_KEY?: string;
+  ASSISTANT_API_BASE_URL?: string;
+  ASSISTANT_CHAT_MODEL?: string;
+  ASSISTANT_COURSE_MODEL?: string;
+  ASSISTANT_AGENT_BASE_URL?: string;
+  ASSISTANT_AGENT_API_KEY?: string;
+  ASSISTANT_AGENT_MODEL?: string;
+  ASSISTANT_TRANSCRIPTION_MODEL?: string;
+  ASSISTANT_SPEECH_MODEL?: string;
+  ASSISTANT_SPEECH_VOICE?: string;
+  ASSISTANT_USER_ID?: string;
+  /** Email of the administrator who approves new accounts. */
+  ADMIN_EMAIL?: string;
 }
 export interface Context {
   waitUntil: (promise: Promise<unknown>) => void;

@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
 import { mkdir, copyFile, writeFile } from 'node:fs/promises';
+import { prebuiltAppConfig, ModelType } from '@mlc-ai/web-llm';
 const origin = process.env.BOT_APP_ORIGIN || 'http://localhost:5173';
 const url = new URL(origin);
 if (
@@ -9,7 +10,7 @@ if (
   throw new Error(
     'BOT_APP_ORIGIN must be an exact HTTPS origin or http://localhost:5173',
   );
-const dir = 'apps/extension/dist';
+const dir = process.env.BOT_EXTENSION_OUT_DIR || 'apps/extension/dist';
 await mkdir(dir, { recursive: true });
 await build({
   entryPoints: [
@@ -17,6 +18,10 @@ await build({
     'apps/extension/src/background.ts',
     'apps/extension/src/content.ts',
     'apps/extension/src/content-sync.ts',
+    'apps/extension/src/content-page.ts',
+    'apps/extension/src/local-ai-offscreen.ts',
+    'apps/extension/src/local-ai-worker.ts',
+    'apps/extension/src/local-ai-cache-worker.ts',
   ],
   outdir: dir,
   bundle: true,
@@ -26,22 +31,43 @@ await build({
   minify: true,
 });
 await copyFile('apps/web/public/icons/icon-192.png', `${dir}/icon-192.png`);
-for (const file of ['popup.html', 'popup.css'])
+for (const file of ['popup.html', 'popup.css', 'local-ai-offscreen.html'])
   await copyFile(`apps/extension/${file}`, `${dir}/${file}`);
+await writeFile(
+  `${dir}/local-ai-models.json`,
+  JSON.stringify(
+    prebuiltAppConfig.model_list
+      .filter((model) => (model.model_type ?? ModelType.LLM) === ModelType.LLM)
+      .map((model) => ({
+        id: model.model_id,
+        memoryMB: model.vram_required_MB,
+        features: model.required_features ?? [],
+      })),
+  ),
+);
 await writeFile(
   `${dir}/manifest.json`,
   JSON.stringify(
     {
       manifest_version: 3,
       name: 'Back on Track · KIT ILIAS',
-      version: '1.1.0',
+      version: '1.12.0',
       description:
         'Importiere Lernmaterial aus deiner angemeldeten KIT-ILIAS-Sitzung.',
-      permissions: ['activeTab', 'scripting', 'storage', 'alarms'],
+      permissions: [
+        'activeTab',
+        'scripting',
+        'storage',
+        'alarms',
+        'webRequest',
+        'offscreen',
+      ],
       optional_permissions: ['notifications'],
       optional_host_permissions: [
         'https://ilias.studium.kit.edu/*',
         `${url.protocol}//${url.hostname}/*`,
+        'https://github.com/*',
+        'https://raw.githubusercontent.com/*',
       ],
       action: { default_popup: 'popup.html' },
       background: { service_worker: 'background.js' },
@@ -50,7 +76,7 @@ await writeFile(
       },
       content_security_policy: {
         extension_pages:
-          "script-src 'self'; object-src 'none'; base-uri 'none'",
+          "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; base-uri 'none'",
       },
     },
     null,

@@ -1,39 +1,105 @@
-import { currentSyncStatus, resetLocalRetryPause } from './sync';
-import type { SyncMode } from './messages';
+import { importerStorage } from './private-storage';
+import { popupControlResponseSchema, type SyncMode } from './messages';
 import {
-  importSchema,
   extensionCommandResponseSchema,
-  type ImportPayload,
+  externalInventoryUrl,
 } from '../../../packages/domain/src/index';
+import { KIT_ORIGIN } from '../../../packages/ilias/src/index';
+import { z } from 'zod';
 import {
-  KIT_ORIGIN,
-  snapshotsToImport,
-  type PageSnapshot,
-} from '../../../packages/ilias/src/index';
+  localAIControlResponseSchema,
+  modelCatalogSchema,
+  modelInventorySchema,
+  type LocalAIRuntime,
+} from './local-ai-protocol';
 declare const __APP_ORIGIN__: string;
 const status = document.querySelector<HTMLElement>('#status')!;
-const scan = document.querySelector<HTMLButtonElement>('#scan')!;
-const download = document.querySelector<HTMLButtonElement>('#download')!;
 const primary = document.querySelector<HTMLButtonElement>('#read-dashboard')!;
+const fileButton = document.querySelector<HTMLButtonElement>('#check-files')!;
+const fileStatus = document.querySelector<HTMLElement>('#file-status')!;
+let currentOperation: 'sync' | 'files' | null = null;
 const primaryLabel = document.querySelector<HTMLElement>('#read-label')!;
 const settings = document.querySelector<HTMLDetailsElement>('#settings')!;
 let paired = false;
 let working = false;
-function activeLease(value: unknown) {
-  return (
-    value !== null &&
-    typeof value === 'object' &&
-    'until' in value &&
-    typeof value.until === 'number' &&
-    value.until > Date.now()
+let requestPending = false;
+let lastWorkerMessage: string | null | undefined;
+let dailyEnabled = false;
+let externalOrigins: string[] = [];
+async function refreshExternalAccess() {
+  const stored = await importerStorage.get([
+    'externalAccessNeeded',
+    'connectionAccount',
+  ]);
+  const needed = z
+    .object({ accountId: z.string(), origins: z.array(z.string()).max(100) })
+    .safeParse(stored.externalAccessNeeded);
+  const origins =
+    needed.success && needed.data.accountId === stored.connectionAccount
+      ? needed.data.origins.filter(
+          (origin) => externalInventoryUrl(origin + '/') === origin + '/',
+        )
+      : [];
+  const missing = (
+    await Promise.all(
+      origins.map(async (origin) =>
+        (await chrome.permissions.contains({ origins: [origin + '/*'] }))
+          ? null
+          : origin,
+      ),
+    )
+  ).filter((origin) => origin !== null);
+  const declared = chrome.runtime.getManifest().optional_host_permissions ?? [];
+  externalOrigins = missing.filter((origin) =>
+    declared.includes(origin + '/*'),
   );
+  const list = document.querySelector('#external-sites')!;
+  list.replaceChildren(
+    ...missing.map((origin) => {
+      const item = document.createElement('li');
+      item.textContent =
+        origin +
+        (externalOrigins.includes(origin)
+          ? ''
+          : ' · Für diese Website fehlt die Freigabe in dieser Erweiterungsversion.');
+      return item;
+    }),
+  );
+  document.querySelector<HTMLElement>('#external-access')!.hidden =
+    !missing.length;
+  document.querySelector<HTMLButtonElement>('#allow-external')!.disabled =
+    !externalOrigins.length;
 }
+document.querySelector('#allow-external')!.addEventListener('click', () => {
+  // Only the concrete, previously observed course origins are ever requested.
+  const origins = externalOrigins.map((origin) => origin + '/*');
+  if (!origins.length) return;
+  const grant = chrome.permissions.request({ origins });
+  void popupAction(async () => {
+    if (!(await grant))
+      throw new Error(
+        'Website-Zugriff nicht erteilt. Die offenen Links bleiben in Details sichtbar.',
+      );
+    await refreshExternalAccess();
+    return 'Website-Zugriff erteilt. Dateiprüfung erneut starten, um die offenen Links zu lesen.';
+  });
+});
 function renderPrimary() {
-  primary.disabled = !paired || working;
-  primary.setAttribute('aria-busy', String(working));
-  primaryLabel.textContent = working
-    ? 'Dashboard wird gelesen …'
-    : 'Dashboard lesen & synchronisieren';
+  const busy = working || requestPending;
+  primary.disabled = busy;
+  fileButton.disabled = busy;
+  fileButton.setAttribute(
+    'aria-busy',
+    String(busy && currentOperation === 'files'),
+  );
+  primary.setAttribute('aria-busy', String(busy));
+  primaryLabel.textContent = busy
+    ? currentOperation === 'files'
+      ? 'Dateiprüfung läuft …'
+      : 'Synchronisation läuft …'
+    : paired
+      ? 'Dashboard lesen & synchronisieren'
+      : 'Erweiterung verbinden';
 }
 function renderConnection(token: unknown) {
   paired =
@@ -41,105 +107,45 @@ function renderConnection(token: unknown) {
   document.querySelector('#connection-state')!.textContent = paired
     ? 'Gekoppelt'
     : 'Einrichtung';
-  if (!paired) settings.open = true;
+  if (!paired) {
+    settings.open = true;
+    status.textContent =
+      'Verbinde die Erweiterung einmalig mit Back on Track. Den Verbindungscode kannst du unten einfügen.';
+  }
   renderPrimary();
 }
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
+  if (changes.externalAccessNeeded || changes.connectionAccount)
+    void refreshExternalAccess();
   if (changes.connectionToken)
     renderConnection(changes.connectionToken.newValue);
-  if (changes.syncStatus && typeof changes.syncStatus.newValue === 'string') {
+  if (
+    paired &&
+    changes.syncStatus &&
+    typeof changes.syncStatus.newValue === 'string'
+  ) {
     status.textContent = changes.syncStatus.newValue;
+    lastWorkerMessage = changes.syncStatus.newValue;
     delete status.dataset.tone;
   }
-  if (changes.syncLease) {
-    working = activeLease(changes.syncLease.newValue);
-    renderPrimary();
-  }
+  if (changes.syncLease) void refreshState();
 });
-void chrome.storage.local
-  .get(['connectionToken', 'syncLease'])
-  .then((state) => {
-    working = activeLease(state.syncLease);
-    renderConnection(state.connectionToken);
-  });
+void importerStorage.get('connectionToken').then((state) => {
+  renderConnection(state.connectionToken);
+  void refreshExternalAccess();
+  void refreshState();
+});
 document.querySelector<HTMLElement>('#extension-id')!.textContent =
   chrome.runtime.id;
 document.querySelector<HTMLAnchorElement>('#app')!.href = __APP_ORIGIN__;
-let payload: ImportPayload | null = null;
-void chrome.storage.local.get('pending').then(({ pending }) => {
-  const p = importSchema.safeParse(pending);
-  if (p.success) {
-    payload = p.data;
-    download.disabled = false;
-  }
-});
-scan.addEventListener('click', () => {
-  void (async () => {
-    scan.disabled = true;
-    status.textContent = 'ILIAS wird gelesen …';
-    try {
-      const [tab] = await chrome.tabs.query({
-        active: true,
-        currentWindow: true,
-      });
-      if (!tab?.id || !tab.url || new URL(tab.url).origin !== KIT_ORIGIN)
-        throw new Error(
-          'Öffne zuerst eine KIT-ILIAS-Kursseite und melde dich dort an.',
-        );
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ['content.js'],
-      });
-      const nested =
-        document.querySelector<HTMLInputElement>('#nested')!.checked;
-      const result = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: async (deep: boolean) => {
-          if (!window.__backOnTrackExtract) throw new Error('Adapter fehlt');
-          return window.__backOnTrackExtract(deep);
-        },
-        args: [nested],
-      });
-      const pages = result[0]?.result as PageSnapshot[] | undefined;
-      if (!pages?.length) throw new Error('Seite konnte nicht gelesen werden.');
-      payload = snapshotsToImport(pages, new Date().toISOString());
-      await chrome.storage.local.set({ pending: payload });
-      download.disabled = false;
-      status.textContent = `${payload.courses.length} Kurszuordnungen, ${payload.courses.reduce((n, c) => n + c.items.length, 0)} Materialien. In Back on Track prüfen und freigeben. ${payload.diagnostics.join(' ')}`;
-    } catch (e) {
-      status.textContent =
-        e instanceof Error ? e.message : 'Import fehlgeschlagen';
-    } finally {
-      scan.disabled = false;
-    }
-  })();
-});
-download.addEventListener('click', () => {
-  if (!payload) return;
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
-  );
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'back-on-track-ilias.json';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
-document.querySelector('#clear')!.addEventListener('click', () => {
-  void chrome.storage.local.remove('pending');
-  payload = null;
-  download.disabled = true;
-  status.textContent = 'Lokale Importdaten gelöscht.';
-});
-
 async function popupAction(action: () => Promise<void | string>) {
   try {
     delete status.dataset.tone;
     status.textContent = 'Bitte warten …';
     const result = await action();
-    const message = result ?? (await currentSyncStatus());
-    if (message) status.textContent = message;
+    if (result) status.textContent = result;
+    else await refreshState();
   } catch (e) {
     status.dataset.tone = 'error';
     status.textContent =
@@ -147,11 +153,19 @@ async function popupAction(action: () => Promise<void | string>) {
   }
 }
 async function requestSync(mode: SyncMode) {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id || !tab.url || new URL(tab.url).origin !== KIT_ORIGIN)
-    throw new Error('Öffne dein KIT-ILIAS-Dashboard und melde dich dort an.');
+  if (!paired) {
+    settings.open = true;
+    document.querySelector<HTMLInputElement>('#pair-token')!.focus();
+    throw new Error(
+      'Zuerst den Verbindungscode aus Back on Track unten einfügen und auf „Verbinden“ klicken.',
+    );
+  }
+  if (!(await chrome.permissions.request({ origins: [KIT_ORIGIN + '/*'] })))
+    throw new Error(
+      'Erlaube den Zugriff auf KIT ILIAS, damit die Erweiterung deine Kurse lesen kann.',
+    );
   const nonce = crypto.randomUUID();
-  working = true;
+  requestPending = true;
   renderPrimary();
   try {
     const response: unknown = await chrome.runtime.sendMessage({
@@ -159,16 +173,32 @@ async function requestSync(mode: SyncMode) {
       version: 2,
       nonce,
       mode,
-      tabId: tab.id,
     });
     const result = extensionCommandResponseSchema.parse(response);
     if (result.nonce !== nonce || !result.ok)
       throw new Error(result.error ?? 'Import fehlgeschlagen.');
   } finally {
-    working = false;
+    requestPending = false;
+    await refreshState();
     renderPrimary();
   }
 }
+fileButton.addEventListener('click', () => {
+  void popupAction(async () => {
+    if (!paired) throw new Error('Erweiterung zuerst verbinden.');
+    if (!(await chrome.permissions.request({ origins: [KIT_ORIGIN + '/*'] })))
+      throw new Error('ILIAS-Berechtigung nicht erteilt.');
+    requestPending = true;
+    currentOperation = 'files';
+    renderPrimary();
+    try {
+      await controlAction('check-files');
+    } finally {
+      requestPending = false;
+      await refreshState();
+    }
+  });
+});
 primary.addEventListener('click', () => {
   void popupAction(() => requestSync('dashboard'));
 });
@@ -186,28 +216,52 @@ document.querySelector('#pair')!.addEventListener('click', () => {
       throw new Error('Ungültiger Verbindungscode');
     if (!(await chrome.permissions.request({ origins: [appPattern] })))
       throw new Error('Website-Berechtigung nicht erteilt');
+    const response = await fetch(`${__APP_ORIGIN__}/api/private-mode`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok)
+      throw new Error(
+        'Verbindungscode ungültig oder abgelaufen. In Back on Track einen neuen Code erstellen.',
+      );
+    const config = z
+      .object({
+        accountId: z.string().uuid(),
+        active: z.boolean().default(false),
+        requiresEncryption: z.boolean().default(false),
+      })
+      .parse(await response.json());
+    const privateAccount = config.active || config.requiresEncryption;
     await chrome.storage.local.set({
       connectionToken: token,
-      syncStatus:
-        'Gekoppelt. Einmalig Kurse unter Import & Backup auswählen; danach genügt der Dashboard-Button.',
+      connectionAccount: config.accountId,
+      ...(privateAccount
+        ? { ['privateModePin:' + config.accountId]: true }
+        : {
+            desktopSeen: {},
+            pageCache: {},
+            fileCheckStatus: null,
+            externalAccessNeeded: null,
+          }),
+      lastAutomaticSuccess: 0,
+      lastFileCheckSuccess: 0,
     });
+    await chrome.alarms.create('ilias-files', { periodInMinutes: 60 });
+    await chrome.alarms.create('ilias-upload', { periodInMinutes: 1 });
     document.querySelector<HTMLInputElement>('#pair-token')!.value = '';
     settings.open = false;
   });
 });
-for (const [id, mode] of [
-  ['discover', 'discovery'],
-  ['sync-now', 'sync'],
-] as const)
-  document.querySelector('#' + id)!.addEventListener('click', () => {
-    void popupAction(() => requestSync(mode));
-  });
 document.querySelector('#allow-auto')!.addEventListener('click', () => {
+  const enable = !dailyEnabled;
   void popupAction(async () => {
-    if (!(await chrome.permissions.request({ origins: [KIT_ORIGIN + '/*'] })))
+    if (
+      enable &&
+      !(await chrome.permissions.request({ origins: [KIT_ORIGIN + '/*'] }))
+    )
       throw new Error('ILIAS-Berechtigung nicht erteilt');
-    await chrome.alarms.create('ilias-sync', { periodInMinutes: 60 });
-    return 'Berechtigung erteilt. Automatik zusätzlich in der Website aktivieren.';
+    await controlAction(enable ? 'enable-daily' : 'disable-daily');
   });
 });
 document
@@ -224,18 +278,296 @@ document
   });
 document.querySelector('#disconnect')!.addEventListener('click', () => {
   void popupAction(async () => {
-    await chrome.storage.local.remove([
+    await localAIControl('configure', { enabled: false, modelId: null }).catch(
+      () => {},
+    );
+    await importerStorage.remove([
       'connectionToken',
+      'connectionAccount',
       'pageCache',
       'desktopSeen',
+      'dailySyncEnabled',
+      'lastAutomaticSuccess',
+      'lastFileCheckSuccess',
+      'fileCheckStatus',
+      'fileCheckWork',
+      'fileCheckUploads',
+      'externalAccessNeeded',
+      'localAISettings',
+      'localAIStatus',
+      'localAIQueue',
+      'localAICache',
+      'localAISourceCache',
     ]);
     await chrome.alarms.clear('ilias-sync');
+    await chrome.alarms.clear('ilias-files');
+    await chrome.alarms.clear('ilias-upload');
     return 'Verbindung entfernt. Bei Bedarf auch in der Website widerrufen.';
   });
 });
-document.querySelector('#reset-pause')!.addEventListener('click', () => {
-  void popupAction(resetLocalRetryPause);
+async function controlAction(
+  action:
+    'status' | 'reset-pause' | 'enable-daily' | 'disable-daily' | 'check-files',
+) {
+  const nonce = crypto.randomUUID();
+  const response = popupControlResponseSchema.parse(
+    await chrome.runtime.sendMessage({
+      kind: 'back-on-track/popup-control',
+      version: 2,
+      nonce,
+      action,
+    }),
+  );
+  if (response.nonce !== nonce || !response.ok)
+    throw new Error(response.error ?? 'Erweiterung erneut öffnen.');
+  working = response.running ?? false;
+  currentOperation = response.operation ?? null;
+  if (response.fileStatus) fileStatus.textContent = response.fileStatus;
+  else if (response.lastFileCheckSuccess)
+    fileStatus.textContent =
+      'Letzte Dateiprüfung: ' +
+      new Date(response.lastFileCheckSuccess).toLocaleString('de-DE');
+  dailyEnabled = response.automatic ?? false;
+  document.querySelector('#allow-auto')!.textContent = dailyEnabled
+    ? 'Tägliche Dateiprüfung deaktivieren'
+    : 'Tägliche Dateiprüfung aktivieren';
+  renderPrimary();
+  if (
+    paired &&
+    response.message &&
+    (response.message !== lastWorkerMessage || action !== 'status')
+  )
+    status.textContent = response.message;
+  lastWorkerMessage = response.message;
+}
+async function refreshState() {
+  try {
+    await controlAction('status');
+  } catch (e) {
+    working = false;
+    renderPrimary();
+    status.textContent =
+      e instanceof Error ? e.message : 'Erweiterung erneut öffnen.';
+  }
+}
+// Ask the worker about live work; a stored marker can outlive an interrupted run.
+setInterval(() => void refreshState(), 2000);
+
+const aiModel = document.querySelector<HTMLSelectElement>('#local-ai-model')!;
+const aiEnabled =
+  document.querySelector<HTMLInputElement>('#local-ai-enabled')!;
+const aiStatus = document.querySelector<HTMLElement>('#local-ai-status')!;
+const aiSelected = document.querySelector<HTMLElement>('#local-ai-selected')!;
+const aiCurrent = document.querySelector<HTMLElement>('#local-ai-current')!;
+const aiDownload = document.querySelector<HTMLElement>('#local-ai-download')!;
+const aiDownloadLabel = document.querySelector<HTMLElement>(
+  '#local-ai-download-label',
+)!;
+const aiDownloadProgress = document.querySelector<HTMLProgressElement>(
+  '#local-ai-download-progress',
+)!;
+const aiDownloaded = document.querySelector<HTMLUListElement>(
+  '#local-ai-downloaded',
+)!;
+const aiCacheStatus = document.querySelector<HTMLElement>(
+  '#local-ai-cache-status',
+)!;
+const cacheWorker = new Worker(
+  chrome.runtime.getURL('local-ai-cache-worker.js'),
+);
+let cachedModelIds = new Set<string>();
+let lastAIPhase: LocalAIRuntime['phase'] = 'idle';
+let aiStatusPending = false;
+let lastAIMessage: string | undefined;
+cacheWorker.onmessage = (event: MessageEvent<unknown>) => {
+  const inventory = modelInventorySchema.safeParse(event.data);
+  if (!inventory.success || inventory.data.error) {
+    aiCacheStatus.textContent = 'Modelldownloads konnten nicht geprüft werden.';
+    return;
+  }
+  cachedModelIds = new Set(inventory.data.cachedModelIds);
+  aiCacheStatus.textContent = cachedModelIds.size
+    ? cachedModelIds.size +
+      (cachedModelIds.size === 1
+        ? ' Modell gespeichert.'
+        : ' Modelle gespeichert.')
+    : 'Noch kein Modell vollständig heruntergeladen.';
+  aiDownloaded.replaceChildren(
+    ...[...cachedModelIds].sort().map((id) => {
+      const item = document.createElement('li');
+      item.textContent = id;
+      return item;
+    }),
+  );
+  for (const option of aiModel.options) {
+    if (!option.value) continue;
+    const label = option.dataset.label ?? option.textContent ?? option.value;
+    option.dataset.label = label;
+    option.textContent =
+      label + (cachedModelIds.has(option.value) ? ' · heruntergeladen' : '');
+  }
+};
+cacheWorker.onerror = () => {
+  aiCacheStatus.textContent = 'Modelldownloads konnten nicht geprüft werden.';
+};
+cacheWorker.postMessage(null);
+document
+  .querySelector('#local-ai-cache-refresh')!
+  .addEventListener('click', () => {
+    aiCacheStatus.textContent = 'Modelldownloads werden geprüft …';
+    cacheWorker.postMessage(null);
+  });
+setInterval(() => cacheWorker.postMessage(null), 15000);
+function renderModelRuntime(runtime: LocalAIRuntime) {
+  const labels = {
+    idle: 'Kein Modell aktiv',
+    downloading: 'Wird heruntergeladen',
+    loading: 'Wird in den Grafikspeicher geladen',
+    ready: 'Geladen · wartet auf den nächsten Schritt',
+    classifying: 'Läuft · ordnet Materialien zu',
+    discovering: 'Läuft · sucht Materialquellen',
+  };
+  aiCurrent.textContent = runtime.modelId
+    ? runtime.modelId + ' · ' + labels[runtime.phase]
+    : labels.idle;
+  aiCurrent.dataset.active = String(runtime.phase !== 'idle');
+  aiDownload.hidden = !['downloading', 'loading'].includes(runtime.phase);
+  if (!aiDownload.hidden) {
+    aiDownloadLabel.textContent =
+      (runtime.phase === 'downloading'
+        ? 'Download'
+        : 'Vorbereitung auf diesem Gerät') +
+      (runtime.progress === null
+        ? ' …'
+        : ' · ' + Math.round(runtime.progress * 100) + ' %');
+    if (runtime.progress === null) aiDownloadProgress.removeAttribute('value');
+    else aiDownloadProgress.value = runtime.progress;
+  }
+  if (runtime.phase !== lastAIPhase) cacheWorker.postMessage(null);
+  lastAIPhase = runtime.phase;
+}
+let aiDirty = false;
+aiModel.addEventListener('change', () => {
+  aiDirty = true;
 });
-void currentSyncStatus().then((message) => {
-  if (message) status.textContent = message;
+aiEnabled.addEventListener('change', () => {
+  aiDirty = true;
 });
+async function localAIControl(
+  action: 'status' | 'configure' | 'probe' | 'retry',
+  settings?: { enabled: boolean; modelId: string | null },
+) {
+  const nonce = crypto.randomUUID();
+  const result = localAIControlResponseSchema.parse(
+    await chrome.runtime.sendMessage({
+      kind: 'back-on-track/local-ai-control',
+      version: 1,
+      nonce,
+      action,
+      ...(settings ? { settings } : {}),
+    }),
+  );
+  if (result.nonce !== nonce || !result.ok)
+    throw new Error(result.error ?? 'Lokale KI nicht verfügbar.');
+  if (!aiDirty && result.settings) {
+    aiModel.value = result.settings.modelId ?? '';
+    aiEnabled.checked = result.settings.enabled;
+  }
+  if (result.settings)
+    aiSelected.textContent = result.settings.modelId
+      ? result.settings.modelId +
+        (result.settings.enabled ? '' : ' · deaktiviert')
+      : 'Kein Modell';
+  if (result.runtime) renderModelRuntime(result.runtime);
+  const message =
+    (result.message ?? '') +
+    (result.pending ? ' ' + result.pending + ' Einträge vorgemerkt.' : '');
+  if (action !== 'status' || message !== lastAIMessage)
+    aiStatus.textContent = message;
+  // Preserve device-probe feedback and input errors during background polling.
+  if (action !== 'probe') lastAIMessage = message;
+}
+async function aiAction(action: 'configure' | 'probe' | 'retry') {
+  const buttons = ['#local-ai-save', '#local-ai-probe', '#local-ai-retry'].map(
+    (id) => document.querySelector<HTMLButtonElement>(id)!,
+  );
+  buttons.forEach((button) => {
+    button.disabled = true;
+  });
+  aiStatus.textContent = 'Bitte warten …';
+  try {
+    const settings = {
+      enabled: aiEnabled.checked,
+      modelId: aiModel.value || null,
+    };
+    if (action === 'configure' && settings.enabled && !settings.modelId)
+      throw new Error(
+        'Bitte zuerst ein Modell auswählen. Ohne Auswahl bleibt die normale Synchronisation aktiv.',
+      );
+    await localAIControl(action, action === 'configure' ? settings : undefined);
+    if (action === 'configure') {
+      aiDirty = false;
+      await localAIControl('status');
+    }
+  } catch (error) {
+    aiStatus.textContent =
+      error instanceof Error ? error.message : 'Lokale KI nicht verfügbar.';
+  } finally {
+    buttons.forEach((button) => {
+      button.disabled = false;
+    });
+  }
+}
+document
+  .querySelector('#local-ai-form')!
+  .addEventListener('submit', (event) => {
+    event.preventDefault();
+    void aiAction('configure');
+  });
+document.querySelector('#local-ai-probe')!.addEventListener('click', () => {
+  void aiAction('probe');
+});
+document.querySelector('#local-ai-retry')!.addEventListener('click', () => {
+  void aiAction('retry');
+});
+void (async () => {
+  const catalog = modelCatalogSchema.parse(
+    await (await fetch(chrome.runtime.getURL('local-ai-models.json'))).json(),
+  );
+  for (const model of catalog.sort(
+    (a, b) => (a.memoryMB ?? Infinity) - (b.memoryMB ?? Infinity),
+  )) {
+    const option = document.createElement('option');
+    option.value = model.id;
+    option.textContent =
+      model.id +
+      (model.memoryMB
+        ? ' · ca. ' + (model.memoryMB / 1024).toFixed(1) + ' GB Grafikspeicher'
+        : '');
+    option.dataset.label = option.textContent;
+    if (cachedModelIds.has(model.id))
+      option.textContent += ' · heruntergeladen';
+    aiModel.append(option);
+  }
+  await localAIControl('status');
+})().catch(() => {
+  aiStatus.textContent =
+    'Modellliste nicht verfügbar. Erweiterung neu laden. Normale Synchronisation bleibt verfügbar.';
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (changes.localAIStatus || changes.localAISettings))
+    void refreshAIState();
+});
+async function refreshAIState() {
+  if (aiStatusPending) return;
+  aiStatusPending = true;
+  try {
+    await localAIControl('status');
+  } catch {
+    aiCurrent.textContent = 'Modellstatus momentan nicht verfügbar.';
+    aiDownload.hidden = true;
+  } finally {
+    aiStatusPending = false;
+  }
+}
+setInterval(() => void refreshAIState(), 2000);

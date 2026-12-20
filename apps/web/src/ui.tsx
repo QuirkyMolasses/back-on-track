@@ -5,7 +5,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import { Check, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { Progress, Workspace } from '../../../packages/domain/src/index';
 import type { MessageKey } from './i18n';
 export type T = (key: MessageKey) => string;
@@ -124,59 +124,33 @@ export function ProgressBars({
             : `${Math.round(progress.expected * 100)}%`}
         </span>
       </div>
-      <div className="bar-track expected">
+      <div
+        className="bar-track expected"
+        role="progressbar"
+        aria-label={t('expected')}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={
+          progress.expected === null
+            ? undefined
+            : Math.round(progress.expected * 100)
+        }
+      >
         <span style={{ width: `${(progress.expected ?? 0) * 100}%` }} />
       </div>
     </div>
   );
 }
-export function ProgressLabel({
-  p,
+export function ProgressState({
+  status,
   t,
-  large = false,
 }: {
-  p: Progress;
+  status: Progress['status'];
   t: T;
-  large?: boolean;
 }) {
-  if (p.status === 'completed')
-    return (
-      <div className={`pace positive ${large ? 'large' : ''}`}>
-        <Check size={large ? 28 : 20} />
-        <strong>{t('completed')}</strong>
-      </div>
-    );
-  if (p.status === 'overdue')
-    return (
-      <div className={`pace negative ${large ? 'large' : ''}`}>
-        <strong>{p.overdueDays}</strong>
-        <span>
-          {t('days')} {t('overdue').toLocaleLowerCase()}
-        </span>
-      </div>
-    );
-  if (p.daysDelta === null)
-    return (
-      <div className="pace muted">
-        <span>{t(p.status)}</span>
-      </div>
-    );
-  const rounded = Math.round(p.daysDelta * 10) / 10;
   return (
-    <div
-      className={`pace ${rounded >= 0 ? 'positive' : 'negative'} ${large ? 'large' : ''}`}
-    >
-      <strong>
-        {rounded > 0 ? '+' : ''}
-        {rounded.toLocaleString(undefined, { maximumFractionDigits: 1 })}
-      </strong>
-      <span>
-        {Math.abs(rounded) < 0.05
-          ? t('onTrack')
-          : rounded > 0
-            ? t('ahead')
-            : t('behind')}
-      </span>
+    <div className="pace muted">
+      <span>{t(status)}</span>
     </div>
   );
 }

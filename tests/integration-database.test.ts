@@ -29,6 +29,10 @@ beforeAll(async () => {
   for (const file of [
     '202610280001_integration_notifications.sql',
     '202610280002_notifications.sql',
+    '202610290001_automatic_workspace.sql',
+    '202610290002_material_sources.sql',
+    '202610310001_file_monitoring.sql',
+    '202610310002_file_monitoring_details.sql',
   ])
     await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
 }, 30000);

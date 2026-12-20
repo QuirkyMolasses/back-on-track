@@ -1,14 +1,29 @@
 import { z } from 'zod';
+import { externalInventoryUrl } from './inventory-address';
+import { discoveryKindSchema } from './material-discovery';
 import {
   documentInputSchema,
   syncRuleSchema,
   notificationPreferencesSchema,
 } from './integration';
-import { dateSchema, iliasUrlSchema } from './model';
+import {
+  dateSchema,
+  iliasUrlSchema,
+  workspaceSchema,
+  courseSchema,
+} from './model';
+import {
+  materialFolderSchema,
+  materialSourcesSchema,
+  emptyMaterialSources,
+} from './material-sources';
+import { workspaceConflictSchema } from './workspace-sync';
+import { fileCheckStatusSchema } from './file-inventory';
 const timestamp = z.string();
 export const storedDocumentSchema = documentInputSchema
   .extend({
     courseSourceId: z.string(),
+    materialKind: discoveryKindSchema.optional(),
     courseId: z.string().uuid(),
     taskId: z.string().uuid().nullable(),
     category: z.string().max(100),
@@ -37,6 +52,8 @@ export const integrationCourseSchema = z.object({
   notify: z.boolean(),
   available: z.boolean(),
   last_seen_at: timestamp,
+  folders: z.array(materialFolderSchema).max(500).default([]),
+  material_sources: materialSourcesSchema.default(emptyMaterialSources),
 });
 export const integrationSettingsSchema = z
   .object({
@@ -47,6 +64,7 @@ export const integrationSettingsSchema = z
   })
   .strict();
 export const integrationStatusSchema = z.object({
+  fileChecks: z.array(fileCheckStatusSchema).optional(),
   settings: integrationSettingsSchema,
   last_checked_at: timestamp.nullable(),
   last_success_at: timestamp.nullable(),
@@ -66,7 +84,13 @@ export const integrationStatusSchema = z.object({
       id: z.string().uuid(),
       title: z.string(),
       category: z.string(),
-      url: iliasUrlSchema,
+      url: z.union([
+        iliasUrlSchema,
+        z
+          .string()
+          .max(2000)
+          .refine((url) => externalInventoryUrl(url) === url),
+      ]),
       course_id: z.string().uuid().nullable(),
       created_at: timestamp,
       read_at: timestamp.nullable(),
@@ -110,3 +134,12 @@ export const integrationStatusSchema = z.object({
   feedConfigured: z.boolean(),
 });
 export type IntegrationStatus = z.infer<typeof integrationStatusSchema>;
+export const workspaceSnapshotSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  workspace: workspaceSchema,
+  documents: z.array(storedDocumentSchema),
+  archive: z.array(z.object({ course: courseSchema, archivedAt: z.string() })),
+  conflicts: z.array(workspaceConflictSchema),
+  integration: integrationStatusSchema.optional(),
+});
+export type WorkspaceSnapshot = z.infer<typeof workspaceSnapshotSchema>;

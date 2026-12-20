@@ -45,8 +45,8 @@ window.__backOnTrackSync = async (mode, selected, cache) => {
       now: () => Date.now(),
       cache,
     },
-    // Explicit discovery refreshes the HTML; cached ETags can still yield 304.
-    { discovery: mode === 'discovery', force: mode === 'discovery' },
+    // Each sync checks current HTML; cached ETags can still yield 304.
+    { discovery: mode === 'discovery', force: true },
   );
   const discovery = discoveredCourses(result.pages);
   if (mode === 'discovery') {
@@ -66,7 +66,7 @@ window.__backOnTrackSync = async (mode, selected, cache) => {
         'Dashboard-Favoriten nicht gefunden. Dashboard öffnen, Favoriten anzeigen und erneut prüfen.',
       );
     }
-    if (!discovery.courses.length) {
+    if (!discovery.courses.length && !discovery.emptyConfirmed) {
       result.complete = false;
       result.warnings.push(
         'Keine Kurse in den Dashboard-Favoriten erkannt. Kurse als Favoriten hinzufügen und erneut prüfen. Vorhandene Daten bleiben erhalten.',

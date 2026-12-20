@@ -1,5 +1,25 @@
 import { z } from 'zod';
 import {
+  discoveredDocumentKind,
+  discoveryLabels,
+  materialDiscoverySchema,
+  type DiscoveryKind,
+} from './material-discovery';
+import { materialKind } from './material-summary';
+import { isSolutionDocument, isExcludedSolutionItem } from './document-filters';
+import {
+  localClassificationSchema,
+  validLocalClassification,
+  localCategoryNames,
+} from './local-classification';
+import {
+  materialFolderSchema,
+  documentMaterialRole,
+  materialChoice,
+  MATERIAL_ROLES,
+  type MaterialSources,
+} from './material-sources';
+import {
   dateSchema,
   iliasUrlSchema,
   workspaceSchema,
@@ -133,11 +153,16 @@ export const documentInputSchema = z
     objectId: z.string().max(100).nullable(),
     documentId: z.string().max(100).nullable(),
     folderPath: z.array(z.string().max(300)).max(20),
+    folderIds: z
+      .array(z.string().regex(/^kit:(?:crs|fold|sess|grp|exc):\d+$/))
+      .max(20)
+      .optional(),
     format: z.string().max(30).nullable(),
     description: z.string().max(1000),
     uploadedOn: dateSchema.nullable(),
     modifiedOn: dateSchema.nullable(),
     detectedAt: z.string().datetime(),
+    localClassification: localClassificationSchema.optional(),
   })
   .strict();
 export type DocumentInput = z.infer<typeof documentInputSchema>;
@@ -155,6 +180,8 @@ export const syncBatchSchema = z
             url: iliasUrlSchema,
             complete: z.boolean(),
             inventoryComplete: z.boolean().optional(),
+            folders: z.array(materialFolderSchema).max(500).optional(),
+            sourceDiscovery: materialDiscoverySchema.optional(),
             documents: z.array(documentInputSchema).max(10000),
             warnings: z.array(z.string().max(1000)).max(100),
           })
@@ -169,6 +196,7 @@ export const syncBatchSchema = z
   );
 export type SyncBatch = z.infer<typeof syncBatchSchema>;
 export interface StoredDocument extends DocumentInput {
+  materialKind?: DiscoveryKind;
   courseSourceId: string;
   courseId: string;
   taskId: string | null;
@@ -191,6 +219,7 @@ export interface SyncCourseState {
   selected: boolean;
   courseId: string | null;
   baseline: boolean;
+  materialSources?: MaterialSources;
 }
 export interface NewDocumentEvent {
   id: string;
@@ -222,7 +251,41 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   previews: false,
   categories: [],
 };
-export function classifyDocument(doc: DocumentInput, rules: SyncRule[]) {
+export function exerciseTaskKey(
+  doc: Pick<DocumentInput, 'title' | 'folderPath' | 'id'>,
+) {
+  const number =
+    doc.title.match(
+      /(?:[uü]bung(?:sblatt)?|uebung(?:sblatt)?|exercise|worksheet|sheet|blatt|aufgabe|l[oö]sung|loesung|solution|lsg)[\s_.-]*(\d{1,3})(?!\d)/i,
+    )?.[1] ??
+    doc.title.match(/(?:^|\D)(\d{1,3})(?!\d)/)?.[1] ??
+    doc.folderPath.at(-1)?.match(/(?:^|\D)(\d{1,3})(?!\d)/)?.[1];
+  if (number) return `exercise:${Number(number)}`;
+  const stem = doc.title
+    .toLocaleLowerCase('de')
+    .replace(/\.[a-z0-9]{2,8}$/i, '')
+    .replace(
+      /musterl[oö]sung(?:en)?|musterloesung(?:en)?|l[oö]sung(?:en)?|loesung(?:en)?|solutions?|lsg|aufgaben?|[uü]bungsbl[aä]tter|[uü]bungsblatt|uebungsblatt|[uü]bung(?:en)?|uebung(?:en)?|exercise[s]?|worksheet[s]?/gi,
+      '',
+    )
+    .replace(/[^\p{L}\p{N}]/gu, '');
+  return stem.length >= 3
+    ? `exercise:name:${stem.slice(0, 100)}`
+    : `document:${doc.id}`;
+}
+export function classifyDocument(
+  doc: DocumentInput,
+  rules: SyncRule[],
+  sources?: MaterialSources,
+) {
+  let classification = {
+    category: 'Materialien',
+    relevant: true,
+    confidence: 0,
+    needsReview: true,
+    taskKey: `document:${doc.id}`,
+  };
+  let family = '';
   for (const rule of rules) {
     const text =
       rule.field === 'title'
@@ -249,7 +312,8 @@ export function classifyDocument(doc: DocumentInput, rules: SyncRule[]) {
     const number =
       doc.title.match(/(?:^|\D)(\d{1,3})(?!\d)/)?.[1] ??
       doc.folderPath.at(-1)?.match(/(?:^|\D)(\d{1,3})(?!\d)/)?.[1];
-    return {
+    family = rule.family;
+    classification = {
       category: rule.category,
       relevant: rule.relevant,
       confidence: direct ? 0.95 : 0.65,
@@ -259,14 +323,142 @@ export function classifyDocument(doc: DocumentInput, rules: SyncRule[]) {
           ? `${rule.family}:${Number(number)}`
           : `document:${doc.id}`,
     };
+    break;
   }
+  const role = sources ? documentMaterialRole(doc, sources) : null;
+  if (role)
+    classification = {
+      ...classification,
+      category: discoveryLabels[role],
+      confidence: 1,
+      needsReview: false,
+      taskKey:
+        role === 'exercises'
+          ? exerciseTaskKey(doc)
+          : materialUnitKey(doc, role),
+    };
+  else if (
+    sources &&
+    MATERIAL_ROLES.some(
+      (role) => materialChoice(sources, role).status !== 'pending',
+    )
+  )
+    classification.relevant = false;
+  const automaticKinds = discoveredDocumentKind(doc, sources?.discovery);
+  const refinedRole =
+    role === 'exercises' &&
+    automaticKinds.includes('worksheets') &&
+    sources &&
+    materialChoice(sources, 'worksheets').status === 'pending'
+      ? 'worksheets'
+      : role === 'tutorials' &&
+          automaticKinds.includes('tutorialSheets') &&
+          sources &&
+          materialChoice(sources, 'tutorialSheets').status === 'pending'
+        ? 'tutorialSheets'
+        : null;
+  const discovered = automaticKinds.filter(
+    (kind) => !sources || materialChoice(sources, kind).status === 'pending',
+  );
+  const namedKind = materialKind(doc.title);
+  const sourceKind =
+    doc.objectType === 'sess'
+      ? (discovered.find((kind) =>
+          ['lectures', 'exercises', 'tutorials'].includes(kind),
+        ) ?? null)
+      : discovered.includes(namedKind!) ||
+          (discovered.includes('exercises') && namedKind === 'worksheets') ||
+          (discovered.includes('tutorials') && namedKind === 'tutorialSheets')
+        ? namedKind
+        : discovered.length === 1
+          ? discovered[0]!
+          : null;
+  if (!role && sources?.discovery) {
+    classification.relevant = discovered.length > 0;
+    if (sourceKind)
+      classification = {
+        ...classification,
+        category: discoveryLabels[sourceKind],
+        needsReview: false,
+        confidence: 1,
+        taskKey: materialUnitKey(doc, sourceKind),
+      };
+  }
+  if (
+    !role &&
+    sources &&
+    namedKind &&
+    materialChoice(sources, namedKind).status === 'none'
+  )
+    classification.relevant = false;
+  if (
+    isSolutionDocument(doc) ||
+    (!sourceKind &&
+      (!role || role === 'exercises') &&
+      (role === 'exercises' || family === 'exercise'))
+  )
+    classification.taskKey = exerciseTaskKey(doc);
+  const hint = validLocalClassification(doc);
+  const compatibleHint =
+    !role ||
+    hint?.kind === role ||
+    (role === 'exercises' &&
+      (hint?.kind === 'worksheets' || hint?.kind === 'tutorialSheets')) ||
+    (role === 'tutorials' && hint?.kind === 'tutorialSheets');
+  if (
+    hint &&
+    hint.kind !== 'unknown' &&
+    compatibleHint &&
+    classification.relevant &&
+    (classification.needsReview || role !== null)
+  ) {
+    // Local AI refines an uncertain label; saved exclusions and later explicit
+    // document/task overrides still take precedence.
+    classification.category = localCategoryNames[hint.kind];
+    classification.confidence = 0.75;
+    classification.needsReview = true;
+    if (hint.kind === 'worksheets' || hint.kind === 'exercises')
+      classification.taskKey = exerciseTaskKey(doc);
+  }
+  if (isSolutionDocument(doc)) {
+    classification.relevant = false;
+    classification.needsReview = false;
+    classification.confidence = 1;
+  }
+  if (refinedRole) {
+    classification.category = discoveryLabels[refinedRole];
+    classification.taskKey = materialUnitKey(doc, refinedRole);
+  }
+  if (
+    role &&
+    sources &&
+    automaticKinds.length === 1 &&
+    materialChoice(sources, automaticKinds[0]!).status === 'none'
+  )
+    classification.relevant = false;
+  const countedKind =
+    refinedRole ??
+    (role && !['lectures', 'exercises'].includes(role)
+      ? role
+      : !role
+        ? sourceKind
+        : null);
   return {
-    category: 'Ungeprüft',
-    relevant: false,
-    confidence: 0,
-    needsReview: true,
-    taskKey: `document:${doc.id}`,
+    ...classification,
+    ...(countedKind ? { materialKind: countedKind } : {}),
   };
+}
+function materialUnitKey(
+  doc: Pick<DocumentInput, 'title' | 'id' | 'objectType'>,
+  kind: DiscoveryKind,
+) {
+  if (doc.objectType === 'sess') return `${kind}:session:${doc.id}`;
+  const number = doc.title.match(/(?:^|\D)(\d{1,3})(?!\d)/)?.[1];
+  const stem = doc.title
+    .toLocaleLowerCase('de')
+    .replace(/\.[a-z0-9]{2,8}$/i, '')
+    .replace(/[^\p{L}\p{N}]/gu, '');
+  return `${kind}:${number ? Number(number) : stem || doc.id}`.slice(0, 145);
 }
 export function notificationAllowed(
   p: NotificationPreferences,
@@ -292,9 +484,7 @@ export function synchronizeDocuments(input: {
   const documents: StoredDocument[] = [];
   const events: NewDocumentEvent[] = [];
   for (const incoming of input.batch.courses) {
-    const state = input.states.find(
-      (s) => s.sourceId === incoming.id && s.selected,
-    );
+    const state = input.states.find((s) => s.sourceId === incoming.id);
     if (!state) continue;
     let course = workspace.courses.find(
       (c) => c.id === state.courseId || c.sourceId === incoming.id,
@@ -310,7 +500,17 @@ export function synchronizeDocuments(input: {
       (d) => d.courseSourceId === incoming.id,
     );
     const seen = new Set<string>();
-    for (const observed of incoming.documents) {
+    const exerciseGroups = new Map<string, (typeof course.items)[number]>();
+    const solutionTaskTitles = new Map<string, string>();
+    const ordered = [...incoming.documents].sort(
+      (a, b) => Number(isSolutionDocument(a)) - Number(isSolutionDocument(b)),
+    );
+    if (
+      /^(hilfe|info|inhalt|dashboard)$/i.test(course.name.trim()) &&
+      !/^(hilfe|info|inhalt|dashboard)$/i.test(incoming.title.trim())
+    )
+      course.name = incoming.title;
+    for (const observed of ordered) {
       if (seen.has(observed.id)) continue;
       seen.add(observed.id);
       const old = previous.find((d) => d.id === observed.id);
@@ -321,13 +521,28 @@ export function synchronizeDocuments(input: {
         modifiedOn: observed.modifiedOn ?? old?.modifiedOn ?? null,
         description: observed.description || old?.description || '',
         format: observed.format ?? old?.format ?? null,
+        folderIds: observed.folderIds ?? old?.folderIds,
         ...(input.batch.sourceKey.startsWith('feed:') && old
           ? { title: old.title, folderPath: old.folderPath }
           : {}),
       };
-      const classification = classifyDocument(data, input.rules);
+      const retainedHint =
+        observed.localClassification ?? old?.localClassification;
+      delete data.localClassification;
+      if (
+        retainedHint &&
+        validLocalClassification({ ...data, localClassification: retainedHint })
+      )
+        data.localClassification = retainedHint;
+      const classification = classifyDocument(
+        data,
+        input.rules,
+        state.materialSources,
+      );
+      const solution = isSolutionDocument(data);
       const overrides = old?.overrides ?? {};
-      const relevant = overrides.relevant ?? classification.relevant,
+      const relevant =
+          !solution && (overrides.relevant ?? classification.relevant),
         category = overrides.category ?? classification.category;
       const uploadedOn = Object.hasOwn(overrides, 'uploadedOn')
         ? (overrides.uploadedOn ?? null)
@@ -341,7 +556,29 @@ export function synchronizeDocuments(input: {
               i.source?.id === data.id ||
               i.source?.id === `kit:task:${incoming.id}:${taskKey}`,
           );
-      if (relevant && !task) {
+      const oldTask = task;
+      if (solution) {
+        if (oldTask?.source?.id.startsWith('kit:'))
+          solutionTaskTitles.set(oldTask.id, data.title);
+        task = undefined;
+      }
+      if (
+        !solution &&
+        !overrides.taskKey &&
+        (taskKey.startsWith('exercise:') || classification.materialKind)
+      )
+        task = exerciseGroups.get(taskKey) ?? task;
+      if (
+        task &&
+        oldTask &&
+        oldTask.id !== task.id &&
+        !oldTask.overrides.includes('relevant')
+      ) {
+        task.completion = Math.max(task.completion, oldTask.completion);
+        task.weightOverride ??= oldTask.weightOverride;
+        oldTask.relevant = false;
+      }
+      if (relevant && !task && !solution) {
         let cat = course.categories.find(
           (c) =>
             c.name.toLocaleLowerCase('de') === category.toLocaleLowerCase('de'),
@@ -374,8 +611,52 @@ export function synchronizeDocuments(input: {
         };
         course.items.push(task);
       }
+      if (task) {
+        if (
+          !overrides.taskKey &&
+          (taskKey.startsWith('exercise:') || classification.materialKind)
+        )
+          exerciseGroups.set(taskKey, task);
+        if (!solution && !task.overrides.includes('title'))
+          task.title = data.title;
+        const currentCategory = course.categories.find(
+          (c) => c.id === task.categoryId,
+        );
+        if (
+          !solution &&
+          !task.overrides.includes('categoryId') &&
+          (!task.source?.category ||
+            currentCategory?.name === task.source.category)
+        ) {
+          let targetCategory = course.categories.find(
+            (c) =>
+              c.name.toLocaleLowerCase('de') ===
+              category.toLocaleLowerCase('de'),
+          );
+          if (!targetCategory) {
+            targetCategory = {
+              id: crypto.randomUUID(),
+              name: category,
+              weight: currentCategory?.weight ?? 1,
+              order: course.categories.length,
+            };
+            course.categories.push(targetCategory);
+          }
+          task.categoryId = targetCategory.id;
+        }
+        if (task.source)
+          task.source = {
+            ...task.source,
+            title: solution ? task.source.title : data.title,
+            category: solution ? task.source.category : category,
+            url: solution ? task.source.url : data.url,
+          };
+      }
       const stored: StoredDocument = {
         ...data,
+        ...(classification.materialKind
+          ? { materialKind: classification.materialKind }
+          : {}),
         uploadedOn,
         courseSourceId: incoming.id,
         courseId: course.id,
@@ -391,8 +672,16 @@ export function synchronizeDocuments(input: {
             ? false
             : classification.needsReview,
         firstSeenAt: old?.firstSeenAt ?? input.batch.checkedAt,
-        lastSeenAt: input.batch.checkedAt,
-        missing: false,
+        lastSeenAt:
+          (input.batch.sourceKey === 'reclassify' ||
+            input.batch.sourceKey === 'local-ai') &&
+          old
+            ? old.lastSeenAt
+            : input.batch.checkedAt,
+        missing:
+          input.batch.sourceKey === 'reclassify'
+            ? (old?.missing ?? false)
+            : false,
         overrides,
       };
       documents.push(stored);
@@ -417,6 +706,37 @@ export function synchronizeDocuments(input: {
     for (const old of previous.filter((d) => !seen.has(d.id)))
       documents.push({
         ...old,
+        ...(state.materialSources?.discovery
+          ? (() => {
+              const current = classifyDocument(
+                old,
+                input.rules,
+                state.materialSources,
+              );
+              if (
+                MATERIAL_ROLES.every(
+                  (role) =>
+                    materialChoice(state.materialSources!, role).status ===
+                    'pending',
+                ) &&
+                !discoveredDocumentKind(old, state.materialSources?.discovery)
+                  .length &&
+                Object.values(state.materialSources!.discovery!.sources).some(
+                  (source) =>
+                    source.status === 'unknown' ||
+                    (source.status === 'found' && !source.counted),
+                )
+              )
+                return {};
+              return {
+                relevant: old.overrides.relevant ?? current.relevant,
+                materialKind: current.materialKind,
+              };
+            })()
+          : {}),
+        ...(isSolutionDocument(old)
+          ? { relevant: false, taskId: null, needsReview: false }
+          : {}),
         missing:
           incoming.complete && incoming.inventoryComplete !== false
             ? true
@@ -426,6 +746,19 @@ export function synchronizeDocuments(input: {
     const all = [...documents.filter((d) => d.courseSourceId === incoming.id)];
     for (const task of course.items) {
       const attached = all.filter((d) => d.taskId === task.id);
+      if (
+        !attached.some((d) => !isSolutionDocument(d)) &&
+        (solutionTaskTitles.has(task.id) || isExcludedSolutionItem(task))
+      ) {
+        task.relevant = false;
+        if (task.source && solutionTaskTitles.has(task.id))
+          task.source = {
+            ...task.source,
+            title: solutionTaskTitles.get(task.id)!,
+            category: 'Lösungen',
+          };
+        continue;
+      }
       if (!attached.length) {
         if (
           task.source?.id.startsWith('kit:task:') &&
@@ -435,7 +768,9 @@ export function synchronizeDocuments(input: {
         continue;
       }
       if (!task.overrides.includes('relevant'))
-        task.relevant = attached.some((d) => d.relevant);
+        task.relevant = attached.some(
+          (d) => d.relevant && !isSolutionDocument(d),
+        );
       const dates = attached
         .filter((d) => d.relevant && d.uploadedOn)
         .map((d) => d.uploadedOn!)
@@ -459,17 +794,20 @@ export function synchronizeDocuments(input: {
   return { workspace: workspaceSchema.parse(workspace), documents, events };
 }
 export function pushMessage(
-  event: Pick<NewDocumentEvent, 'id' | 'title' | 'url' | 'category'>,
+  event: Pick<NewDocumentEvent, 'id' | 'title' | 'url' | 'category'> & {
+    documentSourceId?: string | null;
+  },
   previews: boolean,
 ) {
   return {
     version: 1,
     eventId: event.id,
     title: previews ? `Back on Track: ${event.category}` : 'Back on Track',
-    body: previews
-      ? event.title
-      : 'Neues relevantes Lernmaterial ist verfügbar.',
+    body: previews ? event.title : 'Eine neue ILIAS-Datei ist verfügbar.',
     url: event.url,
+    ...(event.documentSourceId?.startsWith('web:')
+      ? { documentSourceId: event.documentSourceId }
+      : {}),
     tag: `bot:${event.id}`,
   };
 }

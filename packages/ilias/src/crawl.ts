@@ -7,6 +7,10 @@ import {
   type IliasLink,
 } from './index';
 import {
+  materialSourceId,
+  type MaterialFolder,
+} from '../../domain/src/material-sources';
+import {
   syncBatchSchema,
   safeDiagnostic,
   type SyncBatch,
@@ -26,12 +30,33 @@ export interface CachedPage {
   etag: string | null;
   modified: string | null;
 }
-export interface CrawlDependencies {
-  fetch: typeof fetch;
-  parse: (html: string) => Document;
+interface CrawlCommonDependencies {
   wait: (ms: number) => Promise<void>;
   now: () => number;
   cache: Record<string, CachedPage>;
+  chooseLinks?: (page: PageSnapshot) => Promise<IliasLink[]>;
+}
+export type CrawlDependencies = CrawlCommonDependencies &
+  (
+    | {
+        readPage: (url: string, discovery: boolean) => Promise<PageSnapshot>;
+        fetch?: never;
+        parse?: never;
+      }
+    | {
+        readPage?: never;
+        fetch: typeof fetch;
+        parse: (html: string) => Document;
+      }
+  );
+export class PageReadError extends Error {
+  constructor(
+    message: string,
+    readonly backoffUntil: number | null = null,
+    readonly stop = false,
+  ) {
+    super(message);
+  }
 }
 export interface CrawlResult {
   pages: PageSnapshot[];
@@ -56,7 +81,12 @@ export function discoverySeeds(first: PageSnapshot) {
 }
 export async function crawlPages(
   first: PageSnapshot,
-  seeds: { url: string; course: IliasLink | null; path: string[] }[],
+  seeds: {
+    url: string;
+    course: IliasLink | null;
+    path: string[];
+    folderIds?: string[];
+  }[],
   deps: CrawlDependencies,
   options: { discovery?: boolean; force?: boolean; maxPages?: number } = {},
 ): Promise<CrawlResult> {
@@ -67,7 +97,7 @@ export async function crawlPages(
   let complete = true,
     backoffUntil: number | null = null;
   let requests = 0;
-  const started = deps.now();
+  let started = deps.now();
   while (
     queue.length &&
     visited.size < (options.maxPages ?? CRAWL_LIMITS.maxPages)
@@ -96,7 +126,16 @@ export async function crawlPages(
           ? undefined
           : entry;
       let page: PageSnapshot;
-      if (
+      if (deps.readPage) {
+        if (requests++) await deps.wait(CRAWL_LIMITS.delayMs);
+        page = await deps.readPage(next.url, Boolean(options.discovery));
+        deps.cache[next.url] = {
+          page: structuredClone(page),
+          at: deps.now(),
+          etag: null,
+          modified: null,
+        };
+      } else if (
         cached &&
         !options.force &&
         deps.now() - cached.at < CRAWL_LIMITS.cacheMs
@@ -166,7 +205,19 @@ export async function crawlPages(
           modified: response.headers.get('last-modified'),
         };
       }
+      if (page.course && next.course && page.course.id !== next.course.id)
+        throw new PageReadError(
+          'Der Ordner gehört zu einem anderen Kurs. Bitte den gespeicherten Link prüfen.',
+        );
       page.course ??= next.course;
+      const currentId = materialSourceId(next.url);
+      page.folderIds = [
+        ...new Set([
+          ...(next.folderIds ?? []),
+          ...(page.course ? [page.course.id] : []),
+          ...(currentId ? [currentId] : []),
+        ]),
+      ].slice(-20);
       // Keep the complete hierarchy only in normalized metadata, never page HTML.
       page.category = next.path.length
         ? next.path.join(' / ').slice(0, 300)
@@ -178,25 +229,42 @@ export async function crawlPages(
           url: n.url,
           course: page.course,
           path: next.path,
+          folderIds: page.folderIds,
           depth: next.depth + 1,
         });
-      if (!options.discovery)
-        for (const link of page.links.filter((l) =>
+      if (!options.discovery) {
+        let links = page.links;
+        if (deps.chooseLinks) {
+          const before = deps.now();
+          try {
+            links = await deps.chooseLinks(page);
+          } finally {
+            started += deps.now() - before;
+          }
+        }
+        for (const link of links.filter((l) =>
           ['fold', 'sess', 'grp', 'exc'].includes(l.type),
         ))
           queue.push({
             url: link.url,
             course: page.course,
             path: [...next.path, link.title].slice(-20),
+            folderIds: page.folderIds,
             depth: next.depth + 1,
           });
+      }
     } catch (e) {
       complete = false;
-      warnings.push(safeDiagnostic(e));
-      if (backoffUntil) break;
+      const label = next.path.at(-1) ?? next.course?.title;
+      warnings.push(`${label ? `${label}: ` : ''}${safeDiagnostic(e)}`);
+      if (e instanceof PageReadError) backoffUntil = e.backoffUntil;
+      if (backoffUntil || (e instanceof PageReadError && e.stop)) break;
     }
   }
-  if (queue.length) {
+  if (
+    queue.length &&
+    visited.size >= (options.maxPages ?? CRAWL_LIMITS.maxPages)
+  ) {
     complete = false;
     warnings.push(
       'Seitenlimit erreicht; nicht gelesene Inhalte werden nicht als gelöscht markiert.',
@@ -219,6 +287,8 @@ export function discoveredCourses(pages: PageSnapshot[]) {
     coverage: 'visible-only' as const,
     scope: 'favorites' as const,
     sourceFound: pages.some((p) => p.favoritesFound),
+    emptyConfirmed:
+      !result.size && pages.some((p) => p.favoritesEmptyConfirmed),
   };
 }
 export function snapshotsToBatch(
@@ -238,9 +308,19 @@ export function snapshotsToBatch(
         url: crs.url,
         complete,
         documents: [],
+        folders: [],
         warnings: [...warnings, ...page.warnings].slice(0, 100),
       });
     const target = courses.get(crs.id)!;
+    for (const folder of page.links.filter((l) =>
+      ['fold', 'sess', 'grp', 'exc'].includes(l.type),
+    ))
+      if (!target.folders!.some((f) => f.id === folder.id))
+        target.folders!.push({
+          id: folder.id,
+          title: folder.title,
+          url: folder.url,
+        } satisfies MaterialFolder);
     for (const doc of page.links.filter(
       (l) => !['crs', 'fold', 'sess', 'grp', 'exc'].includes(l.type),
     )) {
@@ -253,6 +333,7 @@ export function snapshotsToBatch(
         objectId: doc.objectId ?? null,
         documentId: doc.documentId ?? null,
         folderPath: page.category ? page.category.split(' / ') : [],
+        folderIds: page.folderIds,
         format: doc.format ?? null,
         description: doc.description ?? '',
         uploadedOn: doc.uploadedOn,

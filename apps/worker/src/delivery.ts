@@ -17,6 +17,7 @@ const jobSchema = z.object({
     id: z.string(),
     user_id: z.string(),
     course_source_id: z.string().nullable(),
+    document_source_id: z.string().nullable().optional(),
     title: z.string(),
     category: z.string(),
     url: z.string(),
@@ -87,7 +88,7 @@ export async function dispatchPush(env: Env, fetcher: typeof fetch = fetch) {
         continue;
       }
       const message = pushMessage(
-        job.event,
+        { ...job.event, documentSourceId: job.event.document_source_id },
         job.event.previews && preferences.previews,
       );
       const request = await createPushRequest(

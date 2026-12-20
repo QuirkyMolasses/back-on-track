@@ -49,3 +49,7 @@ test-results/
 apps/worker/dist/
 
 supabase/.temp/
+
+# Isolated browser-test builds and private live-test profiles
+.test-artifacts/
+.test-auth/

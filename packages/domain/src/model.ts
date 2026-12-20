@@ -68,16 +68,44 @@ export const itemSchema = z
       .max(4),
   })
   .strict();
+const materialPlanEntrySchema = z
+  .object({
+    total: z.number().int().min(0).max(10000).optional(),
+    completed: z.number().finite().min(0).max(10000).optional(),
+    weight: z.number().finite().min(0).max(10000).optional(),
+  })
+  .strict()
+  .refine(
+    (entry) =>
+      entry.total === undefined ||
+      entry.completed === undefined ||
+      entry.completed <= entry.total,
+    'Erledigte Anzahl darf die Gesamtanzahl nicht überschreiten.',
+  );
+export const materialPlanSchema = z
+  .object({
+    trackDeadline: dateSchema.nullable().optional(),
+    lectures: materialPlanEntrySchema.optional(),
+    exercises: materialPlanEntrySchema.optional(),
+    worksheets: materialPlanEntrySchema.optional(),
+    tutorials: materialPlanEntrySchema.optional(),
+    tutorialSheets: materialPlanEntrySchema.optional(),
+    other: materialPlanEntrySchema.optional(),
+  })
+  .strict();
 export const courseSchema = z
   .object({
     id,
     name: title,
     description: z.string().max(3000),
+    notes: z.string().max(3000).optional(),
     startDate: dateSchema,
     examDate: dateSchema.nullable(),
     bufferDays: z.number().int().min(0).max(730),
     followUpDays: z.number().int().min(0).max(730),
     mode: z.enum(['exam', 'track']),
+    ects: z.number().finite().min(0).max(60).nullable().optional(),
+    materialPlan: materialPlanSchema.optional(),
     categories: z.array(categorySchema).max(100),
     items: z.array(itemSchema).max(10000),
     sourceId: z.string().max(200).nullable(),
@@ -120,6 +148,7 @@ export const preferencesSchema = z
     theme: z.enum(['light', 'dark', 'system']),
     locale: z.enum(['de', 'en']),
     rules: z.array(ruleSchema).max(100),
+    fitnessProjectInitialized: z.literal(true).optional(),
   })
   .strict();
 export const historySchema = z
@@ -132,29 +161,146 @@ export const historySchema = z
     warnings: z.array(z.string().max(1000)).max(500),
   })
   .strict();
+export const projectWeightSchema = z.number().min(0.01).max(10000);
+export const deliverableSchema = z
+  .object({
+    id,
+    title,
+    weight: projectWeightSchema,
+    completedOn: dateSchema.nullable(),
+  })
+  .strict();
+const projectDatesSchema = z
+  .object({
+    startDate: dateSchema,
+    deadline: dateSchema.nullable(),
+  })
+  .strict()
+  .refine(
+    ({ startDate, deadline }) => deadline === null || deadline >= startDate,
+    { path: ['deadline'], message: 'Deadline liegt vor dem Startdatum.' },
+  );
+export const projectLinkSchema = z
+  .object({
+    id,
+    kind: z.enum(['project', 'process']),
+    weight: projectWeightSchema,
+  })
+  .strict();
+export const projectSchema = z
+  .object({
+    id,
+    name: title,
+    dates: projectDatesSchema,
+    deliverables: z.array(deliverableSchema).max(10000),
+    links: z.array(projectLinkSchema).max(1000).optional(),
+  })
+  .strict();
+export const processAmountSchema = z.number().nonnegative().max(1_000_000);
+export const processTargetSchema = processAmountSchema.min(0.01);
+export const fitnessChannelSchema = z.enum(['core', 'shoulders', 'aerobic']);
+const processFields = { id, name: title };
+export const manualProcessSchema = z
+  .object({
+    ...processFields,
+    kind: z.literal('manual'),
+    unit: z.string().trim().min(1).max(40),
+    startDate: dateSchema,
+    initialTarget: processTargetSchema,
+    targets: z.record(dateSchema, processTargetSchema),
+    entries: z.record(dateSchema, processAmountSchema),
+  })
+  .strict();
+export const processSchema = z
+  .discriminatedUnion('kind', [
+    manualProcessSchema,
+    z
+      .object({
+        ...processFields,
+        kind: z.literal('fitness'),
+        channel: fitnessChannelSchema,
+      })
+      .strict(),
+  ])
+  .refine(
+    (p) =>
+      p.kind === 'fitness' ||
+      (Object.keys(p.entries).every((date) => date >= p.startDate) &&
+        Object.keys(p.targets).every((date) => date > p.startDate)),
+    'Process entries and targets must fall within the tracking calendar.',
+  );
+export type ProjectLink = z.infer<typeof projectLinkSchema>;
+export type FitnessChannel = z.infer<typeof fitnessChannelSchema>;
+export type Process = z.infer<typeof processSchema>;
+export type ManualProcess = z.infer<typeof manualProcessSchema>;
+export type Project = z.infer<typeof projectSchema>;
+
+export function validProjectLinks(projects: Project[], processes: Process[]) {
+  const projectById = new Map(projects.map((p) => [p.id, p]));
+  const processIds = new Set(processes.map((p) => p.id));
+  const visited = new Set<string>();
+  const visiting = new Set<string>();
+  function visit(project: Project): boolean {
+    if (visited.has(project.id)) return true;
+    if (visiting.has(project.id)) return false;
+    visiting.add(project.id);
+    const targets = new Set<string>();
+    for (const link of project.links ?? []) {
+      if (targets.has(link.id)) return false;
+      targets.add(link.id);
+      if (link.kind === 'process') {
+        if (!processIds.has(link.id)) return false;
+      } else {
+        const child = projectById.get(link.id);
+        if (!child || !visit(child)) return false;
+      }
+    }
+    visiting.delete(project.id);
+    visited.add(project.id);
+    return true;
+  }
+  return projects.every(visit);
+}
 export const workspaceSchema = z
   .object({
     version: z.literal(1),
     courses: z.array(courseSchema).max(500),
+    projects: z.array(projectSchema).max(500).optional(),
+    processes: z.array(processSchema).max(500).optional(),
     preferences: preferencesSchema,
     history: z.array(historySchema).max(100),
   })
   .strict()
   .superRefine((w, ctx) => {
-    const ids = w.courses.flatMap((c) => [
-      c.id,
-      ...c.categories.map((v) => v.id),
-      ...c.items.map((v) => v.id),
-    ]);
+    const ids = [
+      ...w.courses.flatMap((c) => [
+        c.id,
+        ...c.categories.map((v) => v.id),
+        ...c.items.map((v) => v.id),
+      ]),
+      ...(w.projects ?? []).flatMap((p) => [
+        p.id,
+        ...p.deliverables.map((v) => v.id),
+      ]),
+      ...(w.processes ?? []).map((p) => p.id),
+    ];
     if (new Set(ids).size !== ids.length)
       ctx.addIssue({
         code: 'custom',
         message: 'IDs müssen im Backup eindeutig sein',
       });
+    if (!validProjectLinks(w.projects ?? [], w.processes ?? []))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['projects'],
+        message:
+          'Project links must point to existing items and cannot form cycles.',
+      });
   });
 export type Category = z.infer<typeof categorySchema>;
 export type LearningItem = z.infer<typeof itemSchema>;
 export type Course = z.infer<typeof courseSchema>;
+export type Deliverable = z.infer<typeof deliverableSchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;
 export type ClassificationRule = z.infer<typeof ruleSchema>;
 export const emptyWorkspace = (): Workspace => ({

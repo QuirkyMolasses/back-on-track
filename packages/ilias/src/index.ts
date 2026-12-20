@@ -3,6 +3,14 @@ import {
   importSchema,
   type ImportPayload,
 } from '../../domain/src/index';
+import {
+  type DiscoveryPage,
+  type DiscoveryLink,
+} from '../../domain/src/material-discovery';
+import {
+  normalizeMaterialUrl,
+  materialSourceId,
+} from '../../domain/src/material-sources';
 export const KIT_ORIGIN = 'https://ilias.studium.kit.edu';
 // Observed publicly on KIT on 2026-10-28; this is a read-only membership view.
 export const KIT_MEMBERSHIPS_URL = `${KIT_ORIGIN}/ilias.php?baseClass=ilmembershipoverviewgui`;
@@ -18,6 +26,7 @@ export interface IliasLink {
   format?: string | null;
   objectId?: string | null;
   documentId?: string | null;
+  materialRoots?: { url: string; title: string }[];
 }
 export interface PageSnapshot {
   url: string;
@@ -33,11 +42,110 @@ export interface PageSnapshot {
   }[];
   discoveryKind?: 'memberships' | 'dashboard' | 'page';
   unrecognizedItems?: number;
+  folderIds?: string[];
   favoritesFound?: boolean;
+  favoritesEmptyConfirmed?: boolean;
+  materialDiscovery?: DiscoveryPage;
+}
+export function extractMaterialDiscoveryPage(
+  doc: Document,
+  pageUrl: string,
+): DiscoveryPage {
+  const scope =
+    doc.querySelector('#il_center_col, #ilContentContainer, main') ?? doc.body;
+  const links = new Map<string, DiscoveryLink>();
+  let unsupported = false;
+  const candidates = [
+    ...scope.querySelectorAll<HTMLAnchorElement>('a[href]'),
+  ].sort(
+    (a, b) =>
+      Number(b.matches(ADAPTER.itemTitles)) -
+      Number(a.matches(ADAPTER.itemTitles)),
+  );
+  for (const anchor of candidates) {
+    if (
+      anchor.closest(
+        'header, footer, nav, .breadcrumbs, .breadcrumb, .il-maincontrols, dialog, .modal, .dropdown-menu, #ilTab, .il_ItemProperties, [hidden], [aria-hidden="true"]',
+      )
+    )
+      continue;
+    const title = (
+      anchor.textContent?.trim() ||
+      anchor.getAttribute('aria-label') ||
+      ''
+    )
+      .replace(/\s+/g, ' ')
+      .slice(0, 300);
+    if (!title) continue;
+    const raw = anchor.getAttribute('href') ?? '';
+    let absolute: string;
+    try {
+      absolute = new URL(
+        raw,
+        /^(?:\.\/)?(?:ilias|goto)\.php(?:[?/])/i.test(raw)
+          ? KIT_ORIGIN + '/'
+          : pageUrl,
+      ).href;
+    } catch {
+      continue;
+    }
+    const known = identifyLink(raw, pageUrl);
+    const normalized = !known ? normalizeMaterialUrl(absolute) : null;
+    const id = known?.id ?? (normalized ? materialSourceId(normalized) : null);
+    const url = known?.url ?? normalized;
+    if (!id || !url) {
+      // Unsupported material hosts must not be silently treated as absent.
+      if (
+        /github\.com|vorlesung|lecture|[uü]bung|uebung|tutorial|tutorium|worksheet|material/i.test(
+          title + ' ' + raw,
+        ) &&
+        /^https?:/i.test(raw)
+      )
+        unsupported = true;
+      continue;
+    }
+    if (url === pageUrl || links.has(id)) continue;
+    const type = id.split(':')[1]!;
+    const row = anchor.closest(ADAPTER.row);
+    links.set(id, {
+      id,
+      title,
+      url,
+      type: ['crs', 'fold', 'sess', 'grp', 'exc'].includes(type)
+        ? 'container'
+        : 'document',
+      description: (row?.textContent ?? anchor.parentElement?.textContent ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 500),
+    });
+  }
+  const clean = scope.cloneNode(true) as Element;
+  clean
+    .querySelectorAll(
+      'script, style, nav, header, footer, dialog, form, button, .dropdown-menu, [hidden]',
+    )
+    .forEach((node) => node.remove());
+  return {
+    title: (
+      doc.querySelector('h1.il-page-content-header, h1')?.textContent ??
+      doc.title
+    )
+      .trim()
+      .slice(0, 300),
+    context: (clean.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 1200),
+    links: [...links.values()].slice(0, 60),
+    truncated: links.size > 60 || unsupported,
+  };
 }
 /** All selectors live in one adapter. Modern/legacy ILIAS layouts are tested separately. */
 export const ADAPTER = {
   links: 'a[href]',
+  itemTitles:
+    '.il-item-title a[href], a.il_ContainerItemTitle, .il_ContainerItemTitle a[href]',
   row: '.ilContainerListItem, .il_ContainerListItem, .il-item, tr, article',
   // KIT places the type icon beside, rather than inside, il_ContainerListItem.
   typeContainer:
@@ -57,6 +165,7 @@ export const ADAPTER = {
     'lm',
     'sahs',
     'htlm',
+    'webr',
     'tst',
   ],
 };
@@ -71,7 +180,28 @@ export function identifyLink(
   } catch {
     return null;
   }
-  if (u.origin !== KIT_ORIGIN || u.username || u.password) return null;
+  if (
+    u.origin !== KIT_ORIGIN ||
+    u.username ||
+    u.password ||
+    !raw.trim() ||
+    raw.trim().startsWith('#')
+  )
+    return null;
+  const command = u.searchParams.get('cmd')?.toLowerCase() ?? '';
+  const handler = [
+    u.searchParams.get('baseClass'),
+    u.searchParams.get('cmdClass'),
+  ].join(' ');
+  if (
+    /leave|unsubscribe|remove|delete|addtodesk|info(screen)?|showuser|rating|notes|tags|login|logout/i.test(
+      command,
+    ) ||
+    /help|mail|calendar|profile|usergallery|learningprogress|notification/i.test(
+      handler,
+    )
+  )
+    return null;
   const path =
     u.pathname.match(/(?:goto\.php\/|\/goto\/)([a-z]+)\/(\d+)\/?$/i) ??
     u.pathname.match(/goto(?:_[a-z]+)?_([a-z]+)_(\d+)\.html$/i);
@@ -157,21 +287,36 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
     throw new Error('ILIAS-Anmeldung erforderlich');
   const links = new Map<string, IliasLink>();
   let unrecognizedItems = 0;
-  for (const anchor of doc.querySelectorAll<HTMLAnchorElement>(ADAPTER.links)) {
-    if (anchor.closest('header, footer, .il-maincontrols')) continue;
+  const anchors = [...doc.querySelectorAll<HTMLAnchorElement>(ADAPTER.links)];
+  // Real item titles win over auxiliary links even if help/actions occur first.
+  anchors.sort(
+    (a, b) =>
+      Number(b.matches(ADAPTER.itemTitles)) -
+        Number(a.matches(ADAPTER.itemTitles)) ||
+      Number(/^\d{7}\b/.test(b.textContent?.trim() ?? '')) -
+        Number(/^\d{7}\b/.test(a.textContent?.trim() ?? '')),
+  );
+  for (const anchor of anchors) {
+    if (
+      anchor.closest(
+        'header, footer, .il-maincontrols, dialog, .modal, .il-item-actions, .dropdown-menu, #ilTab, .il_ItemProperties, [hidden]',
+      )
+    )
+      continue;
     const row = anchor.closest(ADAPTER.row);
     const icon = iconType(anchor.closest(ADAPTER.typeContainer) ?? row);
+    const isTitle = anchor.matches(ADAPTER.itemTitles);
     const identity = identifyLink(
       anchor.getAttribute('href') ?? '',
       pageUrl,
-      icon,
+      isTitle || !row?.querySelector(ADAPTER.itemTitles) ? icon : undefined,
     );
     const title = anchor.textContent?.trim().replace(/\s+/g, ' ').slice(0, 300);
     if (
       !identity &&
-      !icon &&
-      anchor.matches('.il_ContainerItemTitle, .il-item-title a') &&
-      /ref_id=|goto/i.test(anchor.getAttribute('href') ?? '')
+      isTitle &&
+      ((!icon && /ref_id=|goto/i.test(anchor.getAttribute('href') ?? '')) ||
+        ['file', 'fold', 'sess', 'grp', 'exc'].includes(icon ?? ''))
     )
       unrecognizedItems++;
     if (!identity || !title || links.has(identity.id)) continue;
@@ -195,8 +340,25 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
         )?.[1] ?? null,
     });
   }
+  const heading = [
+    'main .il-page-content-header',
+    '.il_HeaderInner h1',
+    'h1.ilHeader',
+    '.il_HeaderTitle',
+    'main h1',
+    'h1',
+  ]
+    .map((selector) =>
+      [...doc.querySelectorAll(selector)].find(
+        (node) =>
+          !node.closest(
+            'header,footer,dialog,.modal,.il-maincontrols,[hidden]',
+          ),
+      ),
+    )
+    .find(Boolean);
   const title =
-    doc.querySelector(ADAPTER.heading)?.textContent?.trim().slice(0, 300) ||
+    heading?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 300) ||
     doc.title.slice(0, 300) ||
     'ILIAS-Seite';
   const breadcrumbs = [
@@ -213,7 +375,11 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
         : null;
     })
     .filter((v) => v !== null);
-  const current = identifyLink(pageUrl, pageUrl);
+  const current = identifyLink(
+    pageUrl,
+    pageUrl,
+    iconType(doc.querySelector('.il_HeaderInner')),
+  );
   const course =
     current?.type === 'crs'
       ? { ...current, title, uploadedOn: null }
@@ -280,6 +446,7 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
         ? 'dashboard'
         : 'page',
     links: [...links.values()],
+    materialDiscovery: extractMaterialDiscoveryPage(doc, pageUrl),
     warnings: [
       'Automatische Erkennung prüfen. Unbekannte Upload-Daten bleiben leer.',
     ],
@@ -316,6 +483,12 @@ export function extractFavoritePage(
     category: null,
     discoveryKind: 'dashboard',
     favoritesFound: true,
+    favoritesEmptyConfirmed:
+      !favorites.links.length &&
+      !favorites.unrecognizedItems &&
+      /(?:keine (?:favoriten|objekte|einträge|eintraege)|(?:no|not any) (?:favorites|favourites|items)|(?:favoriten|favorites|favourites).{0,50}(?:leer|empty))/i.test(
+        container.textContent ?? '',
+      ),
     navigation: favorites.navigation?.filter((n) => n.kind === 'next'),
   };
 }

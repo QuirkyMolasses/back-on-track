@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:database": "vitest run tests/database.test.ts tests/integration-database.test.ts",
+    "test:database": "vitest run tests/database.test.ts tests/integration-database.test.ts tests/automatic-database.test.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -22,12 +22,18 @@
     "dev:worker": "wrangler dev --port 8787 --var APP_ORIGIN:http://localhost:5173",
     "deploy": "npm run build && wrangler deploy",
     "generate:push-keys": "node scripts/generate-push-keys.mjs",
-    "build:worker:check": "WRANGLER_SEND_METRICS=false wrangler deploy --dry-run --outdir /tmp/back-on-track-worker-dry-run"
+    "build:worker:check": "WRANGLER_SEND_METRICS=false wrangler deploy --dry-run --outdir /tmp/back-on-track-worker-dry-run",
+    "test:ilias:login": "node scripts/ilias-test-login.mjs",
+    "test:ilias:live": "playwright test --config playwright.live.config.ts",
+    "test:advanced": "vitest run tests/workspace-chaos.test.ts tests/automatic-database.test.ts tests/live-contract.test.ts && playwright test --project=chromium --grep \"independent browser|real service worker|active production service\" && playwright test --project=extension --grep \"real alarms\""
   },
   "dependencies": {
+    "@mlc-ai/web-llm": "0.2.86",
     "@supabase/supabase-js": "^2.78.0",
     "fast-xml-parser": "^5.11.2",
+    "fflate": "0.8.4",
     "lucide-react": "^0.468.0",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "zod": "^4.6.7"
@@ -43,6 +49,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "@webgpu/types": "0.1.74",
     "esbuild": "^0.25.0",
     "eslint": "^9.39.0",
     "eslint-plugin-react-hooks": "^5.2.0",
