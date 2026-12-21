@@ -164,7 +164,60 @@ button:active:not(:disabled) {
   letter-spacing: -0.9px;
   color: var(--text);
   white-space: nowrap;
-  margin: 0 0 56px 3px;
+  margin-left: 3px;
+  min-width: 0;
+}
+/* The brand and the collapse button share the sidebar's first row. */
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 56px;
+}
+/* Collapsed: the menu shrinks to a rail of icons, on every wide screen. */
+@media (min-width: 801px) {
+  .sidebar {
+    transition:
+      width 0.18s ease,
+      flex-basis 0.18s ease;
+  }
+  .sidebar.closed {
+    width: 75px;
+    flex-basis: 75px;
+    padding-left: 10px;
+    padding-right: 10px;
+    align-items: center;
+  }
+  .sidebar.closed .sidebar-top {
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 35px;
+  }
+  .sidebar.closed .brand {
+    margin: 0;
+  }
+  .sidebar.closed .brand > span:last-child,
+  .sidebar.closed .account > span:nth-child(2),
+  .sidebar.closed .account > svg {
+    display: none;
+  }
+  .sidebar.closed .nav-item {
+    font-size: 0;
+    gap: 0;
+    padding: 13px;
+  }
+  .sidebar.closed .nav-item svg {
+    width: 20px;
+    height: 20px;
+  }
+  .sidebar.closed .sidebar-bottom {
+    width: 100%;
+    align-items: center;
+  }
+  .sidebar.closed .account {
+    justify-content: center;
+  }
 }
 .brand-mark {
   display: grid;
@@ -194,8 +247,7 @@ nav {
   text-align: left;
   color: var(--muted);
 }
-.nav-item:hover,
-.course-link:hover {
+.nav-item:hover {
   background: var(--hover);
 }
 .nav-item.selected {
@@ -205,14 +257,6 @@ nav {
 }
 :root[data-theme='dark'] .nav-item.selected {
   background: var(--soft);
-}
-.sidebar-course-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin: 34px 8px 8px 14px;
-  color: var(--muted);
-  font-size: 11px;
 }
 .icon-button {
   display: inline-flex;
@@ -228,39 +272,6 @@ nav {
 .icon-button:hover {
   background: var(--hover);
   color: var(--text);
-}
-.sidebar-courses {
-  flex: 1 1 auto;
-  min-height: 44px;
-  overflow: auto;
-  max-height: 37vh;
-}
-.course-link {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 11px 14px;
-  background: transparent;
-  text-align: left;
-  font-size: 12px;
-  border-radius: 6px;
-  width: 100%;
-  color: var(--muted);
-}
-.course-link > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.course-link.current {
-  color: var(--accent);
-  background: var(--soft);
-}
-.course-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
-  flex-shrink: 0;
 }
 .sidebar-bottom {
   margin-top: auto;
@@ -1616,11 +1627,13 @@ dialog > p {
     padding: 25px 10px 0;
     align-items: center;
   }
-  .brand {
-    margin: 0 0 35px;
+  .sidebar-top {
+    margin-bottom: 35px;
+  }
+  .menu-toggle {
+    display: none;
   }
   .brand > span:last-child,
-  .sidebar-course-heading,
   .account > span:nth-child(2),
   .account > svg {
     display: none;
@@ -1629,26 +1642,6 @@ dialog > p {
     font-size: 0;
     gap: 0;
     padding: 13px;
-  }
-  /* Courses stay reachable on narrow screens as their coloured dots. */
-  .sidebar-courses {
-    width: 100%;
-  }
-  .course-link {
-    justify-content: center;
-    padding: 11px 0;
-  }
-  .course-link > span:last-child {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .course-link .course-dot {
-    width: 14px;
-    height: 14px;
-    border-radius: 4px;
   }
   .nav-item svg {
     width: 20px;
@@ -1718,7 +1711,7 @@ dialog > p {
     border-right: 0;
     justify-content: center;
   }
-  .sidebar .brand,
+  .sidebar .sidebar-top,
   .sidebar-bottom {
     display: none;
   }

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -230,18 +231,24 @@ describe('German app and accessible course creation', () => {
       localStorage.setItem('back-on-track:v1:local', JSON.stringify(workspace));
       location.hash = `#course/${algebra.id}`;
       const app = render(<App />);
+      // Courses open from the overview's links, which set this address.
+      const openCourse = (id: string) =>
+        act(() => {
+          location.hash = `#course/${id}`;
+          window.dispatchEvent(new HashChangeEvent('hashchange'));
+        });
       const note = 'Review eigenvalues.\nAsk about the proof.';
       fireEvent.change(screen.getByRole('textbox', { name: label }), {
         target: { value: note },
       });
       fireEvent.click(screen.getByRole('button', { name: back }));
-      fireEvent.click(screen.getByRole('button', { name: 'Physics' }));
+      openCourse(physics.id);
       expect(screen.getByRole('textbox', { name: label })).toHaveValue('');
       fireEvent.change(screen.getByRole('textbox', { name: label }), {
         target: { value: 'Revise forces.' },
       });
       fireEvent.click(screen.getByRole('button', { name: back }));
-      fireEvent.click(screen.getByRole('button', { name: 'Algebra' }));
+      openCourse(algebra.id);
       app.unmount();
       const reopened = render(<App />);
       expect(screen.getByRole('textbox', { name: label })).toHaveValue(note);
@@ -252,7 +259,7 @@ describe('German app and accessible course creation', () => {
       render(<App />);
       expect(screen.getByRole('textbox', { name: label })).toHaveValue('');
       fireEvent.click(screen.getByRole('button', { name: back }));
-      fireEvent.click(screen.getByRole('button', { name: 'Physics' }));
+      openCourse(physics.id);
       expect(screen.getByRole('textbox', { name: label })).toHaveValue(
         'Revise forces.',
       );

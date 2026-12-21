@@ -10,11 +10,10 @@ import {
   FolderKanban,
   LayoutDashboard,
   MessageCircle,
-  Moon,
-  Plus,
   Settings,
-  Sun,
   X,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import {
   calculateProgress,
@@ -44,7 +43,7 @@ import { AssistantPage } from './AssistantPage';
 import { NewCourseDialog } from './NewCourseDialog';
 import { ExamProgram } from './ExamProgram';
 import { IntegrationPanel } from './IntegrationPanel';
-import { Modal, colors, errorText, type Confirm } from './ui';
+import { Modal, errorText, type Confirm } from './ui';
 import { PrivateVaultGate } from './PrivateVault';
 import {
   AccessGate,
@@ -120,6 +119,9 @@ export function App() {
     </AccessGate>
   );
 }
+/** Remembers on this device whether the side menu is collapsed. */
+const MENU_CLOSED = 'back-on-track:menu-closed';
+
 function WorkspaceApp({
   user,
   authError,
@@ -142,15 +144,17 @@ function WorkspaceApp({
     location.hash.startsWith('#course/') ? location.hash.slice(8) : null,
   );
   const [newCourse, setNewCourse] = useState(false);
+  const [menuClosed, setMenuClosed] = useState(
+    () => localStorage.getItem(MENU_CLOSED) === 'true',
+  );
+  useEffect(() => {
+    localStorage.setItem(MENU_CLOSED, String(menuClosed));
+  }, [menuClosed]);
   const [confirmation, setConfirmation] = useState<{
     text: string;
     action: () => void;
   } | null>(null);
   const t = translator(workspace.preferences.locale);
-  const isDark =
-    workspace.preferences.theme === 'dark' ||
-    (workspace.preferences.theme === 'system' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches);
   const confirm: Confirm = (text, action) => setConfirmation({ text, action });
   const updateCourse = (course: Course) =>
     update({
@@ -259,20 +263,35 @@ function WorkspaceApp({
   return (
     <WorkspaceContext.Provider value={{ snapshot, refresh: sync.refresh }}>
       <div className="app-shell">
-        <aside className="sidebar">
-          <a
-            className="brand"
-            href="#"
-            onClick={() => navigate('overview')}
-            aria-label="Back on Track"
-          >
-            <span className="brand-mark">
-              <Flag size={21} />
-            </span>
-            <span>
-              back on track<span className="brand-dot">.</span>
-            </span>
-          </a>
+        <aside className={menuClosed ? 'sidebar closed' : 'sidebar'}>
+          <div className="sidebar-top">
+            <a
+              className="brand"
+              href="#"
+              onClick={() => navigate('overview')}
+              aria-label="Back on Track"
+            >
+              <span className="brand-mark">
+                <Flag size={21} />
+              </span>
+              <span>
+                back on track<span className="brand-dot">.</span>
+              </span>
+            </a>
+            <button
+              className="icon-button menu-toggle"
+              aria-label={menuClosed ? t('menuOpen') : t('menuClose')}
+              aria-expanded={!menuClosed}
+              title={menuClosed ? t('menuOpen') : t('menuClose')}
+              onClick={() => setMenuClosed(!menuClosed)}
+            >
+              {menuClosed ? (
+                <PanelLeftOpen size={17} />
+              ) : (
+                <PanelLeftClose size={17} />
+              )}
+            </button>
+          </div>
           <nav aria-label="Hauptnavigation">
             <button
               className={
@@ -380,52 +399,9 @@ function WorkspaceApp({
               <span className="nav-label">{t('settings')}</span>
             </button>
           </nav>
-          <div className="sidebar-course-heading">
-            <span>{t('courses')}</span>
-            <TourScope>
-              <button
-                className="icon-button"
-                aria-label={t('newCourse')}
-                onClick={() => setNewCourse(true)}
-              >
-                <Plus size={16} />
-              </button>
-            </TourScope>
-          </div>
-          <div className="sidebar-courses">
-            {workspace.courses.map((c, i) => (
-              <button
-                key={c.id}
-                className={`course-link ${selected === c.id ? 'current' : ''}`}
-                title={c.name}
-                onClick={() => openCourse(c.id)}
-              >
-                <span
-                  className="course-dot"
-                  style={{ background: colors[i % colors.length] }}
-                />
-                <span>{c.name}</span>
-              </button>
-            ))}
-          </div>
           <div className="sidebar-bottom">
             <TourScope>
               <PomodoroMini t={t} />
-              <button
-                className="icon-button theme-toggle"
-                aria-label={t('theme')}
-                onClick={() =>
-                  update({
-                    ...workspace,
-                    preferences: {
-                      ...workspace.preferences,
-                      theme: isDark ? 'light' : 'dark',
-                    },
-                  })
-                }
-              >
-                {isDark ? <Sun size={16} /> : <Moon size={16} />}
-              </button>
             </TourScope>
             <button className="account" onClick={() => navigate('settings')}>
               <span className="avatar">

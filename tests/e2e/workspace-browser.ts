@@ -168,13 +168,8 @@ export async function openCourse(
   await showCourseInfo(page);
   if (editProgress) await openProgressEditor(page);
 }
-/**
- * Opens a course the way a user would: from the sidebar when it lists
- * courses, otherwise (phones) from the Courses menu on the overview.
- */
+/** Opens a course the way a user would: from the Courses menu on the overview. */
 export async function goToCourse(page: Page, name: string) {
-  const link = page.locator('.sidebar-courses .course-link', { hasText: name });
-  if (await link.isVisible()) return link.click();
   await page
     .getByRole('button', { name: /^(Übersicht|Overview)$/ })
     .first()
@@ -214,20 +209,13 @@ export async function openStatistics(page: Page) {
     await toggle.click();
 }
 
-/**
- * Dark theme: the sidebar button on wide screens; on phones (no sidebar
- * footer) through Settings, returning to the page that was open.
- */
+/** Dark theme through Settings, returning to the page that was open. */
 export async function switchToDark(page: Page) {
-  const button = page.getByRole('button', { name: 'Darstellung', exact: true });
-  if (await button.isVisible()) await button.click();
-  else {
-    const back = await page.evaluate(() => location.hash);
-    await page.evaluate(() => (location.hash = '#settings'));
-    await page
-      .getByRole('combobox', { name: 'Darstellung', exact: true })
-      .selectOption('dark');
-    await page.evaluate((hash) => (location.hash = hash), back);
-  }
+  const back = await page.evaluate(() => location.hash);
+  await page.evaluate(() => (location.hash = '#settings'));
+  await page
+    .getByRole('combobox', { name: 'Darstellung', exact: true })
+    .selectOption('dark');
+  await page.evaluate((hash) => (location.hash = hash), back);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 }
