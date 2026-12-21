@@ -11,6 +11,7 @@ import {
   connectBrowser,
   showCourseInfo,
   goToCourse,
+  openStatistics,
 } from './workspace-browser';
 
 test('Statistics navigation shows historical daily pace, compares buffers, supports a course filter and survives reloads', async ({
@@ -52,8 +53,8 @@ test('Statistics navigation shows historical daily pace, compares buffers, suppo
     }
     await connectBrowser(context, backend);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Statistik', exact: true }).click();
-    await expect(page).toHaveURL(/#statistics$/);
+    await openStatistics(page);
+    await expect(page).toHaveURL(/#exams$/);
     await expect(
       page.getByRole('heading', { name: 'Statistik', exact: true }),
     ).toBeVisible();
@@ -96,9 +97,9 @@ test('Statistics navigation shows historical daily pace, compares buffers, suppo
     await days.blur();
     await expect(days).toHaveValue('14');
     await page.reload();
-    await expect(
-      page.getByRole('heading', { name: 'Statistik', exact: true }),
-    ).toBeVisible();
+    // The section starts closed again after a reload.
+    await expect(days).toHaveCount(0);
+    await openStatistics(page);
     await expect(days).toHaveValue('14');
     await expect(row('2026-01-10')).toContainText('1,5 Tage voraus');
     expect(
@@ -118,7 +119,7 @@ test('Statistics navigation shows historical daily pace, compares buffers, suppo
       fullPage: true,
     });
     await page.getByRole('button', { name: 'Übersicht', exact: true }).click();
-    await expect(page).not.toHaveURL(/#statistics$/);
+    await expect(page).not.toHaveURL(/#exams$/);
   } finally {
     await context.unrouteAll({ behavior: 'wait' });
     await backend.close();
@@ -184,7 +185,7 @@ test('a fully completed course becomes days behind after its learning deadline l
     await expect(
       page.getByRole('progressbar', { name: 'Erledigt', exact: true }),
     ).toHaveAttribute('aria-valuenow', '100');
-    await page.getByRole('button', { name: 'Statistik', exact: true }).click();
+    await openStatistics(page);
     await page
       .getByRole('combobox', { name: 'Puffer vergleichen', exact: true })
       .selectOption('days-each');

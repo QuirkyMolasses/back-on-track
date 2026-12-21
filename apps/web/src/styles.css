@@ -2931,3 +2931,29 @@ dialog > p {
   padding: 0;
   font-size: 13px;
 }
+.statistics-toggle {
+  margin-top: 28px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.statistics-toggle h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+.statistics-toggle h2 button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.statistics-chevron {
+  transition: transform 0.15s;
+}
+.statistics-toggle button[aria-expanded='true'] .statistics-chevron {
+  transform: rotate(180deg);
+}

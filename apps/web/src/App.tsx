@@ -3,7 +3,6 @@ import type { User } from '@supabase/supabase-js';
 import {
   Bell,
   Dumbbell,
-  ChartNoAxesCombined,
   Timer,
   CalendarDays,
   CalendarCheck,
@@ -32,7 +31,7 @@ import { translator } from './i18n';
 import { CourseDetail } from './CourseDetail';
 import { Overview } from './Overview';
 import { ProjectsPage } from './ProjectsPage';
-import { StatisticsPage } from './StatisticsPage';
+import { StatisticsPage, StatisticsToggle } from './StatisticsPage';
 import { FitnessPage } from './FitnessPage';
 import { useFitness } from './useFitness';
 import { PomodoroProvider } from './usePomodoro';
@@ -54,7 +53,6 @@ const hashPages = [
   'fitness',
   'projects',
   'exams',
-  'statistics',
   'pomodoro',
   'habits',
   'assistant',
@@ -64,6 +62,8 @@ type Page = (typeof hashPages)[number] | 'overview' | 'notifications';
 
 function pageFromHash(hash: string) {
   if (hash === '#settings/ilias' || hash === '#imports') return 'settings';
+  // Statistics live inside the Exams page; old links open them there.
+  if (hash === '#statistics') return 'exams';
   return hashPages.find((page) => hash === `#${page}`);
 }
 
@@ -298,17 +298,6 @@ function WorkspaceApp({
             </button>
             <button
               className={
-                !selected && page === 'statistics'
-                  ? 'nav-item selected'
-                  : 'nav-item'
-              }
-              onClick={() => navigate('statistics')}
-            >
-              <ChartNoAxesCombined size={18} />
-              <span className="nav-label">{t('statistics')}</span>
-            </button>
-            <button
-              className={
                 !selected && page === 'pomodoro'
                   ? 'nav-item selected'
                   : 'nav-item'
@@ -526,23 +515,26 @@ function WorkspaceApp({
                 confirm={confirm}
               />
             ) : page === 'exams' ? (
-              <ExamProgram
-                courses={workspace.courses}
-                today={today}
-                locale={workspace.preferences.locale}
-                t={t}
-                onOpenCourse={openCourse}
-                onUpdateCourse={updateCourse}
-                onNewCourse={() => setNewCourse(true)}
-              />
-            ) : page === 'statistics' ? (
-              <StatisticsPage
-                workspace={workspace}
-                today={today}
-                account={user?.id}
-                revision={snapshot?.revision}
-                t={t}
-              />
+              <>
+                <ExamProgram
+                  courses={workspace.courses}
+                  today={today}
+                  locale={workspace.preferences.locale}
+                  t={t}
+                  onOpenCourse={openCourse}
+                  onUpdateCourse={updateCourse}
+                  onNewCourse={() => setNewCourse(true)}
+                />
+                <StatisticsToggle t={t}>
+                  <StatisticsPage
+                    workspace={workspace}
+                    today={today}
+                    account={user?.id}
+                    revision={snapshot?.revision}
+                    t={t}
+                  />
+                </StatisticsToggle>
+              </>
             ) : page === 'fitness' ? (
               <FitnessPage
                 key={user?.id ?? 'local'}

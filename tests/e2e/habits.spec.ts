@@ -4,7 +4,11 @@ import {
   addDays,
   emptyWorkspace,
 } from '../../packages/domain/src/index';
-import { connectBrowser, seedWorkspace } from './workspace-browser';
+import {
+  connectBrowser,
+  seedWorkspace,
+  openStatistics,
+} from './workspace-browser';
 import { startWorkspaceBackend, fixtureAccount } from './workspace-backend';
 import { fixtureCourse } from '../helpers';
 
@@ -339,7 +343,7 @@ test('hides opted-in habits using the overview program, keeps them editable and 
         .getByRole('article', { name: 'Read', exact: true })
         .getByRole('button', { name: 'Heute erledigt', exact: true }),
     ).toBeVisible();
-    await page.getByRole('button', { name: 'Statistik', exact: true }).click();
+    await openStatistics(page);
     await page
       .getByRole('combobox', { name: 'Puffer vergleichen', exact: true })
       .selectOption('days-first');

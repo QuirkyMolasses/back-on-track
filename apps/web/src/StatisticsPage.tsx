@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { ChartNoAxesCombined, ChevronDown } from 'lucide-react';
 import {
   dailyPaceHistory,
   paceHistoryPageSchema,
@@ -143,12 +144,7 @@ export function StatisticsPage({
     .slice(currentPage * 31, (currentPage + 1) * 31);
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>{t('statistics')}</h1>
-          <p>{t('statisticsSubtitle')}</p>
-        </div>
-      </div>
+      <p className="subtle">{t('statisticsSubtitle')}</p>
       <BufferComparison
         scenario={scenario}
         onChange={changeScenario}
@@ -591,5 +587,48 @@ function PaceHistoryChart({
         )}
       </output>
     </>
+  );
+}
+
+/**
+ * Statistics as a section of the Exams page, closed until clicked. The
+ * history is only fetched once it is opened. A #statistics link opens it.
+ */
+export function StatisticsToggle({
+  t,
+  children,
+}: {
+  t: T;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(() => location.hash === '#statistics');
+  const section = useRef<HTMLElement>(null);
+  const body = useId();
+  useEffect(() => {
+    const follow = () => {
+      if (location.hash !== '#statistics') return;
+      setOpen(true);
+      section.current?.scrollIntoView({ block: 'start' });
+    };
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  return (
+    <section className="statistics-toggle" ref={section}>
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={body}
+          onClick={() => setOpen(!open)}
+        >
+          <ChartNoAxesCombined size={18} />
+          {t('statistics')}
+          <ChevronDown size={18} className="statistics-chevron" />
+        </button>
+      </h2>
+      {open && <div id={body}>{children}</div>}
+    </section>
   );
 }
