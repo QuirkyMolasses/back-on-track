@@ -45,6 +45,8 @@ export const webSearchResponseSchema = z.object({
   results: z.array(webSourceSchema).max(WEB_SEARCH.results).optional(),
   /** permission: web access is not allowed in the extension yet. */
   error: z.enum(['permission', 'failed']).optional(),
+  /** A short technical reason for a failed search, shown to the user. */
+  detail: z.string().max(200).optional(),
 });
 export type WebSearchResponse = z.infer<typeof webSearchResponseSchema>;
 

@@ -411,11 +411,11 @@ export const de = {
   assistantWebOn: 'Websuche an: Die Erweiterung sucht zu deiner Frage im Web',
   assistantWebOff: 'Websuche aus',
   assistantWebNoExtension:
-    'Die Websuche braucht die Back-on-Track-Erweiterung (ab Version 1.13) in diesem Browser, gekoppelt mit diesem Konto. Oder schalte „Web“ aus.',
+    'Ohne Websuche beantwortet: Sie braucht die Back-on-Track-Erweiterung in diesem Browser, gekoppelt mit diesem Konto.',
   assistantWebNoPermission:
-    'Erlaube die Websuche in der Erweiterung: Menü der Erweiterung öffnen und „Websuche erlauben“ anklicken.',
+    'Ohne Websuche beantwortet: Erlaube sie im Menü der Erweiterung mit „Websuche erlauben“.',
   assistantWebFailed:
-    'Die Websuche hat nicht geklappt. Versuche es erneut oder schalte „Web“ aus.',
+    'Ohne Websuche beantwortet: Die Websuche hat nicht geklappt.',
   assistantInfoOpen: 'So funktioniert der Assistent',
   assistantInfoTitle: 'So funktioniert der Assistent',
   assistantInfoIntro:
@@ -1091,11 +1091,11 @@ const en: Record<MessageKey, string> = {
     'Web search on: the extension searches the web for your question',
   assistantWebOff: 'Web search off',
   assistantWebNoExtension:
-    'Web search needs the Back on Track extension (version 1.13 or newer) in this browser, paired with this account. Or turn “Web” off.',
+    'Answered without web search: it needs the Back on Track extension in this browser, paired with this account.',
   assistantWebNoPermission:
-    'Allow web search in the extension: open the extension’s menu and click “Websuche erlauben” (allow web search).',
+    'Answered without web search: allow it in the extension’s menu with “Websuche erlauben” (allow web search).',
   assistantWebFailed:
-    'The web search did not work. Try again, or turn “Web” off.',
+    'Answered without web search: the web search did not work.',
   assistantInfoOpen: 'How the assistant works',
   assistantInfoTitle: 'How the assistant works',
   assistantInfoIntro:

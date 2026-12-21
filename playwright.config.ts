@@ -32,6 +32,7 @@ export default defineConfig({
         'private-vault.spec.ts',
         'file-details.spec.ts',
         'assistant.spec.ts',
+        'assistant-history.spec.ts',
         'course-learn.spec.ts',
       ],
       use: { ...devices['Desktop Chrome'] },

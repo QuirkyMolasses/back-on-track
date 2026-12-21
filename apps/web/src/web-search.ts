@@ -7,7 +7,11 @@ import {
 
 /** Why a web search could not run; each has its own message in the app. */
 export class WebSearchProblem extends Error {
-  constructor(readonly reason: 'extension' | 'permission' | 'failed') {
+  constructor(
+    readonly reason: 'extension' | 'permission' | 'failed',
+    /** The extension's short technical reason, if it gave one. */
+    readonly detail = '',
+  ) {
     super(reason);
   }
 }
@@ -58,7 +62,10 @@ export async function searchWithExtension(
     // answer; the next paired extension may.
     if (!response.success || response.data.nonce !== request.nonce) continue;
     if (response.data.ok) return response.data.results ?? [];
-    problem = new WebSearchProblem(response.data.error ?? 'failed');
+    problem = new WebSearchProblem(
+      response.data.error ?? 'failed',
+      response.data.detail,
+    );
   }
   throw problem;
 }

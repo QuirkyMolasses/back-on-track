@@ -49,6 +49,7 @@ import {
   WebSearchProblem,
   webSearchPreferred,
 } from './web-search';
+import type { WebSource } from '../../../packages/domain/src/web-search';
 import {
   readAgentSettings,
   hasAssistantPreprompt,
@@ -296,8 +297,14 @@ function AssistantTurn({
     }
   }
 
-  /** Web pages for a question, found by the paired browser extension. */
-  async function webResults(question: string, signal: AbortSignal) {
+  /**
+   * Web pages for a question, found by the paired browser extension. A search
+   * that cannot run does not stop the answer: it comes back as a note.
+   */
+  async function webResults(
+    question: string,
+    signal: AbortSignal,
+  ): Promise<{ results: WebSource[]; note: string }> {
     const integration = z
       .object({
         connections: z
@@ -316,18 +323,21 @@ function AssistantTurn({
         )
       : [];
     try {
-      return await searchWithExtension(ids, question, signal);
+      return {
+        results: await searchWithExtension(ids, question, signal),
+        note: '',
+      };
     } catch (error) {
       if (!(error instanceof WebSearchProblem)) throw error;
-      throw new Error(
+      const note =
         t(
           error.reason === 'extension'
             ? 'assistantWebNoExtension'
             : error.reason === 'permission'
               ? 'assistantWebNoPermission'
               : 'assistantWebFailed',
-        ),
-      );
+        ) + (error.detail ? ` (${error.detail})` : '');
+      return { results: [], note: note.slice(0, 1_000) };
     }
   }
 
@@ -375,7 +385,7 @@ function AssistantTurn({
         if (searchWeb) progress.phase('searching');
         // Saving the instructions, gathering memory and documents and the
         // web search are independent, so they run at the same time.
-        const [, approved, { sourceNames, excerpts }, settings, web] =
+        const [, approved, { sourceNames, excerpts }, settings, found] =
           await Promise.all([
             typedPreprompt.trim()
               ? saveAssistantPreprompt(account, encryptionKey, typedPreprompt)
@@ -383,8 +393,11 @@ function AssistantTurn({
             memory.approved(),
             sources.approved(signal),
             readAgentSettings(account, encryptionKey),
-            searchWeb ? webResults(question, signal) : [],
+            searchWeb
+              ? webResults(question, signal)
+              : { results: [], note: '' },
           ]);
+        const web = found.results;
         if (searchWeb) progress.phase('sending');
         if (typedPreprompt.trim()) {
           setSavedPreprompt(true);
@@ -419,6 +432,8 @@ function AssistantTurn({
             ...web
               .map(({ title, url }) => `${title.slice(0, 200)} — ${url}`)
               .filter((source) => source.length <= 1_000),
+            // Answered without the web: say why, next to the sources.
+            ...(found.note ? [found.note] : []),
           ],
         };
       },
@@ -542,15 +557,22 @@ function AssistantTurn({
                 <div className="course-learn-message assistant">
                   <strong className="sr-only">{t('assistantReply')}</strong>
                   <p className="assistant-reply">{turn.reply.text}</p>
-                  {!!turn.reply.sources.length && (
+                  {turn.reply.sources.filter(isWebNote).map((note) => (
+                    <p key={note} className="assistant-web-note">
+                      {note}
+                    </p>
+                  ))}
+                  {turn.reply.sources.some((source) => !isWebNote(source)) && (
                     <details>
                       <summary>{t('learnSources')}</summary>
                       <ul>
-                        {turn.reply.sources.map((source) => (
-                          <li key={source}>
-                            <SourceLabel source={source} />
-                          </li>
-                        ))}
+                        {turn.reply.sources
+                          .filter((source) => !isWebNote(source))
+                          .map((source) => (
+                            <li key={source}>
+                              <SourceLabel source={source} />
+                            </li>
+                          ))}
                       </ul>
                     </details>
                   )}
@@ -1107,6 +1129,13 @@ function ChatHistory({
 }
 
 /** A source line; web pages end in their address and open in a new tab. */
+/**
+ * A note that a question was answered without the web. It is kept with the
+ * sources so the saved chat remembers it, but shown on its own.
+ */
+const isWebNote = (source: string) =>
+  /^(Answered without web search|Ohne Websuche beantwortet):/.test(source);
+
 function SourceLabel({ source }: { source: string }) {
   const page = source.match(/^(.*) — (https:\/\/\S+)$/);
   if (!page) return <>{source}</>;

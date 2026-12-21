@@ -23,10 +23,10 @@ The agent may propose durable decisions, preferences or confirmed facts. Review 
 The **Web** switch next to the message field lets one question search the web. The browser extension (version 1.13 or newer, paired with the account) does the searching, so no search account or key is needed:
 
 1. The app sends only the question text (at most 300 characters) to the extension. Memory and documents are never part of the search.
-2. The extension asks DuckDuckGo's HTML results page and reads the first three public HTTPS results, without cookies or logins. Addresses with IP numbers, local names, other ports or credentials are skipped.
+2. The extension asks DuckDuckGo's HTML results page and reads the first three public HTTPS results, without cookies or logins. If DuckDuckGo answers that quick request with a check page, the extension opens the same results page in an inactive tab, reads it and closes the tab again. Addresses with IP numbers, local names, other ports or credentials are skipped.
 3. Each page's readable text (at most 6,000 characters) joins the agent request as `reference.web`, with a note that it is untrusted data to be cited by URL. The pages appear as links under the answer's sources.
 
-Before the first search, allow it once in the extension's menu (**Websuche erlauben**); Chrome then asks to confirm access to HTTPS websites. If the extension is missing, not allowed, or the search engine shows a check page instead of results, the question fails with a message saying so; turning **Web** off asks without the web.
+Before the first search, allow it once in the extension's menu (**Websuche erlauben**); Chrome then asks to confirm access to HTTPS websites. If the extension is missing, not allowed, or the search still finds nothing, the question is answered without the web and a note under the answer says why (including the extension's short technical reason). Such answers are saved to the chat history like any other.
 
 The info button in the assistant's header explains these steps in plain language.
 

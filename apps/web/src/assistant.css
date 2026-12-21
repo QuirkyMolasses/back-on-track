@@ -265,3 +265,9 @@
   display: grid;
   gap: 8px;
 }
+
+.assistant-web-note {
+  margin: 4px 0 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}

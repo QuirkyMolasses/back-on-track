@@ -174,11 +174,8 @@ describe('extension web search', () => {
   });
 });
 
-it('reports a page without results as a failed search', async () => {
-  vi.stubGlobal('chrome', {
-    permissions: { contains: vi.fn().mockResolvedValue(true) },
-  });
-  vi.stubGlobal('fetch', async (url: string) =>
+describe('when the engine answers with a check page', () => {
+  const checkPage = async (url: string) =>
     Object.defineProperty(
       new Response('<html>Please confirm you are human</html>', {
         status: 202,
@@ -186,15 +183,74 @@ it('reports a page without results as a failed search', async () => {
       }),
       'url',
       { value: url },
-    ),
-  );
-  const response = await answerWebSearch({
-    kind: 'back-on-track/web-search',
-    version: 1,
+    );
+  const request = {
+    kind: 'back-on-track/web-search' as const,
+    version: 1 as const,
     nonce: '00000000-0000-4000-8000-000000000010',
-    query: 'q',
+    query: 'eigenvalues',
+  };
+  const tabs = (page: string) => {
+    const listeners = new Set<(id: number, change: object) => void>();
+    return {
+      create: vi.fn(async ({ active }: { active: boolean }) => {
+        expect(active).toBe(false);
+        setTimeout(() =>
+          listeners.forEach((listener) => listener(7, { status: 'complete' })),
+        );
+        return { id: 7 };
+      }),
+      get: vi.fn(async () => ({ status: 'loading' })),
+      remove: vi.fn(async () => {}),
+      onUpdated: {
+        addListener: (listener: (id: number, change: object) => void) =>
+          listeners.add(listener),
+        removeListener: (listener: (id: number, change: object) => void) =>
+          listeners.delete(listener),
+      },
+      page,
+    };
+  };
+
+  it('reads the results in an inactive tab and closes it', async () => {
+    const tab = tabs(listing);
+    vi.stubGlobal('chrome', {
+      permissions: { contains: vi.fn().mockResolvedValue(true) },
+      tabs: tab,
+      scripting: {
+        executeScript: vi.fn(async () => [{ result: tab.page }]),
+      },
+    });
+    vi.stubGlobal('fetch', checkPage);
+    const response = await answerWebSearch(request);
+    expect(response.ok).toBe(true);
+    // The pages themselves still answered with the check page, so the
+    // engine's summaries stand in for them.
+    expect(response.results?.map(({ url }) => url)).toEqual([
+      'https://example.org/eigen?x=1&y=2',
+      'https://second.example/',
+    ]);
+    expect(tab.remove).toHaveBeenCalledWith(7);
   });
-  expect(response).toMatchObject({ ok: false, error: 'failed' });
+
+  it('reports a failed search with its reason when the tab shows none either', async () => {
+    const tab = tabs('<html>Please confirm you are human</html>');
+    vi.stubGlobal('chrome', {
+      permissions: { contains: vi.fn().mockResolvedValue(true) },
+      tabs: tab,
+      scripting: {
+        executeScript: vi.fn(async () => [{ result: tab.page }]),
+      },
+    });
+    vi.stubGlobal('fetch', checkPage);
+    const response = await answerWebSearch(request);
+    expect(response).toMatchObject({
+      ok: false,
+      error: 'failed',
+      detail: expect.stringMatching(/no results/),
+    });
+    expect(tab.remove).toHaveBeenCalledWith(7);
+  });
 });
 
 describe('app web search', () => {

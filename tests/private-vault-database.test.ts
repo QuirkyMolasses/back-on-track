@@ -329,6 +329,46 @@ it('saves a small edit as a few new chunks and keeps exactly the live chunks on 
   });
   other.lock();
 });
+it('keeps a recorded assistant chat and lists it again on another device', async () => {
+  const latestVault = async () =>
+    vaultSnapshotSchema.parse(
+      (
+        await (
+          await fetch(backend.origin + '/api/private-vault', {
+            headers: { Authorization: 'Bearer fixture-user' },
+          })
+        ).json()
+      ).vault,
+    );
+  const device = controller();
+  await device.unlock(password, await latestVault());
+  const chat = {
+    id: crypto.randomUUID(),
+    scope: 'personal',
+    title: 'Eigenvalues',
+    created_at: '2026-12-21T10:00:00.000Z',
+    updated_at: '2026-12-21T10:01:00.000Z',
+    turns: [
+      {
+        question: 'What are eigenvalues?',
+        answer: 'Scalars λ with Av = λv.',
+        sources: [],
+        at: '2026-12-21T10:01:00.000Z',
+      },
+    ],
+  };
+  await device.api('/api/assistant/chats', 'PUT', chat);
+  expect(await device.api('/api/assistant/chats', 'GET')).toEqual({
+    chats: [chat],
+  });
+  device.lock();
+  const other = controller();
+  await other.unlock(password, await latestVault());
+  expect(await other.api('/api/assistant/chats', 'GET')).toEqual({
+    chats: [chat],
+  });
+  other.lock();
+});
 it('denies legacy APIs, direct client writes and cross-account vault access after activation', async () => {
   const send = async (path: string, token = 'fixture-user') =>
     fetch(backend.origin + path, {
