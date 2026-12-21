@@ -5,17 +5,20 @@ import { cloud } from './persistence';
 import { IntegrationPanel } from './IntegrationPanel';
 import { RecoveryPanel } from './RecoveryPanel';
 import { PrivateVaultSettings } from './PrivateVault';
-import { AccountApprovals, useAccountAccess } from './AccessGate';
-import { Field, formData, str, type T, type Update, type Confirm } from './ui';
+import {
+  AccountApprovals,
+  SignInForm,
+  useAccountAccess,
+  useTour,
+} from './AccessGate';
+import { Field, type T, type Update, type Confirm } from './ui';
 
 export function SettingsPage({
   workspace,
   update,
   user,
   status,
-  busy,
   run,
-  onNotice,
   onRefresh,
   t,
   confirm,
@@ -24,14 +27,13 @@ export function SettingsPage({
   update: Update;
   user: User | null;
   status: string;
-  busy: boolean;
   run: (action: () => Promise<void>) => Promise<void>;
-  onNotice: (notice: string) => void;
   onRefresh: () => void;
   t: T;
   confirm: Confirm;
 }) {
   const { admin } = useAccountAccess();
+  const tour = useTour();
   return (
     <>
       <div className="page-heading">
@@ -111,34 +113,10 @@ export function SettingsPage({
               {t('signOut')}
             </button>
           </>
+        ) : tour ? (
+          <p className="subtle">{t('tourSettingsHint')}</p>
         ) : (
-          <form
-            onSubmit={(e) => {
-              const data = formData(e);
-              void run(async () => {
-                const { error } = await cloud!.auth.signInWithOtp({
-                  email: str(data, 'email'),
-                  options: { emailRedirectTo: location.origin },
-                });
-                if (error) throw error;
-                onNotice(t('emailSent'));
-              });
-            }}
-            className="auth-form"
-          >
-            <Field label={t('email')}>
-              <input
-                name="email"
-                type="email"
-                required
-                autoComplete="email"
-                placeholder="du@example.de"
-              />
-            </Field>
-            <button className="primary" disabled={busy}>
-              {t('signIn')}
-            </button>
-          </form>
+          <SignInForm t={t} />
         )}
       </section>
       {user && admin && <AccountApprovals account={user.id} t={t} />}

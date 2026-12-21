@@ -1,6 +1,6 @@
 # Back on Track
 
-A study-progress tracker for KIT ILIAS, built with React, TypeScript, a Chromium extension, Supabase and Cloudflare Workers. German and English, light and dark themes, and local use without an account are supported.
+A study-progress tracker for KIT ILIAS, built with React, TypeScript, a Chromium extension, Supabase and Cloudflare Workers. German and English and light and dark themes are supported. Visitors without an approved account can look around read-only; see [account approval](docs/worker-deployment.md#account-approval).
 
 ## User workflows
 

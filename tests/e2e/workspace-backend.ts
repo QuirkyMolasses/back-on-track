@@ -64,6 +64,7 @@ export async function startWorkspaceBackend(options?: {
     '202612200001_private_vault_write_timeout.sql',
     '202612200002_private_vault_chunks.sql',
     '202612200003_account_approvals.sql',
+    '202612210001_approved_accounts_only.sql',
   ])
     await db.exec(await readFile(`supabase/migrations/${name}`, 'utf8'));
   const pending = new Set<Promise<unknown>>();

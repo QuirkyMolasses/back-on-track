@@ -195,8 +195,29 @@ Run `npm run dev` in another terminal. Vite proxies `/api` to port 8787; the dev
 ## Account approval
 
 Set the `ADMIN_EMAIL` Worker secret (`npx wrangler secret put ADMIN_EMAIL`) to
-the administrator's sign-in email. With it set, every other account must be
-approved under Settings → Account approvals before any API request succeeds;
-revoking an approval blocks the account within 30 seconds. The approval list is
-stored in `public.account_approvals` (migration `202612200003`), which only the
-Worker's service role can read or write. Without the secret the check is off.
+the administrator's sign-in email. With it set:
+
+- **Visitors without an approved account only look around.** Signed-out
+  visitors, accounts waiting for approval and rejected accounts see the app as
+  a read-only tour with a banner explaining the next step. Nothing can be
+  created or changed. If the access check cannot reach the server, the app
+  opens only for an account this browser has already seen approved.
+- **Signing in creates the request.** The sign-in dialog sends an email link;
+  a new address becomes a pending request, and the administrator sees a notice
+  and approves it under Settings → Account approvals. Revoking an approval
+  blocks the account within 30 seconds.
+- **The server enforces it twice.** The Worker refuses every API request from
+  an unapproved account, and migration `202612210001` adds a restrictive
+  row-level policy so a signed-in token cannot read or write rows directly
+  through Supabase either. The guard becomes active once any account is
+  approved (the administrator is approved automatically on first access).
+- **Every approved account encrypts its content.** The Worker requires
+  client-side encryption for all accounts, so a newly approved user chooses an
+  encryption password before the app opens. That password never leaves the
+  browser and cannot be reset.
+
+The approval list is stored in `public.account_approvals` (migration
+`202612200003`), which only the Worker's service role can read or write.
+Without the secret the check is off. Builds with a Supabase configuration show
+the read-only tour to signed-out visitors; only builds with
+`VITE_LOCAL_MODE=allow` (the browser tests) allow signed-out local use.

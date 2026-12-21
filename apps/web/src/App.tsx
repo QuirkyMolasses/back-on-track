@@ -46,7 +46,14 @@ import { ExamProgram } from './ExamProgram';
 import { IntegrationPanel } from './IntegrationPanel';
 import { Modal, colors, errorText, type Confirm } from './ui';
 import { PrivateVaultGate } from './PrivateVault';
-import { AccessGate } from './AccessGate';
+import {
+  AccessGate,
+  forgetApprovals,
+  TourBanner,
+  TourScope,
+  useAccountAccess,
+  useTour,
+} from './AccessGate';
 import { forgetAllDeviceKeys } from './device-key-store';
 
 const hashPages = [
@@ -75,7 +82,10 @@ export function App() {
   useEffect(() => {
     if (!cloud) return;
     const { data } = cloud.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT') void forgetAllDeviceKeys().catch(() => {});
+      if (event === 'SIGNED_OUT') {
+        forgetApprovals();
+        void forgetAllDeviceKeys().catch(() => {});
+      }
       setUser(session?.user ?? null);
     });
     void cloud.auth
@@ -94,16 +104,18 @@ export function App() {
   if (user === undefined)
     return <main className="fatal">Back on Track · Lädt …</main>;
   return (
-    <AccessGate
-      key={user?.id ?? 'local'}
-      user={user}
-      t={translator(navigator.language.startsWith('de') ? 'de' : 'en')}
-    >
-      <PrivateVaultGate key={user?.id ?? 'local'} user={user}>
-        <PomodoroProvider key={user?.id ?? 'local'} account={user?.id}>
-          <WorkspaceApp user={user} authError={authError} />
-        </PomodoroProvider>
-      </PrivateVaultGate>
+    <AccessGate key={user?.id ?? 'local'} user={user}>
+      {(approved) => (
+        // Until the account is approved the app runs signed out, read-only.
+        <PrivateVaultGate key={approved?.id ?? 'local'} user={approved}>
+          <PomodoroProvider
+            key={approved?.id ?? 'local'}
+            account={approved?.id}
+          >
+            <WorkspaceApp user={approved} authError={authError} />
+          </PomodoroProvider>
+        </PrivateVaultGate>
+      )}
     </AccessGate>
   );
 }
@@ -115,7 +127,11 @@ function WorkspaceApp({
   authError: string | null;
 }) {
   const sync = useWorkspace(user?.id);
-  const { workspace, update, snapshot } = sync;
+  const tour = useTour();
+  const { pendingRequests } = useAccountAccess();
+  const { workspace, snapshot } = sync;
+  // The tour never changes anything, even the browser's own copy.
+  const update: typeof sync.update = tour ? () => false : sync.update;
   const [error, setError] = useState<string | null>(authError);
   const [page, setPage] = useState<Page>(
     () => pageFromHash(location.hash) ?? 'overview',
@@ -128,8 +144,6 @@ function WorkspaceApp({
     text: string;
     action: () => void;
   } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
   const t = translator(workspace.preferences.locale);
   const isDark =
     workspace.preferences.theme === 'dark' ||
@@ -206,14 +220,11 @@ function WorkspaceApp({
   };
   const selectedCourse = workspace.courses.find((c) => c.id === selected);
   async function run(action: () => Promise<void>) {
-    setBusy(true);
     setError(null);
     try {
       await action();
     } catch (e) {
       setError(errorText(e));
-    } finally {
-      setBusy(false);
     }
   }
   const conflictValue = (conflict: WorkspaceConflict, value: unknown) => {
@@ -369,13 +380,15 @@ function WorkspaceApp({
           </nav>
           <div className="sidebar-course-heading">
             <span>{t('courses')}</span>
-            <button
-              className="icon-button"
-              aria-label={t('newCourse')}
-              onClick={() => setNewCourse(true)}
-            >
-              <Plus size={16} />
-            </button>
+            <TourScope>
+              <button
+                className="icon-button"
+                aria-label={t('newCourse')}
+                onClick={() => setNewCourse(true)}
+              >
+                <Plus size={16} />
+              </button>
+            </TourScope>
           </div>
           <div className="sidebar-courses">
             {workspace.courses.map((c, i) => (
@@ -394,29 +407,33 @@ function WorkspaceApp({
             ))}
           </div>
           <div className="sidebar-bottom">
-            <PomodoroMini t={t} />
-            <button
-              className="icon-button theme-toggle"
-              aria-label={t('theme')}
-              onClick={() =>
-                update({
-                  ...workspace,
-                  preferences: {
-                    ...workspace.preferences,
-                    theme: isDark ? 'light' : 'dark',
-                  },
-                })
-              }
-            >
-              {isDark ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
+            <TourScope>
+              <PomodoroMini t={t} />
+              <button
+                className="icon-button theme-toggle"
+                aria-label={t('theme')}
+                onClick={() =>
+                  update({
+                    ...workspace,
+                    preferences: {
+                      ...workspace.preferences,
+                      theme: isDark ? 'light' : 'dark',
+                    },
+                  })
+                }
+              >
+                {isDark ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+            </TourScope>
             <button className="account" onClick={() => navigate('settings')}>
               <span className="avatar">
                 {user?.email?.[0]?.toUpperCase() ?? 'B'}
               </span>
               <span>
                 <strong>{user?.email ?? 'Back on Track'}</strong>
-                <small>{user ? t('cloud') : t('localOnly')}</small>
+                <small>
+                  {user ? t('cloud') : tour ? t('tourBadge') : t('localOnly')}
+                </small>
               </span>
               <Settings size={15} />
             </button>
@@ -424,251 +441,262 @@ function WorkspaceApp({
         </aside>
         <div className="main-shell">
           <main>
-            {/* Screen readers always hear the save state; it is only shown
-                on screen when something needs the user's attention. */}
-            <p
-              className={
-                sync.statusProblem ? 'alert warning sync-status' : 'sr-only'
-              }
-              role="status"
-              aria-live="polite"
-            >
-              {sync.status}
-            </p>
-            {(error || sync.error) && (
-              <div className="alert error" role="alert">
-                {error || sync.error}
+            <TourBanner t={t} />
+            {pendingRequests > 0 && page !== 'settings' && (
+              <div className="alert" role="status">
+                {t('accessRequestsWaiting').replace(
+                  '{count}',
+                  String(pendingRequests),
+                )}
                 <button
-                  className="icon-button"
-                  aria-label={t('close')}
-                  onClick={() => {
-                    setError(null);
-                    sync.setError(null);
-                  }}
+                  className="secondary"
+                  onClick={() => navigate('settings')}
                 >
-                  <X size={16} />
+                  {t('accessReview')}
                 </button>
               </div>
             )}
-            {notice && (
-              <div className="alert success" role="status">
-                {notice}
-              </div>
-            )}
-            {selected && !selectedCourse ? (
-              <div className="empty-state">
-                <h1>Kurs nicht gefunden</h1>
-                <button onClick={() => navigate('overview')}>
-                  {t('back')}
-                </button>
-              </div>
-            ) : selectedCourse ? (
-              <CourseDetail
-                key={selectedCourse.id}
-                course={selectedCourse}
-                account={user?.id}
-                onSettings={() => navigate('settings')}
-                update={updateCourse}
-                today={today}
-                t={t}
-                locale={workspace.preferences.locale}
-                confirm={confirm}
-                onBack={() => navigate('overview')}
-                onDelete={() =>
-                  confirm(t('deleteCourse'), () => {
-                    update({
-                      ...workspace,
-                      courses: workspace.courses.filter(
-                        (c) => c.id !== selectedCourse.id,
-                      ),
-                    });
-                    navigate('overview');
-                  })
+            <TourScope>
+              {/* Screen readers always hear the save state; it is only shown
+                on screen when something needs the user's attention. */}
+              <p
+                className={
+                  sync.statusProblem ? 'alert warning sync-status' : 'sr-only'
                 }
-              />
-            ) : page === 'overview' ? (
-              <Overview
-                workspace={workspace}
-                today={today}
-                t={t}
-                openCourse={openCourse}
-                onNewCourse={() => setNewCourse(true)}
-                program={overviewProgram}
-                habits={habits}
-                fitness={fitness}
-                programReady={habits.ready}
-                onProgramChange={(program) =>
-                  void habits.change({ type: 'program', program })
-                }
-              />
-            ) : page === 'projects' ? (
-              <ProjectsPage
-                workspace={workspace}
-                fitness={fitness}
-                save={update}
-                today={today}
-                locale={workspace.preferences.locale}
-                t={t}
-                ready={sync.ready}
-                account={user?.id}
-                onSettings={() => navigate('settings')}
-                confirm={confirm}
-              />
-            ) : page === 'exams' ? (
-              <>
-                <ExamProgram
-                  courses={workspace.courses}
+                role="status"
+                aria-live="polite"
+              >
+                {sync.status}
+              </p>
+              {(error || sync.error) && (
+                <div className="alert error" role="alert">
+                  {error || sync.error}
+                  <button
+                    className="icon-button"
+                    aria-label={t('close')}
+                    onClick={() => {
+                      setError(null);
+                      sync.setError(null);
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )}
+              {selected && !selectedCourse ? (
+                <div className="empty-state">
+                  <h1>Kurs nicht gefunden</h1>
+                  <button onClick={() => navigate('overview')}>
+                    {t('back')}
+                  </button>
+                </div>
+              ) : selectedCourse ? (
+                <CourseDetail
+                  key={selectedCourse.id}
+                  course={selectedCourse}
+                  account={user?.id}
+                  onSettings={() => navigate('settings')}
+                  update={updateCourse}
+                  today={today}
+                  t={t}
+                  locale={workspace.preferences.locale}
+                  confirm={confirm}
+                  onBack={() => navigate('overview')}
+                  onDelete={() =>
+                    confirm(t('deleteCourse'), () => {
+                      update({
+                        ...workspace,
+                        courses: workspace.courses.filter(
+                          (c) => c.id !== selectedCourse.id,
+                        ),
+                      });
+                      navigate('overview');
+                    })
+                  }
+                />
+              ) : page === 'overview' ? (
+                <Overview
+                  workspace={workspace}
+                  today={today}
+                  t={t}
+                  openCourse={openCourse}
+                  onNewCourse={() => setNewCourse(true)}
+                  program={overviewProgram}
+                  habits={habits}
+                  fitness={fitness}
+                  programReady={habits.ready}
+                  onProgramChange={(program) =>
+                    void habits.change({ type: 'program', program })
+                  }
+                />
+              ) : page === 'projects' ? (
+                <ProjectsPage
+                  workspace={workspace}
+                  fitness={fitness}
+                  save={update}
                   today={today}
                   locale={workspace.preferences.locale}
                   t={t}
-                  onOpenCourse={openCourse}
-                  onUpdateCourse={updateCourse}
-                  onNewCourse={() => setNewCourse(true)}
+                  ready={sync.ready}
+                  account={user?.id}
+                  onSettings={() => navigate('settings')}
+                  confirm={confirm}
                 />
-                <StatisticsToggle t={t}>
-                  <StatisticsPage
-                    workspace={workspace}
+              ) : page === 'exams' ? (
+                <>
+                  <ExamProgram
+                    courses={workspace.courses}
                     today={today}
-                    account={user?.id}
-                    revision={snapshot?.revision}
+                    locale={workspace.preferences.locale}
                     t={t}
+                    onOpenCourse={openCourse}
+                    onUpdateCourse={updateCourse}
+                    onNewCourse={() => setNewCourse(true)}
                   />
-                </StatisticsToggle>
-              </>
-            ) : page === 'fitness' ? (
-              <FitnessPage
-                key={user?.id ?? 'local'}
-                store={fitness}
-                account={user?.id}
-                locale={workspace.preferences.locale}
-                t={t}
-              />
-            ) : page === 'notifications' ? (
-              <IntegrationPanel
-                workspace={workspace}
-                section="notifications"
-                onRefresh={() => void sync.refresh()}
-              />
-            ) : page === 'pomodoro' ? (
-              <PomodoroPage t={t} />
-            ) : page === 'assistant' ? (
-              <AssistantPage
-                account={user?.id}
-                workspace={workspace}
-                onSettings={() => navigate('settings')}
-                t={t}
-                confirm={confirm}
-              />
-            ) : page === 'habits' ? (
-              <HabitsPage
-                key={user?.id ?? 'local'}
-                today={today}
-                locale={workspace.preferences.locale}
-                account={user?.id}
-                store={habits}
-                behind={behind}
-                t={t}
-                confirm={confirm}
-              />
-            ) : (
-              <SettingsPage
-                workspace={workspace}
-                update={update}
-                user={user}
-                status={sync.status}
-                busy={busy}
-                run={run}
-                onNotice={setNotice}
-                onRefresh={() => void sync.refresh()}
-                t={t}
-                confirm={confirm}
-              />
-            )}
-            {snapshot?.conflicts.map((conflict) => (
-              <section className="panel" key={conflict.id}>
-                <h2>Welche Änderung möchtest du behalten?</h2>
-                <p>
-                  {(conflict.path[0] === 'projects'
-                    ? workspace.projects
-                    : conflict.path[0] === 'processes'
-                      ? workspace.processes
-                      : workspace.courses
-                  )?.find((item) => item.id === conflict.path[1])?.name ??
-                    'Einstellung'}{' '}
-                  ·{' '}
-                  {conflict.path[2] === 'links'
-                    ? t('projectLinks')
-                    : conflict.path[0] === 'processes' && conflict.path[3]
-                      ? conflict.path[3]
-                      : ((
-                          {
-                            completion: 'Fortschritt',
-                            title: 'Titel',
-                            name: 'Name',
-                            examDate: 'Prüfungstermin',
-                            relevant: 'In Planung berücksichtigen',
-                            weight: 'Gewichtung',
-                          } as Record<string, string>
-                        )[conflict.path.at(-1)!] ?? 'Kursangabe')}
-                </p>
-                <div className="button-row">
-                  <button
-                    onClick={() => void sync.resolve(conflict.id, 'local')}
-                  >
-                    Meine Änderung: {conflictValue(conflict, conflict.local)}
-                  </button>
-                  <button
-                    onClick={() => void sync.resolve(conflict.id, 'remote')}
-                  >
-                    Andere Änderung: {conflictValue(conflict, conflict.remote)}
-                  </button>
-                </div>
-              </section>
-            ))}
-            {page === 'overview' && !selected && (
-              <details className="overview-archive">
-                <summary>
-                  {t('archivedCourses')} ({snapshot?.archive.length ?? 0})
-                </summary>
-                <p>
-                  {snapshot?.archive.length
-                    ? t('archivedCoursesHint')
-                    : t('archivedCoursesEmpty')}
-                </p>
-                {snapshot?.archive.map(({ course }) => (
-                  <details key={course.id}>
-                    <summary>
-                      {course.name} ·{' '}
-                      {Math.round(
-                        (calculateProgress(course, today, snapshot?.documents)
-                          .actual ?? 0) * 100,
-                      )}{' '}
-                      %
-                    </summary>
-                    <ul>
-                      {course.items.map((item) => (
-                        <li key={item.id}>
-                          {item.title} · {Math.round(item.completion * 100)} %
-                        </li>
-                      ))}
-                    </ul>
-                    {snapshot.documents
-                      .filter((d) => d.courseId === course.id)
-                      .map((d) => (
-                        <p key={d.id}>
-                          <a href={d.url} target="_blank" rel="noreferrer">
-                            {d.title}
-                          </a>
-                        </p>
-                      ))}
-                  </details>
-                ))}
-              </details>
-            )}
-            <footer className="page-footer">
-              <span>back on track.</span>
-              <span>{t('datePolicy')}</span>
-            </footer>
+                  <StatisticsToggle t={t}>
+                    <StatisticsPage
+                      workspace={workspace}
+                      today={today}
+                      account={user?.id}
+                      revision={snapshot?.revision}
+                      t={t}
+                    />
+                  </StatisticsToggle>
+                </>
+              ) : page === 'fitness' ? (
+                <FitnessPage
+                  key={user?.id ?? 'local'}
+                  store={fitness}
+                  account={user?.id}
+                  locale={workspace.preferences.locale}
+                  t={t}
+                />
+              ) : page === 'notifications' ? (
+                <IntegrationPanel
+                  workspace={workspace}
+                  section="notifications"
+                  onRefresh={() => void sync.refresh()}
+                />
+              ) : page === 'pomodoro' ? (
+                <PomodoroPage t={t} />
+              ) : page === 'assistant' ? (
+                <AssistantPage
+                  account={user?.id}
+                  workspace={workspace}
+                  onSettings={() => navigate('settings')}
+                  t={t}
+                  confirm={confirm}
+                />
+              ) : page === 'habits' ? (
+                <HabitsPage
+                  key={user?.id ?? 'local'}
+                  today={today}
+                  locale={workspace.preferences.locale}
+                  account={user?.id}
+                  store={habits}
+                  behind={behind}
+                  t={t}
+                  confirm={confirm}
+                />
+              ) : (
+                <SettingsPage
+                  workspace={workspace}
+                  update={update}
+                  user={user}
+                  status={sync.status}
+                  run={run}
+                  onRefresh={() => void sync.refresh()}
+                  t={t}
+                  confirm={confirm}
+                />
+              )}
+              {snapshot?.conflicts.map((conflict) => (
+                <section className="panel" key={conflict.id}>
+                  <h2>Welche Änderung möchtest du behalten?</h2>
+                  <p>
+                    {(conflict.path[0] === 'projects'
+                      ? workspace.projects
+                      : conflict.path[0] === 'processes'
+                        ? workspace.processes
+                        : workspace.courses
+                    )?.find((item) => item.id === conflict.path[1])?.name ??
+                      'Einstellung'}{' '}
+                    ·{' '}
+                    {conflict.path[2] === 'links'
+                      ? t('projectLinks')
+                      : conflict.path[0] === 'processes' && conflict.path[3]
+                        ? conflict.path[3]
+                        : ((
+                            {
+                              completion: 'Fortschritt',
+                              title: 'Titel',
+                              name: 'Name',
+                              examDate: 'Prüfungstermin',
+                              relevant: 'In Planung berücksichtigen',
+                              weight: 'Gewichtung',
+                            } as Record<string, string>
+                          )[conflict.path.at(-1)!] ?? 'Kursangabe')}
+                  </p>
+                  <div className="button-row">
+                    <button
+                      onClick={() => void sync.resolve(conflict.id, 'local')}
+                    >
+                      Meine Änderung: {conflictValue(conflict, conflict.local)}
+                    </button>
+                    <button
+                      onClick={() => void sync.resolve(conflict.id, 'remote')}
+                    >
+                      Andere Änderung:{' '}
+                      {conflictValue(conflict, conflict.remote)}
+                    </button>
+                  </div>
+                </section>
+              ))}
+              {page === 'overview' && !selected && (
+                <details className="overview-archive">
+                  <summary>
+                    {t('archivedCourses')} ({snapshot?.archive.length ?? 0})
+                  </summary>
+                  <p>
+                    {snapshot?.archive.length
+                      ? t('archivedCoursesHint')
+                      : t('archivedCoursesEmpty')}
+                  </p>
+                  {snapshot?.archive.map(({ course }) => (
+                    <details key={course.id}>
+                      <summary>
+                        {course.name} ·{' '}
+                        {Math.round(
+                          (calculateProgress(course, today, snapshot?.documents)
+                            .actual ?? 0) * 100,
+                        )}{' '}
+                        %
+                      </summary>
+                      <ul>
+                        {course.items.map((item) => (
+                          <li key={item.id}>
+                            {item.title} · {Math.round(item.completion * 100)} %
+                          </li>
+                        ))}
+                      </ul>
+                      {snapshot.documents
+                        .filter((d) => d.courseId === course.id)
+                        .map((d) => (
+                          <p key={d.id}>
+                            <a href={d.url} target="_blank" rel="noreferrer">
+                              {d.title}
+                            </a>
+                          </p>
+                        ))}
+                    </details>
+                  ))}
+                </details>
+              )}
+              <footer className="page-footer">
+                <span>back on track.</span>
+                <span>{t('datePolicy')}</span>
+              </footer>
+            </TourScope>
           </main>
         </div>
         {newCourse && (

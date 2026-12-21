@@ -6,7 +6,8 @@
 //   3. assistant routes: only the configured owner,
 //   4. encrypted vault routes,
 //   5. accounts with client-side encryption are refused plaintext routes;
-//      only device and extension-connection management stays open.
+//      only device and extension-connection management stays open. When
+//      approvals are on, every account must use client-side encryption.
 import { z } from 'zod';
 import { digest } from '../../../packages/push/src/index';
 import {
@@ -145,7 +146,10 @@ async function api(
     db,
     userId,
     extension,
-    requiresEncryption: env.ASSISTANT_USER_ID?.trim() === userId,
+    // With account approvals on, every account keeps its content encrypted
+    // with a password only its owner knows; readable uploads are refused.
+    requiresEncryption:
+      approvalsEnabled(env) || env.ASSISTANT_USER_ID?.trim() === userId,
   };
   const early =
     (await handle(assistantRoutes, c)) ?? (await handle(vaultRoutes, c));

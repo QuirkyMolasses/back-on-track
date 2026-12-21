@@ -405,10 +405,33 @@ export const de = {
   accessChecking: 'Zugang wird geprüft …',
   accessPendingTitle: 'Warte auf Freigabe',
   accessPendingText:
-    'Deine Anmeldung wurde an die Administration gesendet. Sobald dein Konto freigegeben ist, kannst du Back on Track nutzen.',
+    'Deine Anmeldung wurde an die Administration gesendet. Bis dein Konto freigegeben ist, kannst du dich umsehen, aber nichts ändern.',
   accessRejectedTitle: 'Zugang nicht freigegeben',
   accessRejectedText:
-    'Die Administration hat den Zugang für dieses Konto nicht freigegeben.',
+    'Die Administration hat den Zugang für dieses Konto nicht freigegeben. Du kannst dich weiterhin nur umsehen.',
+  tourTitle: 'Du siehst dich gerade um',
+  tourText:
+    'Ohne Konto ist Back on Track nur zum Ansehen: Du kannst durch alle Bereiche gehen, aber nichts anlegen oder ändern. Melde dich an oder erstelle ein Konto; neue Konten werden von der Administration freigegeben.',
+  tourSignIn: 'Anmelden oder Konto erstellen',
+  tourBadge: 'Nur ansehen',
+  tourSettingsHint:
+    'Melde dich über die Leiste oben an, um Einstellungen zu ändern.',
+  accessUnreachableTitle: 'Zugang konnte nicht geprüft werden',
+  accessUnreachableText:
+    'Der Server ist gerade nicht erreichbar. Bis dein Zugang bestätigt ist, kannst du dich nur umsehen.',
+  accessRequestsWaiting: '{count} Kontoanfrage(n) warten auf deine Freigabe.',
+  accessReview: 'Prüfen',
+  signInTitle: 'Bei Back on Track anmelden',
+  signInIntro:
+    'Gib deine E-Mail-Adresse ein. Du bekommst einen Anmeldelink, ein Login-Passwort gibt es nicht. Bist du neu, wird damit dein Konto angelegt und die Administration um Freigabe gebeten.',
+  signInEncryptionNote:
+    'Nach der Freigabe wählst du ein Verschlüsselungspasswort. Es verschlüsselt alles in deinem Browser, wird nirgends gespeichert oder gesendet und kann von niemandem zurückgesetzt werden.',
+  signInSentTitle: 'Prüfe dein Postfach',
+  signInSentText:
+    'Wir haben einen Anmeldelink an {email} gesendet. Öffne ihn in diesem Browser, um weiterzumachen.',
+  signInResend: 'Link erneut senden',
+  signInResendIn: 'Erneut senden in {seconds} s',
+  signInOtherEmail: 'Andere E-Mail-Adresse verwenden',
   accessCheckAgain: 'Erneut prüfen',
   accessAdminTitle: 'Kontofreigaben',
   accessAdminHint:
@@ -585,13 +608,12 @@ export const de = {
   language: 'Sprache',
   cloud: 'Cloud-Synchronisation',
   cloudText:
-    'Optional: Melde dich per E-Mail-Link an. Lokale Daten bleiben je Konto getrennt. Änderungen werden automatisch gespeichert und auf deinen Geräten aktualisiert.',
+    'Melde dich per E-Mail-Link an. Deine Inhalte werden mit deinem eigenen Verschlüsselungspasswort im Browser verschlüsselt, bevor sie in die Cloud gehen.',
   unconfigured:
     'Cloud ist noch nicht eingerichtet. Die App funktioniert lokal; für Supabase die Umgebungsvariablen konfigurieren.',
   email: 'E-Mail-Adresse',
   signIn: 'Anmeldelink senden',
   signOut: 'Abmelden',
-  emailSent: 'Prüfe dein E-Mail-Postfach für den Anmeldelink.',
   deleteCourse: 'Diesen Kurs mit allen Kategorien und Materialien löschen?',
   filter: 'Material durchsuchen',
   all: 'Alle',
@@ -1005,10 +1027,33 @@ const en: Record<MessageKey, string> = {
   accessChecking: 'Checking access…',
   accessPendingTitle: 'Waiting for approval',
   accessPendingText:
-    'Your sign-in request was sent to the administrator. You can use Back on Track once your account is approved.',
+    'Your sign-in request was sent to the administrator. Until your account is approved you can look around, but not change anything.',
   accessRejectedTitle: 'Access not approved',
   accessRejectedText:
-    'The administrator has not approved access for this account.',
+    'The administrator did not approve access for this account. You can still only look around.',
+  tourTitle: "You're looking around",
+  tourText:
+    'Without an account Back on Track is view-only: you can move through every section but not create or change anything. Sign in or create an account; the administrator approves new accounts.',
+  tourSignIn: 'Sign in or create account',
+  tourBadge: 'View only',
+  tourSettingsHint: 'Sign in from the bar at the top to change settings.',
+  accessUnreachableTitle: "Access couldn't be checked",
+  accessUnreachableText:
+    "The server can't be reached right now. You can only look around until your access is confirmed.",
+  accessRequestsWaiting:
+    '{count} account request(s) waiting for your approval.',
+  accessReview: 'Review',
+  signInTitle: 'Sign in to Back on Track',
+  signInIntro:
+    "Enter your email address. You'll get a sign-in link; there is no login password. If you're new, this creates your account and asks the administrator for access.",
+  signInEncryptionNote:
+    'Once approved, you choose an encryption password. It encrypts everything in your browser, is never stored or sent anywhere, and nobody can reset it.',
+  signInSentTitle: 'Check your inbox',
+  signInSentText:
+    'We sent a sign-in link to {email}. Open it in this browser to continue.',
+  signInResend: 'Resend link',
+  signInResendIn: 'Resend in {seconds} s',
+  signInOtherEmail: 'Use a different email',
   accessCheckAgain: 'Check again',
   accessAdminTitle: 'Account approvals',
   accessAdminHint:
@@ -1183,13 +1228,12 @@ const en: Record<MessageKey, string> = {
   language: 'Language',
   cloud: 'Cloud synchronization',
   cloudText:
-    'Optional email sign-in. Changes save automatically and appear on your other devices. Guest data stays on this device.',
+    'Sign in with an email link. Your content is encrypted in the browser with your own encryption password before it reaches the cloud.',
   unconfigured:
     'Cloud is not configured. Use locally or configure Supabase environment variables.',
   email: 'Email address',
   signIn: 'Send sign-in link',
   signOut: 'Sign out',
-  emailSent: 'Check your inbox for the sign-in link.',
   deleteCourse: 'Delete this course and all its categories and materials?',
   filter: 'Search materials',
   all: 'All',

@@ -71,6 +71,8 @@ export default defineConfig({
     command: 'npm run dev -- --host localhost',
     env: {
       BOT_E2E_BUILD: '1',
+      // Lets signed-out tests use local mode; production shows the tour.
+      VITE_LOCAL_MODE: 'allow',
       VITE_SUPABASE_URL: 'https://fixture.supabase.co',
       VITE_SUPABASE_ANON_KEY: 'public-fixture-key',
     },
