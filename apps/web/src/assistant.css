@@ -191,3 +191,56 @@
   background: var(--hover);
   border-radius: 10px;
 }
+
+/* Recorded chats (Chat history dialog). */
+.assistant-history {
+  min-width: min(440px, 80vw);
+}
+.assistant-history ul {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.assistant-history li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.assistant-history li.current {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.assistant-history-open {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.assistant-history-open strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.assistant-history-open small {
+  color: var(--muted);
+}
+
+/* "Your answer is ready" outside the Assistant page. */
+.assistant-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

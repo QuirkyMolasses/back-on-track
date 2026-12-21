@@ -1,14 +1,34 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUp,
+  History,
   Lock,
   Mic,
   Send,
   Settings2,
   Square,
   SquarePen,
+  Trash2,
   Volume2,
 } from 'lucide-react';
+import { z } from 'zod';
+import {
+  assistantChatSchema,
+  type AssistantChat,
+} from '../../../packages/domain/src/assistant-chats';
+import {
+  askNotificationPermission,
+  chatRecord,
+  closeConversations,
+  conversationKey,
+  newChat,
+  openChat,
+  runTurn,
+  showConversation,
+  updateConversation,
+  useConversation,
+} from './assistant-runs';
+import { usePrivateVault } from './PrivateVault';
 import {
   ASSISTANT_PREPROMPT_LIMIT,
   ASSISTANT_TEXT_LIMIT,
@@ -37,7 +57,6 @@ import {
 } from './AgentMemoryPanel';
 import {
   agentScopeSchema,
-  type AgentMemoryProposal,
   type AgentScope,
 } from '../../../packages/domain/src/agent';
 import type { Workspace } from '../../../packages/domain/src/index';
@@ -131,11 +150,6 @@ const phaseStatus = {
   speaking: 'assistantSpeaking',
 } as const;
 
-type Turn = {
-  question: string;
-  reply: { text: string; audio: Blob | null; sources: string[] };
-};
-
 function AssistantTurn({
   scope,
   scopeName,
@@ -163,22 +177,43 @@ function AssistantTurn({
 }) {
   const memory = useAgentMemory(account, scope, encryptionKey);
   const sources = useAgentDocuments(account, scope, encryptionKey, confirm, t);
-  const [proposals, setProposals] = useState<AgentMemoryProposal[]>([]);
+  const key = conversationKey(account, scope);
+  const chat = useConversation(key);
+  const { turns, draft, proposals } = chat;
+  const vault = usePrivateVault().controller;
+  const [historyOpen, setHistoryOpen] = useState(false);
+  // Answers finishing in this conversation need no notice while it is shown.
+  useEffect(() => {
+    showConversation(key);
+    return () => showConversation(null);
+  }, [key]);
   const [text, setText] = useState('');
   const [preprompt, setPreprompt] = useState('');
   const [savedPreprompt, setSavedPreprompt] = useState(false);
   const [recording, setRecording] = useState<Blob | string | null>(null);
-  const [turns, setTurns] = useState<Turn[]>([]);
-  // The question being answered and the reply so far, while it streams.
-  const [draft, setDraft] = useState<{ question: string; text: string } | null>(
-    null,
-  );
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const [phase, setPhase] = useState<'idle' | keyof typeof phaseStatus>('idle');
+  // Recording, saving and speaking belong to this page; answering a
+  // question runs on in the background (see assistant-runs).
+  const [localPhase, setPhase] = useState<
+    'idle' | 'opening' | 'recording' | 'saving' | 'speaking'
+  >('idle');
+  const phase: 'idle' | keyof typeof phaseStatus =
+    localPhase !== 'idle' ? localPhase : chat.phase;
   const ready =
     memory.ready && !memory.saving && sources.ready && !sources.busy;
-  const [error, setError] = useState('');
+  const [localError, setError] = useState('');
+  const error = localError || chat.error;
+  // A failed question comes back to the composer so it can be resent.
+  useEffect(() => {
+    if (!chat.failed) return;
+    const { question, recording: clip, spoken } = chat.failed;
+    updateConversation(key, { failed: null });
+    if (clip) setRecording(clip);
+    // A transcript goes back to its own editor, typed text to the composer.
+    else if (question && spoken) setRecording(question);
+    else if (question) setText(question);
+  }, [chat.failed, key]);
   const stop = useRef<(() => void) | null>(null);
   const lifetime = useRef<AbortSignal>(null);
   useEffect(() => {
@@ -250,84 +285,86 @@ function AssistantTurn({
     }
   }
 
-  async function send(voice?: Blob | string) {
-    const signal = lifetime.current;
-    if (!signal || phase !== 'idle' || !ready) return;
-    let question = typeof voice === 'string' ? voice : text;
-    if (!(voice instanceof Blob) && !question.trim()) return;
-    setPhase(voice instanceof Blob ? 'transcribing' : 'sending');
-    setError('');
+  function send(voice?: Blob | string) {
+    if (phase !== 'idle' || !ready) return;
+    const typed = typeof voice === 'string' ? voice : text;
+    if (!(voice instanceof Blob) && !typed.trim()) return;
+    askNotificationPermission();
     const typedPreprompt = preprompt;
-    try {
-      if (voice instanceof Blob) {
-        const wav = await recordingAsWav(voice);
-        signal.throwIfAborted();
-        question = await transcribeAssistantRecording(
+    // The composer empties right away; a failed run hands the input back.
+    if (voice !== undefined) setRecording(null);
+    else setText('');
+    setError('');
+    const recordTo = vault;
+    void runTurn(key, {
+      question: voice instanceof Blob ? null : typed,
+      recording: voice instanceof Blob ? voice : null,
+      scopeName,
+      // Accounts keep chats in their encrypted vault; signed-out local use
+      // (no vault) keeps them only on screen.
+      record: async (current) => {
+        if (!recordTo) return;
+        await recordTo.api(
+          '/api/assistant/chats',
+          'PUT',
+          chatRecord(scope, current),
+        );
+      },
+      work: async (signal, progress) => {
+        let question = typed;
+        if (voice instanceof Blob) {
+          const wav = await recordingAsWav(voice);
+          signal.throwIfAborted();
+          question = await transcribeAssistantRecording(
+            account,
+            encryptionKey,
+            wav,
+            signal,
+          );
+          signal.throwIfAborted();
+          progress.phase('sending');
+        }
+        progress.draft(question, '');
+        // Saving the instructions and gathering memory and documents are
+        // independent, so they run at the same time.
+        const [, approved, { sourceNames, excerpts }, settings] =
+          await Promise.all([
+            typedPreprompt.trim()
+              ? saveAssistantPreprompt(account, encryptionKey, typedPreprompt)
+              : undefined,
+            memory.approved(),
+            sources.approved(signal),
+            readAgentSettings(account, encryptionKey),
+          ]);
+        if (typedPreprompt.trim()) {
+          setSavedPreprompt(true);
+          setPreprompt('');
+        }
+        const selected = contextForQuestion(
+          excerpts,
+          question,
+          sourceNames,
+          settings.contextLimit,
+        );
+        const result = await runAgent(
           account,
           encryptionKey,
-          wav,
-          signal,
-        );
-        signal.throwIfAborted();
-        // Keep the transcript available for a retry if generating the reply fails.
-        setRecording(question);
-        setPhase('sending');
-      }
-      // Saving the instructions and gathering memory and documents are
-      // independent, so they run at the same time.
-      const [, approved, { sourceNames, excerpts }, settings] =
-        await Promise.all([
-          typedPreprompt.trim()
-            ? persistPreprompt(typedPreprompt, signal)
-            : undefined,
-          memory.approved(),
-          sources.approved(signal),
-          readAgentSettings(account, encryptionKey),
-        ]);
-      const selected = contextForQuestion(
-        excerpts,
-        question,
-        sourceNames,
-        settings.contextLimit,
-      );
-      const asked = question;
-      setDraft({ question: asked, text: '' });
-      const result = await runAgent(
-        account,
-        encryptionKey,
-        asked,
-        approvedAgentContext(selected, approved),
-        signal,
-        () => setPhase('waiting'),
-        (text) => {
-          if (!signal.aborted) setDraft({ question: asked, text });
-        },
-      );
-      if (signal.aborted) return;
-      setTurns((current) => [
-        ...current,
-        {
           question,
-          reply: {
-            text: result.answer,
-            audio: null,
-            sources: [...new Set(selected.map(({ source }) => source))]
-              .sort((a, b) => a - b)
-              .map((source) => `[${source}] ${sourceNames.get(source)}`),
-          },
-        },
-      ]);
-      setProposals(result.proposals);
-      if (voice !== undefined) setRecording(null);
-      else setText('');
-    } catch (error) {
-      if (!signal.aborted) setError(errorText(error));
-    } finally {
-      if (!signal.aborted) {
-        setDraft(null);
-        setPhase('idle');
-      }
-    }
+          approvedAgentContext(selected, approved),
+          signal,
+          () => progress.phase('waiting'),
+          (answer) => progress.draft(question, answer),
+        );
+        return {
+          question,
+          answer: result.answer,
+          proposals: result.proposals,
+          sources: [...new Set(selected.map(({ source }) => source))]
+            .sort((a, b) => a - b)
+            .map((source) => `[${source}] ${sourceNames.get(source)}`),
+        };
+      },
+    });
   }
 
   async function speak(index: number) {
@@ -344,13 +381,13 @@ function AssistantTurn({
         signal,
       );
       if (!signal.aborted)
-        setTurns((current) =>
-          current.map((turn, position) =>
+        updateConversation(key, (current) => ({
+          turns: current.turns.map((turn, position) =>
             position === index
               ? { ...turn, reply: { ...turn.reply, audio } }
               : turn,
           ),
-        );
+        }));
     } catch (error) {
       if (!signal.aborted) setError(errorText(error));
     } finally {
@@ -373,8 +410,7 @@ function AssistantTurn({
               className="course-learn-icon"
               disabled={busy}
               onClick={() => {
-                setTurns([]);
-                setProposals([]);
+                newChat(key);
                 setError('');
               }}
               aria-label={t('learnNewChat')}
@@ -383,6 +419,15 @@ function AssistantTurn({
               <SquarePen size={17} />
             </button>
           )}
+          <button
+            type="button"
+            className="course-learn-icon"
+            onClick={() => setHistoryOpen(true)}
+            aria-label={t('assistantHistoryOpen')}
+            title={t('assistantHistoryOpen')}
+          >
+            <History size={17} />
+          </button>
           <button
             type="button"
             className="course-learn-icon"
@@ -395,7 +440,11 @@ function AssistantTurn({
           <button
             type="button"
             className="course-learn-icon"
-            onClick={onLock}
+            onClick={() => {
+              // Locking stops running questions and clears open chats.
+              closeConversations(account);
+              onLock();
+            }}
             aria-label={t('assistantLock')}
             title={t('assistantLock')}
           >
@@ -479,15 +528,19 @@ function AssistantTurn({
               onSave={(index) => {
                 void memory.save(proposals[index]!).then((saved) => {
                   if (saved)
-                    setProposals((current) =>
-                      current.filter((_, position) => position !== index),
-                    );
+                    updateConversation(key, (current) => ({
+                      proposals: current.proposals.filter(
+                        (_, position) => position !== index,
+                      ),
+                    }));
                 });
               }}
               onDismiss={(index) =>
-                setProposals((current) =>
-                  current.filter((_, position) => position !== index),
-                )
+                updateConversation(key, (current) => ({
+                  proposals: current.proposals.filter(
+                    (_, position) => position !== index,
+                  ),
+                }))
               }
             />
           </div>
@@ -613,6 +666,28 @@ function AssistantTurn({
           </p>
         </div>
       </div>
+      {historyOpen && (
+        <Modal
+          title={t('assistantHistoryTitle')}
+          onClose={() => setHistoryOpen(false)}
+        >
+          <ChatHistory
+            scope={scope}
+            openId={chat.chatId}
+            busy={busy}
+            t={t}
+            confirm={confirm}
+            onOpen={(stored) => {
+              openChat(key, stored);
+              setError('');
+              setHistoryOpen(false);
+            }}
+            onDeleted={(id) => {
+              if (id === chat.chatId) newChat(key);
+            }}
+          />
+        </Modal>
+      )}
       {settingsOpen && (
         <Modal
           title={t('assistantSettings')}
@@ -830,6 +905,112 @@ function SpokenReply({ audio, t }: { audio: Blob; t: T }) {
       {url && (
         <audio controls src={url} aria-label={t('assistantVoiceDisclosure')} />
       )}
+    </div>
+  );
+}
+
+/** Recorded chats of this scope, newest first, from the encrypted vault. */
+function ChatHistory({
+  scope,
+  openId,
+  busy,
+  t,
+  confirm,
+  onOpen,
+  onDeleted,
+}: {
+  scope: AgentScope;
+  openId: string;
+  busy: boolean;
+  t: T;
+  confirm: Confirm;
+  onOpen: (chat: AssistantChat) => void;
+  onDeleted: (id: string) => void;
+}) {
+  const vault = usePrivateVault().controller;
+  const [chats, setChats] = useState<AssistantChat[] | null>(null);
+  const [error, setError] = useState('');
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    if (!vault) {
+      setError(t('assistantHistoryLocked'));
+      return;
+    }
+    let alive = true;
+    vault
+      .api('/api/assistant/chats', 'GET')
+      .then((raw) => {
+        if (alive)
+          setChats(
+            z
+              .object({ chats: z.array(assistantChatSchema) })
+              .parse(raw)
+              .chats.filter((chat) => chat.scope === scope),
+          );
+      })
+      .catch((failure: unknown) => {
+        if (alive) setError(errorText(failure));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [vault, scope, version, t]);
+  const remove = (chat: AssistantChat) =>
+    confirm(t('assistantHistoryDeleteConfirm'), () => {
+      void vault
+        ?.api('/api/assistant/chats', 'DELETE', { id: chat.id })
+        .then(() => {
+          onDeleted(chat.id);
+          setVersion((v) => v + 1);
+        })
+        .catch((failure: unknown) => setError(errorText(failure)));
+    });
+  return (
+    <div className="assistant-history">
+      <p className="subtle">{t('assistantHistoryHint')}</p>
+      {error && (
+        <p className="alert error" role="alert">
+          {error}
+        </p>
+      )}
+      {chats === null && !error && <p role="status">…</p>}
+      {chats?.length === 0 && (
+        <p className="subtle">{t('assistantHistoryEmpty')}</p>
+      )}
+      <ul>
+        {chats?.map((chat) => (
+          <li
+            key={chat.id}
+            className={chat.id === openId ? 'current' : undefined}
+          >
+            <button
+              type="button"
+              className="assistant-history-open"
+              disabled={busy}
+              onClick={() => onOpen(chat)}
+            >
+              <strong>{chat.title || t('assistantHistoryUntitled')}</strong>
+              <small>
+                {new Date(chat.updated_at).toLocaleString()} ·{' '}
+                {t('assistantHistoryTurns').replace(
+                  '{count}',
+                  String(chat.turns.length),
+                )}
+              </small>
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              disabled={busy}
+              aria-label={t('assistantHistoryDelete')}
+              title={t('assistantHistoryDelete')}
+              onClick={() => remove(chat)}
+            >
+              <Trash2 size={15} />
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -234,6 +234,8 @@ test('prefixes typed questions and transcripts and encrypts each request before 
       .fill('Question after removing preprompt');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByLabel('Your question')).toHaveValue('');
+    // The composer empties as soon as a question is sent; wait for the request.
+    await expect.poll(() => sent.length).toBe(7);
     expect(sent[6]!.content).toBe('Question after removing preprompt');
     expect(encrypted(sent[6]!.preferences)).toHaveLength(0);
 
@@ -258,6 +260,7 @@ test('prefixes typed questions and transcripts and encrypts each request before 
     await page.getByLabel('Your question').fill('Question with settings');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByLabel('Your question')).toHaveValue('');
+    await expect.poll(() => sent.length).toBe(8);
     expect(agentBodies.at(-1)).toMatchObject({
       system: 'Answer briefly. Return JSON with answer and proposals.',
       max_tokens: 600,

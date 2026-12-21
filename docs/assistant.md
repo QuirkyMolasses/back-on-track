@@ -8,7 +8,13 @@ In **Assistant**, choose the active project or course, or use the **Personal** w
 
 Open **Project assistant** on a project card or **Learn** on a course page. Add PDF files with selectable text, DOCX, TXT, Markdown or CSV files up to 20 MB each. The browser extracts text locally. Project documents belong to that project or course, and global documents can be selected in any workspace. Checked sources are approved for the next run. Project uploads start checked, while global documents start unchecked. **Summarize selected** sends large collections in batches. The client joins the replies and displays the cited sources.
 
-The agent receives only the current task, the shared system prompt, the saved preprompt and selected excerpts and memories. The app resolves the active workspace before reading context. The chat displayed on screen is session-only. Each request is self-contained and sends no earlier chat turns.
+The agent receives only the current task, the shared system prompt, the saved preprompt and selected excerpts and memories. The app resolves the active workspace before reading context. Each request is self-contained and sends no earlier chat turns.
+
+## Chat history and background answers
+
+Every finished question and answer is recorded in the account's encrypted vault, like all other account content: it is encrypted in the browser with the account key, which only your encryption password unlocks, and synchronizes to your other devices. Open **Chat history** (clock icon) to see earlier chats of the active workspace, continue one with your next question, or delete it. Spoken audio is not kept. The newest 200 chats are kept, up to about 3 MB in total; the least recently used chats are dropped first. Signed-out local use keeps chats only on screen.
+
+A question keeps running when you open another page or workspace. When the answer is ready and you are not on the Assistant page, the app shows a notice with an **Open** button, and, if you allowed notifications when sending, the system shows a notification. The notification says only that an answer is ready, never its content. Locking the account stops running questions.
 
 The agent may propose durable decisions, preferences or confirmed facts. Review each proposal and choose whether to save it to the active project. Corrections append revisions and preserve earlier versions. A saved project memory starts checked for use in that project. **Promote to global** asks for confirmation before copying a specific project revision. Later project edits leave the global copy intact until you promote again. Global memories start unchecked in each workspace. The agent has no tool or storage access, and application code validates all proposals before saving.
 
@@ -37,6 +43,18 @@ Store production settings in the Worker environment. Keep service URLs, credenti
 
 ## Where information is stored
 
-IndexedDB stores documents, memory revisions, preprompt and outgoing payloads encrypted on this device. The browser commits each outbound payload before decrypting it in memory for the HTTPS request. Storage failures block sending. The Worker forwards selected content over HTTPS. The configured AI service processes that content in readable form and applies its own retention policy. The agent requests that the service disable answer storage.
+IndexedDB stores documents, memory revisions, preprompt and outgoing payloads encrypted on this device; recorded chats are in the encrypted account vault. The browser commits each outbound payload before decrypting it in memory for the HTTPS request. Storage failures block sending. The Worker forwards selected content over HTTPS. The configured AI service processes that content in readable form and applies its own retention policy. The agent requests that the service disable answer storage.
 
 Documents, prompts and memories stay in this browser profile. Clearing site data removes them. The account password unlocks any local assistant data already linked to that account on the device. See the [account encryption guide](private-encryption.md) for cloud migration and existing browser caches.
+
+## When a request fails
+
+Errors name the cause and, for provider refusals, its HTTP status and error code:
+
+- **The service gave up before the model started answering (HTTP 504/524).** A gateway in front of the model stopped waiting while the model was still reading a long message. Try again; shorten the message or reduce _Document text per request_ if it repeats.
+- **Temporarily unavailable (HTTP 500/502/503/529).** The service was overloaded or restarting. The Worker already retried once.
+- **Too long for the model (413).** The message plus selected documents and memories exceed the model's context window.
+- **Too many requests / usage limit (429).** Rate limit or exhausted quota at the provider.
+- **Could not process the request (HTTP …, code).** Any other refusal; the code says what the provider objected to.
+
+The Worker logs each failure's status and error code (never message content) in Cloudflare Workers Logs.

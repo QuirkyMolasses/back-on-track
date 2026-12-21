@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ASSISTANT_CHAT_BUDGET,
+  keepChats,
+  type AssistantChat,
+} from '../packages/domain/src/assistant-chats';
+import { privateContentApi } from '../apps/web/src/private-content-api';
+import { PrivateContentDatabase } from '../apps/web/src/private-content-db';
+import {
+  chatRecord,
+  conversation,
+  conversationKey,
+  closeConversations,
+  dismissAssistantNotices,
+  openChat,
+  runTurn,
+  showConversation,
+  assistantNotices,
+} from '../apps/web/src/assistant-runs';
+
+const account = '00000000-0000-4000-8000-000000000001';
+function chat(id: number, updated: string, answer = 'Answer'): AssistantChat {
+  return {
+    id: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`,
+    scope: 'personal',
+    title: `Chat ${id}`,
+    created_at: '2026-12-01T10:00:00.000Z',
+    updated_at: updated,
+    turns: [
+      { question: 'Q', answer, sources: [], at: '2026-12-01T10:00:00.000Z' },
+    ],
+  };
+}
+
+describe('recorded assistant chats in the encrypted vault', () => {
+  it('stores, lists newest first, replaces and deletes chats', async () => {
+    const database = new PrivateContentDatabase(account, {
+      version: 1,
+      tables: {},
+    });
+    const api = (method: string, body?: unknown) =>
+      privateContentApi(database, '/api/assistant/chats', method, body);
+    await api('PUT', chat(1, '2026-12-01T10:00:00.000Z'));
+    await api('PUT', chat(2, '2026-12-02T10:00:00.000Z'));
+    await api('PUT', { ...chat(1, '2026-12-03T10:00:00.000Z'), title: 'New' });
+    const listed = (await api('GET')) as { chats: AssistantChat[] };
+    expect(listed.chats.map((c) => c.title)).toEqual(['New', 'Chat 2']);
+    await api('DELETE', { id: chat(2, '').id });
+    expect(database.rows('assistant_chats')).toHaveLength(1);
+    await expect(api('PUT', { ...chat(3, 'x') })).rejects.toThrow();
+  });
+
+  it('drops the least recently used chats beyond the budget, never the newest', () => {
+    const big = 'x'.repeat(20_000);
+    const chats = Array.from({ length: 200 }, (_, i) =>
+      chat(i + 1, new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), big),
+    );
+    const kept = keepChats(chats);
+    expect(JSON.stringify(kept).length).toBeLessThanOrEqual(
+      ASSISTANT_CHAT_BUDGET + 1_000,
+    );
+    expect(kept[0]!.id).toBe(chats.at(-1)!.id);
+    expect(kept.length).toBeLessThan(200);
+    const huge = chat(999, '2027-01-01T00:00:00.000Z', 'y'.repeat(24_000));
+    expect(
+      keepChats([{ ...huge, turns: Array(100).fill(huge.turns[0]) }]),
+    ).toHaveLength(1);
+  });
+});
+
+describe('assistant runs outside the page', () => {
+  const notices = assistantNotices;
+
+  it('finishes and records a question after the page was left, then announces it', async () => {
+    const key = conversationKey(account, 'personal');
+    showConversation(key);
+    let finish!: () => void;
+    const recorded: AssistantChat[] = [];
+    const run = runTurn(key, {
+      question: 'Long question',
+      recording: null,
+      scopeName: 'Personal',
+      record: async (current) => {
+        recorded.push(chatRecord('personal', current));
+      },
+      work: async (_signal, progress) => {
+        progress.phase('waiting');
+        await new Promise<void>((resolve) => (finish = resolve));
+        return {
+          question: 'Long question',
+          answer: 'Long answer',
+          sources: [],
+          proposals: [],
+        };
+      },
+    });
+    expect(conversation(key).phase).toBe('waiting');
+    // The user opens another page while the model is still answering.
+    showConversation(null);
+    finish();
+    await run;
+    expect(conversation(key).phase).toBe('idle');
+    expect(conversation(key).turns.map((t) => t.reply.text)).toEqual([
+      'Long answer',
+    ]);
+    expect(recorded[0]).toMatchObject({
+      scope: 'personal',
+      title: 'Long question',
+      turns: [{ question: 'Long question', answer: 'Long answer' }],
+    });
+    expect(notices()).toEqual([{ key, scopeName: 'Personal', ok: true }]);
+    showConversation(key);
+    expect(notices()).toEqual([]);
+  });
+
+  it('hands a failed transcript back and continues an opened chat', async () => {
+    const key = conversationKey(
+      account,
+      'course:00000000-0000-4000-8000-0000000000aa',
+    );
+    openChat(key, {
+      ...chat(7, '2026-12-01T10:00:00.000Z'),
+      scope: 'personal',
+    });
+    await runTurn(key, {
+      question: null,
+      recording: new Blob(['audio']),
+      scopeName: 'Course',
+      record: async () => {},
+      work: async (_signal, progress) => {
+        progress.draft('Spoken text', '');
+        throw new Error('Provider down');
+      },
+    });
+    expect(conversation(key)).toMatchObject({
+      chatId: chat(7, '').id,
+      error: 'Provider down',
+      failed: { question: 'Spoken text', recording: null, spoken: true },
+    });
+    expect(conversation(key).turns).toHaveLength(1);
+    dismissAssistantNotices();
+    closeConversations(account);
+    expect(conversation(key).turns).toHaveLength(0);
+  });
+});

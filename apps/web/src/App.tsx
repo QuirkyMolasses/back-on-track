@@ -55,6 +55,7 @@ import {
   useTour,
 } from './AccessGate';
 import { forgetAllDeviceKeys } from './device-key-store';
+import { dismissAssistantNotices, useAssistantNotices } from './assistant-runs';
 
 const hashPages = [
   'fitness',
@@ -129,6 +130,7 @@ function WorkspaceApp({
   const sync = useWorkspace(user?.id);
   const tour = useTour();
   const { pendingRequests } = useAccountAccess();
+  const assistantNotices = useAssistantNotices();
   const { workspace, snapshot } = sync;
   // The tour never changes anything, even the browser's own copy.
   const update: typeof sync.update = tour ? () => false : sync.update;
@@ -456,6 +458,32 @@ function WorkspaceApp({
                 </button>
               </div>
             )}
+            {assistantNotices.map((notice) => (
+              <div
+                key={notice.key}
+                className={`alert ${notice.ok ? 'success' : 'warning'} assistant-notice`}
+                role="status"
+              >
+                {t(
+                  notice.ok ? 'assistantAnswerReady' : 'assistantAnswerFailed',
+                ).replace('{scope}', notice.scopeName)}
+                <div className="button-row">
+                  <button
+                    className="secondary"
+                    onClick={() => navigate('assistant')}
+                  >
+                    {t('assistantOpen')}
+                  </button>
+                  <button
+                    className="icon-button"
+                    aria-label={t('close')}
+                    onClick={dismissAssistantNotices}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+            ))}
             <TourScope>
               {/* Screen readers always hear the save state; it is only shown
                 on screen when something needs the user's attention. */}

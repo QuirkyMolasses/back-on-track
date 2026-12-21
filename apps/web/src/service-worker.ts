@@ -152,7 +152,21 @@ worker.addEventListener('notificationclick', (event) => {
         },
         worker.location.origin,
       );
-      if (safe) await worker.clients.openWindow(safe.url);
+      if (!safe) return;
+      // Reuse an open app tab for app links instead of opening another.
+      const target = new URL(safe.url, worker.location.origin);
+      if (target.origin === worker.location.origin) {
+        const [open] = await worker.clients.matchAll({
+          type: 'window',
+          includeUncontrolled: true,
+        });
+        if (open) {
+          await open.focus();
+          await open.navigate(target.href).catch(() => null);
+          return;
+        }
+      }
+      await worker.clients.openWindow(safe.url);
     })(),
   );
 });

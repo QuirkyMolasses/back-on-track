@@ -70,22 +70,24 @@ test('signed-in notification settings, device management and history work withou
     await route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify(
-        path === '/api/private-vault'
-          ? { vault: null }
-          : path === '/api/private-mode'
-            ? { accountId: userId, active: false, publicKey: null }
-            : path === '/api/integration'
-              ? status
-              : path === '/api/workspace'
-                ? {
-                    revision: 0,
-                    workspace: emptyWorkspace(),
-                    documents: [],
-                    archive: [],
-                    conflicts: [],
-                    integration: status,
-                  }
-                : { ok: true },
+        path === '/api/access'
+          ? { status: 'approved', admin: false, approvalsEnabled: false }
+          : path === '/api/private-vault'
+            ? { vault: null }
+            : path === '/api/private-mode'
+              ? { accountId: userId, active: false, publicKey: null }
+              : path === '/api/integration'
+                ? status
+                : path === '/api/workspace'
+                  ? {
+                      revision: 0,
+                      workspace: emptyWorkspace(),
+                      documents: [],
+                      archive: [],
+                      conflicts: [],
+                      integration: status,
+                    }
+                  : { ok: true },
       ),
     });
   });

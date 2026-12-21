@@ -28,6 +28,10 @@ import {
   fileCheckStatuses,
 } from '../../worker/src/file-checks';
 import { ApiError } from '../../worker/src/env';
+import {
+  assistantChatSchema,
+  keepChats,
+} from '../../../packages/domain/src/assistant-chats';
 import { PrivateContentDatabase } from './private-content-db';
 
 export async function privateContentApi(
@@ -384,6 +388,39 @@ export async function privateContentApi(
       owner,
       url.searchParams.get('courseSourceId') ?? '',
     );
+  // Recorded assistant chats exist only inside the encrypted vault.
+  if (route === '/api/assistant/chats') {
+    const chats = database.rows('assistant_chats');
+    if (method === 'GET')
+      return {
+        chats: keepChats(
+          chats.flatMap((row) => {
+            const chat = assistantChatSchema.safeParse(row);
+            return chat.success ? [chat.data] : [];
+          }),
+        ),
+      };
+    if (method === 'PUT') {
+      const chat = assistantChatSchema.parse(body);
+      const kept = keepChats([
+        chat,
+        ...chats.flatMap((row) => {
+          const stored = assistantChatSchema.safeParse(row);
+          return stored.success && stored.data.id !== chat.id
+            ? [stored.data]
+            : [];
+        }),
+      ]);
+      chats.splice(0, chats.length, ...kept);
+      return { ok: true };
+    }
+    if (method === 'DELETE') {
+      const { id } = z.object({ id: z.string().uuid() }).strict().parse(body);
+      const index = chats.findIndex((row) => row.id === id);
+      if (index >= 0) chats.splice(index, 1);
+      return { ok: true };
+    }
+  }
   if (route === '/api/notifications/read' && method === 'POST') {
     const r = z.object({ id: z.string().uuid() }).strict().parse(body);
     const row = database.rows('notification_events').find((e) => e.id === r.id);
