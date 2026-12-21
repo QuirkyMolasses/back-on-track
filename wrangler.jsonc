@@ -12,4 +12,7 @@
   },
   "vars": { "APP_ORIGIN": "https://back-on-track-web.yavuzcagan.workers.dev" },
   "triggers": { "crons": ["*/5 * * * *"] },
+  // Keeps the Worker's console output (statuses and error codes only, never
+  // request content) so failed assistant requests can be diagnosed later.
+  "observability": { "enabled": true },
 }

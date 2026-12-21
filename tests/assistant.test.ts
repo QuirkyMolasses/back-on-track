@@ -272,4 +272,48 @@ describe('long messages', () => {
     expect(response.status).toBe(413);
     expect((await response.json()).error).toMatch(/too long/);
   });
+
+  it('names a gateway that gave up waiting, with its status', async () => {
+    const response = await ask(
+      async () => new Response('<html>timeout</html>', { status: 524 }),
+    );
+    expect(response.status).toBe(504);
+    expect((await response.json()).error).toMatch(
+      /gave up before the model started answering \(HTTP 524\)/,
+    );
+  });
+
+  it('retries once when the service is temporarily unavailable', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const pending = ask(async () =>
+      ++calls === 1
+        ? new Response('busy', { status: 503 })
+        : Response.json({ choices: [{ message: { content: 'Answer' } }] }),
+    );
+    await vi.advanceTimersByTimeAsync(2_000);
+    const response = await pending;
+    expect(calls).toBe(2);
+    expect(await response.json()).toEqual({ text: 'Answer' });
+  });
+
+  it('shows the status and error code of other refusals, not their text', async () => {
+    const response = await ask(async () =>
+      Response.json(
+        {
+          error: {
+            message: 'secret user text',
+            type: 'invalid_request_error',
+            code: 'unsupported_value',
+          },
+        },
+        { status: 400 },
+      ),
+    );
+    expect(response.status).toBe(502);
+    const { error } = await response.json();
+    expect(error).toBe(
+      'The assistant service could not process the request (HTTP 400, invalid_request_error, unsupported_value).',
+    );
+  });
 });

@@ -125,12 +125,86 @@ function timeLimit(ms: number) {
 /** A provider reply and its timer: alive() after each piece, done() at the end. */
 type Upstream = { reply: Response; alive: () => void; done: () => void };
 
+/**
+ * The provider's own error identifiers (`type`, `code`), when it sends them
+ * in the usual `{ error: { type, code } }` form. They are short fixed names
+ * such as "context_length_exceeded", never message text, so they are safe to
+ * log and to show; anything else is dropped.
+ */
+function providerErrorCodes(problem: string) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(problem);
+  } catch {
+    return '';
+  }
+  const error = (parsed as { error?: unknown } | null)?.error;
+  if (!error || typeof error !== 'object') return '';
+  return (['type', 'code'] as const)
+    .map((field) => (error as Record<string, unknown>)[field])
+    .filter(
+      (value): value is string | number =>
+        (typeof value === 'string' && /^[\w.-]{1,60}$/.test(value)) ||
+        typeof value === 'number',
+    )
+    .join(', ');
+}
+
+/** Statuses that mean "try again": the service is overloaded or restarting. */
+const TEMPORARY = new Set([500, 502, 503, 529]);
+/** Statuses a gateway in front of the model sends when it gave up waiting. */
+const GATEWAY_TIMEOUT = new Set([408, 504, 522, 524]);
+
+/** Turns a refused provider request into the error the user should see. */
+function providerRefusal(status: number, problem: string) {
+  const codes = providerErrorCodes(problem);
+  const reference = `HTTP ${status}${codes ? `, ${codes}` : ''}`;
+  if (status === 401 || status === 403)
+    return new ApiError(
+      503,
+      'The assistant service denied access to this operation.',
+    );
+  if (status === 429)
+    return /quota|billing|insufficient|credit/i.test(problem)
+      ? new ApiError(429, 'The assistant service reached its usage limit.')
+      : new ApiError(
+          429,
+          'The assistant service is receiving too many requests. Wait a moment and try again.',
+        );
+  if (
+    status === 413 ||
+    ((status === 400 || status === 422) &&
+      /context|too long|too large|maximum|max_tokens|tokens|length|exceed/i.test(
+        problem,
+      ))
+  )
+    return new ApiError(
+      413,
+      'The message is too long for the assistant model. Shorten it or include less context.',
+    );
+  if (GATEWAY_TIMEOUT.has(status))
+    return new ApiError(
+      504,
+      `The assistant service gave up before the model started answering (${reference}). Long messages take longer to read; please try again.`,
+    );
+  if (TEMPORARY.has(status))
+    return new ApiError(
+      503,
+      `The assistant service is temporarily unavailable (${reference}). Please try again in a moment.`,
+    );
+  return new ApiError(
+    502,
+    `The assistant service could not process the request (${reference}).`,
+  );
+}
+
 async function requestProvider(
   provider: Pick<Provider, 'key' | 'url'>,
   path: 'chat/completions' | 'audio/transcriptions' | 'audio/speech',
   body: Record<string, unknown> | FormData,
   signal: AbortSignal,
   firstResponse = 60_000,
+  attempt = 1,
 ): Promise<Upstream> {
   const isForm = body instanceof FormData;
   const waiting = timeLimit(firstResponse);
@@ -164,31 +238,28 @@ async function requestProvider(
   if (!upstream.ok) {
     waiting.clear();
     // The provider's error text tells a too-long message from other
-    // refusals. It is not logged: it could quote the user's message.
-    const problem = (await upstream.text().catch(() => '')).slice(0, 500);
+    // refusals. Only its status and error codes are logged: the text could
+    // quote the user's message.
+    const problem = (await upstream.text().catch(() => '')).slice(0, 2_000);
+    const codes = providerErrorCodes(problem);
     console.error(
-      `Assistant provider ${new URL(provider.url).host}/${path} returned ${upstream.status}`,
+      `Assistant provider ${new URL(provider.url).host}/${path} returned ${upstream.status}${codes ? ` (${codes})` : ''}, attempt ${attempt}`,
     );
-    if (upstream.status === 401 || upstream.status === 403)
-      throw new ApiError(
-        503,
-        'The assistant service denied access to this operation.',
+    // An overloaded or restarting service often succeeds a moment later;
+    // one quiet retry saves the user from resending a long message.
+    if (TEMPORARY.has(upstream.status) && attempt === 1 && !signal.aborted) {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      signal.throwIfAborted();
+      return requestProvider(
+        provider,
+        path,
+        body,
+        signal,
+        firstResponse,
+        attempt + 1,
       );
-    if (upstream.status === 429)
-      throw new ApiError(429, 'The assistant service reached its usage limit.');
-    if (
-      upstream.status === 413 ||
-      (upstream.status === 400 &&
-        /context|too long|maximum|tokens/i.test(problem))
-    )
-      throw new ApiError(
-        413,
-        'The message is too long for the assistant model. Shorten it or include less context.',
-      );
-    throw new ApiError(
-      502,
-      'The assistant service could not process the request.',
-    );
+    }
+    throw providerRefusal(upstream.status, problem);
   }
   const alive = () => waiting.reset(ASSISTANT_IDLE_TIMEOUT);
   alive();
