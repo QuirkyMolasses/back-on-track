@@ -74,7 +74,3 @@ export function assistantRequest(
     ],
   };
 }
-
-export const assistantReplySchema = z.object({
-  text: z.string().min(1),
-});

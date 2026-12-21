@@ -162,13 +162,6 @@ export function suggestedMaterialFolder(
     })
   );
 }
-export function documentInSource(
-  document: { folderIds?: string[] },
-  url: string | null,
-) {
-  const id = url && materialSourceId(url);
-  return Boolean(id && document.folderIds?.includes(id));
-}
 export function documentMaterialRole(
   document: { folderIds?: string[] },
   sources: MaterialSources,

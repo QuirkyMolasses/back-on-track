@@ -154,25 +154,3 @@ export function ProgressState({
     </div>
   );
 }
-export function Stat({
-  icon,
-  label,
-  value,
-  note,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: number;
-  note: string;
-}) {
-  return (
-    <div className="stat">
-      <div>
-        <span className="stat-label">{label}</span>
-        <span className="stat-icon">{icon}</span>
-      </div>
-      <strong>{value.toString().padStart(2, '0')}</strong>
-      <small>{note}</small>
-    </div>
-  );
-}

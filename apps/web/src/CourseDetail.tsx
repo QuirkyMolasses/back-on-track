@@ -28,7 +28,7 @@ import {
   type Confirm,
 } from './ui';
 import { useWorkspaceSnapshot } from './useWorkspace';
-import { EctsInput } from './OverallPace';
+import { EctsInput } from './EctsInput';
 import { PaceValue } from './PaceValue';
 import { CourseLearn } from './CourseLearn';
 export function CourseDetail({

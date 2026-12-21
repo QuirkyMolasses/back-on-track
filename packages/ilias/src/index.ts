@@ -13,7 +13,6 @@ import {
 } from '../../domain/src/material-sources';
 export const KIT_ORIGIN = 'https://ilias.studium.kit.edu';
 // Observed publicly on KIT on 2026-10-28; this is a read-only membership view.
-export const KIT_MEMBERSHIPS_URL = `${KIT_ORIGIN}/ilias.php?baseClass=ilmembershipoverviewgui`;
 export const KIT_DASHBOARD_URL = `${KIT_ORIGIN}/ilias.php?baseClass=ilDashboardGUI`;
 export interface IliasLink {
   id: string;

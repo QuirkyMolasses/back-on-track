@@ -73,11 +73,9 @@ export const vaultWriteSchema = z
     'Chunked vault writes must list their live chunks.',
   );
 export type VaultChunk = z.infer<typeof vaultChunkSchema>;
-export type VaultManifest = z.infer<typeof vaultManifestSchema>;
 export type Ciphertext = z.infer<typeof ciphertextSchema>;
 export type VaultHeader = z.infer<typeof vaultHeaderSchema>;
 export type VaultSnapshot = z.infer<typeof vaultSnapshotSchema>;
-export type VaultWrite = z.infer<typeof vaultWriteSchema>;
 
 // Only authentication, connection capabilities and push-routing metadata stay outside the vault.
 export const privateContentTables = [

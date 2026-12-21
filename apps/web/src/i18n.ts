@@ -61,8 +61,6 @@ export const de = {
   habits: 'Gewohnheiten',
   overviewHabits: 'Offene Gewohnheiten heute',
   overviewAllHabits: 'Alle Gewohnheiten',
-  habitsSubtitle:
-    'Kleine Schritte, Tag für Tag. Deine Kalender und Serien an einem Ort.',
   habitAdd: 'Gewohnheit hinzufügen',
   habitHideWhenBehind: 'Bei Rückstand ausblenden',
   habitHideWhenBehindHint:
@@ -82,7 +80,6 @@ export const de = {
   habitMarkToday: 'Heute abhaken',
   habitCalendar: 'Kalender',
   habitsDoneToday: 'Heute erledigt',
-  habitsActiveStreaks: 'Aktive Serien',
   habitsFrozenToday: 'Serien heute eingefroren',
   habitsPreviousMonth: 'Vorheriger Monat',
   habitsNextMonth: 'Nächster Monat',
@@ -275,19 +272,15 @@ export const de = {
     'Wähle deine Lernfrist. Ohne eigenes Datum gilt der letzte Upload plus Nachlaufzeit, sofern bekannt.',
   trackDeadlineRange: 'Wähle eine Lernfrist nach dem Planungsbeginn.',
   materialUnitWeight: 'Gewicht je Element',
-  materialWeightHint:
-    'Das Gewicht gilt für ein Element, auch bei manuell eingetragenen Anzahlen. 2 zählt doppelt so viel wie 1; 0 wird im Kursfortschritt nicht berücksichtigt. Die relativen Gewichte ändern deinen Kursfortschritt und damit die Gesamtlage nach ECTS. Individuelle Materialgewichte haben Vorrang.',
   weightedWorkload: 'Gewichteter Umfang',
   resetMaterialWeight: 'Standardgewicht verwenden',
   zeroMaterialWeight: 'Gewicht 0 · nicht berücksichtigt',
   materialWeightRange: 'Gewicht zwischen 0 und 10000 eingeben.',
   categoryWeightHint:
     'Bei benannten Materialtypen ist dieses Gewicht mit „Gewicht je Element“ oben verbunden. Andere Gruppen liefern das Standardgewicht, solange kein Gewicht für den Materialtyp oder das einzelne Material gesetzt ist.',
-  noMaterialForPace: 'Keine Materialien',
   materialTotalIncrease: 'Ein Material mehr vorhanden',
   materialTotalDecrease: 'Ein Material weniger vorhanden',
   materialTotalRange: 'Ganze Zahl zwischen {min} und {max} eingeben.',
-  observedCount: 'Aus deinen Materialien',
   useSyncCount: 'Sync-Werte verwenden',
   overallPace: 'Deine Gesamtlage · nach ECTS',
   overallPaceHint:
@@ -306,20 +299,14 @@ export const de = {
     'Gesamtlage = Σ(Tagesvorsprung je Kurs × ECTS des Kurses) ÷ Σ(berücksichtigte ECTS). Es wird erst für die Anzeige gerundet.',
   paceDatePolicy:
     'Alle Materialtypen nutzen den Kursbeginn und die Lernfrist. Fortschrittsbalken enden bei 100 %. Der Zeitvergleich läuft weiter: Auch ein vollständig erledigter Kurs liegt nach seiner Frist um die verstrichenen Tage zurück.',
-  manualTotalsHint:
-    'Manuelle Gesamtzahlen bleiben beim Synchronisieren erhalten. „Sync-Werte verwenden“ übernimmt wieder Anzahl und Fortschritt der erfassten Materialien.',
   materialsOther: 'Weitere Materialien',
   materialCompleted: 'Davon erledigt',
   materialIncrease: 'Ein weiteres erledigt',
   materialDecrease: 'Ein erledigtes Element weniger',
   materialCountRange: 'Zahl zwischen 0 und {max} eingeben.',
   materialPartial: '{count} teilweise bearbeitet',
-  materialProgressHint:
-    'Trage deinen Fortschritt ein, auch als Dezimalzahl (z. B. 2,5), oder nutze + und −. Änderungen werden automatisch gespeichert.',
   materialSharedProgress:
     'Gemeinsam zugeordnete Materialien teilen sich denselben Fortschritt.',
-  materialProgressEmpty:
-    'Trage oben die Gesamtzahlen ein oder synchronisiere deine Materialien. Danach kannst du deinen Fortschritt erfassen.',
   materialSourceUnknown:
     'Anzahl noch ungeklärt. Erneut synchronisieren oder die Anzahl manuell eintragen.',
   lectures: 'Vorlesungen',
@@ -378,7 +365,6 @@ export const de = {
   assistantPassword: 'Verschlüsselungspasswort',
   assistantRepeatPassword: 'Passwort wiederholen',
   assistantPasswordMismatch: 'Die Passwörter stimmen nicht überein.',
-  assistantAsk: 'Frage stellen',
   assistantLock: 'Sperren',
   assistantPreprompt: 'Vorab-Anweisungen',
   assistantPrepromptHint:
@@ -474,13 +460,9 @@ export const de = {
   assistantMemoryMode:
     'Assistentenmodus: Der Assistent kann Änderungen am Projekt- und globalen Gedächtnis vorschlagen. Jede Änderung wird erst nach deiner Bestätigung gespeichert.',
   assistantEmpty: 'Frag etwas zu deinem Studium oder deinen Projekten.',
-  assistantClose: 'Schließen',
   local: 'Lokal gespeichert',
   newCourse: 'Neuer Kurs',
   overviewTitle: 'Alles im Blick.',
-  overviewSubtitle:
-    'Dein Lernfortschritt. Ein klarer Plan. Schritt für Schritt.',
-  activeCourses: 'Kurse',
   completed: 'Abgeschlossen',
   materials: 'Lernmaterialien',
   yourCourses: 'Deine Kurse',
@@ -531,8 +513,6 @@ export const de = {
     'Fasse die ausgewählten Kursdokumente mit den wichtigsten Konzepten, Definitionen und Beispielen zusammen.',
   learnSummaryPartPrompt:
     'Fasse diesen Teil der Kursdokumente für eine spätere Gesamtschau zusammen. Behalte wichtige Fakten, Begriffe und Quellenverweise.',
-  learnSummaryTooLong:
-    'Die Kontexte waren zu umfangreich. Wähle weniger Dokumente für die Zusammenfassung.',
   learnReading: 'Dokumente werden gelesen und verschlüsselt gespeichert …',
   learnRemoving: 'Dokument wird entfernt …',
   learnStop: 'Antwort stoppen',
@@ -572,7 +552,6 @@ export const de = {
   plan: 'Dein Lernplan',
   categories: 'Materialgruppen & Standardgewichte',
   tasks: 'Lernmaterial',
-  addTask: 'Material hinzufügen',
   addCategory: 'Kategorie hinzufügen',
   category: 'Kategorie',
   weight: 'Gewicht',
@@ -581,11 +560,8 @@ export const de = {
   relevant: 'Planungsrelevant',
   progress: 'Fortschritt',
   weightOverride: 'Individuelles Gewicht',
-  inherit: 'Gewicht des Materialtyps / der Gruppe verwenden',
   noCategories:
     'Keine Materialgruppen. Gesamtzahlen und Gewichte kannst du oben direkt eintragen.',
-  noTasks:
-    'Noch kein Material. Füge es selbst hinzu oder importiere aus ILIAS.',
   deadline: 'Lerndeadline',
   totalWeight: 'Gesamtgewicht',
   duration: 'Planungsdauer',
@@ -599,8 +575,6 @@ export const de = {
     'Die Deadline ist vorbei. Der Rückstand wird als Überfälligkeit ausgewiesen.',
   beforeHint:
     'Der Plan hat noch nicht begonnen. Voraus-/Rückstand wird erst ab Planungsbeginn berechnet.',
-  syncText:
-    'Alle ILIAS-Favoriten und ihre Materialien werden automatisch übernommen.',
   lastSync: 'Letzter erfolgreicher Import',
   never: 'Noch nicht synchronisiert',
   theme: 'Darstellung',
@@ -620,7 +594,6 @@ export const de = {
   deleteCourse: 'Diesen Kurs mit allen Kategorien und Materialien löschen?',
   filter: 'Material durchsuchen',
   all: 'Alle',
-  todo: 'Offen',
   done: 'Erledigt',
   edit: 'Bearbeiten',
   localOnly: 'Lokaler Arbeitsbereich',
@@ -629,7 +602,6 @@ export const de = {
   moveUp: 'Nach oben',
   moveDown: 'Nach unten',
   categoryDelete: 'Kategorie und alle zugehörigen Materialien löschen?',
-  taskDelete: 'Dieses Material löschen?',
   total: 'Gesamt',
   review: 'Prüfen',
 } as const;
@@ -694,8 +666,6 @@ const en: Record<MessageKey, string> = {
   habits: 'Habits',
   overviewHabits: 'Unfinished habits today',
   overviewAllHabits: 'All habits',
-  habitsSubtitle:
-    'Small steps, day by day. Your calendars and streaks in one place.',
   habitAdd: 'Add habit',
   habitHideWhenBehind: 'Hide when behind',
   habitHideWhenBehindHint:
@@ -715,7 +685,6 @@ const en: Record<MessageKey, string> = {
   habitMarkToday: 'Mark today complete',
   habitCalendar: 'Calendar',
   habitsDoneToday: 'Done today',
-  habitsActiveStreaks: 'Active streaks',
   habitsFrozenToday: 'Streaks frozen today',
   habitsPreviousMonth: 'Previous month',
   habitsNextMonth: 'Next month',
@@ -905,19 +874,15 @@ const en: Record<MessageKey, string> = {
     'Choose your learning deadline. Without a date, the latest upload plus follow-up days is used when known.',
   trackDeadlineRange: 'Choose a learning deadline after the planning start.',
   materialUnitWeight: 'Weight per element',
-  materialWeightHint:
-    'The weight applies to one element, including manually entered counts. 2 counts twice as much as 1; 0 is excluded from course progress. Relative weights change course progress and your overall ECTS-weighted pace. Individual material weights take priority.',
   weightedWorkload: 'Weighted workload',
   resetMaterialWeight: 'Use default weight',
   zeroMaterialWeight: 'Weight 0 · excluded',
   materialWeightRange: 'Enter a weight between 0 and 10000.',
   categoryWeightHint:
     'For named material types, this weight is linked to “Weight per element” above. Other groups supply a default unless a weight is set for the material type or individual material.',
-  noMaterialForPace: 'No materials',
   materialTotalIncrease: 'One more material available',
   materialTotalDecrease: 'One fewer material available',
   materialTotalRange: 'Enter a whole number between {min} and {max}.',
-  observedCount: 'From your materials',
   useSyncCount: 'Use sync values',
   overallPace: 'Your overall pace · weighted by ECTS',
   overallPaceHint:
@@ -936,20 +901,14 @@ const en: Record<MessageKey, string> = {
     'Overall pace = Σ(course days ahead × course ECTS) ÷ Σ(included ECTS). Rounding is only applied for display.',
   paceDatePolicy:
     'All material types use the course start and learning deadline. Progress bars stop at 100%, while elapsed time keeps advancing. A completed course is behind by the days elapsed since its deadline.',
-  manualTotalsHint:
-    'Manual totals are preserved during synchronization. “Use sync values” restores the counts and progress of recorded materials.',
   materialsOther: 'Other materials',
   materialCompleted: 'Completed so far',
   materialIncrease: 'Complete one more',
   materialDecrease: 'Complete one fewer',
   materialCountRange: 'Enter a number between 0 and {max}.',
   materialPartial: '{count} partially completed',
-  materialProgressHint:
-    'Enter your progress, including decimals (e.g. 2.5), or use + and −. Changes save automatically.',
   materialSharedProgress:
     'Materials assigned to the same learning unit share its progress.',
-  materialProgressEmpty:
-    'Enter the totals above or synchronize your materials. Then enter how much you have completed.',
   materialSourceUnknown:
     'Count is still unresolved. Synchronize again or enter the count manually.',
   lectures: 'Lectures',
@@ -1005,7 +964,6 @@ const en: Record<MessageKey, string> = {
   assistantPassword: 'Encryption password',
   assistantRepeatPassword: 'Repeat password',
   assistantPasswordMismatch: 'The passwords do not match.',
-  assistantAsk: 'Ask a question',
   assistantLock: 'Lock',
   assistantPreprompt: 'Preprompt',
   assistantPrepromptHint:
@@ -1101,12 +1059,9 @@ const en: Record<MessageKey, string> = {
   assistantMemoryMode:
     'Assistant mode: the assistant may propose changes to project and global memory. Each change is saved only after you approve it.',
   assistantEmpty: 'Ask anything about your studies or projects.',
-  assistantClose: 'Close',
   local: 'Saved locally',
   newCourse: 'New course',
   overviewTitle: 'A little more clarity.',
-  overviewSubtitle: 'Your learning progress. A clear plan. One step at a time.',
-  activeCourses: 'Courses',
   completed: 'Completed',
   materials: 'Learning materials',
   yourCourses: 'Your courses',
@@ -1157,8 +1112,6 @@ const en: Record<MessageKey, string> = {
     'Summarize the selected course documents, including the key concepts, definitions, and examples.',
   learnSummaryPartPrompt:
     'Summarize this section of the course material for a combined study summary. Keep its important facts, definitions, and source labels.',
-  learnSummaryTooLong:
-    'There was too much material to combine. Select fewer documents for the summary.',
   learnReading: 'Reading documents and saving them encrypted…',
   learnRemoving: 'Removing document…',
   learnStop: 'Stop generating',
@@ -1198,7 +1151,6 @@ const en: Record<MessageKey, string> = {
   plan: 'Your learning plan',
   categories: 'Material groups & default weights',
   tasks: 'Learning materials',
-  addTask: 'Add material',
   addCategory: 'Add category',
   category: 'Category',
   weight: 'Weight',
@@ -1207,9 +1159,7 @@ const en: Record<MessageKey, string> = {
   relevant: 'Relevant to plan',
   progress: 'Progress',
   weightOverride: 'Custom weight',
-  inherit: 'Use material type / group weight',
   noCategories: 'No material groups. Enter totals and weights directly above.',
-  noTasks: 'No materials yet. Add your own or import from ILIAS.',
   deadline: 'Learning deadline',
   totalWeight: 'Total weight',
   duration: 'Planning duration',
@@ -1222,8 +1172,6 @@ const en: Record<MessageKey, string> = {
   overdueHint: 'The deadline has passed. Missed time is shown as overdue.',
   beforeHint:
     'The plan has not started. Days ahead or behind are calculated during the planning interval.',
-  syncText:
-    'All your ILIAS favourites and their materials appear automatically.',
   lastSync: 'Last successful import',
   never: 'Never synced',
   theme: 'Appearance',
@@ -1243,7 +1191,6 @@ const en: Record<MessageKey, string> = {
   deleteCourse: 'Delete this course and all its categories and materials?',
   filter: 'Search materials',
   all: 'All',
-  todo: 'Open',
   done: 'Completed',
   edit: 'Edit',
   localOnly: 'Local workspace',
@@ -1252,7 +1199,6 @@ const en: Record<MessageKey, string> = {
   moveUp: 'Move up',
   moveDown: 'Move down',
   categoryDelete: 'Delete this category and all its materials?',
-  taskDelete: 'Delete this material?',
   total: 'Total',
   review: 'Review',
 };
