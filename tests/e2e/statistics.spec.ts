@@ -120,7 +120,7 @@ test('Statistics navigation shows historical daily pace, compares buffers, suppo
     await page.getByRole('button', { name: 'Übersicht', exact: true }).click();
     await expect(page).not.toHaveURL(/#exams$/);
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });
@@ -200,7 +200,7 @@ test('a fully completed course becomes days behind after its learning deadline l
       .filter({ has: page.locator(`time[datetime="${yesterday}"]`) });
     await expect(row).toContainText('3 Tage im Rückstand');
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });

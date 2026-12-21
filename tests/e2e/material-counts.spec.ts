@@ -302,7 +302,7 @@ test('completed counts persist in the cloud, retain item weights and stay separa
       ).rows[0]!.completion,
     ).toBe('1');
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });

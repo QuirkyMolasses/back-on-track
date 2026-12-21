@@ -240,7 +240,7 @@ test('moves ILIAS into settings and shares the account timer with explicit takeo
     ).toBeVisible();
   } finally {
     await otherContext.close();
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });
@@ -367,7 +367,7 @@ test('rebuilds old productivity from original daily inputs and retains study tim
       fullPage: true,
     });
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });

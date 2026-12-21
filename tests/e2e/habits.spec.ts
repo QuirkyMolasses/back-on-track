@@ -365,7 +365,7 @@ test('hides opted-in habits using the overview program, keeps them editable and 
       page.getByRole('spinbutton', { name: 'Puffertage', exact: true }),
     ).toHaveValue('0');
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });
@@ -473,7 +473,7 @@ test('saves habits and vacation ranges to the cloud, retries offline edits and i
     expect((await second.json()).habits).toEqual([]);
   } finally {
     await context.setOffline(false);
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });

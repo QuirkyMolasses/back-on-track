@@ -317,7 +317,7 @@ test('scan details show read pages, partial files, blocked links, search and pag
         .first(),
     ).toBeVisible();
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });

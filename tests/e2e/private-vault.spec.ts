@@ -232,7 +232,7 @@ test('encrypts existing history and all new edits, stays unlocked on reload, loc
     expect(errors).toEqual([]);
   } finally {
     await otherContext.close();
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });

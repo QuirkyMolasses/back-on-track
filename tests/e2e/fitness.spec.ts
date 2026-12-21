@@ -136,7 +136,7 @@ test('Projects links the same Fitness ledger on two devices and accepts activity
   } finally {
     await context.setOffline(false);
     await other.close();
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });
@@ -442,7 +442,7 @@ test('Fitness cloud saves are idempotent, recover offline edits without effects,
     expect(other).toHaveLength(0);
   } finally {
     await context.setOffline(false);
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });

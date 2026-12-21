@@ -89,7 +89,7 @@ test('fractional completed progress updates pace, respects counter limits and su
       lectures: { total: 3, completed: 2.5, weight: 2 },
     });
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });
@@ -197,7 +197,7 @@ test('overview buffer options recalculate the total and persist without changing
     expect(stored).toMatchObject({ exam_date: '2026-02-17', buffer_days: 5 });
     expect(Number(stored.ects)).toBe(12);
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });
@@ -342,7 +342,7 @@ test('per-element weights change manual course pace and persist without categori
       tutorialSheets: { weight: 0 },
     });
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });
@@ -455,7 +455,7 @@ test('category weights and names remain connected to manual counts while the ind
     await expect(total('Übungsblätter')).toHaveValue('4');
     await expect(completed('Übungsblätter')).toHaveValue('2');
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });
@@ -601,7 +601,7 @@ test('manual totals drive material and overview course pace, with ECTS and cloud
       material_plan: { lectures: { total: 12, completed: 7 } },
     });
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });
@@ -714,7 +714,7 @@ test('stay-on-track deadline is editable without uploads, changes pace, saves to
       ),
     ).toBe(true);
   } finally {
-    await context.unrouteAll({ behavior: 'wait' });
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
   }
 });
