@@ -328,7 +328,7 @@ export const de = {
   tutorials: 'Tutorien',
   tutorialSheets: 'Tutoriumsblätter',
   editMaterialProgress: 'Materialgruppen bearbeiten',
-  exams: 'Prüfungsplan',
+  exams: 'Prüfungen',
   examPhase: 'DEINE PRÜFUNGSPHASE',
   examSubtitle:
     'Deine Prüfungen als Zeitlinie – mit den Tagen zwischen den Terminen.',
@@ -348,7 +348,7 @@ export const de = {
   examScrollNext: 'Zeitlinie nach rechts scrollen',
   examNoUpcoming: 'Keine anstehenden Prüfungen.',
   examNoDates: 'Dein Prüfungsplan wartet auf Termine.',
-  examDates: 'Prüfungstermine bearbeiten',
+  examDates: 'Prüfungstermine',
   examMissingDates: 'ohne Termin',
   examDatesHint:
     'Trage die Prüfungstermine deiner Kurse ein. Die Zeitlinie aktualisiert sich automatisch.',
@@ -958,7 +958,7 @@ const en: Record<MessageKey, string> = {
   tutorials: 'Tutorials',
   tutorialSheets: 'Tutorial sheets',
   editMaterialProgress: 'Edit material groups',
-  exams: 'Exam schedule',
+  exams: 'Exams',
   examPhase: 'YOUR EXAM PERIOD',
   examSubtitle: 'Your exams on a timeline, with the days between each date.',
   examTimeline: 'Exam timeline',
@@ -977,7 +977,7 @@ const en: Record<MessageKey, string> = {
   examScrollNext: 'Scroll timeline right',
   examNoUpcoming: 'No upcoming exams.',
   examNoDates: 'Add dates to start your exam schedule.',
-  examDates: 'Edit exam dates',
+  examDates: 'Exam dates',
   examMissingDates: 'without a date',
   examDatesHint:
     'Enter the exam dates for your courses. The timeline updates automatically.',

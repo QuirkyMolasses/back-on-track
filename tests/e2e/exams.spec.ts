@@ -45,11 +45,11 @@ test('exam timeline sorts dates, labels gaps, edits saved dates and supports hor
     await page.goto('/');
     await page
       .getByRole('navigation', { name: 'Hauptnavigation' })
-      .getByRole('button', { name: 'Prüfungsplan', exact: true })
+      .getByRole('button', { name: 'Prüfungen', exact: true })
       .click();
     await expect(page).toHaveURL(/#exams$/);
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Prüfungsplan' }),
+      page.getByRole('heading', { level: 1, name: 'Prüfungen' }),
     ).toBeVisible();
     await expect(page.locator('.exam-event strong')).toHaveText([
       'Algorithmen',
@@ -103,7 +103,10 @@ test('exam timeline sorts dates, labels gaps, edits saved dates and supports hor
     await page
       .getByRole('checkbox', { name: 'Vergangene Prüfungen anzeigen' })
       .uncheck();
+    // Dates are edited behind one Edit button.
     const date = page.getByLabel('Prüfungsdatum: Statistik', { exact: true });
+    await expect(date).toHaveCount(0);
+    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
     await date.fill(addDays(today, 10));
     await expect(page.locator('.exam-event strong')).toHaveText([
       'Algorithmen',
@@ -135,8 +138,11 @@ test('exam timeline sorts dates, labels gaps, edits saved dates and supports hor
     ).toBe('0.6');
     await page.reload();
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Prüfungsplan' }),
+      page.getByRole('heading', { level: 1, name: 'Prüfungen' }),
     ).toBeVisible();
+    // After a reload the editor is folded away again.
+    await expect(date).toHaveCount(0);
+    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
     await expect(date).toHaveValue(addDays(today, 10));
     await date.fill('');
     await expect(page.locator('.exam-event')).toHaveCount(4);
@@ -161,7 +167,7 @@ test('exam timeline sorts dates, labels gaps, edits saved dates and supports hor
     ).toBeVisible();
     await page.goBack();
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Prüfungsplan' }),
+      page.getByRole('heading', { level: 1, name: 'Prüfungen' }),
     ).toBeVisible();
     await page
       .getByRole('button', { name: 'Darstellung', exact: true })
@@ -188,7 +194,7 @@ test('empty exam schedule works in English and adds a first dated exam without i
   }, workspace);
   await page.goto('/#exams');
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Exam schedule', exact: true }),
+    page.getByRole('heading', { level: 1, name: 'Exams', exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText('Add dates to start your exam schedule.', { exact: true }),
@@ -208,7 +214,7 @@ test('empty exam schedule works in English and adds a first dated exam without i
     .click();
   await page
     .getByRole('navigation', { name: 'Hauptnavigation' })
-    .getByRole('button', { name: 'Exam schedule', exact: true })
+    .getByRole('button', { name: 'Exams', exact: true })
     .click();
   await expect(page.locator('.exam-event strong')).toHaveText(['First exam']);
   await expect(page.locator('.exam-interval')).toHaveCount(0);

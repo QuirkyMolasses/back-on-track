@@ -1,5 +1,11 @@
 import { useId, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, ArrowRight, CalendarDays, Plus } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  Pencil,
+  Plus,
+} from 'lucide-react';
 import {
   dateSchema,
   examProgram,
@@ -25,9 +31,12 @@ export function ExamProgram({
   onNewCourse: () => void;
 }) {
   const [includePast, setIncludePast] = useState(false);
+  // Dates are edited on demand; the page itself stays a simple timeline.
+  const [editing, setEditing] = useState(false);
   const timeline = useRef<HTMLDivElement>(null);
   const program = examProgram(courses, today, includePast);
   const heading = useId();
+  const editor = useId();
   const number = new Intl.NumberFormat(locale);
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
   return (
@@ -60,16 +69,28 @@ export function ExamProgram({
       <section className="panel exam-program" aria-labelledby={heading}>
         <div className="section-heading">
           <h2 id={heading}>{t('examTimeline')}</h2>
-          {program.pastCount > 0 && (
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={includePast}
-                onChange={(event) => setIncludePast(event.target.checked)}
-              />
-              {t('examShowPast')}
-            </label>
-          )}
+          <div className="button-row">
+            {program.pastCount > 0 && (
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={includePast}
+                  onChange={(event) => setIncludePast(event.target.checked)}
+                />
+                {t('examShowPast')}
+              </label>
+            )}
+            <button
+              type="button"
+              className="text-button exam-edit"
+              aria-expanded={editing}
+              aria-controls={editor}
+              onClick={() => setEditing(!editing)}
+            >
+              <Pencil size={14} />
+              {t('edit')}
+            </button>
+          </div>
         </div>
         {program.entries.length > 0 ? (
           <>
@@ -170,51 +191,56 @@ export function ExamProgram({
           </div>
         )}
       </section>
-      <section className="panel exam-dates">
-        <div className="section-heading">
-          <h2>{t('examDates')}</h2>
-          {program.missingCount > 0 && (
-            <span className="subtle">
-              {program.missingCount} {t('examMissingDates')}
-            </span>
+      {editing && (
+        <section className="panel exam-dates" id={editor}>
+          <div className="section-heading">
+            <h2>{t('examDates')}</h2>
+            {program.missingCount > 0 && (
+              <span className="subtle">
+                {program.missingCount} {t('examMissingDates')}
+              </span>
+            )}
+          </div>
+          <p>{t('examDatesHint')}</p>
+          {courses.length > 0 ? (
+            <ul className="exam-date-list">
+              {courses.map((course) => (
+                <li key={course.id}>
+                  <button
+                    className="text-button"
+                    onClick={() => onOpenCourse(course.id)}
+                  >
+                    {course.name}
+                  </button>
+                  <label className="field">
+                    <span>{t('examDate')}</span>
+                    <input
+                      type="date"
+                      aria-label={`${t('examDate')}: ${course.name}`}
+                      min="1900-01-01"
+                      max="9999-12-31"
+                      value={course.examDate ?? ''}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (
+                          event.target.validity.valid &&
+                          (!value || dateSchema.safeParse(value).success)
+                        )
+                          onUpdateCourse({
+                            ...course,
+                            examDate: value || null,
+                          });
+                      }}
+                    />
+                  </label>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty-line">{t('examCreateCourse')}</p>
           )}
-        </div>
-        <p>{t('examDatesHint')}</p>
-        {courses.length > 0 ? (
-          <ul className="exam-date-list">
-            {courses.map((course) => (
-              <li key={course.id}>
-                <button
-                  className="text-button"
-                  onClick={() => onOpenCourse(course.id)}
-                >
-                  {course.name}
-                </button>
-                <label className="field">
-                  <span>{t('examDate')}</span>
-                  <input
-                    type="date"
-                    aria-label={`${t('examDate')}: ${course.name}`}
-                    min="1900-01-01"
-                    max="9999-12-31"
-                    value={course.examDate ?? ''}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      if (
-                        event.target.validity.valid &&
-                        (!value || dateSchema.safeParse(value).success)
-                      )
-                        onUpdateCourse({ ...course, examDate: value || null });
-                    }}
-                  />
-                </label>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="empty-line">{t('examCreateCourse')}</p>
-        )}
-      </section>
+        </section>
+      )}
     </>
   );
 }

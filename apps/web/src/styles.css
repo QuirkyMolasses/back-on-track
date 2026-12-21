@@ -3043,3 +3043,10 @@ dialog > p {
 .overview-course-links a:hover {
   color: var(--accent);
 }
+.exam-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  font-size: 13px;
+}
