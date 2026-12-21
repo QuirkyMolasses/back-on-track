@@ -43,6 +43,10 @@ test('popup follows favourite course folders and sessions, recovers sync and act
       context.serviceWorkers()[0] ??
       (await context.waitForEvent('serviceworker'));
     const extensionId = new URL(worker.url()).hostname;
+    // ILIAS features are off by default; these tests exercise them.
+    await worker.evaluate(() =>
+      chrome.storage.local.set({ iliasFeatures: true }),
+    );
     await backend.db.query(
       'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
       [
@@ -128,7 +132,8 @@ test('popup follows favourite course folders and sessions, recovers sync and act
     await popup.goto(`chrome-extension://${extensionId}/popup.html`);
     await expect(popup.locator('#settings')).not.toHaveAttribute('open', '');
     await expect(popup.locator('#read-dashboard')).toBeEnabled();
-    await expect(popup.getByRole('button')).toHaveCount(3);
+    // Setup (disconnect, web search) plus the ILIAS actions.
+    await expect(popup.getByRole('button')).toHaveCount(5);
     await expect(
       popup.getByRole('button', {
         name: 'Jetzt auf neue Dateien prüfen',

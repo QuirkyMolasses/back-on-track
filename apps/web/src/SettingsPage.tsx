@@ -3,6 +3,7 @@ import { Cloud, LogOut } from 'lucide-react';
 import type { Workspace } from '../../../packages/domain/src/index';
 import { cloud } from './persistence';
 import { IntegrationPanel } from './IntegrationPanel';
+import { ExtensionPairing } from './ExtensionPairing';
 import { RecoveryPanel } from './RecoveryPanel';
 import { PrivateVaultSettings } from './PrivateVault';
 import {
@@ -43,6 +44,7 @@ export function SettingsPage({
           <p>{t('tagline')}</p>
         </div>
       </div>
+      <ExtensionPairing t={t} signedIn={!!user} />
       <section className="panel">
         <h2>{t('theme')}</h2>
         <div className="form-grid">

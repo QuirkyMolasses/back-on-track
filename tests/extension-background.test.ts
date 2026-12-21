@@ -10,7 +10,7 @@ afterEach(() => {
   vi.resetModules();
   vi.unstubAllGlobals();
 });
-async function setup() {
+async function setup({ ilias = true } = {}) {
   const runSync = vi.fn().mockResolvedValue(undefined);
   const syncState = vi
     .fn()
@@ -35,7 +35,18 @@ async function setup() {
   const id = 'a'.repeat(32),
     handlers: { internal?: Listener; external?: Listener } = {};
   vi.stubGlobal('__APP_ORIGIN__', 'https://app.example');
+  const stored: Record<string, unknown> = { iliasFeatures: ilias };
   vi.stubGlobal('chrome', {
+    storage: {
+      local: {
+        get: vi.fn(async (key: string) => ({ [key]: stored[key] })),
+        set: vi.fn(async (values: Record<string, unknown>) => {
+          Object.assign(stored, values);
+        }),
+      },
+    },
+    permissions: { contains: vi.fn().mockResolvedValue(true) },
+    alarms: { create: vi.fn() },
     runtime: {
       id,
       getURL: (path: string) => `chrome-extension://${id}/${path}`,
@@ -53,6 +64,7 @@ async function setup() {
   });
   await import('../apps/extension/src/background');
   return {
+    stored,
     runSync,
     syncState,
     resetLocalRetryPause,
@@ -71,6 +83,75 @@ const request = () => ({
   mode: 'dashboard',
   tabId: 1,
 });
+describe('switched-off ILIAS features and website pairing', () => {
+  const sender = { origin: 'https://app.example', url: 'https://app.example/' };
+  it('refuses ILIAS work while the features are off', async () => {
+    const s = await setup({ ilias: false });
+    const respond = vi.fn();
+    s.handlers.external!(
+      {
+        kind: 'back-on-track/run-sync',
+        version: 2,
+        nonce: crypto.randomUUID(),
+        accountId: '00000000-0000-4000-8000-000000000001',
+      },
+      sender,
+      respond,
+    );
+    await vi.waitFor(() => expect(respond).toHaveBeenCalled());
+    expect(respond.mock.calls[0]![0]).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('ausgeschaltet'),
+    });
+    const popup = vi.fn();
+    s.handlers.internal!(
+      request(),
+      { id: s.id, url: `chrome-extension://${s.id}/popup.html` },
+      popup,
+    );
+    await vi.waitFor(() => expect(popup).toHaveBeenCalled());
+    expect(popup.mock.calls[0]![0]).toMatchObject({ ok: false });
+    expect(s.runSync).not.toHaveBeenCalled();
+  });
+
+  it('stores a connection code the website hands over', async () => {
+    const s = await setup({ ilias: false });
+    const token = 'bot_sync_' + 'A'.repeat(43);
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe('https://app.example/api/private-mode');
+      expect(new Headers(init.headers).get('authorization')).toBe(
+        `Bearer ${token}`,
+      );
+      return Response.json({
+        accountId: '00000000-0000-4000-8000-000000000001',
+        active: true,
+      });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const nonce = crypto.randomUUID();
+    const respond = vi.fn();
+    s.handlers.external!(
+      { kind: 'back-on-track/pair', version: 1, nonce, token },
+      sender,
+      respond,
+    );
+    await vi.waitFor(() => expect(respond).toHaveBeenCalled());
+    expect(respond).toHaveBeenCalledWith({ version: 1, nonce, ok: true });
+    expect(s.stored).toMatchObject({
+      connectionToken: token,
+      connectionAccount: '00000000-0000-4000-8000-000000000001',
+    });
+    const stranger = vi.fn();
+    expect(
+      s.handlers.external!(
+        { kind: 'back-on-track/pair', version: 1, nonce, token },
+        { origin: 'https://evil.example', url: 'https://evil.example/' },
+        stranger,
+      ),
+    ).toBe(false);
+  });
+});
+
 describe('popup-to-background import boundary', () => {
   it('exposes live file details only after validating the paired account', async () => {
     const s = await setup();

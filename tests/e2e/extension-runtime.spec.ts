@@ -68,6 +68,10 @@ test('file monitor follows external repository folders and exposes their documen
       context.serviceWorkers()[0] ??
       (await context.waitForEvent('serviceworker'));
     const extensionId = new URL(worker.url()).hostname;
+    // ILIAS features are off by default; these tests exercise them.
+    await worker.evaluate(() =>
+      chrome.storage.local.set({ iliasFeatures: true }),
+    );
     await backend.db.query(
       'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
       [
@@ -186,6 +190,10 @@ test('real alarms monitor files without a popup, survive worker restart, and arc
       context.serviceWorkers()[0] ??
       (await context.waitForEvent('serviceworker'));
     const extensionId = new URL(worker.url()).hostname;
+    // ILIAS features are off by default; these tests exercise them.
+    await worker.evaluate(() =>
+      chrome.storage.local.set({ iliasFeatures: true }),
+    );
     await backend.db.query(
       'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
       [

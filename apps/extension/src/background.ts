@@ -11,6 +11,9 @@ import {
 } from '../../../packages/domain/src/private-vault';
 import { acceptPrivateConfiguration } from './private-sync';
 import { answerWebSearch } from './web-search';
+import { requireIlias } from './features';
+import { AppAccessMissing, pairWithToken } from './pairing';
+import { extensionPairRequestSchema } from '../../../packages/domain/src/extension-pairing';
 import { webSearchRequestSchema } from '../../../packages/domain/src/web-search';
 import {
   importSchema,
@@ -77,6 +80,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
         await configureLocalAI(ai.data.settings!);
       if (ai.data.action === 'probe') message = await probeLocalAI();
       if (ai.data.action === 'retry') {
+        await requireIlias();
         await resetLocalAIRetry();
         void runSync('dashboard').catch(() => {});
       }
@@ -96,6 +100,11 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
   const control = popupControlRequestSchema.safeParse(message);
   if (control.success) {
     void (async () => {
+      if (
+        control.data.action === 'enable-daily' ||
+        control.data.action === 'check-files'
+      )
+        await requireIlias();
       if (control.data.action === 'reset-pause') await resetLocalRetryPause();
       if (control.data.action === 'enable-daily') await enableDailySync();
       if (control.data.action === 'disable-daily') await disableDailySync();
@@ -118,7 +127,8 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
   const parsed = popupSyncRequestSchema.safeParse(message);
   if (!parsed.success) return false;
   const { mode, tabId, nonce } = parsed.data;
-  void runSync(mode, false, tabId)
+  void requireIlias()
+    .then(() => runSync(mode, false, tabId))
     .then(() => respond({ version: 2, nonce, ok: true }))
     .catch((e: unknown) =>
       respond({
@@ -139,6 +149,21 @@ chrome.runtime.onMessageExternal.addListener(
       new URL(sender.url).origin !== __APP_ORIGIN__
     )
       return false;
+    const pair = extensionPairRequestSchema.safeParse(message);
+    if (pair.success) {
+      const reply = { version: 1, nonce: pair.data.nonce };
+      void pairWithToken(pair.data.token).then(
+        () => respond({ ...reply, ok: true }),
+        (error: unknown) =>
+          respond({
+            ...reply,
+            ok: false,
+            error:
+              error instanceof AppAccessMissing ? 'permission' : 'rejected',
+          }),
+      );
+      return true;
+    }
     const search = webSearchRequestSchema.safeParse(message);
     if (search.success) {
       void answerWebSearch(search.data).then(respond);
@@ -178,6 +203,7 @@ chrome.runtime.onMessageExternal.addListener(
           );
         if (command.data.kind === 'back-on-track/file-check-status')
           return syncState();
+        await requireIlias();
         if (command.data.kind === 'back-on-track/file-check-details') {
           if (!command.data.courseSourceId)
             throw new Error('Bitte einen Kurs auswählen.');

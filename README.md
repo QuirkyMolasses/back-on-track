@@ -47,7 +47,13 @@ BOT_APP_ORIGIN=https://back-on-track-web.yavuzcagan.workers.dev npm run build
 - `apps/worker/dist`: bundled backend.
 - `apps/extension/dist`: load unpacked from `chrome://extensions` in Brave/Chrome Developer mode.
 
-For local extension use, build with `BOT_APP_ORIGIN=http://localhost:5173`. Pair through the website's **Settings → ILIAS synchronization** section and the extension popup. Then use **Dashboard lesen & synchronisieren**. Learning sync is manually triggered; enable daily file checks separately. The **Pomodoro** menu tracks actual study time and adds productivity statistics; see [Pomodoro](docs/pomodoro.md). **Habits** provides daily calendars, streaks and vacation freezes; see [Habits](docs/habits.md). Apply pending database migrations before publishing a website/Worker update. See [deployment](docs/worker-deployment.md), [local AI](docs/local-ai.md), [security boundaries](docs/integration-security.md) and the [verification log](docs/integration-verification.md).
+For local extension use, build with `BOT_APP_ORIGIN=http://localhost:5173`. The extension menu walks through setup in three steps:
+
+1. **Verbinden** opens the website, where **Connect this browser** in Settings pairs the extension with one click (a connection code can still be pasted by hand).
+2. **Websuche erlauben** grants access to HTTPS websites, so the assistant can search the web through the extension (see [web search](docs/assistant.md#web-search)).
+3. In the assistant, the globe button turns web search on for a question.
+
+ILIAS features (synchronisation, file checks, local models) are off by default and hidden behind the **ILIAS-Funktionen** switch in the extension menu; while off, the extension refuses ILIAS commands from the website too. Once switched on, use **Dashboard lesen & synchronisieren**. Learning sync is manually triggered; enable daily file checks separately. The **Pomodoro** menu tracks actual study time and adds productivity statistics; see [Pomodoro](docs/pomodoro.md). **Habits** provides daily calendars, streaks and vacation freezes; see [Habits](docs/habits.md). Apply pending database migrations before publishing a website/Worker update. See [deployment](docs/worker-deployment.md), [local AI](docs/local-ai.md), [security boundaries](docs/integration-security.md) and the [verification log](docs/integration-verification.md).
 
 ## Code boundaries
 

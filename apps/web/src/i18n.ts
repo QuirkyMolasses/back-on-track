@@ -391,6 +391,21 @@ export const de = {
   assistantEmptyRecording: 'Es wurde kein Ton aufgenommen. Versuche es erneut.',
   assistantRecording: 'Aufnahme läuft · bis zu 30 Sekunden',
   assistantOpeningMic: 'Warte auf Mikrofonzugriff …',
+  extensionPairTitle: 'Diesen Browser verbinden',
+  extensionPairText:
+    'Die Back-on-Track-Erweiterung möchte sich mit deinem Konto verbinden. Danach kann der Assistent über sie im Web suchen.',
+  extensionPairButton: 'Verbinden',
+  extensionPairLabel: 'Browser-Erweiterung',
+  extensionPairDone:
+    'Verbunden. Du kannst im Menü der Erweiterung mit Schritt 2 weitermachen.',
+  extensionPairSignIn:
+    'Melde dich an. Danach kannst du die Erweiterung hier mit einem Klick verbinden.',
+  extensionPairPermission:
+    'Die Erweiterung darf diese Website noch nicht erreichen. Klicke im Menü der Erweiterung erneut auf „Verbinden“ und erlaube den Zugriff.',
+  extensionPairRejected:
+    'Die Erweiterung konnte die Verbindung nicht bestätigen. Bitte erneut versuchen.',
+  extensionPairNoAnswer:
+    'Die Erweiterung antwortet nicht. Lade sie unter chrome://extensions neu und klicke in ihrem Menü erneut auf „Verbinden“.',
   assistantSearching: 'Suche im Web …',
   assistantWebToggle: 'Websuche',
   assistantWebOn: 'Websuche an: Die Erweiterung sucht zu deiner Frage im Web',
@@ -1056,6 +1071,20 @@ const en: Record<MessageKey, string> = {
   assistantEmptyRecording: 'No sound was recorded. Try again.',
   assistantRecording: 'Recording · up to 30 seconds',
   assistantOpeningMic: 'Waiting for microphone access…',
+  extensionPairTitle: 'Connect this browser',
+  extensionPairText:
+    'The Back on Track extension wants to connect to your account. The assistant can then search the web through it.',
+  extensionPairButton: 'Connect',
+  extensionPairLabel: 'Browser extension',
+  extensionPairDone: 'Connected. Continue with step 2 in the extension’s menu.',
+  extensionPairSignIn:
+    'Sign in first. Then you can connect the extension here with one click.',
+  extensionPairPermission:
+    'The extension may not reach this website yet. Click “Verbinden” (connect) in the extension’s menu again and allow access.',
+  extensionPairRejected:
+    'The extension could not confirm the connection. Please try again.',
+  extensionPairNoAnswer:
+    'The extension does not answer. Reload it on chrome://extensions and click “Verbinden” (connect) in its menu again.',
   assistantSearching: 'Searching the web…',
   assistantWebToggle: 'Web search',
   assistantWebOn:

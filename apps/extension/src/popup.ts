@@ -8,6 +8,9 @@ import {
 import { KIT_ORIGIN } from '../../../packages/ilias/src/index';
 import { z } from 'zod';
 import { webSearchAllowed } from './web-search';
+import { ILIAS_FEATURES, iliasEnabled } from './features';
+import { appPattern, pairWithToken } from './pairing';
+import { PAIR_PARAMETER } from '../../../packages/domain/src/extension-pairing';
 import { WEB_SEARCH_ORIGINS } from '../../../packages/domain/src/web-search';
 import {
   localAIControlResponseSchema,
@@ -22,7 +25,6 @@ const fileButton = document.querySelector<HTMLButtonElement>('#check-files')!;
 const fileStatus = document.querySelector<HTMLElement>('#file-status')!;
 let currentOperation: 'sync' | 'files' | null = null;
 const primaryLabel = document.querySelector<HTMLElement>('#read-label')!;
-const settings = document.querySelector<HTMLDetailsElement>('#settings')!;
 let paired = false;
 let working = false;
 let requestPending = false;
@@ -94,6 +96,11 @@ async function refreshWebSearch() {
     : 'Der Assistent kann über diese Erweiterung im Web suchen: Sie fragt DuckDuckGo und liest die ersten Treffer, ohne deine Cookies und Anmeldungen.';
   document.querySelector<HTMLButtonElement>('#allow-web-search')!.hidden =
     allowed;
+  markStep('#step-web', allowed);
+}
+function markStep(selector: string, done: boolean) {
+  const step = document.querySelector<HTMLElement>(selector)!;
+  step.dataset.done = String(done);
 }
 document.querySelector('#allow-web-search')!.addEventListener('click', () => {
   // Requested from the click itself: Chrome asks the user to confirm.
@@ -105,6 +112,24 @@ document.querySelector('#allow-web-search')!.addEventListener('click', () => {
   });
 });
 void refreshWebSearch();
+let iliasOn = false;
+const iliasSwitch = document.querySelector<HTMLInputElement>('#ilias-enabled')!;
+function renderIlias(on: boolean) {
+  iliasOn = on;
+  iliasSwitch.checked = on;
+  document.querySelector<HTMLElement>('#ilias')!.hidden = !on;
+}
+void iliasEnabled().then(renderIlias);
+iliasSwitch.addEventListener('change', () => {
+  const on = iliasSwitch.checked;
+  void popupAction(async () => {
+    await chrome.storage.local.set({ [ILIAS_FEATURES]: on });
+    renderIlias(on);
+    return on
+      ? 'ILIAS-Funktionen eingeschaltet.'
+      : 'ILIAS-Funktionen ausgeschaltet.';
+  });
+});
 function renderPrimary() {
   const busy = working || requestPending;
   primary.disabled = busy;
@@ -126,13 +151,15 @@ function renderConnection(token: unknown) {
   paired =
     typeof token === 'string' && /^bot_sync_[A-Za-z0-9_-]{43}$/.test(token);
   document.querySelector('#connection-state')!.textContent = paired
-    ? 'Gekoppelt'
+    ? 'Verbunden'
     : 'Einrichtung';
-  if (!paired) {
-    settings.open = true;
-    status.textContent =
-      'Verbinde die Erweiterung einmalig mit Back on Track. Den Verbindungscode kannst du unten einfügen.';
-  }
+  markStep('#step-connect', paired);
+  document.querySelector('#connect-state')!.textContent = paired
+    ? 'Verbunden. Die Website kann diese Erweiterung jetzt nutzen.'
+    : 'Öffnet Back on Track. Dort bestätigst du die Verbindung mit einem Klick.';
+  document.querySelector<HTMLElement>('#connect')!.hidden = paired;
+  document.querySelector<HTMLElement>('#manual-pair')!.hidden = paired;
+  document.querySelector<HTMLElement>('#disconnect')!.hidden = !paired;
   renderPrimary();
 }
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -143,6 +170,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     renderConnection(changes.connectionToken.newValue);
   if (
     paired &&
+    iliasOn &&
     changes.syncStatus &&
     typeof changes.syncStatus.newValue === 'string'
   ) {
@@ -174,13 +202,7 @@ async function popupAction(action: () => Promise<void | string>) {
   }
 }
 async function requestSync(mode: SyncMode) {
-  if (!paired) {
-    settings.open = true;
-    document.querySelector<HTMLInputElement>('#pair-token')!.focus();
-    throw new Error(
-      'Zuerst den Verbindungscode aus Back on Track unten einfügen und auf „Verbinden“ klicken.',
-    );
-  }
+  if (!paired) throw new Error('Zuerst oben mit deinem Konto verbinden.');
   if (!(await chrome.permissions.request({ origins: [KIT_ORIGIN + '/*'] })))
     throw new Error(
       'Erlaube den Zugriff auf KIT ILIAS, damit die Erweiterung deine Kurse lesen kann.',
@@ -223,56 +245,30 @@ fileButton.addEventListener('click', () => {
 primary.addEventListener('click', () => {
   void popupAction(() => requestSync('dashboard'));
 });
-const appPattern =
-  new URL(__APP_ORIGIN__).protocol +
-  '//' +
-  new URL(__APP_ORIGIN__).hostname +
-  '/*';
-document.querySelector('#pair')!.addEventListener('click', () => {
+document.querySelector('#connect')!.addEventListener('click', () => {
+  // Asked from the click itself: Chrome confirms access to the website.
+  const grant = chrome.permissions.request({ origins: [appPattern()] });
   void popupAction(async () => {
-    const token = document
-      .querySelector<HTMLInputElement>('#pair-token')!
-      .value.trim();
-    if (!/^bot_sync_[A-Za-z0-9_-]{43}$/.test(token))
-      throw new Error('Ungültiger Verbindungscode');
-    if (!(await chrome.permissions.request({ origins: [appPattern] })))
-      throw new Error('Website-Berechtigung nicht erteilt');
-    const response = await fetch(`${__APP_ORIGIN__}/api/private-mode`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!response.ok)
+    if (!(await grant))
       throw new Error(
-        'Verbindungscode ungültig oder abgelaufen. In Back on Track einen neuen Code erstellen.',
+        'Ohne Zugriff auf die Website kann die Erweiterung nicht verbunden werden.',
       );
-    const config = z
-      .object({
-        accountId: z.string().uuid(),
-        active: z.boolean().default(false),
-        requiresEncryption: z.boolean().default(false),
-      })
-      .parse(await response.json());
-    const privateAccount = config.active || config.requiresEncryption;
-    await chrome.storage.local.set({
-      connectionToken: token,
-      connectionAccount: config.accountId,
-      ...(privateAccount
-        ? { ['privateModePin:' + config.accountId]: true }
-        : {
-            desktopSeen: {},
-            pageCache: {},
-            fileCheckStatus: null,
-            externalAccessNeeded: null,
-          }),
-      lastAutomaticSuccess: 0,
-      lastFileCheckSuccess: 0,
-    });
-    if (!AUTOMATIC_CHECKS_PAUSED)
-      await chrome.alarms.create('ilias-files', { periodInMinutes: 60 });
-    await chrome.alarms.create('ilias-upload', { periodInMinutes: 1 });
+    const url = new URL(__APP_ORIGIN__);
+    url.searchParams.set(PAIR_PARAMETER, chrome.runtime.id);
+    url.hash = 'settings';
+    await chrome.tabs.create({ url: url.href });
+    return 'Back on Track ist geöffnet. Melde dich an und klicke dort auf „Diesen Browser verbinden“.';
+  });
+});
+document.querySelector('#pair')!.addEventListener('click', () => {
+  const grant = chrome.permissions.request({ origins: [appPattern()] });
+  void popupAction(async () => {
+    if (!(await grant)) throw new Error('Website-Berechtigung nicht erteilt');
+    await pairWithToken(
+      document.querySelector<HTMLInputElement>('#pair-token')!.value.trim(),
+    );
     document.querySelector<HTMLInputElement>('#pair-token')!.value = '';
-    settings.open = false;
+    return 'Verbunden.';
   });
 });
 document.querySelector('#allow-auto')!.addEventListener('click', () => {
@@ -324,7 +320,7 @@ document.querySelector('#disconnect')!.addEventListener('click', () => {
     await chrome.alarms.clear('ilias-sync');
     await chrome.alarms.clear('ilias-files');
     await chrome.alarms.clear('ilias-upload');
-    return 'Verbindung entfernt. Bei Bedarf auch in der Website widerrufen.';
+    return 'Verbindung entfernt. In Back on Track unter Einstellungen kannst du sie auch widerrufen.';
   });
 });
 async function controlAction(
@@ -360,6 +356,7 @@ async function controlAction(
   renderPrimary();
   if (
     paired &&
+    iliasOn &&
     response.message &&
     (response.message !== lastWorkerMessage || action !== 'status')
   )

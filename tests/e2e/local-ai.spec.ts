@@ -31,6 +31,10 @@ test('local AI defaults to no model and probes the real offscreen WebGPU context
       context.serviceWorkers()[0] ??
       (await context.waitForEvent('serviceworker'));
     const id = new URL(worker.url()).hostname;
+    // ILIAS features are off by default; these tests exercise them.
+    await worker.evaluate(() =>
+      chrome.storage.local.set({ iliasFeatures: true }),
+    );
     const downloads: string[] = [];
     context.on('request', (request) => {
       if (/huggingface|githubusercontent|xethub/.test(request.url()))
@@ -105,6 +109,10 @@ test('model panel verifies cached shards and shows live download, inference and 
       context.serviceWorkers()[0] ??
       (await context.waitForEvent('serviceworker'));
     const id = new URL(worker.url()).hostname;
+    // ILIAS features are off by default; these tests exercise them.
+    await worker.evaluate(() =>
+      chrome.storage.local.set({ iliasFeatures: true }),
+    );
     const downloads: string[] = [];
     context.on('request', (request) => {
       if (/huggingface|githubusercontent|xethub/.test(request.url()))
@@ -368,6 +376,10 @@ test('local AI selects sources before traversal, then parser counts without answ
       context.serviceWorkers()[0] ??
       (await context.waitForEvent('serviceworker'));
     const id = new URL(worker.url()).hostname;
+    // ILIAS features are off by default; these tests exercise them.
+    await worker.evaluate(() =>
+      chrome.storage.local.set({ iliasFeatures: true }),
+    );
     await backend.db.query(
       'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
       [

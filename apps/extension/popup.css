@@ -13,6 +13,10 @@
 * {
   box-sizing: border-box;
 }
+/* Hidden wins over display rules such as the primary button's flex. */
+[hidden] {
+  display: none !important;
+}
 body {
   width: 360px;
   margin: 0;
@@ -245,6 +249,94 @@ code {
 .model-panel [data-active='true'] {
   color: var(--accent);
   font-weight: 600;
+}
+/* Setup: numbered steps that turn into a check mark once done. */
+.setup {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+}
+.step {
+  display: flex;
+  gap: 12px;
+  padding: 14px 0;
+}
+.step + .step {
+  border-top: 1px solid var(--border);
+}
+.step-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.step[data-done='true'] .step-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-size: 0;
+}
+.step[data-done='true'] .step-mark::after {
+  content: '✓';
+  font-size: 14px;
+}
+.step-body {
+  flex: 1;
+  min-width: 0;
+}
+.step-body h2 {
+  margin: 3px 0 0;
+}
+.step-body .hint {
+  margin: 4px 0 10px;
+}
+.step-body .primary {
+  min-height: 40px;
+}
+.step-body details {
+  border-top: 0;
+}
+.step-body summary {
+  padding: 8px 0 0;
+  font-size: 12px;
+}
+.step[data-done='true'] .step-body .hint {
+  margin-bottom: 0;
+}
+.step-body .app-link {
+  padding: 2px 0 0;
+}
+.more {
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.switch {
+  margin: 0;
+  gap: 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.switch > span {
+  display: grid;
+  gap: 2px;
+}
+#ilias {
+  margin-top: 16px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 @keyframes turn {
   to {

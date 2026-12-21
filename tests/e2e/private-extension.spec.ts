@@ -34,6 +34,10 @@ test('the installed extension receives importer configuration from the unlocked 
       (await context.waitForEvent('serviceworker'));
     const extensionId = new URL(worker.url()).hostname,
       token = 'bot_sync_' + 'p'.repeat(43);
+    // ILIAS features are off by default; these tests exercise them.
+    await worker.evaluate(() =>
+      chrome.storage.local.set({ iliasFeatures: true }),
+    );
     await backend.db.query(
       'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
       [
