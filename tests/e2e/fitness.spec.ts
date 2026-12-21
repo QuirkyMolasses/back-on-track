@@ -4,7 +4,11 @@ import {
   fixtureAccount,
   secondFixtureAccount,
 } from './workspace-backend';
-import { connectBrowser, seedWorkspace } from './workspace-browser';
+import {
+  connectBrowser,
+  seedWorkspace,
+  switchToDark,
+} from './workspace-browser';
 import {
   startFitness,
   advanceFitness,
@@ -305,7 +309,7 @@ test('Fitness shares its balance with the overview and persists activity, target
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await page.getByRole('button', { name: 'Darstellung', exact: true }).click();
+  await switchToDark(page);
   await page.screenshot({
     path: info.outputPath('fitness-dark.png'),
     fullPage: true,

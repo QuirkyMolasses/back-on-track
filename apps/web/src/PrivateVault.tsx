@@ -53,6 +53,9 @@ export function PrivateVaultGate({
     [unlocked, setUnlocked] = useState(false),
     [version, setVersion] = useState(0),
     [retry, setRetry] = useState(0);
+  // Pending changes are normal while saving; only report them if they
+  // stay unsent for a while (for example when the connection is down).
+  const syncStuck = useLasting(Boolean(controller && controller.pending > 0));
   useEffect(() => {
     if (!controller) return;
     const abort = new AbortController();
@@ -262,19 +265,17 @@ export function PrivateVaultGate({
         lock,
       }}
     >
-      {unlocked &&
-        controller &&
-        (controller.error || controller.pending > 0) && (
-          <div className="alert" role="status">
-            {controller.error || 'Encrypted changes are waiting to sync.'}
-            <button
-              className="secondary"
-              onClick={() => void controller.retry().catch(() => {})}
-            >
-              Retry encrypted synchronization
-            </button>
-          </div>
-        )}
+      {unlocked && controller && (controller.error || syncStuck) && (
+        <div className="alert" role="status">
+          {controller.error || 'Encrypted changes are waiting to sync.'}
+          <button
+            className="secondary"
+            onClick={() => void controller.retry().catch(() => {})}
+          >
+            Retry encrypted synchronization
+          </button>
+        </div>
+      )}
       <div key={unlocked ? 'private' : 'legacy'} data-private-version={version}>
         {children}
       </div>
@@ -580,4 +581,16 @@ function ChangeEncryptionPassword({
       </form>
     </details>
   );
+}
+
+/** True once `active` has stayed true for `ms` milliseconds. */
+function useLasting(active: boolean, ms = 20_000) {
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    setLasting(false);
+    if (!active) return;
+    const timer = setTimeout(() => setLasting(true), ms);
+    return () => clearTimeout(timer);
+  }, [active, ms]);
+  return lasting;
 }

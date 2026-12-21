@@ -394,6 +394,22 @@ function WorkspaceApp({
             ))}
           </div>
           <div className="sidebar-bottom">
+            <PomodoroMini t={t} />
+            <button
+              className="icon-button theme-toggle"
+              aria-label={t('theme')}
+              onClick={() =>
+                update({
+                  ...workspace,
+                  preferences: {
+                    ...workspace.preferences,
+                    theme: isDark ? 'light' : 'dark',
+                  },
+                })
+              }
+            >
+              {isDark ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
             <button className="account" onClick={() => navigate('settings')}>
               <span className="avatar">
                 {user?.email?.[0]?.toUpperCase() ?? 'B'}
@@ -407,34 +423,18 @@ function WorkspaceApp({
           </div>
         </aside>
         <div className="main-shell">
-          <header className="topbar">
-            <div className="breadcrumb-text">
-              <span>{selectedCourse?.name ?? t(page)}</span>
-            </div>
-            <div className="topbar-right">
-              <PomodoroMini t={t} />
-              <span className="saved-status" role="status" aria-live="polite">
-                <span />
-                {sync.status}
-              </span>
-              <button
-                className="icon-button"
-                aria-label={t('theme')}
-                onClick={() =>
-                  update({
-                    ...workspace,
-                    preferences: {
-                      ...workspace.preferences,
-                      theme: isDark ? 'light' : 'dark',
-                    },
-                  })
-                }
-              >
-                {isDark ? <Sun size={18} /> : <Moon size={18} />}
-              </button>
-            </div>
-          </header>
           <main>
+            {/* Screen readers always hear the save state; it is only shown
+                on screen when something needs the user's attention. */}
+            <p
+              className={
+                sync.statusProblem ? 'alert warning sync-status' : 'sr-only'
+              }
+              role="status"
+              aria-live="polite"
+            >
+              {sync.status}
+            </p>
             {(error || sync.error) && (
               <div className="alert error" role="alert">
                 {error || sync.error}

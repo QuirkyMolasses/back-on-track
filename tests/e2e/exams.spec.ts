@@ -10,6 +10,7 @@ import {
   connectBrowser,
   seedWorkspace,
   showCourseInfo,
+  switchToDark,
 } from './workspace-browser';
 
 test('exam timeline sorts dates, labels gaps, edits saved dates and supports horizontal navigation', async ({
@@ -169,9 +170,7 @@ test('exam timeline sorts dates, labels gaps, edits saved dates and supports hor
     await expect(
       page.getByRole('heading', { level: 1, name: 'Prüfungen' }),
     ).toBeVisible();
-    await page
-      .getByRole('button', { name: 'Darstellung', exact: true })
-      .click();
+    await switchToDark(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.screenshot({
       path: testInfo.outputPath('exam-timeline-dark.png'),

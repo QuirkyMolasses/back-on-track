@@ -8,6 +8,7 @@ import {
   openCourse,
   showCourseInfo,
   goToCourse,
+  switchToDark,
 } from './workspace-browser';
 
 test('shows editable completed counts on every course page, saves progress and translates the summary', async ({
@@ -109,7 +110,7 @@ test('shows editable completed counts on every course page, saves progress and t
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await page.getByRole('button', { name: 'Darstellung', exact: true }).click();
+  await switchToDark(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.screenshot({
     path: testInfo.outputPath('material-counts-dark.png'),

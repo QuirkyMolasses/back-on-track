@@ -8,6 +8,7 @@ import {
   connectBrowser,
   seedWorkspace,
   openStatistics,
+  switchToDark,
 } from './workspace-browser';
 import { startWorkspaceBackend, fixtureAccount } from './workspace-backend';
 import { fixtureCourse } from '../helpers';
@@ -155,7 +156,7 @@ test('adds colored habit calendars, preserves streaks during vacations and resto
     path: testInfo.outputPath('habits.png'),
     fullPage: true,
   });
-  await page.getByRole('button', { name: 'Darstellung', exact: true }).click();
+  await switchToDark(page);
   await page.screenshot({
     path: testInfo.outputPath('habits-dark.png'),
     fullPage: true,

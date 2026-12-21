@@ -213,3 +213,21 @@ export async function openStatistics(page: Page) {
   if ((await toggle.getAttribute('aria-expanded')) !== 'true')
     await toggle.click();
 }
+
+/**
+ * Dark theme: the sidebar button on wide screens; on phones (no sidebar
+ * footer) through Settings, returning to the page that was open.
+ */
+export async function switchToDark(page: Page) {
+  const button = page.getByRole('button', { name: 'Darstellung', exact: true });
+  if (await button.isVisible()) await button.click();
+  else {
+    const back = await page.evaluate(() => location.hash);
+    await page.evaluate(() => (location.hash = '#settings'));
+    await page
+      .getByRole('combobox', { name: 'Darstellung', exact: true })
+      .selectOption('dark');
+    await page.evaluate((hash) => (location.hash = hash), back);
+  }
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+}

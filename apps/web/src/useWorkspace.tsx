@@ -37,6 +37,14 @@ export const WorkspaceContext = createContext<{
 }>({ snapshot: null, refresh: async () => {} });
 export const useWorkspaceSnapshot = () => useContext(WorkspaceContext);
 
+/** Statuses of normal operation, which the app does not need to show. */
+const CALM_STATUSES = new Set([
+  'In der Cloud gespeichert',
+  'Änderungen werden gespeichert …',
+  'Verbindung wird hergestellt …',
+  'Auf diesem Gerät gespeichert',
+]);
+
 export function useWorkspace(account: string | undefined) {
   const key = `back-on-track:v1:${account ?? 'local'}`;
   const [clientId] = useState(() => {
@@ -372,6 +380,8 @@ export function useWorkspace(account: string | undefined) {
     refresh,
     resolve,
     status,
+    /** False while saving works normally; true when the user should know. */
+    statusProblem: !CALM_STATUSES.has(status),
     error,
     setError,
     ready: !account || ready.current,

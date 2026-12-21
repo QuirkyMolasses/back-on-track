@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { fixtureCourse } from '../helpers';
-import { openProgressEditor } from './workspace-browser';
+import { openProgressEditor, switchToDark } from './workspace-browser';
 import { emptyWorkspace } from '../../packages/domain/src/index';
 test('create a course, enter counts and weights, set a track deadline and inspect the dashboard', async ({
   page,
@@ -102,7 +102,7 @@ test('create a course, enter counts and weights, set a track deadline and inspec
     path: testInfo.outputPath('dashboard.png'),
     fullPage: true,
   });
-  await page.getByRole('button', { name: 'Darstellung', exact: true }).click();
+  await switchToDark(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.screenshot({
     path: testInfo.outputPath('dashboard-dark.png'),

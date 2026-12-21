@@ -264,6 +264,10 @@ nav {
 }
 .sidebar-bottom {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 .account {
   border-top: 1px solid var(--border);
@@ -311,46 +315,7 @@ nav {
   flex: 1;
   min-width: 0;
 }
-.topbar {
-  height: 78px;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 44px;
-  background: var(--bg);
-}
-.breadcrumb-text {
-  font-size: 9px;
-  letter-spacing: 1.2px;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-.breadcrumb-text span {
-  font-size: 11px;
-  letter-spacing: 0;
-  color: var(--text);
-}
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.saved-status {
-  font-size: 10px;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.saved-status > span {
-  width: 5px;
-  height: 5px;
-  background: #75a287;
-  border-radius: 50%;
-}
+
 main {
   max-width: 1320px;
   padding: 43px 44px 0;
@@ -1626,9 +1591,7 @@ dialog > p {
     font-size: 16px;
     gap: 8px;
   }
-  .topbar {
-    padding: 0 28px;
-  }
+
   main {
     padding: 35px 28px 0;
   }
@@ -1697,10 +1660,7 @@ dialog > p {
   .account {
     justify-content: center;
   }
-  .topbar {
-    height: 65px;
-    padding: 0 25px;
-  }
+
   .detail-summary {
     grid-template-columns: 1fr;
   }
@@ -1729,12 +1689,7 @@ dialog > p {
   .course-grid {
     grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   }
-  .saved-status {
-    font-size: 9px;
-  }
-  .topbar-right {
-    gap: 10px;
-  }
+
   .page-heading {
     align-items: flex-start;
   }
@@ -1788,35 +1743,7 @@ dialog > p {
     width: 100%;
     padding-bottom: 66px;
   }
-  .topbar {
-    height: 57px;
-    padding: 0 19px;
-  }
-  .breadcrumb-text {
-    font-size: 0;
-    gap: 7px;
-    min-width: 0;
-    flex: 1;
-  }
-  .breadcrumb-text span {
-    max-width: 150px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .saved-status {
-    font-size: 9px;
-    max-width: 155px;
-    display: block;
-    text-align: right;
-    line-height: 1.4;
-  }
-  .saved-status > span {
-    width: 6px;
-    height: 6px;
-    display: inline-block;
-    margin-right: 4px;
-  }
+
   main {
     padding: 28px 19px 0;
   }
@@ -2956,4 +2883,10 @@ dialog > p {
 }
 .statistics-toggle button[aria-expanded='true'] .statistics-chevron {
   transform: rotate(180deg);
+}
+.sidebar-bottom .pomodoro-mini {
+  padding: 0 4px;
+}
+.sync-status {
+  font-size: 13px;
 }

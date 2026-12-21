@@ -12,6 +12,7 @@ import {
   showCourseInfo,
   goToCourse,
   openStatistics,
+  switchToDark,
 } from './workspace-browser';
 
 test('Statistics navigation shows historical daily pace, compares buffers, supports a course filter and survives reloads', async ({
@@ -111,9 +112,7 @@ test('Statistics navigation shows historical daily pace, compares buffers, suppo
       path: testInfo.outputPath('statistics.png'),
       fullPage: true,
     });
-    await page
-      .getByRole('button', { name: 'Darstellung', exact: true })
-      .click();
+    await switchToDark(page);
     await page.screenshot({
       path: testInfo.outputPath('statistics-dark.png'),
       fullPage: true,
