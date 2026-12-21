@@ -3,6 +3,7 @@ import {
   connectBrowser,
   seedWorkspace,
   showCourseInfo,
+  goToCourse,
 } from './workspace-browser';
 import { startWorkspaceBackend, fixtureAccount } from './workspace-backend';
 import { emptyWorkspace } from '../../packages/domain/src/index';
@@ -85,10 +86,7 @@ test('encrypts existing history and all new edits, stays unlocked on reload, loc
           body: r.postData() ?? '',
         });
     });
-    await page.getByRole('button', { name: 'Übersicht', exact: true }).click();
-    await page
-      .getByRole('link', { name: /Encryption-Sentinel-Browser-Course/ })
-      .click();
+    await goToCourse(page, 'Encryption-Sentinel-Browser-Course');
     await showCourseInfo(page);
     const completed = page.getByRole('spinbutton', {
       name: 'Davon erledigt: Vorlesungen',
