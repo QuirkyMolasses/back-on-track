@@ -2,8 +2,8 @@ import { z } from 'zod';
 import {
   assistantTranscriptSchema,
   type AssistantOutbound,
+  ASSISTANT_CLIENT_TIMEOUT,
 } from '../../../packages/domain/src/assistant';
-import { COURSE_RESPONSE_TIMEOUT } from '../../../packages/domain/src/course-learning';
 import { accountAccessToken } from './api-transport';
 import {
   AGENT_STREAM_TYPE,
@@ -108,10 +108,12 @@ async function sendRecordedRequest(
     redirect: 'error',
     signal: AbortSignal.any([
       signal,
+      // Model replies may take minutes for long messages; the server
+      // enforces the real limits and reports them.
       AbortSignal.timeout(
-        (request.kind === 'course' || request.kind === 'agent'
-          ? COURSE_RESPONSE_TIMEOUT
-          : 60_000) + 5_000,
+        request.kind === 'transcription' || request.kind === 'speech'
+          ? 65_000
+          : ASSISTANT_CLIENT_TIMEOUT,
       ),
     ]),
   });

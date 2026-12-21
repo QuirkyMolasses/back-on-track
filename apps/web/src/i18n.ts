@@ -452,7 +452,8 @@ export const de = {
   assistantProviderStorageOff:
     'Aus (store: false) – der Dienst soll deine privaten Texte nicht behalten.',
   assistantTimeout: 'Zeitlimit für Antworten',
-  assistantTimeoutValue: '120 Sekunden',
+  assistantTimeoutValue:
+    'Bis zu 5 Minuten bis zum ersten Wort, dann höchstens 2 Minuten Pause, insgesamt 9 Minuten',
   assistantHistory: 'Gesprächsverlauf',
   assistantHistoryValue:
     'Jede Frage wird einzeln gesendet; frühere Nachrichten werden nicht mitgeschickt.',
@@ -1051,7 +1052,8 @@ const en: Record<MessageKey, string> = {
   assistantProviderStorageOff:
     'Off (store: false) – the service must not keep your private texts.',
   assistantTimeout: 'Reply timeout',
-  assistantTimeoutValue: '120 seconds',
+  assistantTimeoutValue:
+    'Up to 5 minutes until the first word, then at most a 2-minute pause, 9 minutes in total',
   assistantHistory: 'Conversation history',
   assistantHistoryValue:
     'Each question is sent on its own; earlier messages are not included.',

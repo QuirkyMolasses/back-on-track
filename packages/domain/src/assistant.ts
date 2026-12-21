@@ -9,6 +9,16 @@ export const ASSISTANT_SAMPLE_RATE = 24_000;
 const wavBytes = 44 + 2 * ASSISTANT_SAMPLE_RATE * ASSISTANT_RECORDING_SECONDS;
 export const ASSISTANT_BODY_LIMIT = 2_000_000;
 export const ASSISTANT_JSON_LIMIT = 60_000;
+/**
+ * Waiting for the model. A long message takes it a while to read before the
+ * first word, so the start may take minutes; once it writes, it may pause
+ * for at most the idle time. The whole reply is capped by the total.
+ */
+export const ASSISTANT_FIRST_RESPONSE_TIMEOUT = 300_000;
+export const ASSISTANT_IDLE_TIMEOUT = 120_000;
+export const ASSISTANT_TOTAL_TIMEOUT = 540_000;
+/** The browser waits a little longer than the server. */
+export const ASSISTANT_CLIENT_TIMEOUT = ASSISTANT_TOTAL_TIMEOUT + 15_000;
 
 export const assistantTranscriptionRequestSchema = z.strictObject({
   kind: z.literal('transcription'),

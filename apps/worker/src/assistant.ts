@@ -5,6 +5,9 @@ import {
   type AgentRequest,
 } from '../../../packages/domain/src/agent';
 import {
+  ASSISTANT_FIRST_RESPONSE_TIMEOUT,
+  ASSISTANT_IDLE_TIMEOUT,
+  ASSISTANT_TOTAL_TIMEOUT,
   assistantTranscriptSchema,
   type AssistantRequest,
   type AssistantSpeechRequest,
@@ -16,10 +19,7 @@ import {
   answerPreview,
   type AgentStreamEvent,
 } from '../../../packages/domain/src/agent-stream';
-import {
-  COURSE_RESPONSE_TIMEOUT,
-  type CourseLearningRequest,
-} from '../../../packages/domain/src/course-learning';
+import { type CourseLearningRequest } from '../../../packages/domain/src/course-learning';
 import { ApiError, type Env } from './env';
 
 function assistantConnection(
@@ -107,14 +107,33 @@ const completionSchema = z.object({
   ),
 });
 
+/** An abort that fires after `ms` unless it is pushed back. */
+function timeLimit(ms: number) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const reset = (next: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => controller.abort(new DOMException('Timed out', 'TimeoutError')),
+      next,
+    );
+  };
+  reset(ms);
+  return { signal: controller.signal, reset, clear: () => clearTimeout(timer) };
+}
+
+/** A provider reply and its timer: alive() after each piece, done() at the end. */
+type Upstream = { reply: Response; alive: () => void; done: () => void };
+
 async function requestProvider(
   provider: Pick<Provider, 'key' | 'url'>,
   path: 'chat/completions' | 'audio/transcriptions' | 'audio/speech',
   body: Record<string, unknown> | FormData,
   signal: AbortSignal,
-  timeout = 60_000,
-) {
+  firstResponse = 60_000,
+): Promise<Upstream> {
   const isForm = body instanceof FormData;
+  const waiting = timeLimit(firstResponse);
   const upstream = await fetch(`${provider.url}/${path}`, {
     method: 'POST',
     headers: {
@@ -123,17 +142,30 @@ async function requestProvider(
     },
     body: isForm ? body : JSON.stringify(body),
     redirect: 'error',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
+    signal: AbortSignal.any([
+      signal,
+      waiting.signal,
+      AbortSignal.timeout(ASSISTANT_TOTAL_TIMEOUT),
+    ]),
   }).catch((error: unknown) => {
+    waiting.clear();
     // Log the transport failure (never the key) so operators can diagnose it.
     console.error(
       `Assistant provider ${new URL(provider.url).host}/${path} unreachable:`,
       error instanceof Error ? `${error.name}: ${error.message}` : error,
     );
+    if (waiting.signal.aborted)
+      throw new ApiError(
+        504,
+        `The assistant did not start answering within ${Math.round(firstResponse / 60_000) || 1} minute(s). The service may be busy; please try again.`,
+      );
     throw new ApiError(502, 'The assistant provider could not be reached.');
   });
   if (!upstream.ok) {
-    await upstream.body?.cancel();
+    waiting.clear();
+    // The provider's error text tells a too-long message from other
+    // refusals. It is not logged: it could quote the user's message.
+    const problem = (await upstream.text().catch(() => '')).slice(0, 500);
     console.error(
       `Assistant provider ${new URL(provider.url).host}/${path} returned ${upstream.status}`,
     );
@@ -144,12 +176,98 @@ async function requestProvider(
       );
     if (upstream.status === 429)
       throw new ApiError(429, 'The assistant service reached its usage limit.');
+    if (
+      upstream.status === 413 ||
+      (upstream.status === 400 &&
+        /context|too long|maximum|tokens/i.test(problem))
+    )
+      throw new ApiError(
+        413,
+        'The message is too long for the assistant model. Shorten it or include less context.',
+      );
     throw new ApiError(
       502,
       'The assistant service could not process the request.',
     );
   }
-  return upstream;
+  const alive = () => waiting.reset(ASSISTANT_IDLE_TIMEOUT);
+  alive();
+  return { reply: upstream, alive, done: waiting.clear };
+}
+
+/** True for a reply the model streams as server-sent events. */
+const streamed = (reply: Response) =>
+  !!reply.headers.get('content-type')?.includes('text/event-stream');
+
+/** The text pieces of a streamed reply, as the model writes them. */
+async function* replyPieces({ reply, alive }: Upstream) {
+  const reader = reply.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = '';
+  const pieces = (lines: string[]) =>
+    lines.flatMap((line) => {
+      const data = line.match(/^data:\s?(.*)$/)?.[1]?.trim();
+      if (!data || data === '[DONE]') return [];
+      let chunk: unknown;
+      try {
+        chunk = JSON.parse(data);
+      } catch {
+        return [];
+      }
+      const parsed = streamChunkSchema.safeParse(chunk);
+      const delta = parsed.success ? parsed.data.choices[0]?.delta : null;
+      return [delta?.content ?? delta?.refusal ?? ''];
+    });
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    alive();
+    pending += value;
+    const lines = pending.split('\n');
+    pending = lines.pop() ?? '';
+    yield pieces(lines).join('');
+  }
+  yield pieces([pending]).join('');
+}
+
+/** The complete reply text, whether the provider streamed it or not. */
+async function replyText(upstream: Upstream) {
+  try {
+    if (streamed(upstream.reply)) {
+      let text = '';
+      for await (const piece of replyPieces(upstream)) {
+        text += piece;
+        if (text.length > 200_000)
+          throw new ApiError(502, 'The assistant reply was too long.');
+      }
+      return text;
+    }
+    const completion = completionSchema.safeParse(
+      await upstream.reply.json().catch(() => null),
+    );
+    const message = completion.success
+      ? completion.data.choices[0]?.message
+      : null;
+    return message?.content || message?.refusal || '';
+  } catch (error) {
+    throw interrupted(error);
+  } finally {
+    upstream.done();
+  }
+}
+
+/** An error while reading a started reply, as the user should see it. */
+function interrupted(error: unknown) {
+  if (error instanceof ApiError) return error;
+  console.error(
+    'Assistant reply failed:',
+    error instanceof Error ? `${error.name}: ${error.message}` : error,
+  );
+  return new ApiError(
+    502,
+    error instanceof Error && error.name === 'TimeoutError'
+      ? 'The assistant stopped answering. Please try again.'
+      : 'The assistant reply was interrupted.',
+  );
 }
 
 export async function transcribeAssistant(
@@ -168,15 +286,16 @@ export async function transcribeAssistant(
     new Blob([vaultDecode(file.data)], { type: file.type }),
     file.name,
   );
-  const reply = await requestProvider(
+  const upstream = await requestProvider(
     provider,
     'audio/transcriptions',
     form,
     signal,
   );
   const transcript = assistantTranscriptSchema.safeParse(
-    await reply.json().catch(() => null),
+    await upstream.reply.json().catch(() => null),
   );
+  upstream.done();
   if (!transcript.success)
     throw new ApiError(
       422,
@@ -190,7 +309,9 @@ export async function answerAssistant(
   body: AssistantRequest | CourseLearningRequest,
   signal: AbortSignal,
 ) {
-  const reply = await requestProvider(
+  // Streamed from the provider so a long answer is not cut by a fixed
+  // deadline; the app still receives it complete.
+  const upstream = await requestProvider(
     provider,
     'chat/completions',
     {
@@ -198,17 +319,12 @@ export async function answerAssistant(
       messages: body.messages,
       store: body.store,
       max_tokens: body.max_tokens,
+      stream: true,
     },
     signal,
-    body.kind === 'course' ? COURSE_RESPONSE_TIMEOUT : undefined,
+    ASSISTANT_FIRST_RESPONSE_TIMEOUT,
   );
-  const completion = completionSchema.safeParse(
-    await reply.json().catch(() => null),
-  );
-  const message = completion.success
-    ? completion.data.choices[0]?.message
-    : null;
-  const text = message?.content?.trim() || message?.refusal?.trim();
+  const text = (await replyText(upstream)).trim();
   if (!text) throw new ApiError(502, 'The assistant returned an empty reply.');
   return Response.json({ text });
 }
@@ -221,7 +337,7 @@ export async function runAssistantAgent(
 ) {
   if (body.model !== undefined && !allowedModels.includes(body.model))
     throw new ApiError(400, 'This model is not available for the assistant.');
-  const reply = await requestProvider(
+  const upstream = await requestProvider(
     provider,
     'chat/completions',
     {
@@ -242,21 +358,12 @@ export async function runAssistantAgent(
       ],
     },
     signal,
-    COURSE_RESPONSE_TIMEOUT,
+    ASSISTANT_FIRST_RESPONSE_TIMEOUT,
   );
   // A provider may ignore `stream`; its complete reply is handled as before.
-  if (!reply.headers.get('content-type')?.includes('text/event-stream')) {
-    const completion = completionSchema.safeParse(
-      await reply.json().catch(() => null),
-    );
-    const message = completion.success
-      ? completion.data.choices[0]?.message
-      : null;
-    return Response.json(
-      agentResult(message?.content || message?.refusal || '', body),
-    );
-  }
-  return streamAgentReply(reply, body);
+  if (!streamed(upstream.reply))
+    return Response.json(agentResult(await replyText(upstream), body));
+  return streamAgentReply(upstream, body);
 }
 
 /** Checks the complete model reply and keeps only valid memory proposals. */
@@ -302,7 +409,7 @@ const streamChunkSchema = z.object({
  * Relays the answer as the model writes it. Only the answer text is sent
  * while streaming; proposals arrive with the final, fully checked result.
  */
-function streamAgentReply(reply: Response, body: AgentRequest) {
+function streamAgentReply(upstream: Upstream, body: AgentRequest) {
   const encoder = new TextEncoder();
   const events = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -310,31 +417,9 @@ function streamAgentReply(reply: Response, body: AgentRequest) {
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       let raw = '';
       let shown = '';
-      let pending = '';
-      const take = (line: string) => {
-        const data = line.match(/^data:\s?(.*)$/)?.[1]?.trim();
-        if (!data || data === '[DONE]') return;
-        let chunk: unknown;
-        try {
-          chunk = JSON.parse(data);
-        } catch {
-          return;
-        }
-        const parsed = streamChunkSchema.safeParse(chunk);
-        const delta = parsed.success ? parsed.data.choices[0]?.delta : null;
-        raw += delta?.content ?? delta?.refusal ?? '';
-      };
       try {
-        const reader = reply
-          .body!.pipeThrough(new TextDecoderStream())
-          .getReader();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          pending += value;
-          const lines = pending.split('\n');
-          pending = lines.pop() ?? '';
-          lines.forEach(take);
+        for await (const piece of replyPieces(upstream)) {
+          raw += piece;
           if (raw.length > 200_000)
             throw new ApiError(502, 'The assistant reply was too long.');
           const preview = answerPreview(raw).slice(0, 24_000);
@@ -346,22 +431,11 @@ function streamAgentReply(reply: Response, body: AgentRequest) {
           );
           shown = preview;
         }
-        take(pending);
         send({ type: 'done', ...agentResult(raw, body) });
       } catch (error) {
-        if (!(error instanceof ApiError))
-          console.error(
-            'Assistant stream failed:',
-            error instanceof Error ? `${error.name}: ${error.message}` : error,
-          );
-        send({
-          type: 'error',
-          error:
-            error instanceof ApiError
-              ? error.message
-              : 'The assistant reply was interrupted.',
-        });
+        send({ type: 'error', error: interrupted(error).message });
       } finally {
+        upstream.done();
         controller.close();
       }
     },
@@ -379,7 +453,7 @@ export async function speakAssistant(
   body: AssistantSpeechRequest,
   signal: AbortSignal,
 ) {
-  const reply = await requestProvider(
+  const { reply, done } = await requestProvider(
     provider,
     'audio/speech',
     {
@@ -389,6 +463,8 @@ export async function speakAssistant(
     },
     signal,
   );
+  // The audio is passed through as it arrives; the browser limits its wait.
+  done();
   const type = reply.headers.get('content-type');
   if (!type?.startsWith('audio/') || !reply.body) {
     await reply.body?.cancel();

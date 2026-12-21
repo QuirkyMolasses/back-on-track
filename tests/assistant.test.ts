@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from '../apps/worker/src/index';
 import { assistantRequest } from '../packages/domain/src/assistant';
 import { courseLearningRequest } from '../packages/domain/src/course-learning';
@@ -111,6 +111,7 @@ it('forwards only a permitted account’s validated payload and keeps the key se
     messages: body.messages,
     max_tokens: body.max_tokens,
     store: false,
+    stream: true,
   });
   expect(body.messages[0].content).toBe(
     'Keep the answer short.\n\nMy question',
@@ -181,5 +182,94 @@ it('forwards only a permitted account’s validated payload and keeps the key se
     messages: study.messages,
     max_tokens: study.max_tokens,
     store: false,
+    stream: true,
+  });
+});
+
+describe('long messages', () => {
+  const account = '00000000-0000-4000-8000-000000000001';
+  const env: Env = {
+    ASSETS: { fetch: vi.fn() },
+    APP_ORIGIN: 'https://app.example',
+    SUPABASE_URL: 'https://auth.example',
+    SUPABASE_ANON_KEY: 'public-fixture',
+    SUPABASE_SERVICE_ROLE_KEY: 'service-fixture',
+    ASSISTANT_API_KEY: 'assistant-secret-fixture',
+    ASSISTANT_API_BASE_URL: 'https://assistant.example/api/v1',
+    ASSISTANT_CHAT_MODEL: 'private-model-fixture',
+    ASSISTANT_USER_ID: account,
+  };
+  const ask = (provider: (request: Request) => Promise<Response>) => {
+    vi.stubGlobal(
+      'fetch',
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init);
+        if (new URL(request.url).pathname === '/auth/v1/user')
+          return Response.json({ id: account });
+        return provider(request);
+      },
+    );
+    return worker.fetch(
+      new Request(`${env.APP_ORIGIN}/api/assistant`, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer owner',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(assistantRequest('x'.repeat(3_000), '')),
+      }),
+      env,
+      { waitUntil: vi.fn() },
+    );
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it('assembles a streamed answer into one reply', async () => {
+    const events = [
+      { choices: [{ delta: { content: 'Long ' } }] },
+      { choices: [{ delta: { content: 'answer' } }] },
+    ]
+      .map((e) => `data: ${JSON.stringify(e)}\n\n`)
+      .join('');
+    const response = await ask(
+      async () =>
+        new Response(`${events}data: [DONE]\n\n`, {
+          headers: { 'Content-Type': 'text/event-stream' },
+        }),
+    );
+    expect(await response.json()).toEqual({ text: 'Long answer' });
+  });
+
+  it('waits minutes for a slow start and then names the timeout', async () => {
+    vi.useFakeTimers();
+    const pending = ask(
+      (request) =>
+        new Promise((_, reject) =>
+          request.signal.addEventListener('abort', () =>
+            reject(request.signal.reason),
+          ),
+        ),
+    );
+    // Still waiting after the old two-minute limit.
+    await vi.advanceTimersByTimeAsync(130_000);
+    let settled = false;
+    void pending.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(180_000);
+    const response = await pending;
+    expect(response.status).toBe(504);
+    expect((await response.json()).error).toMatch(/did not start answering/);
+  });
+
+  it('says when a message is too long for the model', async () => {
+    const response = await ask(async () =>
+      Response.json(
+        { error: { message: 'This model maximum context length is exceeded' } },
+        { status: 400 },
+      ),
+    );
+    expect(response.status).toBe(413);
+    expect((await response.json()).error).toMatch(/too long/);
   });
 });

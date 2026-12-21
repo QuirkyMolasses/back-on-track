@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 export const COURSE_CONTEXT_LIMIT = 64_000;
 export const COURSE_REQUEST_LIMIT = 600_000;
-export const COURSE_RESPONSE_TIMEOUT = 120_000;
 export const COURSE_DOCUMENT_LIMIT = 320_000;
 export const COURSE_HISTORY_LIMIT = 6;
 const courseInstructions =
