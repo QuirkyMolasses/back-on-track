@@ -51,7 +51,7 @@ await writeFile(
     {
       manifest_version: 3,
       name: 'Back on Track · KIT ILIAS',
-      version: '1.12.0',
+      version: '1.13.0',
       description:
         'Importiere Lernmaterial aus deiner angemeldeten KIT-ILIAS-Sitzung.',
       permissions: [
@@ -68,6 +68,8 @@ await writeFile(
         `${url.protocol}//${url.hostname}/*`,
         'https://github.com/*',
         'https://raw.githubusercontent.com/*',
+        // Web search for the assistant: the search engine and result pages.
+        'https://*/*',
       ],
       action: { default_popup: 'popup.html' },
       background: { service_worker: 'background.js' },

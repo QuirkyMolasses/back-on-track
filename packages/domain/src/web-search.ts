@@ -1,0 +1,166 @@
+import { z } from 'zod';
+
+/**
+ * Web search for the assistant. The browser extension searches and reads
+ * the pages in the user's own browser (no search account, no key); the
+ * agent then receives the page text as untrusted reference data.
+ */
+export const WEB_SEARCH = {
+  /** Pages read for one question. */
+  results: 3,
+  /** Characters of page text the agent receives per page. */
+  pageChars: 6_000,
+  query: 300,
+  /** Bytes read from one page at most. */
+  pageBytes: 1_500_000,
+} as const;
+
+/** The search results page the extension reads. */
+export const SEARCH_ENGINE = 'https://html.duckduckgo.com/html/';
+/** Host access the extension needs: the search engine and the result pages. */
+export const WEB_SEARCH_ORIGINS = ['https://*/*'];
+
+export const webSourceSchema = z.strictObject({
+  title: z.string().max(300),
+  url: z
+    .string()
+    .max(2_000)
+    .refine((url) => readableWebAddress(url)),
+  text: z.string().max(WEB_SEARCH.pageChars),
+});
+export type WebSource = z.infer<typeof webSourceSchema>;
+
+export const webSearchRequestSchema = z.strictObject({
+  kind: z.literal('back-on-track/web-search'),
+  version: z.literal(1),
+  nonce: z.uuid(),
+  query: z.string().trim().min(1).max(WEB_SEARCH.query),
+});
+export type WebSearchRequest = z.infer<typeof webSearchRequestSchema>;
+
+export const webSearchResponseSchema = z.object({
+  version: z.literal(1),
+  nonce: z.uuid(),
+  ok: z.boolean(),
+  results: z.array(webSourceSchema).max(WEB_SEARCH.results).optional(),
+  /** permission: web access is not allowed in the extension yet. */
+  error: z.enum(['permission', 'failed']).optional(),
+});
+export type WebSearchResponse = z.infer<typeof webSearchResponseSchema>;
+
+/**
+ * Public HTTPS pages only: no credentials in the address, no IP addresses
+ * and no local names, so a search result cannot point the browser at the
+ * user's router or other devices.
+ */
+export function readableWebAddress(raw: string) {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  const host = url.hostname.toLowerCase();
+  return (
+    url.protocol === 'https:' &&
+    !url.username &&
+    !url.password &&
+    (url.port === '' || url.port === '443') &&
+    host.includes('.') &&
+    !/^[\d.]+$/.test(host) &&
+    !host.startsWith('[') &&
+    !/(^|\.)(localhost|local|internal|lan|home|arpa)$/.test(host)
+  );
+}
+
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+function decodeEntities(text: string) {
+  return text.replace(/&(#x?[\da-f]+|\w+);/gi, (whole, name: string) => {
+    if (name[0] === '#') {
+      const code =
+        name[1] === 'x' || name[1] === 'X'
+          ? parseInt(name.slice(2), 16)
+          : parseInt(name.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code < 0x110000
+        ? String.fromCodePoint(code)
+        : '';
+    }
+    return ENTITIES[name.toLowerCase()] ?? whole;
+  });
+}
+const inline = (html: string) =>
+  decodeEntities(html.replace(/<[^>]*>/g, ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Search results in the order the engine lists them, adverts left out. */
+export function parseSearchResults(html: string) {
+  const results: { title: string; url: string; snippet: string }[] = [];
+  const blocks = html.split(/<div[^>]+class="[^"]*\bresult\b/).slice(1);
+  for (const block of blocks) {
+    if (/^[^>]*result--ad/.test(block)) continue;
+    const link = block.match(
+      /<a[^>]+class="[^"]*\bresult__a\b[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/,
+    );
+    if (!link) continue;
+    const url = resultAddress(decodeEntities(link[1]!));
+    if (!url || !readableWebAddress(url)) continue;
+    if (results.some((result) => result.url === url)) continue;
+    const snippet = block.match(
+      /class="[^"]*\bresult__snippet\b[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div|td)>/,
+    );
+    results.push({
+      title: inline(link[2]!).slice(0, 300),
+      url,
+      snippet: snippet ? inline(snippet[1]!).slice(0, 600) : '',
+    });
+  }
+  return results;
+}
+
+/** The engine links through a redirect; the real address is in `uddg`. */
+function resultAddress(href: string) {
+  try {
+    const url = new URL(href, 'https://duckduckgo.com');
+    if (url.hostname.endsWith('duckduckgo.com')) {
+      if (url.pathname !== '/l/') return null;
+      return url.searchParams.get('uddg');
+    }
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+/** The readable text of a page: title and body, without code and menus. */
+export function pageText(html: string, limit: number = WEB_SEARCH.pageChars) {
+  const title = inline(
+    html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '',
+  );
+  const main =
+    html.match(/<main[\s>][\s\S]*?<\/main>/i)?.[0] ??
+    html.match(/<article[\s>][\s\S]*?<\/article>/i)?.[0] ??
+    html.match(/<body[\s>][\s\S]*<\/body>/i)?.[0] ??
+    html;
+  const text = decodeEntities(
+    main
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(
+        /<(script|style|noscript|svg|template|iframe|nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi,
+        ' ',
+      )
+      .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section)\b[^>]*>/gi, '\n')
+      .replace(/<[^>]*>/g, ' '),
+  )
+    .replace(/[ \t\f\v\r]+/g, ' ')
+    .replace(/ *\n[\s]*/g, '\n')
+    .trim();
+  return { title: title.slice(0, 300), text: text.slice(0, limit) };
+}

@@ -16,6 +16,7 @@ import worker from '../apps/worker/src/index';
 import type { Env } from '../apps/worker/src/env';
 import {
   AGENT_PROMPT,
+  AGENT_WEB_NOTE,
   agentRequestSchema,
   agentScopeSchema,
   type AgentScope,
@@ -314,4 +315,75 @@ it('includes the same approved project memory when switching HTTPS providers', a
   expect(await listAgentMemory(account, 'global', key)).toEqual([]);
   expect(await listAgentMemory(account, second, key)).toEqual([other]);
   expect(await listAgentMemory(account, first, key)).toEqual([kept]);
+});
+
+it('marks web pages as untrusted when they reach the model', async () => {
+  const account = crypto.randomUUID();
+  const env: Env = {
+    ASSETS: { fetch: vi.fn() },
+    APP_ORIGIN: 'https://app.example',
+    SUPABASE_URL: 'https://auth.example',
+    SUPABASE_ANON_KEY: 'public-fixture',
+    SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
+    ASSISTANT_USER_ID: account,
+    ASSISTANT_AGENT_BASE_URL: 'https://model.example/api/v1',
+    ASSISTANT_AGENT_API_KEY: 'fixture-key',
+    ASSISTANT_AGENT_MODEL: 'fixture-model',
+  };
+  const calls: Request[] = [];
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (new URL(request.url).hostname === 'auth.example')
+        return Response.json({ id: account });
+      calls.push(request);
+      return Response.json({
+        choices: [
+          { message: { content: '{"answer":"From the web","proposals":[]}' } },
+        ],
+      });
+    },
+  );
+  const web = [
+    { title: 'Eigen', url: 'https://example.org/eigen', text: 'Page text' },
+  ];
+  const body = agentRequestSchema.parse({
+    kind: 'agent',
+    system: AGENT_PROMPT,
+    instructions: '',
+    task: 'What are eigenvalues?',
+    context: {
+      global: { documents: '', memory: [] },
+      project: { documents: '', memory: [] },
+      web,
+    },
+    store: false,
+    max_tokens: 2_000,
+  });
+  const response = await worker.fetch(
+    new Request(`${env.APP_ORIGIN}/api/assistant/agent`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer fixture',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    }),
+    env,
+    { waitUntil: vi.fn() },
+  );
+  expect(await response.json()).toEqual({
+    answer: 'From the web',
+    proposals: [],
+  });
+  const sent = (await calls[0]!.json()) as {
+    messages: { content: string }[];
+  };
+  expect(JSON.parse(sent.messages[1]!.content)).toEqual({
+    instructions: '',
+    web: AGENT_WEB_NOTE,
+    task: 'What are eigenvalues?',
+    reference: body.context,
+  });
 });

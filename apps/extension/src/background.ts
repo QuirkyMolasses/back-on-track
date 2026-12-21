@@ -10,6 +10,8 @@ import {
   privateExtensionLockSchema,
 } from '../../../packages/domain/src/private-vault';
 import { acceptPrivateConfiguration } from './private-sync';
+import { answerWebSearch } from './web-search';
+import { webSearchRequestSchema } from '../../../packages/domain/src/web-search';
 import {
   importSchema,
   syncRequestSchema,
@@ -137,6 +139,11 @@ chrome.runtime.onMessageExternal.addListener(
       new URL(sender.url).origin !== __APP_ORIGIN__
     )
       return false;
+    const search = webSearchRequestSchema.safeParse(message);
+    if (search.success) {
+      void answerWebSearch(search.data).then(respond);
+      return true;
+    }
     const lock = privateExtensionLockSchema.safeParse(message);
     if (lock.success) {
       void revokePrivateStorage(lock.data.accountId, lock.data.session).then(

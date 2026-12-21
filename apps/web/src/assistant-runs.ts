@@ -15,7 +15,8 @@ export type Turn = {
   at: string;
   reply: { text: string; audio: Blob | null; sources: string[] };
 };
-export type RunPhase = 'idle' | 'transcribing' | 'sending' | 'waiting';
+export type RunPhase =
+  'idle' | 'transcribing' | 'searching' | 'sending' | 'waiting';
 export type Conversation = {
   chatId: string;
   createdAt: string;

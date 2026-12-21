@@ -391,6 +391,32 @@ export const de = {
   assistantEmptyRecording: 'Es wurde kein Ton aufgenommen. Versuche es erneut.',
   assistantRecording: 'Aufnahme läuft · bis zu 30 Sekunden',
   assistantOpeningMic: 'Warte auf Mikrofonzugriff …',
+  assistantSearching: 'Suche im Web …',
+  assistantWebToggle: 'Websuche',
+  assistantWebOn: 'Websuche an: Die Erweiterung sucht zu deiner Frage im Web',
+  assistantWebOff: 'Websuche aus',
+  assistantWebNoExtension:
+    'Die Websuche braucht die Back-on-Track-Erweiterung (ab Version 1.13) in diesem Browser, gekoppelt mit diesem Konto. Oder schalte „Web“ aus.',
+  assistantWebNoPermission:
+    'Erlaube die Websuche in der Erweiterung: Menü der Erweiterung öffnen und „Websuche erlauben“ anklicken.',
+  assistantWebFailed:
+    'Die Websuche hat nicht geklappt. Versuche es erneut oder schalte „Web“ aus.',
+  assistantInfoOpen: 'So funktioniert der Assistent',
+  assistantInfoTitle: 'So funktioniert der Assistent',
+  assistantInfoIntro:
+    'Der Assistent ist ein Sprachmodell mit ein paar Schritten drumherum. Wenn du eine Frage schickst, passiert Folgendes:',
+  assistantInfoAsk:
+    'Du schreibst oder sprichst deine Frage. Gesprochenes wird von einem Spracherkennungsmodell am KIT in Text umgewandelt.',
+  assistantInfoContext:
+    'Dein Browser wählt aus, was dazu passt: deine bestätigten Erinnerungen und die passenden Stellen aus deinen Dokumenten. Entschlüsselt werden sie nur in deinem Browser.',
+  assistantInfoWeb:
+    'Ist „Web“ an, sucht die Browser-Erweiterung mit deiner Frage bei DuckDuckGo und liest die ersten drei Seiten, ohne deine Cookies. Erinnerungen und Dokumente fließen nie in die Suche ein.',
+  assistantInfoModel:
+    'Frage, Erinnerungen, Dokumentstellen und Webseiten gehen an ein Sprachmodell, das am KIT läuft. Es liest alles und schreibt die Antwort.',
+  assistantInfoAnswer:
+    'Die Antwort erscheint, während sie entsteht, mit ihren Quellen darunter. Du kannst die Seite verlassen und bekommst eine Benachrichtigung, wenn sie fertig ist. Findet das Modell etwas Merkenswertes, schlägt es eine Erinnerung vor, die du speichern oder ignorieren kannst.',
+  assistantInfoPrivacy:
+    'Chats, Erinnerungen und Einstellungen werden mit deinem Passwort verschlüsselt gespeichert. Der Server reicht jede Frage nur an das KIT weiter und behält nichts davon.',
   assistantSending: 'Anfrage wird verschlüsselt …',
   assistantWaiting: 'Warte auf die Antwort des Modells …',
   assistantChatModel: 'Modell für Chat',
@@ -1030,6 +1056,33 @@ const en: Record<MessageKey, string> = {
   assistantEmptyRecording: 'No sound was recorded. Try again.',
   assistantRecording: 'Recording · up to 30 seconds',
   assistantOpeningMic: 'Waiting for microphone access…',
+  assistantSearching: 'Searching the web…',
+  assistantWebToggle: 'Web search',
+  assistantWebOn:
+    'Web search on: the extension searches the web for your question',
+  assistantWebOff: 'Web search off',
+  assistantWebNoExtension:
+    'Web search needs the Back on Track extension (version 1.13 or newer) in this browser, paired with this account. Or turn “Web” off.',
+  assistantWebNoPermission:
+    'Allow web search in the extension: open the extension’s menu and click “Websuche erlauben” (allow web search).',
+  assistantWebFailed:
+    'The web search did not work. Try again, or turn “Web” off.',
+  assistantInfoOpen: 'How the assistant works',
+  assistantInfoTitle: 'How the assistant works',
+  assistantInfoIntro:
+    'The assistant is a language model with a few steps around it. When you send a question, this happens:',
+  assistantInfoAsk:
+    'You type or speak your question. Speech is turned into text by a speech recognition model at KIT.',
+  assistantInfoContext:
+    'Your browser picks what fits: your approved memories and the matching parts of your documents. They are decrypted only in your browser.',
+  assistantInfoWeb:
+    'If “Web” is on, the browser extension searches DuckDuckGo with your question and reads the first three pages, without your cookies. Memories and documents are never used for the search.',
+  assistantInfoModel:
+    'The question, memories, document parts and web pages go to a language model running at KIT. It reads everything and writes the answer.',
+  assistantInfoAnswer:
+    'The answer appears as it is written, with its sources below. You can leave the page and get a notification when it is ready. If the model notices something worth keeping, it suggests a memory that you can save or ignore.',
+  assistantInfoPrivacy:
+    'Chats, memories and settings are stored encrypted with your password. The server only passes each question on to KIT and keeps none of it.',
   assistantSending: 'Encrypting the request…',
   assistantWaiting: 'Waiting for the model’s reply…',
   assistantChatModel: 'Chat model',

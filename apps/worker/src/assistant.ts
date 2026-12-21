@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  AGENT_WEB_NOTE,
   agentResultSchema,
   projectProposals,
   type AgentRequest,
@@ -422,6 +423,7 @@ export async function runAssistantAgent(
           role: 'user',
           content: JSON.stringify({
             instructions: body.instructions,
+            ...(body.context.web?.length && { web: AGENT_WEB_NOTE }),
             task: body.task,
             reference: body.context,
           }),

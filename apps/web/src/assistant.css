@@ -244,3 +244,24 @@
   justify-content: space-between;
   gap: 12px;
 }
+
+/* Web search switch in the composer: highlighted while it is on. */
+.assistant-web.on {
+  color: var(--accent);
+  background: var(--soft);
+}
+.assistant-info {
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.assistant-info p {
+  margin: 0;
+}
+.assistant-info ol {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+}

@@ -7,6 +7,8 @@ import {
 } from '../../../packages/domain/src/index';
 import { KIT_ORIGIN } from '../../../packages/ilias/src/index';
 import { z } from 'zod';
+import { webSearchAllowed } from './web-search';
+import { WEB_SEARCH_ORIGINS } from '../../../packages/domain/src/web-search';
 import {
   localAIControlResponseSchema,
   modelCatalogSchema,
@@ -85,6 +87,24 @@ document.querySelector('#allow-external')!.addEventListener('click', () => {
     return 'Website-Zugriff erteilt. Dateiprüfung erneut starten, um die offenen Links zu lesen.';
   });
 });
+async function refreshWebSearch() {
+  const allowed = await webSearchAllowed();
+  document.querySelector('#web-search-state')!.textContent = allowed
+    ? 'Websuche ist erlaubt. Schalte sie im Assistenten mit „Web“ für eine Frage ein.'
+    : 'Der Assistent kann über diese Erweiterung im Web suchen: Sie fragt DuckDuckGo und liest die ersten Treffer, ohne deine Cookies und Anmeldungen.';
+  document.querySelector<HTMLButtonElement>('#allow-web-search')!.hidden =
+    allowed;
+}
+document.querySelector('#allow-web-search')!.addEventListener('click', () => {
+  // Requested from the click itself: Chrome asks the user to confirm.
+  const grant = chrome.permissions.request({ origins: WEB_SEARCH_ORIGINS });
+  void popupAction(async () => {
+    if (!(await grant)) throw new Error('Websuche wurde nicht erlaubt.');
+    await refreshWebSearch();
+    return 'Websuche erlaubt.';
+  });
+});
+void refreshWebSearch();
 function renderPrimary() {
   const busy = working || requestPending;
   primary.disabled = busy;

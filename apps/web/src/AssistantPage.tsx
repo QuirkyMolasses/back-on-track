@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUp,
+  Globe,
   History,
+  Info,
   Lock,
   Mic,
   Send,
@@ -41,6 +43,12 @@ import {
   transcribeAssistantRecording,
 } from './assistant-api';
 import { recordMicrophone, recordingAsWav } from './assistant-audio';
+import {
+  preferWebSearch,
+  searchWithExtension,
+  WebSearchProblem,
+  webSearchPreferred,
+} from './web-search';
 import {
   readAgentSettings,
   hasAssistantPreprompt,
@@ -145,6 +153,7 @@ const phaseStatus = {
   recording: 'assistantRecording',
   saving: 'assistantSavingPreprompt',
   transcribing: 'assistantTranscribing',
+  searching: 'assistantSearching',
   sending: 'assistantSending',
   waiting: 'assistantWaiting',
   speaking: 'assistantSpeaking',
@@ -181,6 +190,8 @@ function AssistantTurn({
   const chat = useConversation(key);
   const { turns, draft, proposals } = chat;
   const vault = usePrivateVault().controller;
+  const [webSearch, setWebSearch] = useState(webSearchPreferred);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   // Answers finishing in this conversation need no notice while it is shown.
   useEffect(() => {
@@ -285,6 +296,41 @@ function AssistantTurn({
     }
   }
 
+  /** Web pages for a question, found by the paired browser extension. */
+  async function webResults(question: string, signal: AbortSignal) {
+    const integration = z
+      .object({
+        connections: z
+          .array(
+            z.object({
+              extension_id: z.string().nullish(),
+              revoked: z.boolean().nullish(),
+            }),
+          )
+          .catch([]),
+      })
+      .safeParse(vault ? await vault.api('/api/integration', 'GET') : null);
+    const ids = integration.success
+      ? integration.data.connections.flatMap((row) =>
+          row.extension_id && !row.revoked ? [row.extension_id] : [],
+        )
+      : [];
+    try {
+      return await searchWithExtension(ids, question, signal);
+    } catch (error) {
+      if (!(error instanceof WebSearchProblem)) throw error;
+      throw new Error(
+        t(
+          error.reason === 'extension'
+            ? 'assistantWebNoExtension'
+            : error.reason === 'permission'
+              ? 'assistantWebNoPermission'
+              : 'assistantWebFailed',
+        ),
+      );
+    }
+  }
+
   function send(voice?: Blob | string) {
     if (phase !== 'idle' || !ready) return;
     const typed = typeof voice === 'string' ? voice : text;
@@ -296,6 +342,7 @@ function AssistantTurn({
     else setText('');
     setError('');
     const recordTo = vault;
+    const searchWeb = webSearch;
     void runTurn(key, {
       question: voice instanceof Blob ? null : typed,
       recording: voice instanceof Blob ? voice : null,
@@ -325,9 +372,10 @@ function AssistantTurn({
           progress.phase('sending');
         }
         progress.draft(question, '');
-        // Saving the instructions and gathering memory and documents are
-        // independent, so they run at the same time.
-        const [, approved, { sourceNames, excerpts }, settings] =
+        if (searchWeb) progress.phase('searching');
+        // Saving the instructions, gathering memory and documents and the
+        // web search are independent, so they run at the same time.
+        const [, approved, { sourceNames, excerpts }, settings, web] =
           await Promise.all([
             typedPreprompt.trim()
               ? saveAssistantPreprompt(account, encryptionKey, typedPreprompt)
@@ -335,7 +383,9 @@ function AssistantTurn({
             memory.approved(),
             sources.approved(signal),
             readAgentSettings(account, encryptionKey),
+            searchWeb ? webResults(question, signal) : [],
           ]);
+        if (searchWeb) progress.phase('sending');
         if (typedPreprompt.trim()) {
           setSavedPreprompt(true);
           setPreprompt('');
@@ -350,7 +400,10 @@ function AssistantTurn({
           account,
           encryptionKey,
           question,
-          approvedAgentContext(selected, approved),
+          {
+            ...approvedAgentContext(selected, approved),
+            ...(web.length && { web }),
+          },
           signal,
           () => progress.phase('waiting'),
           (answer) => progress.draft(question, answer),
@@ -359,9 +412,14 @@ function AssistantTurn({
           question,
           answer: result.answer,
           proposals: result.proposals,
-          sources: [...new Set(selected.map(({ source }) => source))]
-            .sort((a, b) => a - b)
-            .map((source) => `[${source}] ${sourceNames.get(source)}`),
+          sources: [
+            ...[...new Set(selected.map(({ source }) => source))]
+              .sort((a, b) => a - b)
+              .map((source) => `[${source}] ${sourceNames.get(source)}`),
+            ...web
+              .map(({ title, url }) => `${title.slice(0, 200)} — ${url}`)
+              .filter((source) => source.length <= 1_000),
+          ],
         };
       },
     });
@@ -419,6 +477,15 @@ function AssistantTurn({
               <SquarePen size={17} />
             </button>
           )}
+          <button
+            type="button"
+            className="course-learn-icon"
+            onClick={() => setInfoOpen(true)}
+            aria-label={t('assistantInfoOpen')}
+            title={t('assistantInfoOpen')}
+          >
+            <Info size={17} />
+          </button>
           <button
             type="button"
             className="course-learn-icon"
@@ -480,7 +547,9 @@ function AssistantTurn({
                       <summary>{t('learnSources')}</summary>
                       <ul>
                         {turn.reply.sources.map((source) => (
-                          <li key={source}>{source}</li>
+                          <li key={source}>
+                            <SourceLabel source={source} />
+                          </li>
                         ))}
                       </ul>
                     </details>
@@ -626,6 +695,20 @@ function AssistantTurn({
                 disabled={busy}
               />
             </label>
+            <button
+              type="button"
+              className={`course-learn-icon assistant-web${webSearch ? ' on' : ''}`}
+              disabled={busy}
+              aria-pressed={webSearch}
+              onClick={() => {
+                preferWebSearch(!webSearch);
+                setWebSearch(!webSearch);
+              }}
+              aria-label={t('assistantWebToggle')}
+              title={t(webSearch ? 'assistantWebOn' : 'assistantWebOff')}
+            >
+              <Globe size={17} />
+            </button>
             {phase === 'recording' ? (
               <button
                 type="button"
@@ -666,6 +749,14 @@ function AssistantTurn({
           </p>
         </div>
       </div>
+      {infoOpen && (
+        <Modal
+          title={t('assistantInfoTitle')}
+          onClose={() => setInfoOpen(false)}
+        >
+          <AssistantInfo t={t} />
+        </Modal>
+      )}
       {historyOpen && (
         <Modal
           title={t('assistantHistoryTitle')}
@@ -1011,6 +1102,39 @@ function ChatHistory({
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** A source line; web pages end in their address and open in a new tab. */
+function SourceLabel({ source }: { source: string }) {
+  const page = source.match(/^(.*) — (https:\/\/\S+)$/);
+  if (!page) return <>{source}</>;
+  return (
+    <a href={page[2]} target="_blank" rel="noopener noreferrer">
+      {page[1] || page[2]}
+    </a>
+  );
+}
+
+/** How the assistant is built, in a few plain sentences. */
+function AssistantInfo({ t }: { t: T }) {
+  const steps = [
+    'assistantInfoAsk',
+    'assistantInfoContext',
+    'assistantInfoWeb',
+    'assistantInfoModel',
+    'assistantInfoAnswer',
+  ] as const;
+  return (
+    <div className="assistant-info">
+      <p>{t('assistantInfoIntro')}</p>
+      <ol>
+        {steps.map((step) => (
+          <li key={step}>{t(step)}</li>
+        ))}
+      </ol>
+      <p className="hint">{t('assistantInfoPrivacy')}</p>
     </div>
   );
 }
