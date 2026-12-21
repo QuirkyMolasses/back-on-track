@@ -22,11 +22,13 @@ import {
 } from './assistant-api';
 import { recordMicrophone, recordingAsWav } from './assistant-audio';
 import {
+  readAgentSettings,
   hasAssistantPreprompt,
   readPrepromptForSend,
   saveAssistantPreprompt,
 } from './assistant-store';
 import { errorText, Field, Modal, type Confirm, type T } from './ui';
+import { AgentRequestSettings, LastAgentRequest } from './AgentRequestSettings';
 import { AssistantAccess } from './AssistantAccess';
 import {
   AgentMemoryPanel,
@@ -34,7 +36,6 @@ import {
   useAgentMemory,
 } from './AgentMemoryPanel';
 import {
-  AGENT_PROMPT,
   agentScopeSchema,
   type AgentMemoryProposal,
   type AgentScope,
@@ -274,14 +275,21 @@ function AssistantTurn({
       }
       // Saving the instructions and gathering memory and documents are
       // independent, so they run at the same time.
-      const [, approved, { sourceNames, excerpts }] = await Promise.all([
-        typedPreprompt.trim()
-          ? persistPreprompt(typedPreprompt, signal)
-          : undefined,
-        memory.approved(),
-        sources.approved(signal),
-      ]);
-      const selected = contextForQuestion(excerpts, question, sourceNames);
+      const [, approved, { sourceNames, excerpts }, settings] =
+        await Promise.all([
+          typedPreprompt.trim()
+            ? persistPreprompt(typedPreprompt, signal)
+            : undefined,
+          memory.approved(),
+          sources.approved(signal),
+          readAgentSettings(account, encryptionKey),
+        ]);
+      const selected = contextForQuestion(
+        excerpts,
+        question,
+        sourceNames,
+        settings.contextLimit,
+      );
       const asked = question;
       setDraft({ question: asked, text: '' });
       const result = await runAgent(
@@ -750,16 +758,22 @@ function AssistantSettings({
             )}
           </div>
         </form>
-        <details>
-          <summary>{t('assistantSystemPrompt')}</summary>
-          <p className="assistant-settings-value">{AGENT_PROMPT}</p>
-        </details>
       </section>
       <section>
         <h3>{t('assistantRequestSection')}</h3>
+        <AgentRequestSettings
+          account={account}
+          encryptionKey={encryptionKey}
+          models={models}
+          busy={busy}
+          t={t}
+        />
+      </section>
+      <section>
+        <h3>{t('assistantFixedSection')}</h3>
         <dl className="assistant-settings-list">
-          <dt>{t('assistantModel')}</dt>
-          <dd>{models?.agent ?? t('assistantModelUnknown')}</dd>
+          <dt>{t('assistantProviderHost')}</dt>
+          <dd>{models?.host || t('assistantModelUnknown')}</dd>
           <dt>{t('assistantChatModel')}</dt>
           <dd>{models?.chat ?? t('assistantModelUnknown')}</dd>
           <dt>{t('assistantTranscriptionModel')}</dt>
@@ -776,8 +790,6 @@ function AssistantSettings({
                 }`
               : t('assistantModelUnknown')}
           </dd>
-          <dt>{t('assistantMaxTokens')}</dt>
-          <dd>{t('assistantMaxTokensValue')}</dd>
           <dt>{t('assistantProviderStorage')}</dt>
           <dd>{t('assistantProviderStorageOff')}</dd>
           <dt>{t('assistantTimeout')}</dt>
@@ -785,6 +797,15 @@ function AssistantSettings({
           <dt>{t('assistantHistory')}</dt>
           <dd>{t('assistantHistoryValue')}</dd>
         </dl>
+      </section>
+      <section>
+        <h3>{t('assistantLastRequest')}</h3>
+        <LastAgentRequest
+          account={account}
+          encryptionKey={encryptionKey}
+          models={models}
+          t={t}
+        />
       </section>
       <section>
         <h3>{t('assistantKnowledgeSection')}</h3>

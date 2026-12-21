@@ -3,6 +3,11 @@ import {
   type AssistantOutbound,
 } from '../../../packages/domain/src/assistant';
 import {
+  agentSettingsSchema,
+  DEFAULT_AGENT_SETTINGS,
+  type AgentSettings,
+} from '../../../packages/domain/src/agent';
+import {
   ciphertextSchema,
   type Ciphertext,
   type VaultHeader,
@@ -75,11 +80,11 @@ export { database as assistantDatabase };
 
 async function readRecord(
   store: 'keys' | 'preferences',
-  account: string,
+  name: string,
 ): Promise<unknown> {
   const db = await database();
   return new Promise((resolve, reject) => {
-    const request = db.transaction(store).objectStore(store).get(account);
+    const request = db.transaction(store).objectStore(store).get(name);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -197,6 +202,72 @@ export async function readPrepromptForSend(account: string, key: CryptoKey) {
   return prompt;
 }
 
+const settingsKey = (account: string) => `${account}/agent-settings`;
+const lastAgentKey = (account: string) => `${account}/last-agent-request`;
+
+/** The user's agent settings (encrypted on this device), or the defaults. */
+export async function readAgentSettings(
+  account: string,
+  key: CryptoKey,
+): Promise<AgentSettings> {
+  const payload = await readRecord('preferences', settingsKey(account));
+  if (payload === undefined) return DEFAULT_AGENT_SETTINGS;
+  const value = await decryptVault(
+    key,
+    `assistant/${account}/agent-settings`,
+    1,
+    ciphertextSchema.parse(payload),
+  );
+  // Settings saved by an older version fall back to defaults field by field.
+  const parsed = agentSettingsSchema.partial().safeParse(value);
+  const merged = {
+    ...DEFAULT_AGENT_SETTINGS,
+    ...(parsed.success ? parsed.data : {}),
+  };
+  return agentSettingsSchema.catch(DEFAULT_AGENT_SETTINGS).parse(merged);
+}
+
+export async function saveAgentSettings(
+  account: string,
+  key: CryptoKey,
+  settings: AgentSettings | null,
+) {
+  const value = settings && agentSettingsSchema.parse(settings);
+  const payload = value
+    ? await encryptVault(key, `assistant/${account}/agent-settings`, 1, value)
+    : undefined;
+  await writeRecord('preferences', (store) => {
+    if (payload) store.put(payload, settingsKey(account));
+    else store.delete(settingsKey(account));
+  });
+}
+
+/** The last agent request recorded on this device, decrypted. */
+export async function readLastAgentRequest(account: string, key: CryptoKey) {
+  const id = await readRecord('preferences', lastAgentKey(account));
+  if (typeof id !== 'string') return null;
+  const db = await database();
+  const payload = await new Promise<unknown>((resolve, reject) => {
+    const request = db
+      .transaction('requests')
+      .objectStore('requests')
+      .get([account, id]);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  if (payload === undefined) return null;
+  const value = (await decryptVault(
+    key,
+    `assistant/${account}/${id}`,
+    1,
+    ciphertextSchema.parse(payload),
+  )) as { createdAt: string; request: unknown };
+  return {
+    createdAt: value.createdAt,
+    request: assistantOutboundSchema.parse(value.request),
+  };
+}
+
 export async function recordAssistantRequest(
   account: string,
   key: CryptoKey,
@@ -213,7 +284,15 @@ export async function recordAssistantRequest(
   // same request are independent, so they run together. Only the decrypted
   // copy is sent, and only after the record is safely written.
   const [, value] = await Promise.all([
-    writeRecord('requests', (store) => store.add(payload, [account, id])),
+    writeRecord('requests', (store) => store.add(payload, [account, id])).then(
+      async () => {
+        // Remember which request was the latest, for the settings view.
+        if (sent.kind === 'agent')
+          await writeRecord('preferences', (store) =>
+            store.put(id, lastAgentKey(account)),
+          );
+      },
+    ),
     decryptVault(key, scope, 1, payload) as Promise<{ request: unknown }>,
   ]);
   return assistantOutboundSchema.parse(value.request);

@@ -29,6 +29,11 @@ test('prefixes typed questions and transcripts and encrypts each request before 
       records: unknown[];
       preferences: unknown[];
     }[] = [];
+    const agentBodies: Record<string, unknown>[] = [];
+    // Encrypted preferences; the other entry is the random ID of the last
+    // request (no content), kept for the settings view.
+    const encrypted = (entries: unknown[]) =>
+      entries.filter((entry) => typeof entry === 'object');
     let wav = '';
     await page.route(
       '**/api/assistant{,/agent,/transcription,/speech}',
@@ -75,6 +80,7 @@ test('prefixes typed questions and transcripts and encrypts each request before 
             ),
         );
         sent.push({ kind: request.kind, content, ...stored });
+        if (request.kind === 'agent') agentBodies.push(request);
         if (transcribing) {
           wav = content;
           await route.fulfill({ json: { text: 'My spoken question' } });
@@ -95,9 +101,14 @@ test('prefixes typed questions and transcripts and encrypts each request before 
           return;
         }
         const spoken = content.endsWith('My edited transcript');
-        if (spoken) {
+        if (spoken || content.endsWith('Question with settings')) {
+          // Streaming is switched off in settings for the latter.
+          if (!spoken) expect(request).not.toHaveProperty('stream');
           await route.fulfill({
-            json: { answer: 'Reply to recording', proposals: [] },
+            json: {
+              answer: spoken ? 'Reply to recording' : 'Reply to question',
+              proposals: [],
+            },
           });
           return;
         }
@@ -139,7 +150,7 @@ test('prefixes typed questions and transcripts and encrypts each request before 
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Reply to question')).toBeVisible();
     expect(sent[0]!.content).toBe(`${preprompt}\n\nMy private text question`);
-    expect(sent[0]!.preferences).toHaveLength(1);
+    expect(encrypted(sent[0]!.preferences)).toHaveLength(1);
     expect(JSON.stringify(sent[0]!.preferences)).not.toContain(preprompt);
 
     await page.getByRole('button', { name: 'Record', exact: true }).click();
@@ -224,7 +235,47 @@ test('prefixes typed questions and transcripts and encrypts each request before 
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByLabel('Your question')).toHaveValue('');
     expect(sent[6]!.content).toBe('Question after removing preprompt');
-    expect(sent[6]!.preferences).toHaveLength(0);
+    expect(encrypted(sent[6]!.preferences)).toHaveLength(0);
+
+    // Every part of an agent request can be changed in Assistant settings,
+    // and the last request is shown exactly as it was sent.
+    await page.getByRole('button', { name: 'Assistant settings' }).click();
+    await settings
+      .getByLabel('System instructions')
+      .fill('Answer briefly. Return JSON with answer and proposals.');
+    await settings.getByLabel('Maximum reply length (tokens)').fill('600');
+    await settings
+      .getByLabel('Document text per request (characters)')
+      .fill('8000');
+    await settings
+      .getByRole('checkbox', { name: 'Show replies while they are written' })
+      .uncheck();
+    await settings.getByRole('button', { name: 'Save agent settings' }).click();
+    await expect(
+      settings.getByText('Saved. Used from the next request on.'),
+    ).toBeVisible();
+    await settings.getByRole('button', { name: 'Close' }).click();
+    await page.getByLabel('Your question').fill('Question with settings');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(page.getByLabel('Your question')).toHaveValue('');
+    expect(agentBodies.at(-1)).toMatchObject({
+      system: 'Answer briefly. Return JSON with answer and proposals.',
+      max_tokens: 600,
+      store: false,
+    });
+    expect(agentBodies.at(-1)).not.toHaveProperty('stream');
+    expect(agentBodies.at(-1)).not.toHaveProperty('model');
+    await page.getByRole('button', { name: 'Assistant settings' }).click();
+    await settings.getByRole('button', { name: 'Show last request' }).click();
+    const shown = settings.getByLabel('Last request sent');
+    await expect(shown).toContainText('Answer briefly. Return JSON');
+    await expect(shown).toContainText('"max_tokens": 600');
+    await expect(shown).toContainText('Question with settings');
+    await settings.getByRole('button', { name: 'Restore defaults' }).click();
+    await expect(
+      settings.getByLabel('Maximum reply length (tokens)'),
+    ).toHaveValue('2000');
+    await settings.getByRole('button', { name: 'Close' }).click();
     await page.evaluate(() => {
       const add = IDBObjectStore.prototype.add;
       IDBObjectStore.prototype.add = function (value, key) {
@@ -236,7 +287,7 @@ test('prefixes typed questions and transcripts and encrypts each request before 
     await page.getByLabel('Your question').fill('This cannot be saved');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Encrypted local save failed.')).toBeVisible();
-    expect(sent).toHaveLength(7);
+    expect(sent).toHaveLength(8);
   } finally {
     await backend.close();
   }

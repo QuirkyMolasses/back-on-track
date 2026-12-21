@@ -9,13 +9,24 @@ import type { IliasLink } from '../packages/ilias/src/index';
 afterEach(() => {
   vi.doUnmock('../apps/extension/src/browser-reader');
   vi.doUnmock('../apps/extension/src/local-ai');
+  vi.doUnmock('../apps/extension/src/automatic-checks');
+  checksPaused = false;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.resetModules();
 });
 
+// Automatic checks are paused in the shipped extension; most tests cover the
+// checking logic itself, which still exists for when they are resumed.
+let checksPaused = false;
+
 async function setup(initial: Record<string, unknown> = {}) {
   vi.useFakeTimers();
+  const paused = checksPaused;
+  vi.doMock('../apps/extension/src/automatic-checks', () => ({
+    AUTOMATIC_CHECKS_PAUSED: paused,
+    PAUSED_MESSAGE: 'Automatische ILIAS-Prüfungen sind pausiert.',
+  }));
   vi.setSystemTime(new Date('2026-10-28T10:00:00Z'));
   const state: Record<string, unknown> = {
     connectionToken: 'test-connection',
@@ -89,6 +100,7 @@ async function setup(initial: Record<string, unknown> = {}) {
   const listen = { addListener: vi.fn() };
   const alarmListener = vi.fn();
   const createAlarm = vi.fn().mockResolvedValue(undefined);
+  const clearAlarm = vi.fn().mockResolvedValue(true);
   vi.stubGlobal('__APP_ORIGIN__', 'https://example.com');
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
@@ -110,7 +122,11 @@ async function setup(initial: Record<string, unknown> = {}) {
     },
     permissions: { contains: permission },
     tabs: { query: tabs },
-    alarms: { onAlarm: { addListener: alarmListener }, create: createAlarm },
+    alarms: {
+      onAlarm: { addListener: alarmListener },
+      create: createAlarm,
+      clear: clearAlarm,
+    },
     runtime: { onInstalled: listen, onStartup: listen },
     notifications: { onClicked: listen },
   });
@@ -135,6 +151,8 @@ async function setup(initial: Record<string, unknown> = {}) {
     enableDailySync,
     flushPendingUploads,
     alarmListener,
+    clearAlarm,
+    listen,
     disableDailySync,
     createAlarm,
     state,
@@ -803,6 +821,32 @@ describe('daily file monitoring without AI', () => {
     expect(s.read.mock.calls.every(([mode]) => mode === 'discovery')).toBe(
       true,
     );
+  });
+  it('makes no automatic ILIAS checks while they are paused, but keeps manual checks', async () => {
+    checksPaused = true;
+    const s = await monitorSetup();
+    const alarm = s.alarmListener.mock.calls[0]![0] as (alarm: {
+      name: string;
+    }) => void;
+    alarm({ name: 'ilias-files' });
+    alarm({ name: 'ilias-sync' });
+    // Browser start and extension updates clear the hourly alarm.
+    // onInstalled/onStartup listeners take no arguments (unlike clicks).
+    for (const [listener] of s.listen.addListener.mock.calls)
+      if ((listener as () => void).length === 0) (listener as () => void)();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(s.read).not.toHaveBeenCalled();
+    expect(s.clearAlarm).toHaveBeenCalledWith('ilias-files');
+    expect(s.createAlarm).not.toHaveBeenCalledWith('ilias-files', {
+      periodInMinutes: 60,
+    });
+    await expect(s.runFileCheck(true)).resolves.toBeUndefined();
+    expect(s.read).not.toHaveBeenCalled();
+    await expect(s.enableDailySync()).rejects.toThrow('pausiert');
+    const manual = s.runFileCheck();
+    await vi.advanceTimersByTimeAsync(2000);
+    await manual;
+    expect(s.read).toHaveBeenCalled();
   });
   it('prevents manual sync and file scans from sharing an active helper tab', async () => {
     const s = await monitorSetup();

@@ -65,6 +65,7 @@ import { privatePushTest } from './private-push';
 import {
   answerAssistant,
   assistantProvider,
+  agentModelChoices,
   assistantAgentProvider,
   runAssistantAgent,
   speakAssistant,
@@ -268,13 +269,17 @@ async function api(
       );
     if (path === '/api/assistant' && request.method === 'GET') {
       // Only model names are shared; never the provider key or URL.
-      const agent = assistantAgentProvider(env).model;
+      const agentProvider = assistantAgentProvider(env);
+      const agent = agentProvider.model;
       const provider = assistantProvider(env);
       return Response.json({
         available: true,
         model: agent,
+        // The provider's host name only, so the user can see where data goes.
+        host: new URL(agentProvider.url).host,
         models: {
           agent,
+          agentChoices: agentModelChoices(env),
           chat: provider.model,
           course: provider.courseModel,
           transcription: provider.transcriptionModel || null,
@@ -290,6 +295,7 @@ async function api(
         assistantAgentProvider(env),
         agentRequestSchema.parse(await jsonBody(request, AGENT_REQUEST_LIMIT)),
         request.signal,
+        agentModelChoices(env),
       );
     const provider = assistantProvider(env);
     if (path === '/api/assistant/transcription')

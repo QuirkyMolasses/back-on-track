@@ -12,6 +12,7 @@ import {
 import { ASSISTANT_TEXT_LIMIT } from '../../../packages/domain/src/assistant';
 import { type CourseChatMessage } from '../../../packages/domain/src/course-learning';
 import { AssistantAccess } from './AssistantAccess';
+import { readAgentSettings } from './assistant-store';
 import { runAgent } from './assistant-api';
 import {
   AgentMemoryPanel,
@@ -189,13 +190,23 @@ function LearningWorkspace({
     // On narrow screens the sidebar is a drawer over the chat; reveal the answer.
     if (narrowScreen()) setSidebarOpen(false);
     void run(async (signal) => {
-      const [approved, { sourceNames, excerpts }] = await Promise.all([
-        memory.approved(),
-        sources.approved(signal),
-      ]);
+      const [approved, { sourceNames, excerpts }, settings] = await Promise.all(
+        [
+          memory.approved(),
+          sources.approved(signal),
+          readAgentSettings(account, encryptionKey),
+        ],
+      );
       const batches = summarize
-        ? packCourseContext(excerpts)
-        : [contextForQuestion(excerpts, prompt, sourceNames)];
+        ? packCourseContext(excerpts, settings.contextLimit)
+        : [
+            contextForQuestion(
+              excerpts,
+              prompt,
+              sourceNames,
+              settings.contextLimit,
+            ),
+          ];
       // Summary parts are independent requests; run a few at once and keep
       // their answers in document order, also while they stream.
       const parts = batches.map(() => '');

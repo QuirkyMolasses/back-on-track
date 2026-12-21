@@ -69,6 +69,18 @@ export function assistantProvider(env: Env) {
 }
 type Provider = ReturnType<typeof assistantProvider>;
 
+/** Models the agent may use; the first is the default. */
+export function agentModelChoices(env: Env) {
+  const agent = assistantAgentProvider(env).model;
+  const separate =
+    env.ASSISTANT_AGENT_BASE_URL !== undefined ||
+    env.ASSISTANT_AGENT_API_KEY !== undefined ||
+    env.ASSISTANT_AGENT_MODEL !== undefined;
+  if (separate) return [agent];
+  const provider = assistantProvider(env);
+  return [...new Set([agent, provider.courseModel, provider.model])];
+}
+
 export function assistantAgentProvider(env: Env) {
   if (
     env.ASSISTANT_AGENT_BASE_URL !== undefined ||
@@ -205,12 +217,15 @@ export async function runAssistantAgent(
   provider: ReturnType<typeof assistantAgentProvider>,
   body: AgentRequest,
   signal: AbortSignal,
+  allowedModels: string[] = [provider.model],
 ) {
+  if (body.model !== undefined && !allowedModels.includes(body.model))
+    throw new ApiError(400, 'This model is not available for the assistant.');
   const reply = await requestProvider(
     provider,
     'chat/completions',
     {
-      model: provider.model,
+      model: body.model ?? provider.model,
       store: body.store,
       max_tokens: body.max_tokens,
       ...(body.stream && { stream: true }),

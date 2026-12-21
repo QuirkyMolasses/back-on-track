@@ -45,12 +45,15 @@ export function documentExcerpts(
   return excerpts;
 }
 
-export function packCourseContext(excerpts: Excerpt[]) {
+export function packCourseContext(
+  excerpts: Excerpt[],
+  limit = COURSE_CONTEXT_LIMIT,
+) {
   const batches: Excerpt[][] = [];
   let parts: Excerpt[] = [];
   let length = 0;
   for (const excerpt of excerpts) {
-    if (length && length + excerpt.text.length + 2 > COURSE_CONTEXT_LIMIT) {
+    if (length && length + excerpt.text.length + 2 > limit) {
       batches.push(parts);
       parts = [];
       length = 0;
@@ -66,8 +69,9 @@ export function contextForQuestion(
   excerpts: Excerpt[],
   question: string,
   sourceNames: Map<number, string>,
+  limit = COURSE_CONTEXT_LIMIT,
 ) {
-  const batches = packCourseContext(excerpts);
+  const batches = packCourseContext(excerpts, limit);
   if (batches.length <= 1) return batches[0] ?? [];
   const words = [
     ...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)),
@@ -86,5 +90,8 @@ export function contextForQuestion(
       return { excerpt, score };
     })
     .sort((a, b) => b.score - a.score);
-  return packCourseContext(ranked.map(({ excerpt }) => excerpt))[0]!;
+  return packCourseContext(
+    ranked.map(({ excerpt }) => excerpt),
+    limit,
+  )[0]!;
 }

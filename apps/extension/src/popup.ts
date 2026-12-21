@@ -1,3 +1,4 @@
+import { AUTOMATIC_CHECKS_PAUSED } from './automatic-checks';
 import { importerStorage } from './private-storage';
 import { popupControlResponseSchema, type SyncMode } from './messages';
 import {
@@ -247,7 +248,8 @@ document.querySelector('#pair')!.addEventListener('click', () => {
       lastAutomaticSuccess: 0,
       lastFileCheckSuccess: 0,
     });
-    await chrome.alarms.create('ilias-files', { periodInMinutes: 60 });
+    if (!AUTOMATIC_CHECKS_PAUSED)
+      await chrome.alarms.create('ilias-files', { periodInMinutes: 60 });
     await chrome.alarms.create('ilias-upload', { periodInMinutes: 1 });
     document.querySelector<HTMLInputElement>('#pair-token')!.value = '';
     settings.open = false;
@@ -327,10 +329,14 @@ async function controlAction(
     fileStatus.textContent =
       'Letzte Dateiprüfung: ' +
       new Date(response.lastFileCheckSuccess).toLocaleString('de-DE');
-  dailyEnabled = response.automatic ?? false;
-  document.querySelector('#allow-auto')!.textContent = dailyEnabled
-    ? 'Tägliche Dateiprüfung deaktivieren'
-    : 'Tägliche Dateiprüfung aktivieren';
+  dailyEnabled = (response.automatic ?? false) && !AUTOMATIC_CHECKS_PAUSED;
+  const allowAuto = document.querySelector<HTMLButtonElement>('#allow-auto')!;
+  allowAuto.disabled = AUTOMATIC_CHECKS_PAUSED;
+  allowAuto.textContent = AUTOMATIC_CHECKS_PAUSED
+    ? 'Automatische Prüfung pausiert'
+    : dailyEnabled
+      ? 'Tägliche Dateiprüfung deaktivieren'
+      : 'Tägliche Dateiprüfung aktivieren';
   renderPrimary();
   if (
     paired &&

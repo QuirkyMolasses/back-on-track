@@ -189,3 +189,65 @@ it('reports a dropped stream as an error event and keeps whole replies working',
   });
   expect(await plain.json()).toEqual({ answer: 'Whole reply', proposals: [] });
 });
+
+it('uses the changed system prompt, reply length and model, but only allowed models', async () => {
+  const account = crypto.randomUUID();
+  const forwarded: Record<string, unknown>[] = [];
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const call = new Request(input, init);
+      if (new URL(call.url).hostname === 'auth.example')
+        return Response.json({ id: account });
+      forwarded.push(await call.json());
+      return Response.json({
+        choices: [{ message: { content: '{"answer":"Ok","proposals":[]}' } }],
+      });
+    },
+  );
+  const send = (changes: Record<string, unknown>) =>
+    worker.fetch(
+      new Request('https://app.example/api/assistant/agent', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer fixture',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          kind: 'agent',
+          system: AGENT_PROMPT,
+          instructions: '',
+          task: 'Explain.',
+          context: {
+            global: { documents: '', memory: [] },
+            project: { documents: '', memory: [] },
+          },
+          store: false,
+          max_tokens: 2_000,
+          ...changes,
+        }),
+      }),
+      env(account),
+      { waitUntil: vi.fn() },
+    );
+  const changed = await send({
+    system: 'Answer in one sentence.',
+    max_tokens: 500,
+    model: 'fixture-model',
+  });
+  expect(changed.status).toBe(200);
+  expect(forwarded.at(-1)).toMatchObject({
+    model: 'fixture-model',
+    max_tokens: 500,
+    store: false,
+    messages: [{ role: 'system', content: 'Answer in one sentence.' }, {}],
+  });
+  // Models outside the server's list, provider storage and out-of-range
+  // lengths are refused before anything reaches the AI service.
+  const calls = forwarded.length;
+  expect((await send({ model: 'other-model' })).status).toBe(400);
+  expect((await send({ store: true })).status).toBe(400);
+  expect((await send({ max_tokens: 100_000 })).status).toBe(400);
+  expect((await send({ system: ' ' })).status).toBe(400);
+  expect(forwarded).toHaveLength(calls);
+});

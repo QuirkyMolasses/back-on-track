@@ -44,15 +44,46 @@ export const agentContextSchema = z.strictObject({
   }),
 });
 export type AgentContext = z.infer<typeof agentContextSchema>;
+/** Limits for the agent settings a user can change. */
+export const AGENT_SYSTEM_LIMIT = 8_000;
+export const AGENT_MAX_TOKENS = { min: 100, max: 8_000, default: 2_000 };
+export const AGENT_CONTEXT = { min: 4_000, max: 64_000, default: 64_000 };
+
+/** The user's agent settings; stored encrypted on the device. */
+export const agentSettingsSchema = z.strictObject({
+  systemPrompt: z.string().trim().min(1).max(AGENT_SYSTEM_LIMIT),
+  /** null uses the server's default agent model. */
+  model: z.string().trim().min(1).max(200).nullable(),
+  maxTokens: z
+    .number()
+    .int()
+    .min(AGENT_MAX_TOKENS.min)
+    .max(AGENT_MAX_TOKENS.max),
+  stream: z.boolean(),
+  /** Characters of document excerpts attached to one request. */
+  contextLimit: z.number().int().min(AGENT_CONTEXT.min).max(AGENT_CONTEXT.max),
+});
+export type AgentSettings = z.infer<typeof agentSettingsSchema>;
+export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
+  systemPrompt: AGENT_PROMPT,
+  model: null,
+  maxTokens: AGENT_MAX_TOKENS.default,
+  stream: true,
+  contextLimit: AGENT_CONTEXT.default,
+};
+
 export const agentRequestSchema = z
   .strictObject({
     kind: z.literal('agent'),
-    system: z.literal(AGENT_PROMPT),
+    system: agentSettingsSchema.shape.systemPrompt,
     instructions: z.string().max(4_000),
     task: z.string().trim().min(1).max(4_000),
     context: agentContextSchema,
+    // Provider-side storage stays off: requests contain private study data.
     store: z.literal(false),
-    max_tokens: z.literal(2_000),
+    max_tokens: agentSettingsSchema.shape.maxTokens,
+    /** A model from the server's allowed list; omitted uses the default. */
+    model: z.string().trim().min(1).max(200).optional(),
     /** Ask the server to relay the answer while the model writes it. */
     stream: z.literal(true).optional(),
   })

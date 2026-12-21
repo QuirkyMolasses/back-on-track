@@ -10,12 +10,12 @@ import {
   agentStreamEventSchema,
 } from '../../../packages/domain/src/agent-stream';
 import {
-  AGENT_PROMPT,
   agentResultSchema,
   projectProposals,
   type AgentContext,
 } from '../../../packages/domain/src/agent';
 import {
+  readAgentSettings,
   readPrepromptForSend,
   recordAssistantRequest,
 } from './assistant-store';
@@ -30,13 +30,16 @@ async function readReply(response: Response): Promise<unknown> {
 
 export const assistantModelsSchema = z.object({
   agent: z.string(),
+  agentChoices: z.array(z.string()).catch([]),
   chat: z.string(),
   course: z.string(),
   transcription: z.string().nullable(),
   speech: z.string().nullable(),
   voice: z.string().nullable(),
 });
-export type AssistantModels = z.infer<typeof assistantModelsSchema>;
+export type AssistantModels = z.infer<typeof assistantModelsSchema> & {
+  host: string;
+};
 
 /** The models configured on the server, for the settings view. */
 export async function assistantModels(account: string, signal: AbortSignal) {
@@ -48,8 +51,12 @@ export async function assistantModels(account: string, signal: AbortSignal) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
     }),
   );
-  const parsed = z.object({ models: assistantModelsSchema }).safeParse(reply);
-  return parsed.success ? parsed.data.models : null;
+  const parsed = z
+    .object({ models: assistantModelsSchema, host: z.string().catch('') })
+    .safeParse(reply);
+  return parsed.success
+    ? { ...parsed.data.models, host: parsed.data.host }
+    : null;
 }
 export async function checkAssistant(account: string, signal: AbortSignal) {
   const token = await accountAccessToken(account);
@@ -161,9 +168,10 @@ export async function runAgent(
   /** Receives the answer so far while the model writes it (streaming). */
   onText?: (text: string) => void,
 ) {
-  const [token, instructions] = await Promise.all([
+  const [token, instructions, settings] = await Promise.all([
     accountAccessToken(account),
     readPrepromptForSend(account, key),
+    readAgentSettings(account, key),
   ]);
   signal.throwIfAborted();
   const response = await sendRecordedRequest(
@@ -172,13 +180,14 @@ export async function runAgent(
     token,
     {
       kind: 'agent',
-      system: AGENT_PROMPT,
+      system: settings.systemPrompt,
       instructions,
       task,
       context,
       store: false,
-      max_tokens: 2_000,
-      ...(onText && { stream: true as const }),
+      max_tokens: settings.maxTokens,
+      ...(settings.model && { model: settings.model }),
+      ...(onText && settings.stream && { stream: true as const }),
     },
     signal,
     onSending,

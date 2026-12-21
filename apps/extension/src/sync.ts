@@ -1,3 +1,4 @@
+import { AUTOMATIC_CHECKS_PAUSED, PAUSED_MESSAGE } from './automatic-checks';
 import { importerStorage } from './private-storage';
 import { encryptedExtensionApi } from './private-sync';
 import { z } from 'zod';
@@ -166,6 +167,7 @@ export async function syncState() {
   };
 }
 export async function enableDailySync() {
+  if (AUTOMATIC_CHECKS_PAUSED) throw new Error(PAUSED_MESSAGE);
   await connectionConfig();
   if (!(await chrome.permissions.contains({ origins: [KIT_ORIGIN + '/*'] })))
     throw new Error(
@@ -774,7 +776,11 @@ export async function runFileCheck(automatic = false) {
       'backoffCause',
       'lastFileCheckSuccess',
     ]);
-    if (automatic && stored.dailySyncEnabled === false) return;
+    if (
+      automatic &&
+      (AUTOMATIC_CHECKS_PAUSED || stored.dailySyncEnabled === false)
+    )
+      return;
     if (stored.backoffKind === 'server-response' && activePause(stored)) {
       if (automatic) return;
       throw new Error(activePause(stored)!);
@@ -973,8 +979,10 @@ export async function runFileCheck(automatic = false) {
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === 'ilias-files' || alarm.name === 'ilias-sync')
-    void checkDailyFiles();
+  if (alarm.name === 'ilias-files' || alarm.name === 'ilias-sync') {
+    if (AUTOMATIC_CHECKS_PAUSED) void chrome.alarms.clear(alarm.name);
+    else void checkDailyFiles();
+  }
   if (alarm.name === 'ilias-upload') {
     void flushPendingUploads().catch(() => {});
     void flushFileCheckUploads().catch(() => {});
@@ -996,10 +1004,15 @@ async function checkDailyFiles() {
 }
 async function restoreAlarms() {
   await chrome.alarms.clear('ilias-sync');
-  await chrome.alarms.create('ilias-files', { periodInMinutes: 60 });
+  // Queued results still upload to Back on Track; this never contacts ILIAS.
   await chrome.alarms.create('ilias-upload', { periodInMinutes: 1 });
   await flushPendingUploads().catch(() => {});
   await flushFileCheckUploads().catch(() => {});
+  if (AUTOMATIC_CHECKS_PAUSED) {
+    await chrome.alarms.clear('ilias-files');
+    return;
+  }
+  await chrome.alarms.create('ilias-files', { periodInMinutes: 60 });
   await checkDailyFiles();
 }
 chrome.runtime.onInstalled.addListener(() => {

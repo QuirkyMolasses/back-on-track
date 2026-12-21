@@ -159,3 +159,35 @@
   gap: 6px;
   margin-bottom: 14px;
 }
+.assistant-agent-settings {
+  display: grid;
+  gap: 12px;
+}
+.assistant-agent-settings > .text-button {
+  justify-self: start;
+  padding: 0;
+  font-size: 13px;
+}
+.assistant-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+.assistant-last-request {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.assistant-request-json {
+  width: 100%;
+  max-height: 420px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--hover);
+  border-radius: 10px;
+}

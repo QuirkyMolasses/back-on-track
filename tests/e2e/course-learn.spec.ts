@@ -369,7 +369,7 @@ test('keeps course documents encrypted and includes selected sources in summarie
     await page.getByRole('button', { name: 'Assistant settings' }).click();
     const settings = page.getByRole('dialog', { name: 'Assistant settings' });
     await settings
-      .getByLabel('Active project')
+      .getByRole('combobox', { name: /^Active project/ })
       .selectOption(`project:${project.id}`);
     await settings.getByRole('button', { name: 'Close' }).click();
     await page
