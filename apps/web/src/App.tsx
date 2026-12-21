@@ -393,6 +393,7 @@ function WorkspaceApp({
               <button
                 key={c.id}
                 className={`course-link ${selected === c.id ? 'current' : ''}`}
+                title={c.name}
                 onClick={() => openCourse(c.id)}
               >
                 <span
@@ -502,7 +503,6 @@ function WorkspaceApp({
                 today={today}
                 t={t}
                 openCourse={openCourse}
-                updateCourse={updateCourse}
                 onNewCourse={() => setNewCourse(true)}
                 program={overviewProgram}
                 habits={habits}

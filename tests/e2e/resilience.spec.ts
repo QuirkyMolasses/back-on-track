@@ -13,6 +13,7 @@ import {
   seedWorkspace,
   switchAccount,
   showCourseInfo,
+  goToCourse,
 } from './workspace-browser';
 
 test.describe('independent browser sessions and interrupted networks', () => {
@@ -364,8 +365,9 @@ test.describe('independent browser sessions and interrupted networks', () => {
     await expect.poll(() => waiting).toBe(true);
     await switchAccount(page, secondFixtureAccount);
     await page.getByRole('button', { name: 'Übersicht', exact: true }).click();
+    await page.locator('.overview-total .overview-tile-menu').click();
     await expect(
-      page.getByRole('heading', { level: 3, name: other.name }),
+      page.locator('.overview-total').getByRole('link', { name: other.name }),
     ).toBeVisible();
     release();
     await expect
@@ -390,12 +392,7 @@ test.describe('independent browser sessions and interrupted networks', () => {
     await expect.poll(() => finished).toBe(true);
     await page.unroute('**/api/workspace/changes');
     await switchAccount(page, fixtureAccount);
-    await page.getByRole('button', { name: 'Übersicht', exact: true }).click();
-    await page
-      .locator('.course-row')
-      .filter({ hasText: course.name })
-      .getByRole('link')
-      .click();
+    await goToCourse(page, course.name);
     await showCourseInfo(page);
     await expect(
       page.getByRole('spinbutton', {

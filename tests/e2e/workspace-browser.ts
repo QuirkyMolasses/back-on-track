@@ -164,13 +164,25 @@ export async function openCourse(
   await expect(
     page.getByText('In der Cloud gespeichert', { exact: true }).first(),
   ).toBeVisible();
-  await page
-    .locator('.course-row')
-    .filter({ hasText: name })
-    .getByRole('link')
-    .click();
+  await goToCourse(page, name);
   await showCourseInfo(page);
   if (editProgress) await openProgressEditor(page);
+}
+/**
+ * Opens a course the way a user would: from the sidebar when it lists
+ * courses, otherwise (phones) from the Courses menu on the overview.
+ */
+export async function goToCourse(page: Page, name: string) {
+  const link = page.locator('.sidebar-courses .course-link', { hasText: name });
+  if (await link.isVisible()) return link.click();
+  await page
+    .getByRole('button', { name: /^(Übersicht|Overview)$/ })
+    .first()
+    .click();
+  const tile = page.locator('.overview-total');
+  const menu = tile.locator('.overview-tile-menu');
+  if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click();
+  await tile.getByRole('link', { name, exact: true }).click();
 }
 /** Signed-in courses open full-screen in Learn; switch to the Info view. */
 export async function showCourseInfo(page: Page) {

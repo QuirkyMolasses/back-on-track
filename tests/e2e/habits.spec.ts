@@ -264,6 +264,11 @@ test('hides opted-in habits using the overview program, keeps them editable and 
     await expect(overviewHabits.getByText('Yoga', { exact: true })).toHaveCount(
       0,
     );
+    // The buffer choice sits behind the course tile's Edit button.
+    await page
+      .locator('.overview-total')
+      .getByRole('button', { name: 'Bearbeiten' })
+      .click();
     await page
       .getByRole('combobox', { name: 'Puffer vergleichen', exact: true })
       .selectOption('days-each');
@@ -347,6 +352,10 @@ test('hides opted-in habits using the overview program, keeps them editable and 
     await expect(yoga).toBeVisible();
     await expect(hidden).toHaveCount(0);
     await page.getByRole('button', { name: 'Übersicht', exact: true }).click();
+    await page
+      .locator('.overview-total')
+      .getByRole('button', { name: 'Bearbeiten' })
+      .click();
     await expect(
       page.getByRole('spinbutton', { name: 'Puffertage', exact: true }),
     ).toHaveValue('0');

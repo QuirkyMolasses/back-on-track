@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { startWorkspaceBackend, fixtureAccount } from './workspace-backend';
 import { digest } from '../../packages/push/src/index';
 import { startIliasBrowserFixture } from './ilias-browser-fixture';
-import { openProgressEditor } from './workspace-browser';
+import { goToCourse, openProgressEditor } from './workspace-browser';
 test('popup follows favourite course folders and sessions, recovers sync and activates daily checks', async ({
   browserName,
 }, testInfo) => {
@@ -167,11 +167,7 @@ test('popup follows favourite course folders and sessions, recovers sync and act
     ).toBeVisible();
     const rows = await backend.db.query('select * from ilias_documents');
     expect(rows.rows).toHaveLength(2);
-    await app
-      .locator('.course-row')
-      .filter({ hasText: 'Analysis' })
-      .getByRole('link')
-      .click();
+    await goToCourse(app, 'Analysis');
     await expect(
       app
         .locator('.material-count-grid > div')
@@ -318,11 +314,7 @@ test('popup follows favourite course folders and sessions, recovers sync and act
     ).toBe('0.85');
     const secondView = await context.newPage();
     await secondView.goto('http://localhost:5173/');
-    await secondView
-      .locator('.course-row')
-      .filter({ hasText: 'Analysis' })
-      .getByRole('link')
-      .click();
+    await goToCourse(secondView, 'Analysis');
     await openProgressEditor(secondView);
     await expect(
       secondView.getByRole('spinbutton', {

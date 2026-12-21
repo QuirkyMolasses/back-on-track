@@ -7,21 +7,43 @@ import {
   screen,
   within,
 } from '@testing-library/react';
-import { useState } from 'react';
 import '@testing-library/jest-dom/vitest';
 import { Overview } from '../apps/web/src/Overview';
+import { scenarioBuffer } from '../apps/web/src/BufferComparison';
 import { translator } from '../apps/web/src/i18n';
 import {
   emptyWorkspace,
+  examBufferPaces,
   startFitness,
   advanceFitness,
   applyFitnessRequest,
-  type Course,
+  weightedPace,
 } from '../packages/domain/src/index';
 import { fixtureCourse } from './helpers';
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
+
+const today = '2026-01-16';
+const courses = [
+  fixtureCourse({
+    name: 'Analysis',
+    ects: 6,
+    examDate: '2026-02-07',
+    items: [],
+    categories: [],
+    materialPlan: { lectures: { total: 10, completed: 7 } },
+  }),
+  fixtureCourse({
+    name: 'Algebra',
+    ects: 3,
+    examDate: '2026-02-17',
+    items: [],
+    categories: [],
+    materialPlan: { lectures: { total: 10, completed: 4 } },
+  }),
+];
+const t = translator('en');
 
 function renderOverview() {
   return render(
@@ -29,18 +51,27 @@ function renderOverview() {
       workspace={{
         ...emptyWorkspace(),
         preferences: { ...emptyWorkspace().preferences, locale: 'en' },
-        courses: [
-          fixtureCourse({ name: 'Analysis', examDate: '2026-02-07' }),
-          fixtureCourse({ name: 'Algebra', examDate: '2026-02-17' }),
-        ],
+        courses,
       }}
-      today="2026-01-16"
-      t={translator('en')}
+      today={today}
+      t={t}
       openCourse={vi.fn()}
       onNewCourse={vi.fn()}
-      updateCourse={vi.fn()}
     />,
   );
+}
+
+/** The overall pace text the tile should show for a buffer choice. */
+function expectedTotal(scenario: Parameters<typeof scenarioBuffer>[0]) {
+  const days = weightedPace(
+    examBufferPaces(courses, today, scenarioBuffer(scenario)).rows,
+  ).days;
+  const rounded = Math.round(days! * 10) / 10;
+  return rounded === 0
+    ? 'On track'
+    : `${Math.abs(rounded).toLocaleString('en', { maximumFractionDigits: 1 })} ${
+        rounded > 0 ? 'days ahead' : 'days behind'
+      }`;
 }
 
 it.each([
@@ -71,10 +102,9 @@ it.each([
           preferences: { ...emptyWorkspace().preferences, locale: 'en' },
         }}
         today={start}
-        t={translator('en')}
+        t={t}
         openCourse={vi.fn()}
         onNewCourse={vi.fn()}
-        updateCourse={vi.fn()}
         fitness={{
           state: advanceFitness(state, elapsedDays ? '2026-11-28' : start),
           error: '',
@@ -90,49 +120,75 @@ it.each([
   },
 );
 
-it('recalculates all four buffer choices and restores the last comparison', () => {
+it('shows courses and fitness as matching summary tiles without a course list', () => {
+  const view = render(
+    <Overview
+      workspace={{
+        ...emptyWorkspace(),
+        preferences: { ...emptyWorkspace().preferences, locale: 'en' },
+        courses,
+      }}
+      today={today}
+      t={t}
+      openCourse={vi.fn()}
+      onNewCourse={vi.fn()}
+      fitness={{ state: null, error: '' }}
+    />,
+  );
+  const tiles = view.container.querySelectorAll('.overview-tile');
+  expect(tiles).toHaveLength(2);
+  const total = screen.getByRole('region', {
+    name: 'Your overall pace · weighted by ECTS',
+  });
+  expect(total).toHaveTextContent('9 ECTS · 2/2 Your courses');
+  expect(total.querySelector('.pace-value')).toHaveTextContent(
+    expectedTotal({ option: 'week-each', customDays: 7 }),
+  );
+  expect(view.container.querySelector('.course-row, .course-list')).toBeNull();
+  expect(screen.queryByText('Analysis')).toBeNull();
+  // The buffer choice is folded away behind one Edit button.
+  expect(
+    screen.queryByRole('combobox', { name: 'Compare buffers' }),
+  ).toBeNull();
+});
+
+it('recalculates the total for buffer choices behind Edit and restores the last one', () => {
   const view = renderOverview();
+  const edit = screen.getByRole('button', { name: 'Edit' });
+  expect(edit).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(edit);
+  expect(edit).toHaveAttribute('aria-expanded', 'true');
+  const total = () =>
+    screen
+      .getByRole('region', { name: 'Your overall pace · weighted by ECTS' })
+      .querySelector('.pace-value');
   const select = screen.getByRole('combobox', { name: 'Compare buffers' });
   expect(select).toHaveValue('week-each');
-  expect(
-    screen.getByText('9', { selector: '.pace-value strong' }),
-  ).toBeInTheDocument();
   fireEvent.change(select, { target: { value: 'week-first' } });
-  expect(
-    screen.getAllByText('3', { selector: '.pace-value strong' }),
-  ).toHaveLength(2);
+  expect(total()).toHaveTextContent(
+    expectedTotal({ option: 'week-first', customDays: 7 }),
+  );
   fireEvent.change(select, { target: { value: 'days-each' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Buffer days' }), {
     target: { value: '14' },
   });
-  expect(
-    screen.getByText('1.2', { selector: '.pace-value.negative strong' }),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByText('4.8', { selector: '.pace-value.positive strong' }),
-  ).toBeInTheDocument();
-  fireEvent.change(select, { target: { value: 'days-first' } });
-  expect(
-    screen.getAllByText('1.2', { selector: '.pace-value.negative strong' }),
-  ).toHaveLength(2);
-  expect(view.container.querySelector('.stats-grid')).toBeNull();
-  expect(view.container.querySelector('.overall-pace')).toBeNull();
-  expect(view.container.querySelector('.import-banner')).toBeNull();
+  expect(total()).toHaveTextContent(
+    expectedTotal({ option: 'days-each', customDays: 14 }),
+  );
   view.unmount();
   renderOverview();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   expect(screen.getByRole('combobox', { name: 'Compare buffers' })).toHaveValue(
-    'days-first',
+    'days-each',
   );
   expect(screen.getByRole('spinbutton', { name: 'Buffer days' })).toHaveValue(
     14,
   );
-  expect(
-    screen.getAllByText('1.2', { selector: '.pace-value.negative strong' }),
-  ).toHaveLength(2);
 });
 
 it('keeps the last valid calculation for invalid input and resets drafts on blur', () => {
   renderOverview();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   fireEvent.change(screen.getByRole('combobox'), {
     target: { value: 'days-each' },
   });
@@ -143,9 +199,6 @@ it('keeps the last valid calculation for invalid input and resets drafts on blur
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Enter a whole number between 0 and 730.',
     );
-    expect(
-      screen.getByText('9', { selector: '.pace-value strong' }),
-    ).toBeInTheDocument();
     fireEvent.blur(input);
     expect(input).toHaveValue(7);
   }
@@ -157,86 +210,6 @@ it('falls back safely when the saved comparison is invalid', () => {
     JSON.stringify({ option: 'days-first', customDays: -1 }),
   );
   renderOverview();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   expect(screen.getByRole('combobox')).toHaveValue('week-each');
-});
-
-it('restores the ECTS-weighted total, updates it for buffers and credit edits, and keeps both bars in flat rows', () => {
-  function Harness() {
-    const [courses, setCourses] = useState([
-      fixtureCourse({
-        name: 'Analysis',
-        ects: 6,
-        items: [],
-        categories: [],
-        materialPlan: { lectures: { total: 10, completed: 7 } },
-      }),
-      fixtureCourse({
-        name: 'Algebra',
-        ects: 3,
-        items: [],
-        categories: [],
-        materialPlan: { lectures: { total: 10, completed: 4 } },
-      }),
-    ]);
-    const update = (course: Course) =>
-      setCourses((previous) =>
-        previous.map((c) => (c.id === course.id ? course : c)),
-      );
-    return (
-      <Overview
-        workspace={{
-          ...emptyWorkspace(),
-          preferences: { ...emptyWorkspace().preferences, locale: 'en' },
-          courses,
-        }}
-        today="2026-01-16"
-        t={translator('en')}
-        openCourse={vi.fn()}
-        onNewCourse={vi.fn()}
-        updateCourse={update}
-      />
-    );
-  }
-  const view = render(<Harness />);
-  const summary = screen.getByRole('region', {
-    name: 'Your overall pace · weighted by ECTS',
-  });
-  expect(summary.querySelector('.pace-value')).toHaveTextContent(
-    '3 days ahead',
-  );
-  expect(summary).toHaveTextContent('9 ECTS');
-  fireEvent.change(screen.getByRole('spinbutton', { name: 'ECTS: Algebra' }), {
-    target: { value: '12' },
-  });
-  expect(summary.querySelector('.pace-value')).toHaveTextContent('On track');
-  expect(summary).toHaveTextContent('18 ECTS');
-  fireEvent.change(screen.getByRole('combobox'), {
-    target: { value: 'days-first' },
-  });
-  fireEvent.change(screen.getByRole('spinbutton', { name: 'Buffer days' }), {
-    target: { value: '14' },
-  });
-  expect(summary.querySelector('.pace-value')).toHaveTextContent(
-    '3.5 days behind',
-  );
-  const analysis = screen.getByRole('article', { name: 'Analysis' });
-  expect(
-    within(analysis).getByRole('progressbar', {
-      name: 'Completed',
-    }),
-  ).toHaveAttribute('aria-valuenow', '70');
-  expect(
-    within(analysis).getByRole('progressbar', {
-      name: 'Expected',
-    }),
-  ).toHaveAttribute('aria-valuenow', '65');
-  expect(view.container.querySelectorAll('.course-row')).toHaveLength(2);
-  expect(
-    view.container.querySelector('.course-card, .course-grid, .panel'),
-  ).toBeNull();
-  fireEvent.change(screen.getByRole('spinbutton', { name: 'ECTS: Algebra' }), {
-    target: { value: '' },
-  });
-  expect(summary).toHaveTextContent('Provisional result');
-  expect(summary).toHaveTextContent('6 ECTS');
 });

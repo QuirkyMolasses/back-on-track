@@ -1,11 +1,8 @@
-import { ArrowUpRight, BookOpen, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { BookOpen, ChevronDown, Pencil, Plus } from 'lucide-react';
 import {
   examBufferPaces,
-  materialSummary,
-  materialCountPending,
-  MATERIAL_KINDS,
   weightedPace,
-  type Course,
   type Workspace,
   type HabitProgram,
 } from '../../../packages/domain/src/index';
@@ -15,12 +12,11 @@ import {
   useBufferScenario,
   scenarioBuffer,
 } from './BufferComparison';
-import { EctsInput } from './OverallPace';
 import { useWorkspaceSnapshot } from './useWorkspace';
-import { ProgressBars, ProgressState, formatDate, type T } from './ui';
+import type { T } from './ui';
 import { OverviewHabits } from './OverviewHabits';
 import type { useHabits } from './useHabits';
-import { OverviewFitness } from './OverviewFitness';
+import { OverviewFitness, OverviewTile } from './OverviewFitness';
 import type { useFitness } from './useFitness';
 
 export function Overview({
@@ -29,7 +25,6 @@ export function Overview({
   t,
   openCourse,
   onNewCourse,
-  updateCourse,
   program,
   programReady = true,
   onProgramChange,
@@ -41,7 +36,6 @@ export function Overview({
   t: T;
   openCourse: (id: string) => void;
   onNewCourse: () => void;
-  updateCourse: (course: Course) => void;
   program?: HabitProgram;
   programReady?: boolean;
   onProgramChange?: (program: HabitProgram) => void;
@@ -60,15 +54,10 @@ export function Overview({
     scenarioBuffer(scenario),
     snapshot?.documents,
   );
-  const courses = pace.rows.map(({ course, ...row }) => ({
-    ...row,
-    course,
-    summary: materialSummary(course, snapshot?.documents),
-    sources: snapshot?.integration?.courses.find(
-      (source) => source.source_id === course.sourceId,
-    )?.material_sources,
-  }));
   const total = weightedPace(pace.rows);
+  const [editing, setEditing] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const locale = workspace.preferences.locale;
   return (
     <>
       <div className="page-heading">
@@ -98,134 +87,87 @@ export function Overview({
           t={t}
         />
       )}
-      {fitness && (
-        <OverviewFitness
-          fitness={fitness}
-          locale={workspace.preferences.locale}
-          t={t}
-        />
-      )}
-      <section
-        className="overview-courses"
-        aria-labelledby="your-courses-title"
-      >
-        <section className="overview-total" aria-label={t('overallPace')}>
-          <div>
-            <h2>{t('overallPace')}</h2>
-            <p className="subtle">
-              {t('includedEcts')}:{' '}
-              {total.ects.toLocaleString(workspace.preferences.locale)} ECTS ·{' '}
-              {total.rows.filter((row) => row.included).length}/{courses.length}{' '}
-              {t('yourCourses')}
-            </p>
-          </div>
-          <PaceValue
-            days={total.days}
-            t={t}
-            locale={workspace.preferences.locale}
-            large
-          />
-          {total.incomplete && (
-            <p className="subtle overview-incomplete" role="status">
-              {t('paceIncomplete')}
-            </p>
+      {workspace.courses.length ? (
+        <div className="overview-tiles">
+          <OverviewTile
+            className="overview-total"
+            icon={<BookOpen size={18} />}
+            title={
+              <button
+                type="button"
+                className="overview-tile-menu"
+                aria-expanded={picking}
+                onClick={() => setPicking(!picking)}
+              >
+                {t('courses')}
+                <ChevronDown size={15} aria-hidden="true" />
+              </button>
+            }
+            label={t('overallPace')}
+            value={<PaceValue days={total.days} t={t} locale={locale} large />}
+            detail={
+              <>
+                {t('includedEcts')}: {total.ects.toLocaleString(locale)} ECTS ·{' '}
+                {total.rows.filter((row) => row.included).length}/
+                {workspace.courses.length} {t('yourCourses')}
+                {total.incomplete && (
+                  <span className="overview-incomplete" role="status">
+                    {t('paceIncomplete')}
+                  </span>
+                )}
+              </>
+            }
+            action={
+              <button
+                type="button"
+                className="text-button overview-edit"
+                aria-expanded={editing}
+                onClick={() => setEditing(!editing)}
+              >
+                <Pencil size={14} />
+                {t('edit')}
+              </button>
+            }
+          >
+            {picking && (
+              <ul className="overview-course-links">
+                {workspace.courses.map((course) => (
+                  <li key={course.id}>
+                    <a
+                      href={`#course/${course.id}`}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        openCourse(course.id);
+                      }}
+                    >
+                      {course.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {editing && (
+              <BufferComparison
+                disabled={!programReady}
+                scenario={scenario}
+                onChange={changeScenario}
+                t={t}
+                locale={locale}
+                firstExamDate={pace.firstExamDate}
+              />
+            )}
+          </OverviewTile>
+          {fitness && (
+            <OverviewFitness fitness={fitness} locale={locale} t={t} />
           )}
-        </section>
-        <div className="section-heading">
-          <h2 id="your-courses-title">
-            {t('yourCourses')}{' '}
-            <span className="count">{workspace.courses.length}</span>
-          </h2>
         </div>
-        <BufferComparison
-          disabled={!programReady}
-          scenario={scenario}
-          onChange={changeScenario}
-          t={t}
-          locale={workspace.preferences.locale}
-          firstExamDate={pace.firstExamDate}
-        />
-        {workspace.courses.length ? (
-          <div className="course-list">
-            {courses.map(({ course, progress: p, days, summary, sources }) => {
-              const materialCount = summary.total;
-              return (
-                <article
-                  className="course-row"
-                  key={course.id}
-                  aria-labelledby={`course-name-${course.id}`}
-                >
-                  <div className="course-row-info">
-                    <h3 id={`course-name-${course.id}`}>
-                      <a
-                        href={`#course/${course.id}`}
-                        onClick={(event) => {
-                          event.preventDefault();
-                          openCourse(course.id);
-                        }}
-                      >
-                        {course.name}
-                        <ArrowUpRight size={15} />
-                      </a>
-                    </h3>
-                    <p className="course-row-meta">
-                      {t(course.mode)} · {materialCount} {t('materials')}
-                    </p>
-                    <dl className="course-material-counts">
-                      {MATERIAL_KINDS.map((kind) => (
-                        <div key={kind}>
-                          <dt>{t(kind)}</dt>
-                          <dd
-                            title={
-                              materialCountPending(
-                                sources,
-                                kind,
-                                course.materialPlan?.[kind]?.total,
-                              )
-                                ? t('materialSourceUnknown')
-                                : undefined
-                            }
-                          >
-                            {materialCountPending(
-                              sources,
-                              kind,
-                              course.materialPlan?.[kind]?.total,
-                            )
-                              ? '—'
-                              : summary.counts[kind]}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </div>
-                  <ProgressBars progress={p} t={t} compact />
-                  <div className="course-row-pace">
-                    {days === null ? (
-                      <ProgressState status={p.status} t={t} />
-                    ) : (
-                      <PaceValue
-                        days={days}
-                        t={t}
-                        locale={workspace.preferences.locale}
-                      />
-                    )}
-                    <p className="subtle">
-                      {t('deadline')}:{' '}
-                      {formatDate(p.deadline, workspace.preferences.locale)}
-                    </p>
-                    {course.ects == null && (
-                      <small className="muted">{t('missingEcts')}</small>
-                    )}
-                    {course.ects === 0 && (
-                      <small className="muted">{t('zeroEctsExcluded')}</small>
-                    )}
-                  </div>
-                  <EctsInput course={course} update={updateCourse} t={t} />
-                </article>
-              );
-            })}
-          </div>
-        ) : (
+      ) : (
+        <>
+          {fitness && (
+            <div className="overview-tiles">
+              <OverviewFitness fitness={fitness} locale={locale} t={t} />
+            </div>
+          )}
           <div className="empty-state">
             <div className="empty-art">
               <BookOpen size={38} />
@@ -240,8 +182,8 @@ export function Overview({
               {t('create')}
             </button>
           </div>
-        )}
-      </section>
+        </>
+      )}
     </>
   );
 }

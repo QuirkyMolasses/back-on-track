@@ -126,9 +126,7 @@ test('synchronized counts exclude answers while source, folder and individual ma
     await page
       .getByRole('button', { name: 'Zur Übersicht', exact: true })
       .click();
-    await expect(page.locator('.course-row')).toContainText(
-      '1 Lernmaterialien',
-    );
+    await expect(page.locator('.overview-total')).toBeVisible();
   } finally {
     await backend.close();
   }

@@ -7,6 +7,7 @@ import {
   seedWorkspace,
   openCourse,
   showCourseInfo,
+  goToCourse,
 } from './workspace-browser';
 
 test('shows editable completed counts on every course page, saves progress and translates the summary', async ({
@@ -51,17 +52,9 @@ test('shows editable completed counts on every course page, saves progress and t
     { ...emptyWorkspace(), courses: [course] },
   );
   await page.goto('/');
-  for (const [index, label] of labels.entries())
-    await expect(
-      page
-        .locator('.course-material-counts > div')
-        .filter({ hasText: label })
-        .locator('dd'),
-    ).toHaveText(String(index + 1));
-  await expect(page.locator('.course-row .course-row-meta')).toContainText(
-    '15 Lernmaterialien',
-  );
-  await page.locator('.course-row').getByRole('link').click();
+  // The overview shows summaries only; counts live on the course page.
+  await expect(page.locator('.course-row')).toHaveCount(0);
+  await goToCourse(page, course.name);
   await showCourseInfo(page);
   for (const [index, label] of labels.entries())
     await expect(
@@ -172,13 +165,8 @@ test('shows editable completed counts on every course page, saves progress and t
     .first()
     .click();
   await page.getByLabel('Sprache').selectOption('en');
-  if ((page.viewportSize()?.width ?? 0) > 800) {
-    await page.getByRole('button', { name: course.name, exact: true }).click();
-  } else {
-    await page.getByRole('button', { name: 'Overview', exact: true }).click();
-    await page.locator('.course-row').getByRole('link').click();
-    await showCourseInfo(page);
-  }
+  await goToCourse(page, course.name);
+  await showCourseInfo(page);
   await expect(
     page.getByRole('heading', { name: 'Learning material overview' }),
   ).toBeVisible();
@@ -276,14 +264,7 @@ test('completed counts persist in the cloud, retain item weights and stay separa
     await expect(
       page.getByText('In der Cloud gespeichert', { exact: true }).first(),
     ).toBeVisible();
-    await page
-      .getByRole('button', { name: 'Zur Übersicht', exact: true })
-      .click();
-    await page
-      .locator('.course-row')
-      .filter({ hasText: 'Programmierparadigmen' })
-      .getByRole('link')
-      .click();
+    await goToCourse(page, 'Programmierparadigmen');
     await showCourseInfo(page);
     const otherCount = page.getByRole('spinbutton', {
       name: 'Davon erledigt: Weitere Materialien',

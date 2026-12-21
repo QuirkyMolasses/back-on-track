@@ -7,6 +7,7 @@ import {
   seedWorkspace,
   openCourse,
   showCourseInfo,
+  goToCourse,
 } from './workspace-browser';
 
 test('fractional completed progress updates pace, respects counter limits and survives a cloud reload', async ({
@@ -93,7 +94,7 @@ test('fractional completed progress updates pace, respects counter limits and su
   }
 });
 
-test('overview buffer options recalculate each course and persist without changing cloud plans', async ({
+test('overview buffer options recalculate the total and persist without changing cloud plans', async ({
   page,
   context,
 }, testInfo) => {
@@ -110,8 +111,6 @@ test('overview buffer options recalculate each course and persist without changi
     bufferDays: 5,
     ects: 3,
   });
-  const row = (name: string) =>
-    page.locator('.course-row').filter({ hasText: name });
   try {
     await page.clock.setFixedTime(new Date('2026-01-16T12:00:00Z'));
     await seedWorkspace(backend, fixtureAccount, {
@@ -120,50 +119,22 @@ test('overview buffer options recalculate each course and persist without changi
     });
     await connectBrowser(context, backend);
     await page.goto('/');
-    const options = page.getByRole('combobox', { name: 'Puffer vergleichen' });
     const total = page.getByRole('region', {
       name: 'Deine Gesamtlage · nach ECTS',
     });
-    await expect(total.locator('.pace-value')).toHaveText('5 Tage voraus');
+    const pace = total.locator('.pace-value');
+    await expect(pace).toHaveText('5 Tage voraus');
+    // The overview is two summary tiles; no course rows, cards or panels.
+    await expect(page.locator('main .overview-tile')).toHaveCount(2);
+    await expect(
+      page.locator('main .course-row, main .course-card, main .panel'),
+    ).toHaveCount(0);
+    const options = page.getByRole('combobox', { name: 'Puffer vergleichen' });
+    await expect(options).toHaveCount(0);
+    await total.getByRole('button', { name: 'Bearbeiten' }).click();
     await expect(options).toHaveValue('week-each');
-    await expect(row(a.name).locator('.pace-value')).toHaveText(
-      '3 Tage voraus',
-    );
-    await expect(row(b.name).locator('.pace-value')).toHaveText(
-      '9 Tage voraus',
-    );
-    await expect(
-      page.locator('main .stats-grid, main .overall-pace, main .import-banner'),
-    ).toHaveCount(0);
-    await expect(
-      page.locator('main .course-card, main .course-grid, main .panel'),
-    ).toHaveCount(0);
-    await expect(
-      row(a.name).getByRole('progressbar', { name: 'Erledigt', exact: true }),
-    ).toHaveAttribute('aria-valuenow', '60');
-    await expect(
-      row(a.name).getByRole('progressbar', { name: 'Geplant', exact: true }),
-    ).toHaveAttribute('aria-valuenow', '50');
-    const boxes = await page.locator('.course-row').evaluateAll((rows) =>
-      rows.map((r) => {
-        const box = r.getBoundingClientRect();
-        return { x: box.x, y: box.y, width: box.width, bottom: box.bottom };
-      }),
-    );
-    expect(boxes[0]!.x).toBe(boxes[1]!.x);
-    expect(boxes[0]!.width).toBe(boxes[1]!.width);
-    expect(boxes[1]!.y).toBeGreaterThanOrEqual(boxes[0]!.bottom);
-    await expect(
-      page.getByText('Archivierte Kurse (0)', { exact: true }),
-    ).toBeVisible();
     await options.selectOption('week-first');
-    await expect(total.locator('.pace-value')).toHaveText('3 Tage voraus');
-    await expect(row(b.name).locator('.pace-value')).toHaveText(
-      '3 Tage voraus',
-    );
-    await expect(row(b.name).locator('.course-row-pace')).toContainText(
-      '31. Jan. 2026',
-    );
+    await expect(pace).toHaveText('3 Tage voraus');
     await options.selectOption('days-each');
     const days = page.getByRole('spinbutton', {
       name: 'Puffertage',
@@ -171,52 +142,40 @@ test('overview buffer options recalculate each course and persist without changi
     });
     await days.fill('14');
     await days.blur();
-    await expect(row(a.name).locator('.pace-value')).toHaveText(
-      '1,2 Tage im Rückstand',
+    await expect(pace).toHaveText('0,8 Tage voraus');
+    await options.selectOption('days-first');
+    await expect(pace).toHaveText('1,2 Tage im Rückstand');
+    for (const invalid of ['-1', '731', '1.5', '']) {
+      await days.fill(invalid);
+      await expect(days).toHaveAttribute('aria-invalid', 'true');
+      await expect(pace).toHaveText('1,2 Tage im Rückstand');
+      await options.focus();
+      await expect(days).toHaveValue('14');
+    }
+    // Credits are edited on the course page and change the weighted total.
+    await goToCourse(page, b.name);
+    await showCourseInfo(page);
+    await expect(page.locator('.pace-panel > .pace-value')).toHaveText(
+      '10,2 Tage voraus',
     );
-    await expect(row(b.name).locator('.pace-value')).toHaveText(
-      '4,8 Tage voraus',
-    );
-    await expect(total.locator('.pace-value')).toHaveText('0,8 Tage voraus');
-    const ects = row(b.name).getByRole('spinbutton', {
+    const ects = page.getByRole('spinbutton', {
       name: 'ECTS: Algebra',
       exact: true,
     });
     await ects.fill('12');
     await ects.blur();
-    await expect(total.locator('.pace-value')).toHaveText('2,8 Tage voraus');
     await expect(
       page.getByText('In der Cloud gespeichert', { exact: true }).first(),
     ).toBeVisible();
-    await options.selectOption('days-first');
-    await expect(total.locator('.pace-value')).toHaveText(
-      '1,2 Tage im Rückstand',
-    );
-    await expect(row(b.name).locator('.pace-value')).toHaveText(
-      '1,2 Tage im Rückstand',
-    );
-    await expect(row(b.name).locator('.course-row-pace')).toContainText(
-      '24. Jan. 2026',
-    );
-    for (const invalid of ['-1', '731', '1.5', '']) {
-      await days.fill(invalid);
-      await expect(days).toHaveAttribute('aria-invalid', 'true');
-      await expect(row(b.name).locator('.pace-value')).toHaveText(
-        '1,2 Tage im Rückstand',
-      );
-      await options.focus();
-      await expect(days).toHaveValue('14');
-    }
+    await page
+      .getByRole('button', { name: 'Zur Übersicht', exact: true })
+      .click();
+    await expect(pace).toHaveText('1,2 Tage im Rückstand');
     await page.reload();
+    await expect(pace).toHaveText('1,2 Tage im Rückstand');
+    await total.getByRole('button', { name: 'Bearbeiten' }).click();
     await expect(options).toHaveValue('days-first');
     await expect(days).toHaveValue('14');
-    await expect(ects).toHaveValue('12');
-    await expect(total.locator('.pace-value')).toHaveText(
-      '1,2 Tage im Rückstand',
-    );
-    await expect(row(b.name).locator('.pace-value')).toHaveText(
-      '1,2 Tage im Rückstand',
-    );
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -226,22 +185,17 @@ test('overview buffer options recalculate each course and persist without changi
       path: testInfo.outputPath('overview-buffer.png'),
       fullPage: true,
     });
-    await row(b.name).getByRole('link').click();
-    await showCourseInfo(page);
-    await expect(page.locator('.pace-panel > .pace-value')).toHaveText(
-      '10,2 Tage voraus',
-    );
-    await page
-      .getByRole('button', { name: 'Zur Übersicht', exact: true })
-      .click();
-    await expect(options).toHaveValue('days-first');
     const stored = (
-      await backend.db.query<{ exam_date: string; buffer_days: number }>(
-        'select exam_date::text,buffer_days from courses where id=$1',
-        [b.id],
-      )
+      await backend.db.query<{
+        exam_date: string;
+        buffer_days: number;
+        ects: number;
+      }>('select exam_date::text,buffer_days,ects from courses where id=$1', [
+        b.id,
+      ])
     ).rows[0]!;
-    expect(stored).toEqual({ exam_date: '2026-02-17', buffer_days: 5 });
+    expect(stored).toMatchObject({ exam_date: '2026-02-17', buffer_days: 5 });
+    expect(Number(stored.ects)).toBe(12);
   } finally {
     await context.unrouteAll({ behavior: 'wait' });
     await backend.close();
@@ -374,15 +328,6 @@ test('per-element weights change manual course pace and persist without categori
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await page
-      .getByRole('button', { name: 'Zur Übersicht', exact: true })
-      .click();
-    await expect(
-      page
-        .locator('.course-row')
-        .filter({ hasText: course.name })
-        .locator('.pace-value'),
-    ).toHaveText('3 Tage voraus');
     const rows = (
       await backend.db.query<{ material_plan: unknown }>(
         'select material_plan from courses where id=$1',
@@ -534,13 +479,11 @@ test('manual totals drive material and overview course pace, with ECTS and cloud
     });
     await connectBrowser(context, backend);
     await page.goto('/');
-    const row = (name: string) =>
-      page.locator('.course-row').filter({ hasText: name });
     for (const [course, completed, ects] of [
       [a, '7', '6'],
       [b, '4', '3'],
     ] as const) {
-      await row(course.name).getByRole('link').click();
+      await goToCourse(page, course.name);
       await showCourseInfo(page);
       await page
         .getByRole('spinbutton', {
@@ -573,13 +516,7 @@ test('manual totals drive material and overview course pace, with ECTS and cloud
         .getByRole('button', { name: 'Zur Übersicht', exact: true })
         .click();
     }
-    await expect(row(a.name).locator('.pace-value')).toHaveText(
-      '6 Tage voraus',
-    );
-    await expect(row(b.name).locator('.pace-value')).toHaveText(
-      '3 Tage im Rückstand',
-    );
-    await row(b.name).getByRole('link').click();
+    await goToCourse(page, b.name);
     await showCourseInfo(page);
     await page
       .getByRole('spinbutton', { name: 'ECTS: Programmierparadigmen' })
@@ -603,7 +540,7 @@ test('manual totals drive material and overview course pace, with ECTS and cloud
     await page
       .getByRole('button', { name: 'Zur Übersicht', exact: true })
       .click();
-    await row(a.name).getByRole('link').click();
+    await goToCourse(page, a.name);
     await showCourseInfo(page);
     const total = page.getByRole('spinbutton', {
       name: 'Insgesamt vorhanden: Vorlesungen',
@@ -776,15 +713,6 @@ test('stay-on-track deadline is editable without uploads, changes pace, saves to
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await page
-      .getByRole('button', { name: 'Zur Übersicht', exact: true })
-      .click();
-    await expect(
-      page
-        .locator('.course-row')
-        .filter({ hasText: course.name })
-        .locator('.pace-value'),
-    ).toHaveText('1 Tage im Rückstand');
   } finally {
     await context.unrouteAll({ behavior: 'wait' });
     await backend.close();

@@ -180,9 +180,10 @@ describe('German app and accessible course creation', () => {
       screen.getByText('Ein guter Plan beginnt mit einem Kurs.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Archivierte Kurse (0)')).toBeInTheDocument();
+    // Without courses the empty state replaces the course summary tile.
     expect(
-      screen.getByText('Deine Gesamtlage · nach ECTS'),
-    ).toBeInTheDocument();
+      screen.queryByText('Deine Gesamtlage · nach ECTS'),
+    ).not.toBeInTheDocument();
   });
   it('creates and persists a course, showing missing-work state', () => {
     render(<App />);
@@ -234,13 +235,13 @@ describe('German app and accessible course creation', () => {
         target: { value: note },
       });
       fireEvent.click(screen.getByRole('button', { name: back }));
-      fireEvent.click(screen.getByRole('link', { name: 'Physics' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Physics' }));
       expect(screen.getByRole('textbox', { name: label })).toHaveValue('');
       fireEvent.change(screen.getByRole('textbox', { name: label }), {
         target: { value: 'Revise forces.' },
       });
       fireEvent.click(screen.getByRole('button', { name: back }));
-      fireEvent.click(screen.getByRole('link', { name: 'Algebra' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Algebra' }));
       app.unmount();
       const reopened = render(<App />);
       expect(screen.getByRole('textbox', { name: label })).toHaveValue(note);
@@ -251,7 +252,7 @@ describe('German app and accessible course creation', () => {
       render(<App />);
       expect(screen.getByRole('textbox', { name: label })).toHaveValue('');
       fireEvent.click(screen.getByRole('button', { name: back }));
-      fireEvent.click(screen.getByRole('link', { name: 'Physics' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Physics' }));
       expect(screen.getByRole('textbox', { name: label })).toHaveValue(
         'Revise forces.',
       );

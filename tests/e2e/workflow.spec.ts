@@ -86,8 +86,12 @@ test('create a course, enter counts and weights, set a track deadline and inspec
   await page
     .getByRole('button', { name: 'Zur Übersicht', exact: true })
     .click();
+  // The dashboard summarises courses in one tile; its menu lists them.
+  const courses = page.locator('.overview-total');
+  await expect(courses).toContainText('/1 Deine Kurse');
+  await courses.locator('.overview-tile-menu').click();
   await expect(
-    page.getByRole('heading', { name: 'Lineare Algebra', level: 3 }),
+    courses.getByRole('link', { name: 'Lineare Algebra', exact: true }),
   ).toBeVisible();
   expect(
     await page.evaluate(

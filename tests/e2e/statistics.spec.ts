@@ -10,6 +10,7 @@ import {
   seedWorkspace,
   connectBrowser,
   showCourseInfo,
+  goToCourse,
 } from './workspace-browser';
 
 test('Statistics navigation shows historical daily pace, compares buffers, supports a course filter and survives reloads', async ({
@@ -158,6 +159,11 @@ test('a fully completed course becomes days behind after its learning deadline l
     );
     await connectBrowser(context, backend);
     await page.goto('/');
+    // The buffer choice sits behind the course tile's Edit button.
+    await page
+      .locator('.overview-total')
+      .getByRole('button', { name: 'Bearbeiten' })
+      .click();
     await page
       .getByRole('combobox', { name: 'Puffer vergleichen', exact: true })
       .selectOption('days-each');
@@ -170,10 +176,7 @@ test('a fully completed course becomes days behind after its learning deadline l
     await expect(page.locator('.overview-total .pace-value')).toHaveText(
       '3 Tage im Rückstand',
     );
-    await page
-      .getByRole('article', { name: 'Finished course', exact: true })
-      .getByRole('link')
-      .click();
+    await goToCourse(page, 'Finished course');
     await showCourseInfo(page);
     await expect(page.locator('.pace-panel .pace-value')).toHaveText(
       '3 Tage im Rückstand',
