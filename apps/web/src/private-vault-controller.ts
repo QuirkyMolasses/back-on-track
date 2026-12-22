@@ -463,12 +463,12 @@ export class PrivateVaultController {
     const fetched = z
       .union([
         z.object({
-          vault: vaultSnapshotSchema.omit({ payload: true }),
+          vault: vaultSnapshotSchema.pick({ revision: true, active: true }),
           unchanged: z.literal(true),
         }),
         z.object({ vault: vaultSnapshotSchema }),
       ])
-      .parse(await this.request(`/api/private-vault?known=${known}`));
+      .parse(await this.request(`/api/private-vault?known=${known}&lean=1`));
     if ('unchanged' in fetched) {
       // The server confirmed this exact revision; nothing to download.
       if (fetched.vault.revision !== known)

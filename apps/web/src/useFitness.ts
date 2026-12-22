@@ -1,3 +1,4 @@
+import { pageHidden } from './page-visibility';
 import { useEffect, useRef, useState } from 'react';
 import {
   fitnessResponseSchema,
@@ -201,7 +202,7 @@ export function useFitness(account?: string) {
     window.addEventListener('storage', storage);
     const timer = setInterval(() => {
       setClock(Date.now());
-      void refresh();
+      if (!pageHidden()) void refresh();
     }, 30000);
     return () => {
       alive.current = false;

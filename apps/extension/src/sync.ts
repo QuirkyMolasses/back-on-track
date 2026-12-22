@@ -499,6 +499,10 @@ let uploading: Promise<void> | null = null;
 export async function flushPendingUploads(accountId?: string) {
   if (uploading) return uploading;
   uploading = (async () => {
+    // Nothing queued: no need to ask the server anything (this runs every minute).
+    const queued = await importerStorage.get('pendingUploads');
+    if (!Array.isArray(queued.pendingUploads) || !queued.pendingUploads.length)
+      return;
     const account = accountId ?? (await connectionConfig()).accountId;
     while (true) {
       const state = await importerStorage.get('pendingUploads');
@@ -679,6 +683,12 @@ let fileUploading: Promise<void> | null = null;
 export async function flushFileCheckUploads(accountId?: string) {
   if (fileUploading) return fileUploading;
   fileUploading = (async () => {
+    const queued = await importerStorage.get('fileCheckUploads');
+    if (
+      !Array.isArray(queued.fileCheckUploads) ||
+      !queued.fileCheckUploads.length
+    )
+      return;
     const account = accountId ?? (await connectionConfig()).accountId;
     while (true) {
       const stored = await importerStorage.get('fileCheckUploads');

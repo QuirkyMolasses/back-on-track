@@ -29,15 +29,23 @@ export async function readPrivateVault(
   db: Admin,
   owner: string,
   knownRevision?: number,
+  /** Newer clients need only the revision when nothing changed. */
+  lean = false,
 ) {
   if (knownRevision !== undefined) {
     // Cheap freshness check: skip the multi-megabyte ciphertext when the
     // client already holds this exact revision.
-    const r = await db
-      .from('private_vaults')
-      .select('revision,header,active')
-      .eq('user_id', owner)
-      .maybeSingle();
+    const r = lean
+      ? await db
+          .from('private_vaults')
+          .select('revision,active')
+          .eq('user_id', owner)
+          .maybeSingle()
+      : await db
+          .from('private_vaults')
+          .select('revision,header,active')
+          .eq('user_id', owner)
+          .maybeSingle();
     if (r.error) throw new Error(r.error.message);
     if (r.data && Number(r.data.revision) === knownRevision)
       return { vault: r.data, unchanged: true as const };

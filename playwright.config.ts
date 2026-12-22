@@ -34,6 +34,7 @@ export default defineConfig({
         'assistant.spec.ts',
         'assistant-history.spec.ts',
         'assistant-plans.spec.ts',
+        'sync-traffic.spec.ts',
         'course-learn.spec.ts',
       ],
       use: { ...devices['Desktop Chrome'] },

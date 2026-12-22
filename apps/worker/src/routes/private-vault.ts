@@ -33,6 +33,7 @@ export const vaultRoutes: Routes<RouteContext> = {
           known === null
             ? undefined
             : z.coerce.number().int().min(0).parse(known),
+          url.searchParams.get('lean') === '1',
         )),
         requiresEncryption,
       });

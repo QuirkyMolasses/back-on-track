@@ -1,3 +1,4 @@
+import { pageHidden } from './page-visibility';
 import { useEffect, useRef, useState } from 'react';
 import {
   habitsSnapshotSchema,
@@ -173,7 +174,11 @@ export function useHabits(today: string, account?: string) {
     window.addEventListener('storage', onStorage);
     window.addEventListener('online', retry);
     window.addEventListener('focus', retry);
-    const timer = account ? setInterval(retry, 30000) : undefined;
+    const timer = account
+      ? setInterval(() => {
+          if (!pageHidden()) retry();
+        }, 30000)
+      : undefined;
     void refresh();
     return () => {
       alive.current = false;

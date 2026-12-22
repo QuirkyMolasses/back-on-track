@@ -389,6 +389,16 @@ it('denies legacy APIs, direct client writes and cross-account vault access afte
     header: full.vault.header,
     active: true,
   });
+  // Current clients ask for the revision alone: no keys travel when nothing changed.
+  expect(
+    await (
+      await send(`/api/private-vault?known=${full.vault.revision}&lean=1`)
+    ).json(),
+  ).toEqual({
+    vault: { revision: full.vault.revision, active: true },
+    unchanged: true,
+    requiresEncryption: false,
+  });
   const stale = await (
     await send(`/api/private-vault?known=${full.vault.revision - 1}`)
   ).json();

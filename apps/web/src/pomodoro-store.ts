@@ -1,3 +1,4 @@
+import { pageHidden } from './page-visibility';
 import { readCachedText, writeCachedText } from './private-local-cache';
 import { privateLocalKey } from './private-session';
 import { z } from 'zod';
@@ -362,9 +363,12 @@ export class PomodoroController {
       if (alert) {
         await this.alarm(this.record.lastAlert!);
       }
+      // A hidden tab only uploads its own changes; checking for changes from
+      // other devices waits until the tab is looked at again.
       if (
         this.record.leader === this.tabId &&
-        Date.now() - this.lastSync >= 15000
+        Date.now() - this.lastSync >= 15000 &&
+        (!pageHidden() || this.record.dirty)
       )
         void this.sync();
     } catch (error) {

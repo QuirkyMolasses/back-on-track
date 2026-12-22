@@ -14,6 +14,8 @@ import {
   saveLocal,
 } from './persistence';
 import { readCachedText, writeCachedText } from './private-local-cache';
+import { privateLocalKey } from './private-session';
+import { pageHidden } from './page-visibility';
 import { apiRequest } from './push';
 import {
   acknowledge,
@@ -333,37 +335,56 @@ export function useWorkspace(account: string | undefined) {
     void ownOutbox().catch((e) => {
       if (alive()) setError(errorText(e));
     });
+    // Live updates only matter for readable storage: an encrypted account's
+    // changes live in its vault, which the periodic check already covers.
+    // Dropping the channel saves the database a constant change feed.
+    let channel: ReturnType<NonNullable<typeof cloud>['channel']> | undefined;
+    const liveUpdates = () => {
+      const encrypted = privateLocalKey(account) !== undefined;
+      if (encrypted && channel) {
+        void cloud?.removeChannel(channel);
+        channel = undefined;
+      } else if (!encrypted && !channel) channel = openChannel();
+    };
     const retry = () => {
+      liveUpdates();
       if (ready.current) void refresh();
       else void start();
     };
-    const interval = setInterval(retry, 30000);
+    const interval = setInterval(() => {
+      if (!pageHidden()) retry();
+    }, 30000);
     window.addEventListener('online', retry);
     window.addEventListener('focus', retry);
-    const channel = cloud
-      ?.channel(`workspace:${account}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'workspaces',
-          filter: `user_id=eq.${account}`,
-        },
-        retry,
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'ilias_integrations',
-          filter: `user_id=eq.${account}`,
-        },
-        retry,
-      )
-      .subscribe();
+    const openChannel = () =>
+      cloud
+        ?.channel(`workspace:${account}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'workspaces',
+            filter: `user_id=eq.${account}`,
+          },
+          retry,
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'ilias_integrations',
+            filter: `user_id=eq.${account}`,
+          },
+          retry,
+        )
+        .subscribe();
+    // The vault registers once unlocked; check again shortly after start.
+    const settle = setTimeout(liveUpdates, 5000);
+    liveUpdates();
     return () => {
+      clearTimeout(settle);
       active.current = false;
       release();
       clearInterval(interval);
