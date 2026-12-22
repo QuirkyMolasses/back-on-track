@@ -507,3 +507,34 @@
 .assistant-attached .icon-button {
   padding: 4px;
 }
+
+.assistant-plan-routines {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.assistant-plan-routines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.assistant-plan-routines li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.assistant-plan-routines p {
+  margin: 0;
+  font-size: 13px;
+}
+.assistant-plan-routines a {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.assistant-plan-routines small {
+  color: var(--muted);
+}

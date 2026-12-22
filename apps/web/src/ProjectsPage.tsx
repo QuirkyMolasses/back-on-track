@@ -24,6 +24,7 @@ import {
 import { PaceValue } from './PaceValue';
 import { ProcessList } from './ProcessList';
 import { ProjectLinks } from './ProjectLinks';
+import { ProjectRoutines } from './ProjectRoutines';
 import type { useFitness } from './useFitness';
 import {
   Field,
@@ -355,6 +356,12 @@ export function ProjectsPage({
                 ))}
               </ul>
             )}
+            <ProjectRoutines
+              project={p}
+              save={updateProject}
+              today={today}
+              t={t}
+            />
             <ProjectLinks
               project={p}
               projects={projects}

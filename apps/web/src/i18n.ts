@@ -46,6 +46,39 @@ export const de = {
   projectDeadline: 'Deadline',
   projectNoDeadline: 'Ohne Deadline',
   deliverableDue: 'Fällig am',
+  routines: 'Tägliche Aufgaben',
+  routineAdd: 'Tägliche Aufgabe hinzufügen',
+  routineEdit: 'Tägliche Aufgabe bearbeiten',
+  routineDelete: 'Tägliche Aufgabe löschen',
+  routineSites: '{count} Websites täglich prüfen',
+  routineReminder: 'tägliche Erinnerung',
+  routinePaused: 'pausiert',
+  routineCheckNow: 'Jetzt prüfen',
+  routineChecked: 'Geprüft – das Ergebnis steht in der Übersicht.',
+  routineInvalid:
+    'Bitte einen Titel angeben und höchstens drei öffentliche https://-Adressen, eine pro Zeile.',
+  routineUrls: 'Websites (optional, eine pro Zeile, höchstens 3)',
+  routineUrlsHint:
+    'Die Browser-Erweiterung liest diese Seiten einmal täglich ohne deine Cookies und vergleicht sie mit dem Vortag. Ohne Websites ist die Aufgabe eine tägliche Erinnerung.',
+  routineNote: 'Worauf achten / Erinnerungstext',
+  routineNoteHint:
+    'Bei Websites: wonach der Assistent in den neuen Inhalten sucht (z. B. „Werkstudentenstellen in Software, Karlsruhe oder remote“). Bei Erinnerungen: der Text, der täglich erscheint.',
+  routineActive: 'Aktiv',
+  routineTitle: 'Tägliche Aufgaben',
+  routineReadAll: 'Alle als gelesen markieren',
+  routineMarkRead: 'Gelesen',
+  routineDone: 'Erledigt',
+  routineNewLines: 'Neue Inhalte auf den Seiten.',
+  routineNothingNew: 'Nichts Neues seit der letzten Prüfung.',
+  routineShowNew: 'Neue Inhalte anzeigen',
+  routineFirstCheck: 'erste Prüfung, Seitenanfang',
+  routineNoExtension:
+    'Websites werden von der Browser-Erweiterung gelesen; sie ist hier nicht verbunden.',
+  routineNoPermission:
+    'Die Browser-Erweiterung darf noch keine Websites lesen („Websuche erlauben“ im Menü der Erweiterung).',
+  routineFailed: 'Die Seite konnte nicht gelesen werden.',
+  routineFileSkipped: 'Dateien werden bei täglichen Prüfungen nicht gelesen.',
+  routineNotify: 'Tägliche Aufgaben: {count} mit neuen Inhalten.',
   savedDataTitle: 'Deine gespeicherten Daten',
   savedDataHint:
     'Alles, was dein Konto speichert, genau in der gespeicherten Form: zuerst entschlüsselt (nur hier im Browser), dann so, wie der Server es aufbewahrt.',
@@ -494,7 +527,7 @@ export const de = {
   assistantInfoAnswer:
     'Die Antwort erscheint, während sie entsteht, mit ihren Quellen darunter. Bittest du um ein Dokument (Zusammenfassung, Plan, Brief …), schreibt der Assistent es als Markdown: Du kannst es als .md herunterladen, kopieren, drucken bzw. als PDF speichern oder zu deinen Dokumenten hinzufügen. Du kannst die Seite verlassen und bekommst eine Benachrichtigung, wenn sie fertig ist. Findet das Modell etwas Merkenswertes, schlägt es eine Erinnerung vor, die du speichern oder ignorieren kannst.',
   assistantInfoPlans:
-    'Für ein neues Vorhaben kann der Assistent ein Projekt mit Teilschritten und Fälligkeiten vorschlagen; du bearbeitest es und legst es mit einem Klick an. Fehlt ihm etwas Wichtiges, stellt er Rückfragen, die gespeichert werden und die er bei späteren Fragen kennt. Laufende Projekte erscheinen täglich unter „Heute im Blick“ auf der Übersicht; die tägliche Mitteilung stellst du unter Mitteilungen ein.',
+    'Für ein neues Vorhaben kann der Assistent ein Projekt mit Teilschritten und Fälligkeiten vorschlagen; du bearbeitest es und legst es mit einem Klick an. Fehlt ihm etwas Wichtiges, stellt er Rückfragen, die gespeichert werden und die er bei späteren Fragen kennt. Projekte können tägliche Aufgaben haben: Erinnerungen oder Websites, die die Browser-Erweiterung täglich liest; was neu ist, fasst der Assistent auf der Übersicht zusammen. Laufende Projekte erscheinen täglich unter „Heute im Blick“; die tägliche Mitteilung stellst du unter Mitteilungen ein.',
   assistantInfoPrivacy:
     'Chats, Erinnerungen und Einstellungen werden mit deinem Passwort verschlüsselt gespeichert. Der Server reicht jede Frage nur an das Sprachmodell weiter und behält nichts davon.',
   assistantSending: 'Anfrage wird verschlüsselt …',
@@ -796,6 +829,39 @@ const en: Record<MessageKey, string> = {
   projectDeadline: 'Deadline',
   projectNoDeadline: 'No deadline',
   deliverableDue: 'Due on',
+  routines: 'Daily tasks',
+  routineAdd: 'Add daily task',
+  routineEdit: 'Edit daily task',
+  routineDelete: 'Delete daily task',
+  routineSites: 'checks {count} websites daily',
+  routineReminder: 'daily reminder',
+  routinePaused: 'paused',
+  routineCheckNow: 'Check now',
+  routineChecked: 'Checked – the result is on the overview.',
+  routineInvalid:
+    'Give a title and at most three public https:// addresses, one per line.',
+  routineUrls: 'Websites (optional, one per line, at most 3)',
+  routineUrlsHint:
+    'The browser extension reads these pages once a day without your cookies and compares them with the day before. Without websites the task is a daily reminder.',
+  routineNote: 'What to look for / reminder text',
+  routineNoteHint:
+    'For websites: what the assistant looks for in the new content (e.g. “student software jobs, Karlsruhe or remote”). For reminders: the text shown every day.',
+  routineActive: 'Active',
+  routineTitle: 'Daily tasks',
+  routineReadAll: 'Mark all as read',
+  routineMarkRead: 'Read',
+  routineDone: 'Done',
+  routineNewLines: 'New content on the pages.',
+  routineNothingNew: 'Nothing new since the last check.',
+  routineShowNew: 'Show new content',
+  routineFirstCheck: 'first check, start of the page',
+  routineNoExtension:
+    'Websites are read by the browser extension; it is not connected here.',
+  routineNoPermission:
+    'The browser extension may not read websites yet (“Websuche erlauben” in the extension menu).',
+  routineFailed: 'The page could not be read.',
+  routineFileSkipped: 'Files are not read by daily checks.',
+  routineNotify: 'Daily tasks: {count} with new content.',
   savedDataTitle: 'Your saved data',
   savedDataHint:
     'Everything your account stores, exactly in the form it is saved: first decrypted (only here in the browser), then as the server keeps it.',
@@ -1235,7 +1301,7 @@ const en: Record<MessageKey, string> = {
   assistantInfoAnswer:
     'The answer appears as it is written, with its sources below. If you ask for a document (summary, plan, letter…), the assistant writes it in Markdown: download it as .md, copy it, print it or save it as PDF, or add it to your documents. You can leave the page and get a notification when it is ready. If the model notices something worth keeping, it suggests a memory that you can save or ignore.',
   assistantInfoPlans:
-    'For a new undertaking the assistant can suggest a project with deliverables and due dates; you edit it and create it with one click. If something important is missing it asks follow-up questions, which are stored and which it knows in later questions. Ongoing projects appear daily under “Today’s check-in” on the overview; set the daily notification under Notifications.',
+    'For a new undertaking the assistant can suggest a project with deliverables and due dates; you edit it and create it with one click. If something important is missing it asks follow-up questions, which are stored and which it knows in later questions. Projects can have daily tasks: reminders, or websites the browser extension reads every day; the assistant summarizes what is new on the overview. Ongoing projects appear daily under “Today’s check-in”; set the daily notification under Notifications.',
   assistantInfoPrivacy:
     'Chats, memories and settings are stored encrypted with your password. The server only passes each question on to the language model and keeps none of it.',
   assistantSending: 'Encrypting the request…',

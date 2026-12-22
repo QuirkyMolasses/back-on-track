@@ -37,6 +37,7 @@ export function ProjectProposalCard({
     ...proposal,
     startDate: proposal.startDate ?? today,
     deadline: proposal.deadline ?? null,
+    routines: proposal.routines ?? [],
   }));
   const editable = !status;
   const setDeliverable = (
@@ -151,6 +152,53 @@ export function ProjectProposalCard({
           </li>
         ))}
       </ul>
+      {draft.routines.length > 0 && (
+        <>
+          <h4>{t('routines')}</h4>
+          <ul className="assistant-plan-routines">
+            {draft.routines.map((routine, index) => (
+              <li key={index}>
+                <div>
+                  <strong>{routine.title}</strong>
+                  <small>
+                    {' '}
+                    ·{' '}
+                    {routine.urls.length
+                      ? t('routineSites').replace(
+                          '{count}',
+                          String(routine.urls.length),
+                        )
+                      : t('routineReminder')}
+                  </small>
+                  {routine.note && <p>{routine.note}</p>}
+                  {routine.urls.map((url) => (
+                    <a key={url} href={url} target="_blank" rel="noreferrer">
+                      {url}
+                    </a>
+                  ))}
+                </div>
+                {editable && (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`${t('routineDelete')}: ${routine.title}`}
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        routines: draft.routines.filter(
+                          (_, number) => number !== index,
+                        ),
+                      })
+                    }
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {editable && (
         <div className="button-row">
           <button

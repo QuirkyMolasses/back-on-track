@@ -1,3 +1,8 @@
+import {
+  ROUTINE_RUNS,
+  routinePageSchema,
+  routineRunSchema,
+} from '../../../packages/domain/src/project-routines';
 import { z } from 'zod';
 import {
   integrationSettingsSchema,
@@ -389,6 +394,50 @@ export async function privateContentApi(
       owner,
       url.searchParams.get('courseSourceId') ?? '',
     );
+  // Results of projects' daily tasks, newest first, at most 300.
+  if (route === '/api/routines/runs') {
+    const runs = database.rows('routine_runs');
+    const valid = () =>
+      runs.flatMap((row) => {
+        const run = routineRunSchema.safeParse(row);
+        return run.success ? [run.data] : [];
+      });
+    if (method === 'GET')
+      return {
+        runs: valid().sort((a, b) => b.ranAt.localeCompare(a.ranAt)),
+      };
+    if (method === 'PUT') {
+      const incoming = z.array(routineRunSchema).min(1).max(50).parse(body);
+      const ids = new Set(incoming.map(({ id }) => id));
+      const kept = [...incoming, ...valid().filter(({ id }) => !ids.has(id))]
+        .sort((a, b) => b.ranAt.localeCompare(a.ranAt))
+        .slice(0, ROUTINE_RUNS.kept);
+      runs.splice(0, runs.length, ...kept);
+      return { ok: true };
+    }
+  }
+  // The text each watched page had at its last check, to find what is new.
+  if (route === '/api/routines/pages') {
+    const pages = database.rows('routine_pages');
+    if (method === 'GET')
+      return {
+        pages: pages.flatMap((row) => {
+          const page = routinePageSchema.safeParse(row);
+          return page.success ? [page.data] : [];
+        }),
+      };
+    if (method === 'PUT') {
+      const incoming = z.array(routinePageSchema).min(1).max(3).parse(body);
+      for (const page of incoming) {
+        const index = pages.findIndex((row) => row.id === page.id);
+        if (index >= 0) pages.splice(index, 1, page);
+        else pages.push(page);
+      }
+      // Pages of removed tasks are not kept forever.
+      if (pages.length > 200) pages.splice(0, pages.length - 200);
+      return { ok: true };
+    }
+  }
   // Follow-up questions of the assistant and the user's answers; only in
   // the encrypted vault, newest first, at most 500.
   if (route === '/api/assistant/questions') {

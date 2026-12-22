@@ -189,6 +189,34 @@ export const projectLinkSchema = z
     weight: projectWeightSchema,
   })
   .strict();
+/** Limits of a project's daily tasks. */
+export const ROUTINE = { perProject: 10, urls: 3, note: 1_000 } as const;
+/** A public HTTPS page a daily task reads. */
+export const routineUrlSchema = z
+  .string()
+  .trim()
+  .max(2_000)
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }, 'Only public https:// addresses.');
+/**
+ * Something a project does every day: a reminder, or websites to read and
+ * compare with the day before ("note" says what to look for).
+ */
+export const routineSchema = z
+  .object({
+    id,
+    title,
+    urls: z.array(routineUrlSchema).max(ROUTINE.urls),
+    note: z.string().trim().max(ROUTINE.note),
+    active: z.boolean(),
+  })
+  .strict();
 export const projectSchema = z
   .object({
     id,
@@ -196,6 +224,7 @@ export const projectSchema = z
     dates: projectDatesSchema,
     deliverables: z.array(deliverableSchema).max(10000),
     links: z.array(projectLinkSchema).max(1000).optional(),
+    routines: z.array(routineSchema).max(ROUTINE.perProject).optional(),
   })
   .strict();
 export const processAmountSchema = z.number().nonnegative().max(1_000_000);
@@ -236,6 +265,7 @@ export type FitnessChannel = z.infer<typeof fitnessChannelSchema>;
 export type Process = z.infer<typeof processSchema>;
 export type ManualProcess = z.infer<typeof manualProcessSchema>;
 export type Project = z.infer<typeof projectSchema>;
+export type Routine = z.infer<typeof routineSchema>;
 
 export function validProjectLinks(projects: Project[], processes: Process[]) {
   const projectById = new Map(projects.map((p) => [p.id, p]));

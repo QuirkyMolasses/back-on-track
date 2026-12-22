@@ -31,6 +31,7 @@ import { CourseDetail } from './CourseDetail';
 import { Overview } from './Overview';
 import { ProjectsPage } from './ProjectsPage';
 import { DailyReminderSettings } from './DailyReminderSettings';
+import { DailyRoutineRunner } from './RoutineResults';
 import { StatisticsPage, StatisticsToggle } from './StatisticsPage';
 import { FitnessPage } from './FitnessPage';
 import { useFitness } from './useFitness';
@@ -420,6 +421,11 @@ function WorkspaceApp({
         </aside>
         <div className="main-shell">
           <main>
+            <DailyRoutineRunner
+              projects={workspace.projects ?? []}
+              today={today}
+              t={t}
+            />
             <TourBanner t={t} />
             {pendingRequests > 0 && page !== 'settings' && (
               <div className="alert" role="status">

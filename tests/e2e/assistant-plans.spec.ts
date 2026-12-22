@@ -53,6 +53,13 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
                 { title: 'Cover letter', due: addDays(today, 5) },
                 { title: 'Unwanted step' },
               ],
+              routines: [
+                {
+                  title: 'Check internship boards',
+                  urls: ['https://jobs.example.org/interns'],
+                  note: 'robotics internships',
+                },
+              ],
             },
             questions: ['Which company are you applying to?'],
           },
@@ -92,6 +99,7 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
     await offer
       .getByRole('button', { name: 'Remove deliverable: Unwanted step' })
       .click();
+    await expect(offer.getByText('robotics internships')).toBeVisible();
     await offer.getByRole('button', { name: 'Create project' }).click();
     await expect(offer.getByText('Created')).toBeVisible();
     await expect(
@@ -123,6 +131,11 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
     await page.getByRole('button', { name: 'Projects', exact: true }).click();
     await expect(page.getByText('Internship application')).toBeVisible();
     await expect(page.getByText('Unwanted step')).toHaveCount(0);
+    await expect(
+      page.getByRole('region', {
+        name: 'Daily tasks · Internship application',
+      }),
+    ).toContainText('Check internship boards');
     await expect(page.locator('.project-due').first()).toContainText('Due on');
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
     const agenda = page.getByRole('region', { name: 'Today’s check-in' });

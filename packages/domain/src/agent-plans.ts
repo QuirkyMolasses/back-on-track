@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateSchema, type Project } from './model';
+import { dateSchema, ROUTINE, routineUrlSchema, type Project } from './model';
 
 /**
  * What the assistant may propose besides memories: a new project with its
@@ -26,6 +26,17 @@ export const projectProposalSchema = z.strictObject({
     )
     .max(AGENT_PLANS.deliverables)
     .default([]),
+  /** Daily tasks: reminders, or websites to check every day. */
+  routines: z
+    .array(
+      z.strictObject({
+        title: z.string().trim().min(1).max(300),
+        urls: z.array(z.string().max(2_000)).max(ROUTINE.urls).default([]),
+        note: z.string().trim().max(ROUTINE.note).default(''),
+      }),
+    )
+    .max(5)
+    .default([]),
 });
 export type ProjectProposal = z.infer<typeof projectProposalSchema>;
 
@@ -35,7 +46,7 @@ export const agentQuestionsSchema = z
 
 /** Sent with every agent request, whatever system prompt the user has set. */
 export const AGENT_PLANNING_NOTE =
-  'reference.today is today\'s date. reference.projects lists the user\'s projects with their deliverables, due dates and deadlines; reference.questions lists questions you asked earlier and the user\'s answers. When the user wants to start something new (a goal, application, course, piece of work), offer a project: return "project": {"name": "...", "startDate": "YYYY-MM-DD", "deadline": "YYYY-MM-DD or null", "deliverables": [{"title": "...", "due": "YYYY-MM-DD", "weight": 1}]} with concrete, checkable deliverables and realistic due dates between today and the deadline. The user reviews it before anything is created. When you need information to answer or plan well, return "questions": ["..."] (at most 3 short questions) instead of guessing; leave questions out when you do not need anything.';
+  'reference.today is today\'s date. reference.projects lists the user\'s projects with their deliverables, due dates and deadlines; reference.questions lists questions you asked earlier and the user\'s answers. When the user wants to start something new (a goal, application, course, piece of work), offer a project: return "project": {"name": "...", "startDate": "YYYY-MM-DD", "deadline": "YYYY-MM-DD or null", "deliverables": [{"title": "...", "due": "YYYY-MM-DD", "weight": 1}]} with concrete, checkable deliverables and realistic due dates between today and the deadline. If something should happen every day while the project runs, add "routines": [{"title": "...", "urls": ["https://..."], "note": "..."}] (at most 5): with urls (at most 3 public https pages, e.g. job boards or listings) the app reads those pages daily and you will summarize what is new according to "note" (what to look for); without urls it is a daily reminder whose text is "note". Only use addresses you are sure exist or that the user gave. The user reviews it before anything is created. When you need information to answer or plan well, return "questions": ["..."] (at most 3 short questions) instead of guessing; leave questions out when you do not need anything.';
 
 /** A proposal as a project, ready to be added to the workspace. */
 export function projectFromProposal(
@@ -61,6 +72,18 @@ export function projectFromProposal(
       completedOn: null,
       ...(deliverable.due && { due: deliverable.due }),
     })),
+    ...(proposal.routines.length && {
+      routines: proposal.routines.map((routine) => ({
+        id: crypto.randomUUID(),
+        title: routine.title,
+        // Addresses that are not public https:// pages are dropped.
+        urls: routine.urls.filter(
+          (url) => routineUrlSchema.safeParse(url).success,
+        ),
+        note: routine.note,
+        active: true,
+      })),
+    }),
   };
 }
 
@@ -82,6 +105,13 @@ export function projectsForAgent(projects: Project[], today: string) {
         ...(d.due && { due: d.due }),
         done: d.completedOn !== null,
       })),
+      ...(project.routines?.length && {
+        routines: project.routines.slice(0, 10).map((routine) => ({
+          title: routine.title.slice(0, 200),
+          sites: routine.urls.length,
+          active: routine.active,
+        })),
+      }),
     }));
 }
 
@@ -98,6 +128,16 @@ export const agentProjectSchema = z.strictObject({
       }),
     )
     .max(40),
+  routines: z
+    .array(
+      z.strictObject({
+        title: z.string().max(200),
+        sites: z.number().int().min(0).max(3),
+        active: z.boolean(),
+      }),
+    )
+    .max(10)
+    .optional(),
 });
 
 export const assistantQuestionSchema = z.strictObject({
