@@ -65,6 +65,8 @@ export async function startWorkspaceBackend(options?: {
     '202612200002_private_vault_chunks.sql',
     '202612200003_account_approvals.sql',
     '202612210001_approved_accounts_only.sql',
+    '202612220001_pomodoro_lengths.sql',
+    '202612220002_daily_reminders.sql',
   ])
     await db.exec(await readFile(`supabase/migrations/${name}`, 'utf8'));
   const pending = new Set<Promise<unknown>>();

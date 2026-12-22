@@ -87,6 +87,35 @@ export class PrivateVaultController {
   pending = 0;
   listeners = new Set<() => void>();
   constructor(readonly account: string) {}
+  /**
+   * Everything the account stores, for the "Your saved data" view: the
+   * decrypted tables (only in this browser, with unsent changes applied) and
+   * the encrypted form the server keeps.
+   */
+  async inspect() {
+    if (!this.key || !this.base || !this.snapshot)
+      throw new Error('Unlock encrypted content first.');
+    let state = this.base;
+    for (const command of this.journal.commands)
+      if (command.method !== 'GET')
+        state = (await this.run(command, state)).state;
+    const tables = structuredClone(state.tables);
+    // The inbox's private key is a secret, not content: never shown or exported.
+    tables._inbox_crypto = (tables._inbox_crypto ?? []).map((row) => ({
+      ...row,
+      ...('privateKey' in row && { privateKey: '(hidden)' }),
+    }));
+    return {
+      tables,
+      server: {
+        revision: this.snapshot.revision,
+        header: this.snapshot.header,
+        payload: this.snapshot.payload,
+        chunks: this.chunks?.ids.length ?? 0,
+        unsentChanges: this.pending,
+      },
+    };
+  }
   private changed() {
     // Reads are queued too, but only edits are "changes waiting to sync".
     this.pending = this.journal.commands.filter(
@@ -617,6 +646,8 @@ export class PrivateVaultController {
     }
     if (path === '/api/devices' || path === '/api/integration/connections')
       return this.infrastructure(path, method, body);
+    // Reminder time only, no content: kept readable on the server.
+    if (path === '/api/reminders') return this.request(path, method, body);
     const job = async () => {
       if (this.destroyed || !this.key || !this.base || !this.snapshot)
         throw new Error('Unlock encrypted content first');

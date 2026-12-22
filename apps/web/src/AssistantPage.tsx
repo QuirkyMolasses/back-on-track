@@ -24,6 +24,8 @@ import {
   runTurn,
   showConversation,
   updateConversation,
+  updateTurn,
+  type Turn,
   useConversation,
 } from './assistant-runs';
 import { usePrivateVault } from './PrivateVault';
@@ -54,6 +56,19 @@ import {
 } from '../../../packages/domain/src/web-links';
 import { courseFileTypes, extractCourseDocument } from './course-documents';
 import { Markdown } from './Markdown';
+import { ProjectProposalCard, QuestionCard } from './AssistantPlans';
+import {
+  answerQuestion,
+  questionsForAgent,
+  recordQuestions,
+  useQuestions,
+} from './assistant-questions';
+import {
+  projectFromProposal,
+  projectsForAgent,
+  type AssistantQuestion,
+  type ProjectProposal,
+} from '../../../packages/domain/src/agent-plans';
 import { AssistantDocumentCard } from './AssistantDocument';
 import {
   readAgentSettings,
@@ -73,7 +88,7 @@ import {
   agentScopeSchema,
   type AgentScope,
 } from '../../../packages/domain/src/agent';
-import type { Workspace } from '../../../packages/domain/src/index';
+import type { Project, Workspace } from '../../../packages/domain/src/index';
 import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
 import {
   ChatSidebar,
@@ -91,12 +106,17 @@ export function AssistantPage({
   t,
   confirm,
   workspace,
+  today,
+  onCreateProject,
 }: {
   account?: string;
   onSettings: () => void;
   t: T;
   confirm: Confirm;
   workspace: Pick<Workspace, 'projects' | 'courses'>;
+  today: string;
+  /** Adds a project to the workspace; false if it could not be saved. */
+  onCreateProject: (project: Project) => boolean;
 }) {
   const [selected, setSelected] = useState('personal');
   // Kept here so the dialog stays open when switching scope remounts the turn.
@@ -179,6 +199,9 @@ export function AssistantPage({
               t={t}
               onLock={onLock}
               confirm={confirm}
+              projects={workspace.projects ?? []}
+              today={today}
+              onCreateProject={onCreateProject}
             />
           </div>
         )}
@@ -213,7 +236,13 @@ function AssistantTurn({
   onLock,
   t,
   confirm,
+  projects,
+  today,
+  onCreateProject,
 }: {
+  projects: Project[];
+  today: string;
+  onCreateProject: (project: Project) => boolean;
   chatsOpen: boolean;
   onChatsOpen: () => void;
   scope: AgentScope;
@@ -229,6 +258,7 @@ function AssistantTurn({
   confirm: Confirm;
 }) {
   const memory = useAgentMemory(account, scope, encryptionKey);
+  const questions = useQuestions(usePrivateVault().controller);
   const sources = useAgentDocuments(account, scope, encryptionKey, confirm, t);
   const key = conversationKey(account, scope);
   const chat = useConversation(key);
@@ -464,7 +494,7 @@ function AssistantTurn({
       : [];
   }
 
-  function send(voice?: Blob | string) {
+  function send(voice?: Blob | string, known: AssistantQuestion[] = questions) {
     if (phase !== 'idle' || !ready) return;
     const typed = typeof voice === 'string' ? voice : text;
     if (!(voice instanceof Blob) && !typed.trim()) return;
@@ -476,6 +506,11 @@ function AssistantTurn({
     setError('');
     const recordTo = vault;
     const searchWeb = webSearch;
+    // What the assistant knows about plans, as of sending.
+    const askedOn = today;
+    const knownProjects = projects;
+    const earlierQuestions = known;
+    const chatId = chat.chatId;
     void runTurn(key, {
       question: voice instanceof Blob ? null : typed,
       recording: voice instanceof Blob ? voice : null,
@@ -545,6 +580,9 @@ function AssistantTurn({
             ...approvedAgentContext(selected, approved),
             ...(web.length && { web }),
             ...(links.length && { links }),
+            today: askedOn,
+            projects: projectsForAgent(knownProjects, askedOn),
+            questions: questionsForAgent(earlierQuestions),
           },
           signal,
           () => progress.phase('waiting'),
@@ -555,6 +593,17 @@ function AssistantTurn({
           answer: result.answer,
           proposals: result.proposals,
           ...(result.document && { document: result.document }),
+          ...(result.project && { project: result.project }),
+          // Questions are kept with their answers in the encrypted vault.
+          ...(result.questions.length &&
+            recordTo && {
+              questions: await recordQuestions(
+                recordTo,
+                scope,
+                chatId,
+                result.questions,
+              ),
+            }),
           sources: [
             ...[...new Set(selected.map(({ source }) => source))]
               .sort((a, b) => a - b)
@@ -569,6 +618,52 @@ function AssistantTurn({
         };
       },
     });
+  }
+
+  /** Changes a finished turn and saves the chat again. */
+  async function keepTurn(index: number, change: Partial<Turn['reply']>) {
+    const updated = updateTurn(key, index, change);
+    if (!vault) return;
+    try {
+      await vault.api(
+        '/api/assistant/chats',
+        'PUT',
+        chatRecord(scope, updated),
+      );
+      chatsChanged();
+    } catch (failure) {
+      setError(errorText(failure));
+    }
+  }
+
+  function createProject(index: number, proposal: ProjectProposal) {
+    const project = projectFromProposal(proposal, today);
+    if (!onCreateProject(project)) {
+      setError(t('projectInvalid'));
+      return;
+    }
+    void keepTurn(index, { project: proposal, projectStatus: 'created' });
+  }
+
+  /** Saves the answer to a follow-up question and continues the chat. */
+  async function reply(id: string, answer: string) {
+    const stored = questions.find((question) => question.id === id);
+    if (!vault || !stored) return;
+    let answered: AssistantQuestion;
+    try {
+      answered = await answerQuestion(vault, stored, answer);
+    } catch (failure) {
+      setError(errorText(failure));
+      return;
+    }
+    send(
+      t('assistantAnswerSent')
+        .replace('{question}', () => stored.question)
+        .replace('{answer}', () => answer)
+        .slice(0, ASSISTANT_TEXT_LIMIT),
+      // The list updates a moment later; send the answer already.
+      questions.map((question) => (question.id === id ? answered : question)),
+    );
   }
 
   async function speak(index: number) {
@@ -699,6 +794,29 @@ function AssistantTurn({
                       t={t}
                     />
                   )}
+                  {turn.reply.project && (
+                    <ProjectProposalCard
+                      proposal={turn.reply.project}
+                      status={turn.reply.projectStatus}
+                      today={today}
+                      disabled={busy}
+                      onCreate={(proposal) => createProject(index, proposal)}
+                      onDismiss={() =>
+                        void keepTurn(index, { projectStatus: 'dismissed' })
+                      }
+                      t={t}
+                    />
+                  )}
+                  {turn.reply.questions?.map((question) => (
+                    <QuestionCard
+                      key={question.id}
+                      text={question.text}
+                      stored={questions.find(({ id }) => id === question.id)}
+                      disabled={busy}
+                      onAnswer={(answer) => void reply(question.id, answer)}
+                      t={t}
+                    />
+                  ))}
                   {turn.reply.sources.filter(isWebNote).map((note) => (
                     <p key={note} className="assistant-web-note">
                       {note}
@@ -1209,6 +1327,7 @@ function AssistantInfo({ t }: { t: T }) {
     'assistantInfoWeb',
     'assistantInfoModel',
     'assistantInfoAnswer',
+    'assistantInfoPlans',
   ] as const;
   return (
     <div className="assistant-info">

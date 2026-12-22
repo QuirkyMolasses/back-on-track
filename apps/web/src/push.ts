@@ -23,7 +23,11 @@ export async function apiRequest(
   if (
     !privateSession &&
     method !== 'GET' &&
-    !['/api/devices', '/api/integration/connections'].includes(path)
+    ![
+      '/api/devices',
+      '/api/integration/connections',
+      '/api/reminders',
+    ].includes(path)
   ) {
     const mode = z
       .object({

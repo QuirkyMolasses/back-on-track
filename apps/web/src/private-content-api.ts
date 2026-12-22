@@ -32,6 +32,7 @@ import {
   assistantChatSchema,
   keepChats,
 } from '../../../packages/domain/src/assistant-chats';
+import { assistantQuestionSchema } from '../../../packages/domain/src/agent-plans';
 import { PrivateContentDatabase } from './private-content-db';
 
 export async function privateContentApi(
@@ -388,6 +389,39 @@ export async function privateContentApi(
       owner,
       url.searchParams.get('courseSourceId') ?? '',
     );
+  // Follow-up questions of the assistant and the user's answers; only in
+  // the encrypted vault, newest first, at most 500.
+  if (route === '/api/assistant/questions') {
+    const questions = database.rows('assistant_questions');
+    const valid = () =>
+      questions.flatMap((row) => {
+        const question = assistantQuestionSchema.safeParse(row);
+        return question.success ? [question.data] : [];
+      });
+    if (method === 'GET')
+      return {
+        questions: valid().sort((a, b) => b.askedAt.localeCompare(a.askedAt)),
+      };
+    if (method === 'PUT') {
+      const incoming = z
+        .array(assistantQuestionSchema)
+        .min(1)
+        .max(10)
+        .parse(body);
+      const ids = new Set(incoming.map(({ id }) => id));
+      const kept = [...incoming, ...valid().filter(({ id }) => !ids.has(id))]
+        .sort((a, b) => b.askedAt.localeCompare(a.askedAt))
+        .slice(0, 500);
+      questions.splice(0, questions.length, ...kept);
+      return { ok: true };
+    }
+    if (method === 'DELETE') {
+      const { id } = z.object({ id: z.string().uuid() }).strict().parse(body);
+      const index = questions.findIndex((row) => row.id === id);
+      if (index >= 0) questions.splice(index, 1);
+      return { ok: true };
+    }
+  }
   // Recorded assistant chats exist only inside the encrypted vault.
   if (route === '/api/assistant/chats') {
     const chats = database.rows('assistant_chats');

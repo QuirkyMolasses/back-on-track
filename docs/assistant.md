@@ -63,6 +63,18 @@ The answer service must support the HTTPS `chat/completions` interface with syst
 
 Store production settings in the Worker environment. Keep service URLs, credentials and model selection out of the web client. [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
+## Projects, follow-up questions and the daily check-in
+
+**Project offers.** When a question is about a new undertaking (an application, a thesis, a move…), the agent may return a project next to its answer: a name, start and deadline, and deliverables with due dates. It appears as a card under the answer, where every field can be changed and deliverables added or removed; **Create project** adds it to Projects, **Dismiss** drops it. Nothing is created without that click. The agent receives today's date and the ongoing projects (names, dates, deliverables and whether they are done; no ids), so it can plan around them and does not offer a project that exists.
+
+**Follow-up questions.** When it lacks something that matters for a good answer, the agent may ask up to three questions. Each appears as a card with an answer field; the answer is saved and sent on as the next message. Questions and answers are stored in the encrypted vault (`assistant_questions`) and the latest 30 are sent with later questions, so the agent does not ask the same thing twice.
+
+**Due dates.** Deliverables have an optional due date (Projects → edit a deliverable); overdue open ones are shown in red.
+
+**Daily check-in.** The overview shows **Today's check-in**: open deliverables that are overdue or due within a week and project deadlines within two weeks, plus the number of unanswered questions. It is computed in the browser from the decrypted projects. When notifications are allowed, opening the app shows the summary once a day as a notification on that device. Under **Notifications → Daily check-in** a daily push can be set for a time of day: the server stores only on/off, the time and the time zone, and the push only says that the check-in is ready, because the server cannot read the encrypted projects.
+
+**Your saved data.** Settings → **Your saved data** shows every table of the encrypted vault as JSON, decrypted in the browser, plus the encrypted record the server keeps (with the ciphertext shortened), and downloads the tables as JSON. The inbox private key is shown as `(hidden)`. It also lists what the server can read: account and approval, push devices, extension connections, notification settings and the check-in time.
+
 ## Where information is stored
 
 IndexedDB stores documents, memory revisions, preprompt and outgoing payloads encrypted on this device; recorded chats are in the encrypted account vault. The browser commits each outbound payload before decrypting it in memory for the HTTPS request. Storage failures block sending. The Worker forwards selected content over HTTPS. The configured AI service processes that content in readable form and applies its own retention policy. The agent requests that the service disable answer storage.

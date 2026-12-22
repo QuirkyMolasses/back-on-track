@@ -38,7 +38,7 @@ import { CourseLearn } from './CourseLearn';
 import './projects.css';
 
 type ProjectEditor = Pick<Project, 'name' | 'dates'>;
-type DeliverableEditor = Pick<Deliverable, 'title' | 'weight'>;
+type DeliverableEditor = Pick<Deliverable, 'title' | 'weight' | 'due'>;
 type Dialog =
   | { type: 'project'; projectId?: string }
   | {
@@ -298,6 +298,21 @@ export function ProjectsPage({
                       />
                       <span>{d.title}</span>
                     </label>
+                    {d.due && (
+                      <span
+                        className={`project-due${
+                          d.completedOn === null && d.due < today
+                            ? ' overdue'
+                            : ''
+                        }`}
+                      >
+                        {t('deliverableDue')}{' '}
+                        {new Date(`${d.due}T12:00:00`).toLocaleDateString(
+                          locale,
+                          { day: 'numeric', month: 'short' },
+                        )}
+                      </span>
+                    )}
                     <span className="project-weight">
                       {t('weight')}{' '}
                       {d.weight.toLocaleString(locale, {
@@ -382,7 +397,13 @@ export function ProjectsPage({
             close={close}
             submit={(details) => {
               const saved = deliverable
-                ? updateDeliverable(project, { ...deliverable, ...details })
+                ? updateDeliverable(project, {
+                    // A cleared due date is removed, not kept.
+                    ...Object.fromEntries(
+                      Object.entries(deliverable).filter(([k]) => k !== 'due'),
+                    ),
+                    ...details,
+                  } as Deliverable)
                 : updateProject({
                     ...project,
                     deliverables: [
@@ -578,11 +599,13 @@ function DeliverableForm({
       <form
         onSubmit={(event) => {
           const data = formData(event);
+          const due = str(data, 'due');
           const result = deliverableSchema
-            .pick({ title: true, weight: true })
+            .pick({ title: true, weight: true, due: true })
             .safeParse({
               title: str(data, 'title'),
               weight: Number(str(data, 'weight')),
+              ...(due && { due }),
             });
           setError(!result.success);
           if (result.success) submit(result.data);
@@ -609,6 +632,9 @@ function DeliverableForm({
           />
         </Field>
         <p id="project-weight-hint">{t('deliverableWeightHint')}</p>
+        <Field label={t('deliverableDue')}>
+          <input name="due" type="date" defaultValue={deliverable?.due} />
+        </Field>
         {error && (
           <p className="alert error" role="alert">
             {t('deliverableInvalid')}

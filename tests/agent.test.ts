@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { AGENT_DOCUMENT_NOTE } from '../packages/domain/src/agent-document';
+import { AGENT_PLANNING_NOTE } from '../packages/domain/src/agent-plans';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   approvedAgentMemory,
@@ -307,6 +308,7 @@ it('includes the same approved project memory when switching HTTPS providers', a
           content: JSON.stringify({
             instructions: body.instructions,
             output: AGENT_DOCUMENT_NOTE,
+            planning: AGENT_PLANNING_NOTE,
             task: body.task,
             reference: body.context,
           }),
@@ -387,6 +389,7 @@ it('marks web pages as untrusted when they reach the model', async () => {
     instructions: '',
     web: AGENT_WEB_NOTE,
     output: AGENT_DOCUMENT_NOTE,
+    planning: AGENT_PLANNING_NOTE,
     task: 'What are eigenvalues?',
     reference: body.context,
   });

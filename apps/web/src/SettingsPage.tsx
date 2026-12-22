@@ -4,6 +4,7 @@ import type { Workspace } from '../../../packages/domain/src/index';
 import { cloud } from './persistence';
 import { IntegrationPanel } from './IntegrationPanel';
 import { ExtensionPairing } from './ExtensionPairing';
+import { SavedData } from './SavedData';
 import { RecoveryPanel } from './RecoveryPanel';
 import { PrivateVaultSettings } from './PrivateVault';
 import {
@@ -144,6 +145,7 @@ export function SettingsPage({
         />
       )}
       <RecoveryPanel workspace={workspace} update={update} confirm={confirm} />
+      <SavedData t={t} />
     </>
   );
 }

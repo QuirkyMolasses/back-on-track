@@ -195,6 +195,8 @@ export async function runAgent(
     answer: result.answer,
     proposals: projectProposals(result.proposals, context.project.memory),
     document: result.document,
+    project: result.project,
+    questions: result.questions ?? [],
   };
 }
 
@@ -222,6 +224,8 @@ async function readAgentStream(
           answer: event.answer,
           proposals: event.proposals,
           document: event.document,
+          project: event.project,
+          questions: event.questions,
         };
       text = event.type === 'text' ? text + event.text : event.text;
       onText?.(text);

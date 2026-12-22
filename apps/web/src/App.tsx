@@ -30,6 +30,7 @@ import { translator } from './i18n';
 import { CourseDetail } from './CourseDetail';
 import { Overview } from './Overview';
 import { ProjectsPage } from './ProjectsPage';
+import { DailyReminderSettings } from './DailyReminderSettings';
 import { StatisticsPage, StatisticsToggle } from './StatisticsPage';
 import { FitnessPage } from './FitnessPage';
 import { useFitness } from './useFitness';
@@ -576,17 +577,27 @@ function WorkspaceApp({
                   t={t}
                 />
               ) : page === 'notifications' ? (
-                <IntegrationPanel
-                  workspace={workspace}
-                  section="notifications"
-                  onRefresh={() => void sync.refresh()}
-                />
+                <>
+                  {user && <DailyReminderSettings t={t} />}
+                  <IntegrationPanel
+                    workspace={workspace}
+                    section="notifications"
+                    onRefresh={() => void sync.refresh()}
+                  />
+                </>
               ) : page === 'pomodoro' ? (
                 <PomodoroPage t={t} />
               ) : page === 'assistant' ? (
                 <AssistantPage
                   account={user?.id}
                   workspace={workspace}
+                  today={today}
+                  onCreateProject={(project) =>
+                    update({
+                      ...workspace,
+                      projects: [...(workspace.projects ?? []), project],
+                    })
+                  }
                   onSettings={() => navigate('settings')}
                   t={t}
                   confirm={confirm}

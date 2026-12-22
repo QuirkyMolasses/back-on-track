@@ -12,6 +12,7 @@ import {
   useBufferScenario,
   scenarioBuffer,
 } from './BufferComparison';
+import { DailyAgenda } from './DailyAgenda';
 import { useWorkspaceSnapshot } from './useWorkspace';
 import type { T } from './ui';
 import { OverviewHabits } from './OverviewHabits';
@@ -69,6 +70,12 @@ export function Overview({
           {t('newCourse')}
         </button>
       </div>
+      <DailyAgenda
+        projects={workspace.projects ?? []}
+        today={today}
+        locale={workspace.preferences.locale}
+        t={t}
+      />
       {habits && (
         <OverviewHabits
           snapshot={habits.snapshot}

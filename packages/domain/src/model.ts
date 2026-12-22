@@ -168,6 +168,8 @@ export const deliverableSchema = z
     title,
     weight: projectWeightSchema,
     completedOn: dateSchema.nullable(),
+    /** When this deliverable should be done; optional. */
+    due: dateSchema.optional(),
   })
   .strict();
 const projectDatesSchema = z

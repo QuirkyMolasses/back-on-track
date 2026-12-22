@@ -1,5 +1,10 @@
 // Push devices, notification events and ILIAS feeds.
 import { z } from 'zod';
+import {
+  readReminder,
+  reminderSettingsSchema,
+  saveReminder,
+} from '../reminders';
 import { pushSubscriptionSchema } from '../../../../packages/domain/src/index';
 import { validFeedUrl } from '../../../../packages/ilias/src/feed';
 import { digest, seal } from '../../../../packages/push/src/index';
@@ -21,6 +26,17 @@ const idBody = z.object({ id: uuid }).strict();
 
 /** Push devices: allowed even for encrypted accounts. */
 export const deviceRoutes: Routes<VaultContext> = {
+  '/api/reminders': {
+    GET: webOnly(async ({ db, userId }) =>
+      Response.json(await readReminder(db, userId)),
+    ),
+    PUT: webOnly(async ({ db, userId, request }) => {
+      const settings = reminderSettingsSchema.parse(await jsonBody(request));
+      await saveReminder(db, userId, settings);
+      return Response.json(settings);
+    }),
+  },
+
   '/api/devices': {
     POST: webOnly(async ({ db, userId, env, request, encryptedAccount }) => {
       if (!pushConfigured(env))

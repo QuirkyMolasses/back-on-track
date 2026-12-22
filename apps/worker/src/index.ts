@@ -37,6 +37,7 @@ import {
 } from './http';
 import { vaultRecord } from './private-vault';
 import { assistantRoutes } from './routes/assistant';
+import { dispatchDailyReminders } from './reminders';
 import { contentRoutes } from './routes/content';
 import { connectionRoutes, integrationRoutes } from './routes/integration';
 import { deviceRoutes, notificationRoutes } from './routes/notifications';
@@ -242,6 +243,12 @@ export default {
       (async () => {
         await pollFeeds(env);
         await dispatchPush(env);
+        await dispatchDailyReminders(env, adminClient(env)).catch((error) =>
+          console.warn(
+            'Daily reminders failed:',
+            error instanceof Error ? error.message : 'unknown',
+          ),
+        );
       })(),
     );
   },

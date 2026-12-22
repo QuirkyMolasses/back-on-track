@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { agentScopeSchema } from './agent';
 import { agentDocumentSchema } from './agent-document';
+import { AGENT_PLANS, projectProposalSchema } from './agent-plans';
 
 /** Stored chat history is kept under this serialized size (oldest go first). */
 export const ASSISTANT_CHAT_BUDGET = 3_000_000;
@@ -17,6 +18,19 @@ export const assistantChatTurnSchema = z
     sources: z.array(z.string().max(1_000)).max(100),
     at: z.string().datetime(),
     document: agentDocumentSchema.optional(),
+    /** A project the assistant offered, and what the user did with it. */
+    project: projectProposalSchema.optional(),
+    projectStatus: z.enum(['created', 'dismissed']).optional(),
+    /** Follow-up questions asked with this answer (answers are kept apart). */
+    questions: z
+      .array(
+        z.strictObject({
+          id: z.uuid(),
+          text: z.string().min(1).max(AGENT_PLANS.questionChars),
+        }),
+      )
+      .max(AGENT_PLANS.questions)
+      .optional(),
   })
   .strict();
 export type AssistantChatTurn = z.infer<typeof assistantChatTurnSchema>;

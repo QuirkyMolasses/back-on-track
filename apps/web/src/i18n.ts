@@ -45,6 +45,50 @@ export const de = {
   projectStart: 'Startdatum',
   projectDeadline: 'Deadline',
   projectNoDeadline: 'Ohne Deadline',
+  deliverableDue: 'Fällig am',
+  savedDataTitle: 'Deine gespeicherten Daten',
+  savedDataHint:
+    'Alles, was dein Konto speichert, genau in der gespeicherten Form: zuerst entschlüsselt (nur hier im Browser), dann so, wie der Server es aufbewahrt.',
+  savedDataShow: 'Daten anzeigen',
+  savedDataReload: 'Neu laden',
+  savedDataDownload: 'Als JSON herunterladen',
+  savedDataDecrypted: 'Entschlüsselt in diesem Browser',
+  savedDataRows: '{count} Einträge',
+  savedDataServer: 'So liegt es auf dem Server',
+  savedDataServerHint:
+    'Der Server bewahrt nur einen verschlüsselten Datensatz auf (AES-GCM, Schlüssel aus deinem Passwort). Ohne dein Passwort ist er nicht lesbar.',
+  savedDataServerRecord:
+    'Verschlüsselter Datensatz · Version {revision} · {chunks} Blöcke',
+  savedDataReadable:
+    'Lesbar auf dem Server sind nur: Konto und Freigabe, Push-Geräte, Erweiterungs-Verbindungen, Mitteilungs-Einstellungen und die Uhrzeit des täglichen Check-ins. Dokumente, Erinnerungen und der Assistenten-Vorprompt liegen verschlüsselt nur auf diesem Gerät (siehe Assistent-Einstellungen).',
+  reminderTitle: 'Täglicher Check-in',
+  reminderHint:
+    'Eine tägliche Mitteilung zur gewählten Uhrzeit, dass dein Check-in bereit ist. Die Deadlines selbst siehst du in der App unter „Heute im Blick“; der Server kennt nur Uhrzeit und Zeitzone, nie deine Projekte. Braucht Push-Mitteilungen auf mindestens einem Gerät (unten).',
+  reminderEnabled: 'Täglich erinnern',
+  reminderTime: 'Uhrzeit',
+  reminderSaved: 'Gespeichert.',
+  agendaTitle: 'Heute im Blick',
+  agendaOverdue: 'seit {days} T. überfällig',
+  agendaToday: 'heute',
+  agendaTomorrow: 'morgen',
+  agendaDeadline: 'Deadline: {project}',
+  agendaQuestions: '{count} offene Rückfragen',
+  agendaSummaryOverdue: '{count} überfällig',
+  agendaSummarySoon: '{count} bald fällig',
+  assistantProjectOffer: 'Vorgeschlagenes Projekt',
+  assistantProjectCreated: 'Angelegt',
+  assistantProjectDismissed: 'Verworfen',
+  assistantProjectCreate: 'Projekt anlegen',
+  assistantProjectDismiss: 'Verwerfen',
+  assistantProjectAddDeliverable: 'Ergebnis hinzufügen',
+  assistantProjectRemoveDeliverable: 'Ergebnis entfernen',
+  assistantProjectCreatedNote:
+    'Projekt „{name}“ angelegt. Du findest es unter Projekte.',
+  assistantQuestion: 'Rückfrage des Assistenten',
+  assistantAnswerQuestion: 'Antworten',
+  assistantAnswerPlaceholder: 'Deine Antwort …',
+  assistantAnswerSent: 'Antwort auf „{question}“: {answer}',
+  assistantOpenQuestions: 'Offene Rückfragen',
   projectEmpty: 'Noch keine Projekte',
   projectInvalid:
     'Gib einen Projektnamen und gültige Projektdaten ein. Die Deadline muss am oder nach dem Startdatum liegen.',
@@ -452,6 +496,8 @@ export const de = {
     'Frage, Erinnerungen, Dokumentstellen und Webseiten gehen an ein Sprachmodell. Es liest alles und schreibt die Antwort.',
   assistantInfoAnswer:
     'Die Antwort erscheint, während sie entsteht, mit ihren Quellen darunter. Bittest du um ein Dokument (Zusammenfassung, Plan, Brief …), schreibt der Assistent es als Markdown: Du kannst es als .md herunterladen, kopieren, drucken bzw. als PDF speichern oder zu deinen Dokumenten hinzufügen. Du kannst die Seite verlassen und bekommst eine Benachrichtigung, wenn sie fertig ist. Findet das Modell etwas Merkenswertes, schlägt es eine Erinnerung vor, die du speichern oder ignorieren kannst.',
+  assistantInfoPlans:
+    'Für ein neues Vorhaben kann der Assistent ein Projekt mit Teilschritten und Fälligkeiten vorschlagen; du bearbeitest es und legst es mit einem Klick an. Fehlt ihm etwas Wichtiges, stellt er Rückfragen, die gespeichert werden und die er bei späteren Fragen kennt. Laufende Projekte erscheinen täglich unter „Heute im Blick“ auf der Übersicht; die tägliche Mitteilung stellst du unter Mitteilungen ein.',
   assistantInfoPrivacy:
     'Chats, Erinnerungen und Einstellungen werden mit deinem Passwort verschlüsselt gespeichert. Der Server reicht jede Frage nur an das Sprachmodell weiter und behält nichts davon.',
   assistantSending: 'Anfrage wird verschlüsselt …',
@@ -752,6 +798,50 @@ const en: Record<MessageKey, string> = {
   projectStart: 'Start date',
   projectDeadline: 'Deadline',
   projectNoDeadline: 'No deadline',
+  deliverableDue: 'Due on',
+  savedDataTitle: 'Your saved data',
+  savedDataHint:
+    'Everything your account stores, exactly in the form it is saved: first decrypted (only here in the browser), then as the server keeps it.',
+  savedDataShow: 'Show data',
+  savedDataReload: 'Reload',
+  savedDataDownload: 'Download as JSON',
+  savedDataDecrypted: 'Decrypted in this browser',
+  savedDataRows: '{count} entries',
+  savedDataServer: 'As the server stores it',
+  savedDataServerHint:
+    'The server keeps only one encrypted record (AES-GCM, key derived from your password). Without your password it cannot be read.',
+  savedDataServerRecord:
+    'Encrypted record · version {revision} · {chunks} blocks',
+  savedDataReadable:
+    'Readable on the server are only: account and approval, push devices, extension connections, notification settings and the daily check-in time. Documents, memories and the assistant preprompt are stored encrypted on this device only (see Assistant settings).',
+  reminderTitle: 'Daily check-in',
+  reminderHint:
+    'A daily notification at the chosen time saying your check-in is ready. The deadlines themselves appear in the app under “Today’s check-in”; the server knows only the time and time zone, never your projects. Needs push notifications on at least one device (below).',
+  reminderEnabled: 'Remind me daily',
+  reminderTime: 'Time',
+  reminderSaved: 'Saved.',
+  agendaTitle: 'Today’s check-in',
+  agendaOverdue: '{days} d overdue',
+  agendaToday: 'today',
+  agendaTomorrow: 'tomorrow',
+  agendaDeadline: 'Deadline: {project}',
+  agendaQuestions: '{count} open questions',
+  agendaSummaryOverdue: '{count} overdue',
+  agendaSummarySoon: '{count} due soon',
+  assistantProjectOffer: 'Suggested project',
+  assistantProjectCreated: 'Created',
+  assistantProjectDismissed: 'Dismissed',
+  assistantProjectCreate: 'Create project',
+  assistantProjectDismiss: 'Dismiss',
+  assistantProjectAddDeliverable: 'Add deliverable',
+  assistantProjectRemoveDeliverable: 'Remove deliverable',
+  assistantProjectCreatedNote:
+    'Project “{name}” created. You find it under Projects.',
+  assistantQuestion: 'Follow-up question from the assistant',
+  assistantAnswerQuestion: 'Answer',
+  assistantAnswerPlaceholder: 'Your answer…',
+  assistantAnswerSent: 'Answer to “{question}”: {answer}',
+  assistantOpenQuestions: 'Open questions',
   projectEmpty: 'No projects yet',
   projectInvalid:
     'Enter a project name and valid dates. The deadline must be on or after the start date.',
@@ -1151,6 +1241,8 @@ const en: Record<MessageKey, string> = {
     'The question, memories, document parts and web pages go to a language model. It reads everything and writes the answer.',
   assistantInfoAnswer:
     'The answer appears as it is written, with its sources below. If you ask for a document (summary, plan, letter…), the assistant writes it in Markdown: download it as .md, copy it, print it or save it as PDF, or add it to your documents. You can leave the page and get a notification when it is ready. If the model notices something worth keeping, it suggests a memory that you can save or ignore.',
+  assistantInfoPlans:
+    'For a new undertaking the assistant can suggest a project with deliverables and due dates; you edit it and create it with one click. If something important is missing it asks follow-up questions, which are stored and which it knows in later questions. Ongoing projects appear daily under “Today’s check-in” on the overview; set the daily notification under Notifications.',
   assistantInfoPrivacy:
     'Chats, memories and settings are stored encrypted with your password. The server only passes each question on to the language model and keeps none of it.',
   assistantSending: 'Encrypting the request…',

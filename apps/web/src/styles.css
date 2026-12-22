@@ -2970,3 +2970,95 @@ dialog > p {
 .pomodoro-lengths .field {
   width: 160px;
 }
+
+.project-due {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.project-due.overdue {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.daily-agenda h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.daily-agenda ul {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.daily-agenda li {
+  display: grid;
+  grid-template-columns: 9.5em 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+.daily-agenda-when {
+  color: var(--muted);
+  font-size: 13px;
+}
+.daily-agenda li.overdue .daily-agenda-when {
+  color: var(--red);
+  font-weight: 600;
+}
+.daily-agenda small {
+  color: var(--muted);
+}
+.daily-agenda-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.daily-agenda-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.daily-reminder h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.daily-reminder-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 20px;
+}
+.daily-reminder-fields .field {
+  width: 140px;
+}
+
+.saved-data h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.saved-data-tables {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.saved-data summary {
+  cursor: pointer;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+}
+.saved-data-json {
+  max-height: 420px;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-size: 12px;
+  background: var(--hover);
+  border-radius: 8px;
+}

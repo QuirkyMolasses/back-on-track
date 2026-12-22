@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import type { AgentMemoryProposal } from '../../../packages/domain/src/agent';
 import type { AgentDocument } from '../../../packages/domain/src/agent-document';
+import type { ProjectProposal } from '../../../packages/domain/src/agent-plans';
 import {
   chatTitle,
   type AssistantChat,
@@ -20,6 +21,11 @@ export type Turn = {
     sources: string[];
     /** A document the assistant wrote with this answer. */
     document?: AgentDocument;
+    /** A project the assistant offered, and what the user did with it. */
+    project?: ProjectProposal;
+    projectStatus?: 'created' | 'dismissed';
+    /** Follow-up questions asked with this answer. */
+    questions?: { id: string; text: string }[];
   };
 };
 export type RunPhase =
@@ -113,6 +119,9 @@ export function openChat(key: string, chat: AssistantChat) {
         audio: null,
         sources: turn.sources,
         ...(turn.document && { document: turn.document }),
+        ...(turn.project && { project: turn.project }),
+        ...(turn.projectStatus && { projectStatus: turn.projectStatus }),
+        ...(turn.questions && { questions: turn.questions }),
       },
     })),
   });
@@ -136,6 +145,13 @@ export function chatRecord(
       sources: turn.reply.sources,
       at: turn.at,
       ...(turn.reply.document && { document: turn.reply.document }),
+      ...(turn.reply.project && { project: turn.reply.project }),
+      ...(turn.reply.projectStatus && {
+        projectStatus: turn.reply.projectStatus,
+      }),
+      ...(turn.reply.questions?.length && {
+        questions: turn.reply.questions,
+      }),
     })),
   };
 }
@@ -150,6 +166,8 @@ export type RunResult = {
   sources: string[];
   proposals: AgentMemoryProposal[];
   document?: AgentDocument;
+  project?: ProjectProposal;
+  questions?: { id: string; text: string }[];
 };
 
 /**
@@ -202,6 +220,8 @@ export async function runTurn(
             audio: null,
             sources: result.sources,
             ...(result.document && { document: result.document }),
+            ...(result.project && { project: result.project }),
+            ...(result.questions?.length && { questions: result.questions }),
           },
         },
       ],
@@ -310,4 +330,20 @@ async function systemNotification(ok: boolean) {
   } catch {
     // Notifications are a convenience; the in-app notice remains.
   }
+}
+
+/** Changes one finished turn, e.g. after the user created its project. */
+export function updateTurn(
+  key: string,
+  index: number,
+  change: Partial<Turn['reply']>,
+) {
+  updateConversation(key, (current) => ({
+    turns: current.turns.map((turn, number) =>
+      number === index
+        ? { ...turn, reply: { ...turn.reply, ...change } }
+        : turn,
+    ),
+  }));
+  return conversation(key);
 }
