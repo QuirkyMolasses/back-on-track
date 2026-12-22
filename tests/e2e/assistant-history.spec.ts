@@ -68,16 +68,27 @@ test('an encrypted account keeps answered chats in its history', async ({
       page.getByText(/^Answered without web search: it needs/),
     ).toBeVisible();
 
-    await page.getByRole('button', { name: 'Chat history' }).click();
-    const history = page.getByRole('dialog');
-    await expect(history.getByText('What are eigenvalues?')).toBeVisible();
+    // Recorded chats are listed in the panel beside the conversation.
+    const chats = page.getByRole('navigation', { name: 'Earlier chats' });
+    await expect(chats.getByText('What are eigenvalues?')).toBeVisible();
+    await expect(chats.getByText(/^Personal ·/)).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('chats-open.png') });
 
-    // After a reload the chat is still listed.
+    // The panel closes and opens again, and remembers it after a reload.
+    await chats.getByRole('button', { name: 'Hide chats' }).click();
+    await expect(chats).toHaveCount(0);
     await page.reload();
-    await page.getByRole('button', { name: 'Chat history' }).click();
-    await expect(
-      page.getByRole('dialog').getByText('What are eigenvalues?'),
-    ).toBeVisible({ timeout: 15000 });
+    await expect(page.getByLabel('Your question')).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(chats).toHaveCount(0);
+    await page.getByRole('button', { name: 'Show chats' }).click();
+
+    // A new chat empties the conversation; the saved one opens again.
+    await chats.getByRole('button', { name: 'New chat' }).click();
+    await expect(page.getByText('Eigenvalues are scalars.')).toHaveCount(0);
+    await chats.getByText('What are eigenvalues?').click();
+    await expect(page.getByText('Eigenvalues are scalars.')).toBeVisible();
   } finally {
     await backend.close();
   }

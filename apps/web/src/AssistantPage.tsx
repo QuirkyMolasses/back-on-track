@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUp,
   Globe,
-  History,
+  PanelLeftOpen,
   Info,
   Lock,
   Mic,
@@ -10,21 +10,15 @@ import {
   Settings2,
   Square,
   SquarePen,
-  Trash2,
   Volume2,
 } from 'lucide-react';
 import { z } from 'zod';
-import {
-  assistantChatSchema,
-  type AssistantChat,
-} from '../../../packages/domain/src/assistant-chats';
 import {
   askNotificationPermission,
   chatRecord,
   closeConversations,
   conversationKey,
   newChat,
-  openChat,
   runTurn,
   showConversation,
   updateConversation,
@@ -70,6 +64,12 @@ import {
 } from '../../../packages/domain/src/agent';
 import type { Workspace } from '../../../packages/domain/src/index';
 import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
+import {
+  ChatSidebar,
+  chatListOpenByDefault,
+  chatsChanged,
+  rememberChatList,
+} from './ChatSidebar';
 import { approvedAgentContext, contextForQuestion } from './course-context';
 import './course-learn.css';
 import './assistant.css';
@@ -90,6 +90,11 @@ export function AssistantPage({
   const [selected, setSelected] = useState('personal');
   // Kept here so the dialog stays open when switching scope remounts the turn.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [chatsOpen, setChatsOpen] = useState(chatListOpenByDefault);
+  const showChats = (open: boolean) => {
+    rememberChatList(open);
+    setChatsOpen(open);
+  };
   const projects = (workspace.projects ?? []).map(({ id, name }) => ({
     scope: `project:${id}`,
     name,
@@ -129,20 +134,42 @@ export function AssistantPage({
     <div className="assistant-page">
       <AssistantAccess account={account} onSettings={onSettings} t={t}>
         {(id, encryptionKey, onLock) => (
-          <AssistantTurn
-            key={scope}
-            scope={scope}
-            scopeName={active?.name ?? t('agentPersonal')}
-            scopeOptions={scopeOptions}
-            onScope={setSelected}
-            settingsOpen={settingsOpen}
-            onSettingsOpen={setSettingsOpen}
-            account={id}
-            encryptionKey={encryptionKey}
-            t={t}
-            onLock={onLock}
-            confirm={confirm}
-          />
+          <div className={`assistant-layout${chatsOpen ? ' chats-open' : ''}`}>
+            {chatsOpen && (
+              <ChatSidebar
+                account={id}
+                scope={scope}
+                scopeNames={
+                  new Map(
+                    [...projects, ...courses].map(({ scope, name }) => [
+                      scope,
+                      name,
+                    ]),
+                  )
+                }
+                onScope={setSelected}
+                onClose={() => showChats(false)}
+                t={t}
+                confirm={confirm}
+              />
+            )}
+            <AssistantTurn
+              key={scope}
+              chatsOpen={chatsOpen}
+              onChatsOpen={() => showChats(true)}
+              scope={scope}
+              scopeName={active?.name ?? t('agentPersonal')}
+              scopeOptions={scopeOptions}
+              onScope={setSelected}
+              settingsOpen={settingsOpen}
+              onSettingsOpen={setSettingsOpen}
+              account={id}
+              encryptionKey={encryptionKey}
+              t={t}
+              onLock={onLock}
+              confirm={confirm}
+            />
+          </div>
         )}
       </AssistantAccess>
     </div>
@@ -161,6 +188,8 @@ const phaseStatus = {
 } as const;
 
 function AssistantTurn({
+  chatsOpen,
+  onChatsOpen,
   scope,
   scopeName,
   scopeOptions,
@@ -173,6 +202,8 @@ function AssistantTurn({
   t,
   confirm,
 }: {
+  chatsOpen: boolean;
+  onChatsOpen: () => void;
   scope: AgentScope;
   scopeName: string;
   scopeOptions: ReactNode;
@@ -193,7 +224,6 @@ function AssistantTurn({
   const vault = usePrivateVault().controller;
   const [webSearch, setWebSearch] = useState(webSearchPreferred);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
   // Answers finishing in this conversation need no notice while it is shown.
   useEffect(() => {
     showConversation(key);
@@ -366,6 +396,7 @@ function AssistantTurn({
           'PUT',
           chatRecord(scope, current),
         );
+        chatsChanged();
       },
       work: async (signal, progress) => {
         let question = typed;
@@ -473,6 +504,17 @@ function AssistantTurn({
     <>
       <div className={`assistant-chat${turns.length ? '' : ' empty'}`}>
         <header className="course-learn-topbar">
+          {!chatsOpen && (
+            <button
+              type="button"
+              className="course-learn-icon"
+              onClick={onChatsOpen}
+              aria-label={t('assistantChatsShow')}
+              title={t('assistantChatsShow')}
+            >
+              <PanelLeftOpen size={17} />
+            </button>
+          )}
           <h1 className="assistant-title">
             {t('assistant')}
             <span>{scopeName}</span>
@@ -500,15 +542,6 @@ function AssistantTurn({
             title={t('assistantInfoOpen')}
           >
             <Info size={17} />
-          </button>
-          <button
-            type="button"
-            className="course-learn-icon"
-            onClick={() => setHistoryOpen(true)}
-            aria-label={t('assistantHistoryOpen')}
-            title={t('assistantHistoryOpen')}
-          >
-            <History size={17} />
           </button>
           <button
             type="button"
@@ -779,28 +812,6 @@ function AssistantTurn({
           <AssistantInfo t={t} />
         </Modal>
       )}
-      {historyOpen && (
-        <Modal
-          title={t('assistantHistoryTitle')}
-          onClose={() => setHistoryOpen(false)}
-        >
-          <ChatHistory
-            scope={scope}
-            openId={chat.chatId}
-            busy={busy}
-            t={t}
-            confirm={confirm}
-            onOpen={(stored) => {
-              openChat(key, stored);
-              setError('');
-              setHistoryOpen(false);
-            }}
-            onDeleted={(id) => {
-              if (id === chat.chatId) newChat(key);
-            }}
-          />
-        </Modal>
-      )}
       {settingsOpen && (
         <Modal
           title={t('assistantSettings')}
@@ -1022,113 +1033,6 @@ function SpokenReply({ audio, t }: { audio: Blob; t: T }) {
   );
 }
 
-/** Recorded chats of this scope, newest first, from the encrypted vault. */
-function ChatHistory({
-  scope,
-  openId,
-  busy,
-  t,
-  confirm,
-  onOpen,
-  onDeleted,
-}: {
-  scope: AgentScope;
-  openId: string;
-  busy: boolean;
-  t: T;
-  confirm: Confirm;
-  onOpen: (chat: AssistantChat) => void;
-  onDeleted: (id: string) => void;
-}) {
-  const vault = usePrivateVault().controller;
-  const [chats, setChats] = useState<AssistantChat[] | null>(null);
-  const [error, setError] = useState('');
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    if (!vault) {
-      setError(t('assistantHistoryLocked'));
-      return;
-    }
-    let alive = true;
-    vault
-      .api('/api/assistant/chats', 'GET')
-      .then((raw) => {
-        if (alive)
-          setChats(
-            z
-              .object({ chats: z.array(assistantChatSchema) })
-              .parse(raw)
-              .chats.filter((chat) => chat.scope === scope),
-          );
-      })
-      .catch((failure: unknown) => {
-        if (alive) setError(errorText(failure));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [vault, scope, version, t]);
-  const remove = (chat: AssistantChat) =>
-    confirm(t('assistantHistoryDeleteConfirm'), () => {
-      void vault
-        ?.api('/api/assistant/chats', 'DELETE', { id: chat.id })
-        .then(() => {
-          onDeleted(chat.id);
-          setVersion((v) => v + 1);
-        })
-        .catch((failure: unknown) => setError(errorText(failure)));
-    });
-  return (
-    <div className="assistant-history">
-      <p className="subtle">{t('assistantHistoryHint')}</p>
-      {error && (
-        <p className="alert error" role="alert">
-          {error}
-        </p>
-      )}
-      {chats === null && !error && <p role="status">…</p>}
-      {chats?.length === 0 && (
-        <p className="subtle">{t('assistantHistoryEmpty')}</p>
-      )}
-      <ul>
-        {chats?.map((chat) => (
-          <li
-            key={chat.id}
-            className={chat.id === openId ? 'current' : undefined}
-          >
-            <button
-              type="button"
-              className="assistant-history-open"
-              disabled={busy}
-              onClick={() => onOpen(chat)}
-            >
-              <strong>{chat.title || t('assistantHistoryUntitled')}</strong>
-              <small>
-                {new Date(chat.updated_at).toLocaleString()} ·{' '}
-                {t('assistantHistoryTurns').replace(
-                  '{count}',
-                  String(chat.turns.length),
-                )}
-              </small>
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              disabled={busy}
-              aria-label={t('assistantHistoryDelete')}
-              title={t('assistantHistoryDelete')}
-              onClick={() => remove(chat)}
-            >
-              <Trash2 size={15} />
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** A source line; web pages end in their address and open in a new tab. */
 /**
  * A note that a question was answered without the web. It is kept with the
  * sources so the saved chat remembers it, but shown on its own.
