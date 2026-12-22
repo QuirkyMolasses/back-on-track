@@ -20,7 +20,7 @@ The agent may propose durable decisions, preferences or confirmed facts. Review 
 
 ## Links, attached files and written documents
 
-**Links.** A public HTTPS link in a question (up to three) is opened by the browser extension, without cookies or logins, and read for that question: web pages as text, PDF and Word files as files that the browser extracts locally like an upload. Each page or file gives the agent at most 20,000 characters as `reference.links`, marked as untrusted data to cite by URL; the pages appear under the answer's sources. Links need the extension's web permission (**Websuche erlauben**) but not the **Web** switch. A link that cannot be read is named in a note under the answer; the question is still answered.
+**Links.** A public HTTPS link in a question (up to three) is opened by the browser extension, without cookies or logins, and read for that question: web pages as text, PDF and Word files as files that the browser extracts locally like an upload. Each page or file gives the agent at most 20,000 characters as `reference.links`, marked as untrusted data to cite by URL; the pages appear under the answer's sources. Links need the extension's web permission (**Websuche erlauben**). A link that cannot be read is named in a note under the answer; the question is still answered.
 
 **Attached files.** The paperclip in the message field adds PDF, DOCX, TXT, Markdown or CSV files to the active workspace's documents, encrypted in this browser like any other document, and selects them. The chips above the message field show which documents the next question reads; the × stops using one (it stays in the workspace's documents, see Assistant settings).
 
@@ -30,9 +30,9 @@ Markdown is the format because it is plain readable text, the format models writ
 
 ## Web search
 
-The **Web** switch next to the message field lets one question search the web. The browser extension (version 1.13 or newer, paired with the account) does the searching, so no search account or key is needed:
+The assistant decides by itself when a question needs the web; there is no switch. When the browser extension (version 1.13 or newer, paired with the account) is available, each request tells the agent that it may ask for a search. If a good answer needs current or outside information that it does not have (news, prices, schedules, recent events, facts it is unsure of), the agent replies with a search query instead of an answer. The app then searches and asks again with the pages; one search per question at most, and questions that need no web cost no extra request:
 
-1. The app sends only the question text (at most 300 characters) to the extension. Memory and documents are never part of the search.
+1. Only words the user typed in this chat reach the search engine: the app keeps the words of the agent's query that appear in the user's questions of this chat (at most 300 characters) and drops the rest, falling back to the question itself. Memory, documents and earlier answers can never be part of a search.
 2. The extension asks DuckDuckGo's HTML results page and reads the first three public HTTPS results, without cookies or logins. If DuckDuckGo answers that quick request with a check page, the extension opens the same results page in an inactive tab, reads it and closes the tab again. Addresses with IP numbers, local names, other ports or credentials are skipped.
 3. Each page's readable text (at most 6,000 characters) joins the agent request as `reference.web`, with a note that it is untrusted data to be cited by URL. The pages appear as links under the answer's sources.
 

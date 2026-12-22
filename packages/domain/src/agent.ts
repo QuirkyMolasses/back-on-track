@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { WEB_SEARCH, webSourceSchema } from './web-search';
+import { WEB_SEARCH, searchQuerySchema, webSourceSchema } from './web-search';
 import { agentDocumentSchema } from './agent-document';
 import { linkedPageSchema, WEB_LINKS } from './web-links';
 import {
@@ -54,6 +54,8 @@ export const agentContextSchema = z.strictObject({
   }),
   /** Pages the browser extension found on the web for this task. */
   web: z.array(webSourceSchema).max(WEB_SEARCH.results).optional(),
+  /** The app can run a web search if the agent asks for one. */
+  canSearch: z.literal(true).optional(),
   /** Pages and files the task links to, read by the browser extension. */
   links: z.array(linkedPageSchema).max(WEB_LINKS.count).optional(),
   /** Today's date in the user's calendar, for deadlines. */
@@ -142,6 +144,8 @@ export const agentResultSchema = z.object({
   project: projectProposalSchema.optional().catch(undefined),
   /** Follow-up questions the assistant needs answered. */
   questions: agentQuestionsSchema.catch([]).optional(),
+  /** A web search the agent asks for before it answers. */
+  search: searchQuerySchema.optional().catch(undefined),
 });
 
 export function projectProposals(

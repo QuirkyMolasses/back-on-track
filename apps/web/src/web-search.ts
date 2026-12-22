@@ -21,13 +21,6 @@ export class WebSearchProblem extends Error {
   }
 }
 
-/** Remembers on this device whether new questions search the web. */
-const WEB_SEARCH_ON = 'back-on-track:assistant-web-search';
-export const webSearchPreferred = () =>
-  localStorage.getItem(WEB_SEARCH_ON) === 'true';
-export const preferWebSearch = (on: boolean) =>
-  localStorage.setItem(WEB_SEARCH_ON, String(on));
-
 /**
  * Asks the paired browser extension to search the web and read the first
  * pages. Only the question goes to the extension, never memory or

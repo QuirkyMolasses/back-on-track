@@ -176,3 +176,129 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
     await backend.close();
   }
 });
+
+test('the assistant decides by itself to search the web', async ({
+  context,
+  page,
+}) => {
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    await backend.db.query(
+      'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
+      [
+        fixtureAccount,
+        'Web fixture',
+        'a'.repeat(32),
+        'fixture-token-hash',
+        '2099-01-01T00:00:00Z',
+      ],
+    );
+    // A stand-in for the paired extension: records the query it is given.
+    await page.addInitScript(() => {
+      const searched: string[] = [];
+      Object.assign(window, {
+        searched,
+        chrome: {
+          runtime: {
+            sendMessage: async (
+              _id: string,
+              request: { kind?: string; nonce: string; query: string },
+            ) => {
+              if (request.kind !== 'back-on-track/web-search') return null;
+              searched.push(request.query);
+              return {
+                version: 1,
+                nonce: request.nonce,
+                ok: true,
+                results: [
+                  {
+                    title: 'City library',
+                    url: 'https://library.example.org/hours',
+                    text: 'Open 9:00 to 20:00.',
+                  },
+                ],
+              };
+            },
+          },
+        },
+      });
+    });
+    const bodies: {
+      task: string;
+      context: { canSearch?: boolean; web?: unknown[] };
+    }[] = [];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { available: true } });
+        return;
+      }
+      const body = route.request().postDataJSON() as (typeof bodies)[number];
+      bodies.push(body);
+      await route.fulfill({
+        json: body.context.web
+          ? { answer: 'The library opens at 9:00.', proposals: [] }
+          : body.task.includes('library')
+            ? {
+                answer: 'Looking up the opening hours.',
+                proposals: [],
+                search: 'city library opening hours private-memory-word',
+              }
+            : { answer: 'Hello!', proposals: [] },
+      });
+    });
+
+    await page.goto('/#settings');
+    await page
+      .getByRole('button', {
+        name: 'Set up encrypted cloud storage',
+        exact: true,
+      })
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog
+      .getByLabel('Encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByLabel('Confirm encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByRole('button', { name: 'Encrypt existing content', exact: true })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Lock encrypted content', exact: true }),
+    ).toBeVisible({ timeout: 20000 });
+    await page.getByRole('button', { name: 'Assistant', exact: true }).click();
+    const question = page.getByLabel('Your question');
+
+    // No web needed: one request, no search.
+    await question.fill('Say hello');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(page.getByText('Hello!')).toBeVisible();
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]!.context.canSearch).toBe(true);
+
+    // The agent asks for a search; the app searches and asks again.
+    await question.fill('When does the city library open today?');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(page.getByText('The library opens at 9:00.')).toBeVisible();
+    await page.locator('details summary').last().click();
+    await expect(
+      page.getByRole('link', { name: /City library/ }).last(),
+    ).toBeVisible();
+    expect(bodies).toHaveLength(3);
+    expect(bodies[2]!.context.canSearch).toBeUndefined();
+    expect(bodies[2]!.context.web).toHaveLength(1);
+    // Words the user did not type never reach the search engine.
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { searched: string[] }).searched,
+      ),
+    ).toEqual(['city library']);
+  } finally {
+    await backend.close();
+  }
+});

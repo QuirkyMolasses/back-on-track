@@ -1,6 +1,10 @@
 import 'fake-indexeddb/auto';
 import { AGENT_DOCUMENT_NOTE } from '../packages/domain/src/agent-document';
 import { AGENT_PLANNING_NOTE } from '../packages/domain/src/agent-plans';
+import {
+  AGENT_RESEARCH_NOTE,
+  searchQueryFrom,
+} from '../packages/domain/src/web-search';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   approvedAgentMemory,
@@ -471,4 +475,97 @@ it('passes linked pages and returns a written document', async () => {
     links: AGENT_LINKS_NOTE,
     output: AGENT_DOCUMENT_NOTE,
   });
+});
+
+it('lets the agent ask for a web search only when the app can run one', async () => {
+  const account = crypto.randomUUID();
+  const env: Env = {
+    ASSETS: { fetch: vi.fn() },
+    APP_ORIGIN: 'https://app.example',
+    SUPABASE_URL: 'https://auth.example',
+    SUPABASE_ANON_KEY: 'public-fixture',
+    SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
+    ASSISTANT_USER_ID: account,
+    ASSISTANT_AGENT_BASE_URL: 'https://model.example/api/v1',
+    ASSISTANT_AGENT_API_KEY: 'fixture-key',
+    ASSISTANT_AGENT_MODEL: 'fixture-model',
+  };
+  const calls: Request[] = [];
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (new URL(request.url).hostname === 'auth.example')
+        return Response.json({ id: account });
+      calls.push(request);
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content:
+                '{"answer":"Looking up the opening hours.","proposals":[],"search":"library opening hours"}',
+            },
+          },
+        ],
+      });
+    },
+  );
+  const ask = async (context: Record<string, unknown>) => {
+    const body = agentRequestSchema.parse({
+      kind: 'agent',
+      system: AGENT_PROMPT,
+      instructions: '',
+      task: 'When does the library open?',
+      context: {
+        global: { documents: '', memory: [] },
+        project: { documents: '', memory: [] },
+        ...context,
+      },
+      store: false,
+      max_tokens: 2_000,
+    });
+    const response = await worker.fetch(
+      new Request(`${env.APP_ORIGIN}/api/assistant/agent`, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer fixture',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      }),
+      env,
+      { waitUntil: vi.fn() },
+    );
+    const sent = JSON.parse(
+      ((await calls.at(-1)!.json()) as { messages: { content: string }[] })
+        .messages[1]!.content,
+    ) as Record<string, unknown>;
+    return { reply: (await response.json()) as Record<string, unknown>, sent };
+  };
+  const offered = await ask({ canSearch: true });
+  expect(offered.sent.research).toBe(AGENT_RESEARCH_NOTE);
+  expect(offered.reply.search).toBe('library opening hours');
+  // Without an extension, or once the results are there, no second search.
+  const plain = await ask({});
+  expect(plain.sent).not.toHaveProperty('research');
+  expect(plain.reply).not.toHaveProperty('search');
+  const searched = await ask({
+    canSearch: true,
+    web: [{ title: 'Library', url: 'https://example.org/lib', text: '9–5' }],
+  });
+  expect(searched.sent).not.toHaveProperty('research');
+  expect(searched.reply).not.toHaveProperty('search');
+});
+
+it('sends only words the user typed to the search engine', () => {
+  expect(
+    searchQueryFrom(
+      'Acme Robotics salary secret-memory-fact',
+      ['I apply at Acme Robotics', 'what salary can I ask for?'],
+      'what salary can I ask for?',
+    ),
+  ).toBe('acme robotics salary');
+  expect(searchQueryFrom('private notes', ['hello there'], 'hello there')).toBe(
+    'hello there',
+  );
 });

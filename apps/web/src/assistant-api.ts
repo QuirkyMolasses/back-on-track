@@ -197,6 +197,7 @@ export async function runAgent(
     document: result.document,
     project: result.project,
     questions: result.questions ?? [],
+    search: result.search,
   };
 }
 
@@ -226,6 +227,7 @@ async function readAgentStream(
           document: event.document,
           project: event.project,
           questions: event.questions,
+          search: event.search,
         };
       text = event.type === 'text' ? text + event.text : event.text;
       onText?.(text);

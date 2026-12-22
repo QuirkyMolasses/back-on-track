@@ -458,11 +458,6 @@
   gap: 12px;
 }
 
-/* Web search switch in the composer: highlighted while it is on. */
-.assistant-web.on {
-  color: var(--accent);
-  background: var(--soft);
-}
 .assistant-info {
   display: grid;
   gap: 12px;

@@ -80,16 +80,16 @@ test('an encrypted account keeps answered chats in its history', async ({
         .first()
         .click();
     }
-    // Web search is on, but this browser has no extension: the question is
-    // still answered, and the reason shows next to the sources.
-    await page.getByRole('button', { name: 'Web search' }).click();
+    // There is no web switch: without an extension the agent is not offered
+    // a search, and the question is simply answered.
+    await expect(page.getByRole('button', { name: 'Web search' })).toHaveCount(
+      0,
+    );
     await question.fill('What are eigenvalues?');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Eigenvalues are scalars.')).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
-    await expect(
-      page.getByText(/^Answered without web search: it needs/),
-    ).toBeVisible();
+    await expect(page.getByText(/^Answered without web search/)).toHaveCount(0);
 
     // Recorded chats are listed in the panel beside the conversation.
     const chats = page.getByRole('navigation', { name: 'Earlier chats' });
@@ -116,7 +116,6 @@ test('an encrypted account keeps answered chats in its history', async ({
     // An attached file is read for the question; a written document comes
     // back as a card to download, and stays with the saved chat.
     await chats.getByRole('button', { name: 'New chat' }).click();
-    await page.getByRole('button', { name: 'Web search' }).click();
     await page
       .locator('input[type=file]')
       .last()

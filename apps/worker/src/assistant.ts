@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AGENT_DOCUMENT_NOTE } from '../../../packages/domain/src/agent-document';
 import { AGENT_PLANNING_NOTE } from '../../../packages/domain/src/agent-plans';
+import { AGENT_RESEARCH_NOTE } from '../../../packages/domain/src/web-search';
 import {
   AGENT_WEB_NOTE,
   AGENT_LINKS_NOTE,
@@ -427,6 +428,9 @@ export async function runAssistantAgent(
           content: JSON.stringify({
             instructions: body.instructions,
             ...(body.context.web?.length && { web: AGENT_WEB_NOTE }),
+            // One search per question: offered only before any results.
+            ...(body.context.canSearch &&
+              !body.context.web?.length && { research: AGENT_RESEARCH_NOTE }),
             ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
             output: AGENT_DOCUMENT_NOTE,
             planning: AGENT_PLANNING_NOTE,
@@ -471,6 +475,9 @@ function agentResult(raw: string, body: AgentRequest) {
     ...(result.data.questions?.length && {
       questions: result.data.questions,
     }),
+    ...(body.context.canSearch &&
+      !body.context.web?.length &&
+      result.data.search && { search: result.data.search }),
   };
 }
 

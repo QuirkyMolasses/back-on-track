@@ -166,3 +166,34 @@ export function pageText(html: string, limit: number = WEB_SEARCH.pageChars) {
     .trim();
   return { title: title.slice(0, 300), text: text.slice(0, limit) };
 }
+
+/**
+ * Sent when the app can search: the agent decides whether the question
+ * needs the web and, if so, asks for a search instead of answering.
+ */
+export const AGENT_RESEARCH_NOTE =
+  'The app can search the web for you. If a good answer needs current or outside information that reference does not contain (news, prices, schedules, opening hours, recent events or releases, laws, facts you are not sure of), do not guess: return "search": "a short search query using the user\'s own words" and "answer": "one short sentence saying what you are looking up". The app then searches and asks you again with the pages in reference.web. Do not search for general knowledge you are sure of, writing, planning, or questions about the user\'s own documents, projects or memory.';
+
+export const searchQuerySchema = z.string().trim().min(2).max(WEB_SEARCH.query);
+
+const words = (text: string) =>
+  text.toLocaleLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'.+#-]*/gu) ?? [];
+
+/**
+ * The query actually sent to the search engine. Only words the user typed in
+ * this chat may leave the browser, so the agent's query keeps just those;
+ * memory and document text can never reach the search engine. Without any
+ * such word the question itself is searched.
+ */
+export function searchQueryFrom(
+  agentQuery: string,
+  typed: string[],
+  question: string,
+) {
+  const allowed = new Set(typed.flatMap(words));
+  const kept = words(agentQuery).filter((word) => allowed.has(word));
+  return (kept.length ? kept.join(' ') : question.trim()).slice(
+    0,
+    WEB_SEARCH.query,
+  );
+}

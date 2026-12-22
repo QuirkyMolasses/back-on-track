@@ -471,9 +471,6 @@ export const de = {
     'Links nicht gelesen: Erlaube den Zugriff im Menü der Erweiterung mit „Websuche erlauben“.',
   assistantLinksFailed:
     'Links nicht gelesen: Die Erweiterung konnte sie nicht öffnen.',
-  assistantWebToggle: 'Websuche',
-  assistantWebOn: 'Websuche an: Die Erweiterung sucht zu deiner Frage im Web',
-  assistantWebOff: 'Websuche aus',
   assistantWebNoExtension:
     'Ohne Websuche beantwortet: Sie braucht die Back-on-Track-Erweiterung in diesem Browser, gekoppelt mit diesem Konto.',
   assistantWebNoPermission:
@@ -491,7 +488,7 @@ export const de = {
   assistantInfoLinks:
     'Steht ein Link in deiner Frage, öffnet die Browser-Erweiterung ihn ohne deine Cookies und liest die Seite, auch PDF- und Word-Dateien.',
   assistantInfoWeb:
-    'Ist „Web“ an, sucht die Browser-Erweiterung mit deiner Frage bei DuckDuckGo und liest die ersten drei Seiten, ohne deine Cookies. Erinnerungen und Dokumente fließen nie in die Suche ein.',
+    'Braucht eine Antwort aktuelle oder externe Informationen, entscheidet der Assistent selbst, im Web zu suchen: Die Browser-Erweiterung sucht bei DuckDuckGo und liest die ersten drei Seiten, ohne deine Cookies. In die Suche gelangen nur Wörter, die du im Chat selbst geschrieben hast, nie Erinnerungen oder Dokumente.',
   assistantInfoModel:
     'Frage, Erinnerungen, Dokumentstellen und Webseiten gehen an ein Sprachmodell. Es liest alles und schreibt die Antwort.',
   assistantInfoAnswer:
@@ -1215,10 +1212,6 @@ const en: Record<MessageKey, string> = {
   assistantLinksNoPermission:
     'Links not read: allow access in the extension’s menu with “Websuche erlauben” (allow web search).',
   assistantLinksFailed: 'Links not read: the extension could not open them.',
-  assistantWebToggle: 'Web search',
-  assistantWebOn:
-    'Web search on: the extension searches the web for your question',
-  assistantWebOff: 'Web search off',
   assistantWebNoExtension:
     'Answered without web search: it needs the Back on Track extension in this browser, paired with this account.',
   assistantWebNoPermission:
@@ -1236,7 +1229,7 @@ const en: Record<MessageKey, string> = {
   assistantInfoLinks:
     'If your question contains a link, the browser extension opens it without your cookies and reads the page, PDF and Word files included.',
   assistantInfoWeb:
-    'If “Web” is on, the browser extension searches DuckDuckGo with your question and reads the first three pages, without your cookies. Memories and documents are never used for the search.',
+    'When an answer needs current or outside information, the assistant decides by itself to search the web: the browser extension searches DuckDuckGo and reads the first three pages, without your cookies. Only words you typed in the chat go into the search, never memories or documents.',
   assistantInfoModel:
     'The question, memories, document parts and web pages go to a language model. It reads everything and writes the answer.',
   assistantInfoAnswer:

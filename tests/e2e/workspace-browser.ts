@@ -103,9 +103,19 @@ export async function connectBrowser(
   );
   await context.route('http://localhost:5173/api/**', async (route) => {
     const url = new URL(route.request().url());
-    const response = await route.fetch({
-      url: backend.origin + url.pathname + url.search,
-    });
+    let response;
+    try {
+      response = await route.fetch({
+        url: backend.origin + url.pathname + url.search,
+      });
+    } catch (error) {
+      // A background poll that outlives the test's fixture server (closed in
+      // its cleanup) has nobody left to answer it; it is not a failure.
+      if (!/ECONNREFUSED|ECONNRESET|socket hang up/.test(String(error)))
+        throw error;
+      await route.abort('connectionrefused').catch(() => {});
+      return;
+    }
     // Going offline mid-request lets the browser drop the request before the
     // fixture replies; that reply is then moot, not a test failure.
     await route.fulfill({ response }).catch((error: unknown) => {

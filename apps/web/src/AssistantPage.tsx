@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUp,
-  Globe,
   PanelLeftOpen,
   Paperclip,
   X,
@@ -42,13 +41,14 @@ import {
 } from './assistant-api';
 import { recordMicrophone, recordingAsWav } from './assistant-audio';
 import {
-  preferWebSearch,
   searchWithExtension,
   WebSearchProblem,
-  webSearchPreferred,
   readLinksWithExtension,
 } from './web-search';
-import type { WebSource } from '../../../packages/domain/src/web-search';
+import {
+  searchQueryFrom,
+  type WebSource,
+} from '../../../packages/domain/src/web-search';
 import {
   linksInText,
   WEB_LINKS,
@@ -264,7 +264,6 @@ function AssistantTurn({
   const chat = useConversation(key);
   const { turns, draft, proposals } = chat;
   const vault = usePrivateVault().controller;
-  const [webSearch, setWebSearch] = useState(webSearchPreferred);
   const [infoOpen, setInfoOpen] = useState(false);
   // Answers finishing in this conversation need no notice while it is shown.
   useEffect(() => {
@@ -505,7 +504,10 @@ function AssistantTurn({
     else setText('');
     setError('');
     const recordTo = vault;
-    const searchWeb = webSearch;
+    // Words the user typed in this chat; only these may reach a search engine.
+    const typedBefore = turns.flatMap(({ question }) =>
+      question ? [question] : [],
+    );
     // What the assistant knows about plans, as of sending.
     const askedOn = today;
     const knownProjects = projects;
@@ -543,10 +545,9 @@ function AssistantTurn({
         progress.draft(question, '');
         const urls = linksInText(question);
         if (urls.length) progress.phase('reading');
-        else if (searchWeb) progress.phase('searching');
         // Saving the instructions, gathering memory and documents, opening
-        // links and the web search are independent: they run at once.
-        const [, approved, { sourceNames, excerpts }, settings, found, linked] =
+        // links and checking for the extension are independent: they run at once.
+        const [, approved, { sourceNames, excerpts }, settings, ids, linked] =
           await Promise.all([
             typedPreprompt.trim()
               ? saveAssistantPreprompt(account, encryptionKey, typedPreprompt)
@@ -554,14 +555,11 @@ function AssistantTurn({
             memory.approved(),
             sources.approved(signal),
             readAgentSettings(account, encryptionKey),
-            searchWeb
-              ? webResults(question, signal)
-              : { results: [], note: '' },
+            extensionIds().catch(() => []),
             linkedPages(urls, signal),
           ]);
-        const web = found.results;
         const links = linked.pages;
-        if (searchWeb || urls.length) progress.phase('sending');
+        if (urls.length) progress.phase('sending');
         if (typedPreprompt.trim()) {
           setSavedPreprompt(true);
           setPreprompt('');
@@ -572,22 +570,45 @@ function AssistantTurn({
           sourceNames,
           settings.contextLimit,
         );
-        const result = await runAgent(
-          account,
-          encryptionKey,
-          question,
-          {
-            ...approvedAgentContext(selected, approved),
-            ...(web.length && { web }),
-            ...(links.length && { links }),
-            today: askedOn,
-            projects: projectsForAgent(knownProjects, askedOn),
-            questions: questionsForAgent(earlierQuestions),
-          },
-          signal,
-          () => progress.phase('waiting'),
-          (answer) => progress.draft(question, answer),
-        );
+        const ask = (web: WebSource[], canSearch: boolean) =>
+          runAgent(
+            account,
+            encryptionKey,
+            question,
+            {
+              ...approvedAgentContext(selected, approved),
+              ...(web.length && { web }),
+              ...(canSearch && { canSearch: true as const }),
+              ...(links.length && { links }),
+              today: askedOn,
+              projects: projectsForAgent(knownProjects, askedOn),
+              questions: questionsForAgent(earlierQuestions),
+            },
+            signal,
+            () => progress.phase('waiting'),
+            (answer) => progress.draft(question, answer),
+          );
+        // The agent decides whether the web is needed; it may ask once.
+        let result = await ask([], ids.length > 0);
+        let found: { results: WebSource[]; note: string } = {
+          results: [],
+          note: '',
+        };
+        if (result.search) {
+          progress.phase('searching');
+          progress.draft(question, '');
+          found = await webResults(
+            searchQueryFrom(
+              result.search,
+              [...typedBefore, question],
+              question,
+            ),
+            signal,
+          );
+          progress.phase('sending');
+          result = await ask(found.results, false);
+        }
+        const web = found.results;
         return {
           question,
           answer: result.answer,
@@ -1031,20 +1052,6 @@ function AssistantTurn({
               title={t('assistantAttach')}
             >
               <Paperclip size={17} />
-            </button>
-            <button
-              type="button"
-              className={`course-learn-icon assistant-web${webSearch ? ' on' : ''}`}
-              disabled={busy}
-              aria-pressed={webSearch}
-              onClick={() => {
-                preferWebSearch(!webSearch);
-                setWebSearch(!webSearch);
-              }}
-              aria-label={t('assistantWebToggle')}
-              title={t(webSearch ? 'assistantWebOn' : 'assistantWebOff')}
-            >
-              <Globe size={17} />
             </button>
             {phase === 'recording' ? (
               <button
