@@ -47,13 +47,29 @@ export type Conversation = {
     spoken: boolean;
   } | null;
 };
-export type Notice = { key: string; scopeName: string; ok: boolean };
+export type Notice = {
+  key: string;
+  chatId: string;
+  scopeName: string;
+  ok: boolean;
+};
 
-const conversations = new Map<string, Conversation>();
+/**
+ * Conversations by chat. Each workspace (key) shows one of them; a chat that
+ * is still being answered keeps running when another is shown, and is
+ * recorded when its answer arrives.
+ */
+const chats = new Map<string, { key: string; conversation: Conversation }>();
+const shown = new Map<string, string>();
+/** Runs by chat id. */
 const runs = new Map<string, AbortController>();
 let notices: Notice[] = [];
+let version = 0;
 const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((listener) => listener());
+const emit = () => {
+  version++;
+  listeners.forEach((listener) => listener());
+};
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -74,58 +90,130 @@ function fresh(): Conversation {
     failed: null,
   };
 }
+/** The conversation a workspace shows. */
 export function conversation(key: string) {
-  let current = conversations.get(key);
-  if (!current) {
-    current = fresh();
-    conversations.set(key, current);
-  }
+  const id = shown.get(key);
+  const entry = id === undefined ? undefined : chats.get(id);
+  if (entry) return entry.conversation;
+  const current = fresh();
+  chats.set(current.chatId, { key, conversation: current });
+  shown.set(key, current.chatId);
   return current;
+}
+function chat(chatId: string) {
+  return chats.get(chatId)?.conversation;
+}
+function updateChat(
+  chatId: string,
+  change:
+    Partial<Conversation> | ((current: Conversation) => Partial<Conversation>),
+) {
+  const entry = chats.get(chatId);
+  if (!entry) return;
+  entry.conversation = {
+    ...entry.conversation,
+    ...(typeof change === 'function' ? change(entry.conversation) : change),
+  };
+  emit();
 }
 export function updateConversation(
   key: string,
   change:
     Partial<Conversation> | ((current: Conversation) => Partial<Conversation>),
 ) {
-  const current = conversation(key);
-  conversations.set(key, {
-    ...current,
-    ...(typeof change === 'function' ? change(current) : change),
-  });
-  emit();
+  updateChat(conversation(key).chatId, change);
 }
 export function useConversation(key: string) {
   return useSyncExternalStore(subscribe, () => conversation(key));
 }
 
-/** Starts an empty chat; refused while a question is being answered. */
-export function newChat(key: string) {
-  if (runs.has(key)) return;
-  conversations.set(key, fresh());
+/** Shows a chat in its workspace; the one shown before is let go if idle. */
+function show(key: string, chatId: string) {
+  const previous = shown.get(key);
+  shown.set(key, chatId);
+  if (previous && previous !== chatId && !runs.has(previous))
+    chats.delete(previous);
+  notices = notices.filter((notice) => notice.chatId !== chatId);
   emit();
 }
+/** Starts an empty chat; a question still being answered keeps running. */
+export function newChat(key: string) {
+  const current = fresh();
+  chats.set(current.chatId, { key, conversation: current });
+  show(key, current.chatId);
+}
+/** Shows a chat that is still in memory (e.g. still being answered). */
+export function showChat(key: string, chatId: string) {
+  if (chats.get(chatId)?.key === key) show(key, chatId);
+}
 /** Shows a recorded chat; new questions continue it. */
-export function openChat(key: string, chat: AssistantChat) {
-  if (runs.has(key)) return;
-  conversations.set(key, {
-    ...fresh(),
-    chatId: chat.id,
-    createdAt: chat.created_at,
-    turns: chat.turns.map((turn) => ({
-      question: turn.question,
-      at: turn.at,
-      reply: {
-        text: turn.answer,
-        audio: null,
-        sources: turn.sources,
-        ...(turn.document && { document: turn.document }),
-        ...(turn.project && { project: turn.project }),
-        ...(turn.projectStatus && { projectStatus: turn.projectStatus }),
-        ...(turn.questions && { questions: turn.questions }),
-      },
-    })),
+export function openChat(key: string, record: AssistantChat) {
+  // A chat being answered right now is shown as it is, not as recorded.
+  if (chats.get(record.id)?.key === key) return show(key, record.id);
+  chats.set(record.id, {
+    key,
+    conversation: {
+      ...fresh(),
+      chatId: record.id,
+      createdAt: record.created_at,
+      turns: record.turns.map((turn) => ({
+        question: turn.question,
+        at: turn.at,
+        reply: {
+          text: turn.answer,
+          audio: null,
+          sources: turn.sources,
+          ...(turn.document && { document: turn.document }),
+          ...(turn.project && { project: turn.project }),
+          ...(turn.projectStatus && { projectStatus: turn.projectStatus }),
+          ...(turn.questions && { questions: turn.questions }),
+        },
+      })),
+    },
   });
-  emit();
+  show(key, record.id);
+}
+
+export type RunningChat = {
+  key: string;
+  chatId: string;
+  question: string;
+};
+let running: { version: number; account: string; list: RunningChat[] } = {
+  version: -1,
+  account: '',
+  list: [],
+};
+/** Chats of an account being answered in the background (not on screen). */
+export function useRunningChats(account: string) {
+  return useSyncExternalStore(subscribe, () => {
+    if (running.version !== version || running.account !== account)
+      running = {
+        version,
+        account,
+        list: [...runs.keys()].flatMap((chatId) => {
+          const entry = chats.get(chatId);
+          if (
+            !entry ||
+            !entry.key.startsWith(`${account}|`) ||
+            shown.get(entry.key) === chatId
+          )
+            return [];
+          const draft = entry.conversation.draft;
+          return [
+            {
+              key: entry.key,
+              chatId,
+              question:
+                draft?.question ??
+                entry.conversation.turns.at(-1)?.question ??
+                '',
+            },
+          ];
+        }),
+      };
+    return running.list;
+  });
 }
 
 /** The chat as it is recorded (spoken audio is not kept). */
@@ -186,11 +274,13 @@ export async function runTurn(
     record: (current: Conversation) => Promise<void>;
   },
 ) {
-  if (runs.has(key)) return;
+  // The run stays with this chat even if another one is shown meanwhile.
+  const chatId = conversation(key).chatId;
+  if (runs.has(chatId)) return;
   const controller = new AbortController();
-  runs.set(key, controller);
+  runs.set(chatId, controller);
   let question = options.question;
-  updateConversation(key, {
+  updateChat(chatId, {
     phase: options.recording ? 'transcribing' : 'sending',
     error: '',
     failed: null,
@@ -198,18 +288,18 @@ export async function runTurn(
   });
   const progress: RunProgress = {
     phase: (phase) => {
-      if (!controller.signal.aborted) updateConversation(key, { phase });
+      if (!controller.signal.aborted) updateChat(chatId, { phase });
     },
     draft: (asked, text) => {
       question = asked;
       if (!controller.signal.aborted)
-        updateConversation(key, { draft: { question: asked, text } });
+        updateChat(chatId, { draft: { question: asked, text } });
     },
   };
   try {
     const result = await options.work(controller.signal, progress);
     controller.signal.throwIfAborted();
-    updateConversation(key, (current) => ({
+    updateChat(chatId, (current) => ({
       turns: [
         ...current.turns,
         {
@@ -226,18 +316,27 @@ export async function runTurn(
         },
       ],
       proposals: result.proposals,
+      // The answer is complete: the next question may be asked while the
+      // chat is still being saved.
+      draft: null,
+      phase: 'idle',
     }));
+    // The run is over; a next question in this chat may start right away
+    // (its own save follows this one in the vault's queue).
+    if (runs.get(chatId) === controller) runs.delete(chatId);
+    emit();
     try {
-      await options.record(conversation(key));
+      const current = chat(chatId);
+      if (current) await options.record(current);
     } catch (failure) {
-      updateConversation(key, {
+      updateChat(chatId, {
         error: `The answer could not be saved to your encrypted chat history: ${errorText(failure)}`,
       });
     }
-    announce(key, options.scopeName, true);
+    announce(key, chatId, options.scopeName, true);
   } catch (failure) {
     if (controller.signal.aborted) return;
-    updateConversation(key, {
+    updateChat(chatId, {
       error: errorText(failure),
       failed: {
         question,
@@ -245,48 +344,59 @@ export async function runTurn(
         spoken: options.recording !== null,
       },
     });
-    announce(key, options.scopeName, false);
+    announce(key, chatId, options.scopeName, false);
   } finally {
-    if (runs.get(key) === controller) runs.delete(key);
-    if (!controller.signal.aborted)
-      updateConversation(key, { draft: null, phase: 'idle' });
+    // Only a run that is still registered (one that failed) is closed here;
+    // a later question in the same chat is not touched.
+    if (runs.get(chatId) === controller) {
+      runs.delete(chatId);
+      if (!controller.signal.aborted)
+        updateChat(chatId, { draft: null, phase: 'idle' });
+    }
   }
 }
 
 /** Stops every run of an account and forgets its conversations (on lock). */
 export function closeConversations(account: string) {
-  for (const [key, controller] of runs)
-    if (key.startsWith(`${account}|`)) {
-      controller.abort();
-      runs.delete(key);
+  for (const [chatId, entry] of chats)
+    if (entry.key.startsWith(`${account}|`)) {
+      runs.get(chatId)?.abort();
+      runs.delete(chatId);
+      chats.delete(chatId);
     }
-  for (const key of conversations.keys())
-    if (key.startsWith(`${account}|`)) conversations.delete(key);
+  for (const key of shown.keys())
+    if (key.startsWith(`${account}|`)) shown.delete(key);
   notices = notices.filter(({ key }) => !key.startsWith(`${account}|`));
   emit();
 }
 
 // The conversation on screen (Assistant page open, tab visible) needs no
-// announcement; answers in other workspaces or pages do.
+// announcement; answers in other workspaces, chats or pages do.
 let showing: string | null = null;
 export function showConversation(key: string | null) {
   showing = key;
-  if (key && notices.some((notice) => notice.key === key)) {
-    notices = notices.filter((notice) => notice.key !== key);
+  const onScreen = key === null ? undefined : shown.get(key);
+  if (onScreen && notices.some((notice) => notice.chatId === onScreen)) {
+    notices = notices.filter((notice) => notice.chatId !== onScreen);
     emit();
   }
 }
-function announce(key: string, scopeName: string, ok: boolean) {
+function announce(key: string, chatId: string, scopeName: string, ok: boolean) {
   const visible =
     typeof document === 'undefined' || document.visibilityState === 'visible';
-  if (showing === key && visible) return;
-  if (showing !== key)
+  const onScreen = showing === key && shown.get(key) === chatId;
+  if (onScreen && visible) return;
+  if (!onScreen)
     notices = [
-      ...notices.filter((notice) => notice.key !== key),
-      { key, scopeName, ok },
+      ...notices.filter((notice) => notice.chatId !== chatId),
+      { key, chatId, scopeName, ok },
     ];
   emit();
   void systemNotification(ok);
+}
+/** Opens the chat a notice is about, when it is still in memory. */
+export function openNotice(notice: Notice) {
+  showChat(notice.key, notice.chatId);
 }
 /** Finished answers the user has not seen yet. */
 export const assistantNotices = () => notices;

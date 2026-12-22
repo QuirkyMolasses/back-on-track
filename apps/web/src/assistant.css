@@ -594,3 +594,9 @@ main:has(.assistant-page) .page-footer {
     padding: 28px 19px 0;
   }
 }
+
+.assistant-chats li.running small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -315,3 +315,82 @@ test('the assistant decides by itself to search the web', async ({
     await backend.close();
   }
 });
+
+test('a new chat can start while another is still being answered', async ({
+  context,
+  page,
+}) => {
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    let release = () => {};
+    const slowAnswer = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { available: true } });
+        return;
+      }
+      const body = route.request().postDataJSON() as { task: string };
+      if (body.task.startsWith('Slow')) {
+        await slowAnswer;
+        await route.fulfill({
+          json: { answer: 'The slow answer.', proposals: [] },
+        });
+      } else
+        await route.fulfill({
+          json: { answer: 'The quick answer.', proposals: [] },
+        });
+    });
+
+    await page.goto('/#settings');
+    await page
+      .getByRole('button', {
+        name: 'Set up encrypted cloud storage',
+        exact: true,
+      })
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog
+      .getByLabel('Encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByLabel('Confirm encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByRole('button', { name: 'Encrypt existing content', exact: true })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Lock encrypted content', exact: true }),
+    ).toBeVisible({ timeout: 20000 });
+    await page.getByRole('button', { name: 'Assistant', exact: true }).click();
+    const question = page.getByLabel('Your question');
+    await question.fill('Slow question');
+    await page.getByRole('button', { name: 'Send question' }).click();
+
+    // While it is answered, typing goes on and a new chat can start.
+    await question.fill('Quick question');
+    await expect(question).toHaveValue('Quick question');
+    await page.getByRole('button', { name: 'New chat' }).first().click();
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(page.getByText('The quick answer.')).toBeVisible();
+    const log = page.locator('.course-learn-log');
+    await expect(log.getByText('Slow question')).toHaveCount(0);
+    const chats = page.getByRole('navigation', { name: 'Earlier chats' });
+    if (!(await chats.isVisible()))
+      await page.getByRole('button', { name: 'Show chats' }).click();
+    await expect(chats.getByText('answering…')).toBeVisible();
+
+    // The first chat finishes in the background and keeps its answer.
+    release();
+    await expect(chats.getByText('answering…')).toHaveCount(0);
+    await expect(log.getByText('The slow answer.')).toHaveCount(0);
+    await chats.getByText('Slow question').click();
+    await expect(log.getByText('The slow answer.')).toBeVisible();
+    await expect(log.getByText('The quick answer.')).toHaveCount(0);
+  } finally {
+    await backend.close();
+  }
+});

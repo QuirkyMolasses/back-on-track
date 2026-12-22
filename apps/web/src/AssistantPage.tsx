@@ -485,7 +485,15 @@ function AssistantTurn({
           )
           .catch([]),
       })
-      .safeParse(vault ? await vault.api('/api/integration', 'GET') : null);
+      // The paired extensions from this device's copy: no need to wait for
+      // the sync queue before asking the question.
+      .safeParse(
+        vault
+          ? await vault
+              .peek('/api/integration')
+              .catch(() => vault.api('/api/integration', 'GET'))
+          : null,
+      );
     return integration.success
       ? integration.data.connections.flatMap((row) =>
           row.extension_id && !row.revoked ? [row.extension_id] : [],
@@ -739,7 +747,6 @@ function AssistantTurn({
             <button
               type="button"
               className="course-learn-icon"
-              disabled={busy}
               onClick={() => {
                 newChat(key);
                 setError('');
@@ -1040,7 +1047,7 @@ function AssistantTurn({
                     event.currentTarget.form?.requestSubmit();
                   }
                 }}
-                disabled={busy}
+                // Typing goes on while an answer is coming; sending waits.
               />
             </label>
             <button

@@ -538,6 +538,7 @@ export const de = {
   assistantSpeaking: 'Sprachausgabe wird erstellt …',
   assistantVoiceDisclosure: 'KI-generierte Stimme',
   assistantHistoryOpen: 'Gesprächsverlauf',
+  assistantChatAnswering: 'wird beantwortet …',
   assistantHistoryTitle: 'Frühere Gespräche',
   assistantHistoryHint:
     'Gespräche werden verschlüsselt in deinem Konto gespeichert; nur dein Verschlüsselungspasswort öffnet sie. Ein geöffnetes Gespräch wird mit neuen Fragen fortgesetzt.',
@@ -1312,6 +1313,7 @@ const en: Record<MessageKey, string> = {
   assistantSpeaking: 'Generating spoken reply…',
   assistantVoiceDisclosure: 'AI-generated voice',
   assistantHistoryOpen: 'Chat history',
+  assistantChatAnswering: 'answering…',
   assistantHistoryTitle: 'Earlier chats',
   assistantHistoryHint:
     'Chats are stored encrypted in your account; only your encryption password opens them. Opening a chat continues it with your next question.',

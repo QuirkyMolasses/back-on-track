@@ -56,7 +56,11 @@ import {
   useTour,
 } from './AccessGate';
 import { forgetAllDeviceKeys } from './device-key-store';
-import { dismissAssistantNotices, useAssistantNotices } from './assistant-runs';
+import {
+  dismissAssistantNotices,
+  openNotice,
+  useAssistantNotices,
+} from './assistant-runs';
 
 const hashPages = [
   'fitness',
@@ -443,7 +447,7 @@ function WorkspaceApp({
             )}
             {assistantNotices.map((notice) => (
               <div
-                key={notice.key}
+                key={notice.chatId}
                 className={`alert ${notice.ok ? 'success' : 'warning'} assistant-notice`}
                 role="status"
               >
@@ -453,7 +457,10 @@ function WorkspaceApp({
                 <div className="button-row">
                   <button
                     className="secondary"
-                    onClick={() => navigate('assistant')}
+                    onClick={() => {
+                      openNotice(notice);
+                      navigate('assistant');
+                    }}
                   >
                     {t('assistantOpen')}
                   </button>

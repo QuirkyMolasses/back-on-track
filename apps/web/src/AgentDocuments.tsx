@@ -136,18 +136,26 @@ export function useAgentDocuments(
   async function approved(signal: AbortSignal) {
     const sourceNames = new Map<number, string>();
     const excerpts: ReturnType<typeof documentExcerpts> = [];
-    for (const document of documents ?? []) {
-      if (!selected.includes(document.id)) continue;
+    const chosen = (documents ?? []).filter((document) =>
+      selected.includes(document.id),
+    );
+    signal.throwIfAborted();
+    // Decrypted side by side; excerpts keep the documents' order.
+    const texts = await Promise.all(
+      chosen.map((document) =>
+        readCourseDocumentForSend(
+          account,
+          document.scope === 'global' ? 'global' : documentScope,
+          encryptionKey,
+          document.id,
+        ),
+      ),
+    );
+    signal.throwIfAborted();
+    for (const [index, document] of chosen.entries()) {
       const source = sourceNumbers.current.get(document.id)!;
-      signal.throwIfAborted();
-      const text = await readCourseDocumentForSend(
-        account,
-        document.scope === 'global' ? 'global' : documentScope,
-        encryptionKey,
-        document.id,
-      );
       sourceNames.set(source, document.name);
-      excerpts.push(...documentExcerpts(text, source, document.scope));
+      excerpts.push(...documentExcerpts(texts[index]!, source, document.scope));
     }
     return { excerpts, sourceNames };
   }

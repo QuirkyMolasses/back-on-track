@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { PanelLeftClose, SquarePen, Trash2 } from 'lucide-react';
+import { Loader2, PanelLeftClose, SquarePen, Trash2 } from 'lucide-react';
 import { z } from 'zod';
 import {
   assistantChatSchema,
+  chatTitle,
   type AssistantChat,
 } from '../../../packages/domain/src/assistant-chats';
 import type { AgentScope } from '../../../packages/domain/src/agent';
@@ -10,7 +11,9 @@ import {
   conversationKey,
   newChat,
   openChat,
+  showChat,
   useConversation,
+  useRunningChats,
 } from './assistant-runs';
 import { usePrivateVault } from './PrivateVault';
 import { errorText, type Confirm, type T } from './ui';
@@ -54,6 +57,7 @@ export function ChatSidebar({
 }) {
   const vault = usePrivateVault().controller;
   const current = useConversation(conversationKey(account, scope));
+  const running = useRunningChats(account);
   const [chats, setChats] = useState<AssistantChat[] | null>(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
@@ -155,33 +159,58 @@ export function ChatSidebar({
         <p className="subtle">{t('assistantHistoryEmpty')}</p>
       )}
       <ul>
-        {chats?.map((chat) => (
-          <li
-            key={chat.id}
-            className={chat.id === current.chatId ? 'current' : undefined}
-          >
-            <button
-              type="button"
-              className="assistant-history-open"
-              onClick={() => open(chat)}
+        {running.map((item) => {
+          const itemScope = item.key.slice(account.length + 1);
+          return (
+            <li key={item.chatId} className="running">
+              <button
+                type="button"
+                className="assistant-history-open"
+                onClick={() => {
+                  showChat(item.key, item.chatId);
+                  onScope(itemScope);
+                }}
+              >
+                <strong>
+                  {chatTitle(item.question) || t('assistantHistoryUntitled')}
+                </strong>
+                <small>
+                  <Loader2 size={12} className="spin" />{' '}
+                  {t('assistantChatAnswering')}
+                </small>
+              </button>
+            </li>
+          );
+        })}
+        {chats
+          ?.filter((chat) => !running.some(({ chatId }) => chatId === chat.id))
+          .map((chat) => (
+            <li
+              key={chat.id}
+              className={chat.id === current.chatId ? 'current' : undefined}
             >
-              <strong>{chat.title || t('assistantHistoryUntitled')}</strong>
-              <small>
-                {workspace(chat)} ·{' '}
-                {new Date(chat.updated_at).toLocaleDateString()}
-              </small>
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={t('assistantHistoryDelete')}
-              title={t('assistantHistoryDelete')}
-              onClick={() => remove(chat)}
-            >
-              <Trash2 size={14} />
-            </button>
-          </li>
-        ))}
+              <button
+                type="button"
+                className="assistant-history-open"
+                onClick={() => open(chat)}
+              >
+                <strong>{chat.title || t('assistantHistoryUntitled')}</strong>
+                <small>
+                  {workspace(chat)} ·{' '}
+                  {new Date(chat.updated_at).toLocaleDateString()}
+                </small>
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={t('assistantHistoryDelete')}
+                title={t('assistantHistoryDelete')}
+                onClick={() => remove(chat)}
+              >
+                <Trash2 size={14} />
+              </button>
+            </li>
+          ))}
       </ul>
     </nav>
   );

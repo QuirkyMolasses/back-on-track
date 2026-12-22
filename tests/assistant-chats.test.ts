@@ -108,7 +108,14 @@ describe('assistant runs outside the page', () => {
       title: 'Long question',
       turns: [{ question: 'Long question', answer: 'Long answer' }],
     });
-    expect(notices()).toEqual([{ key, scopeName: 'Personal', ok: true }]);
+    expect(notices()).toEqual([
+      {
+        key,
+        chatId: conversation(key).chatId,
+        scopeName: 'Personal',
+        ok: true,
+      },
+    ]);
     showConversation(key);
     expect(notices()).toEqual([]);
   });
