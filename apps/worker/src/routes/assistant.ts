@@ -54,7 +54,10 @@ function owned(get: Assistant | null, post: Assistant): Assistant {
   });
 }
 
-/** Model names and the provider host only; never the key or full URL. */
+/**
+ * The model names the settings need (the agent's choices). Never the key,
+ * the service address, or the speech models.
+ */
 const describe: Assistant = ({ env }) => {
   const agentProvider = assistantAgentProvider(env);
   const agent = agentProvider.model;
@@ -62,16 +65,11 @@ const describe: Assistant = ({ env }) => {
   return Response.json({
     available: true,
     model: agent,
-    // The provider's host name only, so the user can see where data goes.
-    host: new URL(agentProvider.url).host,
     models: {
       agent,
       agentChoices: agentModelChoices(env),
       chat: provider.model,
       course: provider.courseModel,
-      transcription: provider.transcriptionModel || null,
-      speech: provider.speechModel || null,
-      voice: provider.speechVoice || null,
     },
   });
 };

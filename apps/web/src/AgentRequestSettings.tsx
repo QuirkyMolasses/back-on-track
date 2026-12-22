@@ -260,7 +260,6 @@ export function LastAgentRequest({
         <>
           <p className="assistant-settings-label">
             {new Date(shown.createdAt).toLocaleString()}
-            {models?.host ? ` → ${models.host}` : ''}
           </p>
           <pre
             className="assistant-request-json"

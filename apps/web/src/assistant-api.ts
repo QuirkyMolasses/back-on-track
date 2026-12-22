@@ -33,13 +33,8 @@ export const assistantModelsSchema = z.object({
   agentChoices: z.array(z.string()).catch([]),
   chat: z.string(),
   course: z.string(),
-  transcription: z.string().nullable(),
-  speech: z.string().nullable(),
-  voice: z.string().nullable(),
 });
-export type AssistantModels = z.infer<typeof assistantModelsSchema> & {
-  host: string;
-};
+export type AssistantModels = z.infer<typeof assistantModelsSchema>;
 
 /** The models configured on the server, for the settings view. */
 export async function assistantModels(account: string, signal: AbortSignal) {
@@ -51,12 +46,8 @@ export async function assistantModels(account: string, signal: AbortSignal) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
     }),
   );
-  const parsed = z
-    .object({ models: assistantModelsSchema, host: z.string().catch('') })
-    .safeParse(reply);
-  return parsed.success
-    ? { ...parsed.data.models, host: parsed.data.host }
-    : null;
+  const parsed = z.object({ models: assistantModelsSchema }).safeParse(reply);
+  return parsed.success ? parsed.data.models : null;
 }
 export async function checkAssistant(account: string, signal: AbortSignal) {
   const token = await accountAccessToken(account);

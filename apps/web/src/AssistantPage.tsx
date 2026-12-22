@@ -1135,24 +1135,8 @@ function AssistantSettings({
       <section>
         <h3>{t('assistantFixedSection')}</h3>
         <dl className="assistant-settings-list">
-          <dt>{t('assistantProviderHost')}</dt>
-          <dd>{models?.host || t('assistantModelUnknown')}</dd>
           <dt>{t('assistantChatModel')}</dt>
           <dd>{models?.chat ?? t('assistantModelUnknown')}</dd>
-          <dt>{t('assistantTranscriptionModel')}</dt>
-          <dd>
-            {models
-              ? (models.transcription ?? t('assistantProviderDefault'))
-              : t('assistantModelUnknown')}
-          </dd>
-          <dt>{t('assistantSpeechModel')}</dt>
-          <dd>
-            {models
-              ? `${models.speech ?? t('assistantProviderDefault')}${
-                  models.voice ? ` · ${models.voice}` : ''
-                }`
-              : t('assistantModelUnknown')}
-          </dd>
           <dt>{t('assistantProviderStorage')}</dt>
           <dd>{t('assistantProviderStorageOff')}</dd>
           <dt>{t('assistantTimeout')}</dt>

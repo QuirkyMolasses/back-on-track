@@ -457,9 +457,6 @@ export const de = {
   assistantSending: 'Anfrage wird verschlüsselt …',
   assistantWaiting: 'Warte auf die Antwort des Modells …',
   assistantChatModel: 'Modell für Chat',
-  assistantTranscriptionModel: 'Spracherkennung',
-  assistantSpeechModel: 'Sprachausgabe',
-  assistantProviderDefault: 'Standard des Anbieters',
   assistantReply: 'Antwort',
   assistantReadAloud: 'Vorlesen',
   assistantSpeaking: 'Sprachausgabe wird erstellt …',
@@ -544,7 +541,6 @@ export const de = {
   assistantSettingsInvalid:
     'Bitte die Werte prüfen: Systemanweisungen dürfen nicht leer sein, Zahlen müssen im erlaubten Bereich liegen.',
   assistantFixedSection: 'Vom Server festgelegt',
-  assistantProviderHost: 'KI-Dienst',
   assistantLastRequest: 'Zuletzt gesendete Anfrage',
   assistantLastRequestHint:
     'Genau das, was bei der letzten Agent-Anfrage an den KI-Dienst ging, auf diesem Gerät entschlüsselt. Die Nutzernachricht wird als ein JSON-Text gesendet und hier aufgeklappt angezeigt.',
@@ -1160,9 +1156,6 @@ const en: Record<MessageKey, string> = {
   assistantSending: 'Encrypting the request…',
   assistantWaiting: 'Waiting for the model’s reply…',
   assistantChatModel: 'Chat model',
-  assistantTranscriptionModel: 'Speech recognition',
-  assistantSpeechModel: 'Read aloud',
-  assistantProviderDefault: 'Provider default',
   assistantReply: 'Reply',
   assistantReadAloud: 'Read aloud',
   assistantSpeaking: 'Generating spoken reply…',
@@ -1246,7 +1239,6 @@ const en: Record<MessageKey, string> = {
   assistantSettingsInvalid:
     'Check the values: system instructions must not be empty and numbers must be in the allowed range.',
   assistantFixedSection: 'Set by the server',
-  assistantProviderHost: 'AI service',
   assistantLastRequest: 'Last request sent',
   assistantLastRequestHint:
     'Exactly what went to the AI service for the last agent request, decrypted on this device. The user message is sent as one JSON text and is shown expanded here.',

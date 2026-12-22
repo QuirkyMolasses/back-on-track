@@ -186,6 +186,52 @@ it('forwards only a permitted account’s validated payload and keeps the key se
   });
 });
 
+it('tells the browser only the model names, never the service address or speech models', async () => {
+  const account = '00000000-0000-4000-8000-000000000001';
+  const env: Env = {
+    ASSETS: { fetch: vi.fn() },
+    APP_ORIGIN: 'https://app.example',
+    SUPABASE_URL: 'https://auth.example',
+    SUPABASE_ANON_KEY: 'public-fixture',
+    SUPABASE_SERVICE_ROLE_KEY: 'service-fixture',
+    ASSISTANT_API_KEY: 'assistant-secret-fixture',
+    ASSISTANT_API_BASE_URL: 'https://hidden-provider.example/api/v1',
+    ASSISTANT_CHAT_MODEL: 'private-model-fixture',
+    ASSISTANT_COURSE_MODEL: 'course-model-fixture',
+    ASSISTANT_TRANSCRIPTION_MODEL: 'transcription-model-fixture',
+    ASSISTANT_SPEECH_MODEL: 'speech-model-fixture',
+    ASSISTANT_SPEECH_VOICE: 'voice-fixture',
+    ASSISTANT_USER_ID: account,
+  };
+  vi.stubGlobal('fetch', async () => Response.json({ id: account }));
+  const response = await worker.fetch(
+    new Request(`${env.APP_ORIGIN}/api/assistant`, {
+      headers: { Authorization: 'Bearer owner' },
+    }),
+    env,
+    { waitUntil: vi.fn() },
+  );
+  const text = await response.text();
+  expect(JSON.parse(text)).toEqual({
+    available: true,
+    model: 'course-model-fixture',
+    models: {
+      agent: 'course-model-fixture',
+      agentChoices: ['course-model-fixture', 'private-model-fixture'],
+      chat: 'private-model-fixture',
+      course: 'course-model-fixture',
+    },
+  });
+  for (const hidden of [
+    'hidden-provider',
+    'transcription-model',
+    'speech-model',
+    'voice-fixture',
+    'assistant-secret',
+  ])
+    expect(text).not.toContain(hidden);
+});
+
 describe('long messages', () => {
   const account = '00000000-0000-4000-8000-000000000001';
   const env: Env = {
