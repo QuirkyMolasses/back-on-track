@@ -100,12 +100,30 @@ test('an encrypted account keeps answered chats in its history', async ({
     // The panel closes and opens again, and remembers it after a reload.
     await chats.getByRole('button', { name: 'Hide chats' }).click();
     await expect(chats).toHaveCount(0);
+    // A slow server does not hold the list back: this device's copy shows
+    // first, the synced list follows.
+    let slow = true;
+    await page.route(
+      /\/api\/(private-vault\?known=|private-inbox)/,
+      async (route) => {
+        if (slow) await new Promise((resolve) => setTimeout(resolve, 6000));
+        await route.fallback();
+      },
+    );
     await page.reload();
     await expect(page.getByLabel('Your question')).toBeVisible({
       timeout: 15000,
     });
     await expect(chats).toHaveCount(0);
     await page.getByRole('button', { name: 'Show chats' }).click();
+    await expect(chats.getByText('What are eigenvalues?')).toBeVisible({
+      timeout: 3000,
+    });
+    slow = false;
+    await page.unroute(/\/api\/(private-vault\?known=|private-inbox)/);
+    // The synced list follows once the server answers.
+    await expect(chats.getByText('What are eigenvalues?')).toBeVisible();
+    await page.waitForTimeout(6500);
 
     // A new chat empties the conversation; the saved one opens again.
     await chats.getByRole('button', { name: 'New chat' }).click();

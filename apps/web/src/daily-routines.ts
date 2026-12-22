@@ -51,9 +51,21 @@ export function useRoutineRuns(vault: PrivateVaultController | null) {
   useEffect(() => {
     if (!vault) return;
     let alive = true;
+    let synced = false;
+    // This device's copy at once, then the synced one.
+    vault
+      .peek('/api/routines/runs')
+      .then((raw) => {
+        if (alive && !synced)
+          setRuns(
+            z.object({ runs: z.array(routineRunSchema) }).parse(raw).runs,
+          );
+      })
+      .catch(() => {});
     const load = () =>
       void readRoutineRuns(vault)
         .then((list) => {
+          synced = true;
           if (alive) setRuns(list);
         })
         .catch(() => {});

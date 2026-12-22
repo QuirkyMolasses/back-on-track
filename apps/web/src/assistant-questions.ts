@@ -76,8 +76,20 @@ export function useQuestions(vault: PrivateVaultController | null) {
   useEffect(() => {
     if (!vault) return;
     let alive = true;
+    let synced = false;
+    const parse = (raw: unknown) =>
+      z.object({ questions: z.array(assistantQuestionSchema) }).parse(raw)
+        .questions;
+    // This device's copy at once, then the synced one.
+    vault
+      .peek('/api/assistant/questions')
+      .then((raw) => {
+        if (alive && !synced) setQuestions(parse(raw));
+      })
+      .catch(() => {});
     readQuestions(vault)
       .then((list) => {
+        synced = true;
         if (alive) setQuestions(list);
       })
       .catch(() => {});

@@ -68,14 +68,26 @@ export function ChatSidebar({
       return;
     }
     let alive = true;
+    let synced = false;
+    const show = (raw: unknown) =>
+      setChats(
+        z.object({ chats: z.array(assistantChatSchema) }).parse(raw).chats,
+      );
+    // This device's copy first, so the list appears at once…
+    vault
+      .peek('/api/assistant/chats')
+      .then((raw) => {
+        if (alive && !synced) show(raw);
+      })
+      .catch(() => {});
+    // …then the synced list, with chats from other devices.
     vault
       .api('/api/assistant/chats', 'GET')
       .then((raw) => {
         if (!alive) return;
+        synced = true;
         setError('');
-        setChats(
-          z.object({ chats: z.array(assistantChatSchema) }).parse(raw).chats,
-        );
+        show(raw);
       })
       .catch((failure: unknown) => {
         if (alive) setError(errorText(failure));

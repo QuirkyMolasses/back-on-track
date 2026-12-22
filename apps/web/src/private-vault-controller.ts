@@ -88,6 +88,22 @@ export class PrivateVaultController {
   listeners = new Set<() => void>();
   constructor(readonly account: string) {}
   /**
+   * Answers a read from the decrypted copy on this device right away, with
+   * this device's unsent changes applied, without waiting for the sync queue
+   * or the server. Callers follow up with api() for the synced answer.
+   */
+  async peek(path: string): Promise<unknown> {
+    if (!this.key || !this.base)
+      throw new Error('Unlock encrypted content first');
+    let state = this.base;
+    for (const command of this.journal.commands)
+      if (command.method !== 'GET')
+        state = (await this.run(command, state)).state;
+    return (
+      await this.run({ id: crypto.randomUUID(), path, method: 'GET' }, state)
+    ).response;
+  }
+  /**
    * Everything the account stores, for the "Your saved data" view: the
    * decrypted tables (only in this browser, with unsent changes applied) and
    * the encrypted form the server keeps.

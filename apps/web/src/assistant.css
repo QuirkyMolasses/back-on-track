@@ -1,5 +1,5 @@
 .assistant-page {
-  max-width: 1100px;
+  max-width: none;
 }
 /* The assistant page is one dialogue; settings live in a dialog. */
 .assistant-chat {
@@ -355,9 +355,6 @@
 }
 
 /* Recorded chats, in a panel beside the conversation that opens and closes. */
-.assistant-page:has(.assistant-layout.chats-open) {
-  max-width: 1380px;
-}
 .assistant-layout {
   display: flex;
   gap: 16px;
@@ -537,4 +534,63 @@
 }
 .assistant-plan-routines small {
   color: var(--muted);
+}
+
+/*
+ * The assistant fills everything beside the app menu: no page margins, the
+ * earlier chats as a full-height column, the conversation in the rest (its
+ * text keeps a readable width in the middle).
+ */
+main:has(.assistant-page) {
+  max-width: none;
+  padding: 0;
+}
+main:has(.assistant-page) .page-footer {
+  display: none;
+}
+.assistant-page .assistant-layout {
+  gap: 0;
+  height: 100dvh;
+}
+.assistant-page .assistant-chat,
+.assistant-page .assistant-chats {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.assistant-page .assistant-chats {
+  flex-basis: 280px;
+  padding: 16px 12px;
+  background: var(--bg);
+  border-right: 1px solid var(--border);
+}
+@media (max-width: 800px) {
+  .assistant-page .assistant-layout {
+    height: auto;
+  }
+  .assistant-page .assistant-chat {
+    height: 100dvh;
+  }
+  .assistant-page .assistant-chats {
+    max-height: 45dvh;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
+@media (max-width: 520px) {
+  /* Room for the menu bar at the bottom. */
+  .assistant-page .assistant-chat {
+    height: calc(100dvh - 66px);
+  }
+}
+/* The password step and other states before the chat keep the page margins. */
+.assistant-page:not(:has(.assistant-layout)) {
+  padding: 43px 44px 0;
+}
+@media (max-width: 520px) {
+  .assistant-page:not(:has(.assistant-layout)) {
+    padding: 28px 19px 0;
+  }
 }
