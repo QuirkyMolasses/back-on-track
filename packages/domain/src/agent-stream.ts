@@ -14,6 +14,7 @@ export const agentStreamEventSchema = z.discriminatedUnion('type', [
     type: z.literal('done'),
     answer: z.string(),
     proposals: z.array(z.unknown()),
+    document: z.unknown().optional(),
   }),
   z.object({ type: z.literal('error'), error: z.string() }),
 ]);

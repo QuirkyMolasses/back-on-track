@@ -18,6 +18,16 @@ A question keeps running when you open another page or workspace. When the answe
 
 The agent may propose durable decisions, preferences or confirmed facts. Review each proposal and choose whether to save it to the active project. Corrections append revisions and preserve earlier versions. A saved project memory starts checked for use in that project. **Promote to global** asks for confirmation before copying a specific project revision. Later project edits leave the global copy intact until you promote again. Global memories start unchecked in each workspace. The agent has no tool or storage access, and application code validates all proposals before saving.
 
+## Links, attached files and written documents
+
+**Links.** A public HTTPS link in a question (up to three) is opened by the browser extension, without cookies or logins, and read for that question: web pages as text, PDF and Word files as files that the browser extracts locally like an upload. Each page or file gives the agent at most 20,000 characters as `reference.links`, marked as untrusted data to cite by URL; the pages appear under the answer's sources. Links need the extension's web permission (**Websuche erlauben**) but not the **Web** switch. A link that cannot be read is named in a note under the answer; the question is still answered.
+
+**Attached files.** The paperclip in the message field adds PDF, DOCX, TXT, Markdown or CSV files to the active workspace's documents, encrypted in this browser like any other document, and selects them. The chips above the message field show which documents the next question reads; the × stops using one (it stays in the workspace's documents, see Assistant settings).
+
+**Written documents.** Asking for a document (notes, a summary sheet, a plan, a letter…) makes the agent return it in Markdown next to a short answer. The app sends this instruction with every request, whatever system prompt is set. The document appears as a card under the answer, formatted, with buttons to download it as `.md`, copy the Markdown, print it or save it as PDF (the browser's print dialog), or add it to the workspace's documents so later questions can use it. Documents are saved with the chat. Answers themselves are shown as formatted Markdown too; the app builds the formatting itself and never inserts HTML from the model, and links open only `https`, `http` and `mailto` addresses.
+
+Markdown is the format because it is plain readable text, the format models write most reliably, opens in any notes app (Obsidian, Notion, GitHub, VS Code), and prints to a clean PDF. The default reply length is 6,000 tokens (settings still on the old 2,000 move to it), so documents fit; raise it in Assistant settings for longer ones (up to 16,000).
+
 ## Web search
 
 The **Web** switch next to the message field lets one question search the web. The browser extension (version 1.13 or newer, paired with the account) does the searching, so no search account or key is needed:

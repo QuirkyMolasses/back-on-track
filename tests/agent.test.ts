@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { AGENT_DOCUMENT_NOTE } from '../packages/domain/src/agent-document';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   approvedAgentMemory,
@@ -17,6 +18,7 @@ import type { Env } from '../apps/worker/src/env';
 import {
   AGENT_PROMPT,
   AGENT_WEB_NOTE,
+  AGENT_LINKS_NOTE,
   agentRequestSchema,
   agentScopeSchema,
   type AgentScope,
@@ -304,6 +306,7 @@ it('includes the same approved project memory when switching HTTPS providers', a
           role: 'user',
           content: JSON.stringify({
             instructions: body.instructions,
+            output: AGENT_DOCUMENT_NOTE,
             task: body.task,
             reference: body.context,
           }),
@@ -383,7 +386,86 @@ it('marks web pages as untrusted when they reach the model', async () => {
   expect(JSON.parse(sent.messages[1]!.content)).toEqual({
     instructions: '',
     web: AGENT_WEB_NOTE,
+    output: AGENT_DOCUMENT_NOTE,
     task: 'What are eigenvalues?',
     reference: body.context,
+  });
+});
+
+it('passes linked pages and returns a written document', async () => {
+  const account = crypto.randomUUID();
+  const env: Env = {
+    ASSETS: { fetch: vi.fn() },
+    APP_ORIGIN: 'https://app.example',
+    SUPABASE_URL: 'https://auth.example',
+    SUPABASE_ANON_KEY: 'public-fixture',
+    SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
+    ASSISTANT_USER_ID: account,
+    ASSISTANT_AGENT_BASE_URL: 'https://model.example/api/v1',
+    ASSISTANT_AGENT_API_KEY: 'fixture-key',
+    ASSISTANT_AGENT_MODEL: 'fixture-model',
+  };
+  const calls: Request[] = [];
+  const document = { title: 'Eigen notes', markdown: '# Eigen\n\n- one' };
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (new URL(request.url).hostname === 'auth.example')
+        return Response.json({ id: account });
+      calls.push(request);
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                answer: 'Here are your notes.',
+                proposals: [],
+                document,
+              }),
+            },
+          },
+        ],
+      });
+    },
+  );
+  const body = agentRequestSchema.parse({
+    kind: 'agent',
+    system: AGENT_PROMPT,
+    instructions: '',
+    task: 'Write notes on https://example.org/eigen',
+    context: {
+      global: { documents: '', memory: [] },
+      project: { documents: '', memory: [] },
+      links: [
+        { title: 'Eigen', url: 'https://example.org/eigen', text: 'Page' },
+      ],
+    },
+    store: false,
+    max_tokens: 6_000,
+  });
+  const response = await worker.fetch(
+    new Request(`${env.APP_ORIGIN}/api/assistant/agent`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer fixture',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    }),
+    env,
+    { waitUntil: vi.fn() },
+  );
+  expect(await response.json()).toEqual({
+    answer: 'Here are your notes.',
+    proposals: [],
+    document,
+  });
+  const sent = (await calls[0]!.json()) as {
+    messages: { content: string }[];
+  };
+  expect(JSON.parse(sent.messages[1]!.content)).toMatchObject({
+    links: AGENT_LINKS_NOTE,
+    output: AGENT_DOCUMENT_NOTE,
   });
 });

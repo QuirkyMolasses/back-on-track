@@ -15,9 +15,32 @@ test('an encrypted account keeps answered chats in its history', async ({
     workspace.preferences.locale = 'en';
     await seedWorkspace(backend, fixtureAccount, workspace);
     await connectBrowser(context, backend);
+    const agentBodies: {
+      task: string;
+      context: { project: { documents: string } };
+    }[] = [];
     await page.route('**/api/assistant{,/agent}', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({ json: { available: true } });
+        return;
+      }
+      const body = route.request().postDataJSON() as {
+        task: string;
+        context: { project: { documents: string } };
+      };
+      if (body.task.startsWith('Write notes')) {
+        agentBodies.push(body);
+        await route.fulfill({
+          json: {
+            answer: 'Here are your **notes**.',
+            proposals: [],
+            document: {
+              title: 'Eigen notes',
+              markdown:
+                '# Eigen notes\n\n- **Eigenvalue**: a scalar\n- Eigenvector\n\n| A | λ |\n| --- | --- |\n| I | 1 |',
+            },
+          },
+        });
         return;
       }
       await route.fulfill({
@@ -89,6 +112,48 @@ test('an encrypted account keeps answered chats in its history', async ({
     await expect(page.getByText('Eigenvalues are scalars.')).toHaveCount(0);
     await chats.getByText('What are eigenvalues?').click();
     await expect(page.getByText('Eigenvalues are scalars.')).toBeVisible();
+
+    // An attached file is read for the question; a written document comes
+    // back as a card to download, and stays with the saved chat.
+    await chats.getByRole('button', { name: 'New chat' }).click();
+    await page.getByRole('button', { name: 'Web search' }).click();
+    await page
+      .locator('input[type=file]')
+      .last()
+      .setInputFiles({
+        name: 'lecture.md',
+        mimeType: 'text/markdown',
+        buffer: Buffer.from('Attached-Lecture-Sentinel about eigenvalues'),
+      });
+    await expect(
+      page
+        .getByRole('list', { name: 'Documents the assistant reads' })
+        .getByText('lecture.md'),
+    ).toBeVisible();
+    await question.fill('Write notes on eigenvalues');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    const card = page.getByRole('region', { name: 'Eigen notes' });
+    await expect(card).toBeVisible();
+    await expect(page.locator('.assistant-reply strong')).toHaveText('notes');
+    await expect(
+      card.getByRole('heading', { name: 'Eigen notes' }),
+    ).toBeVisible();
+    await expect(card.getByRole('cell', { name: 'λ' })).toHaveCount(0);
+    await expect(card.getByRole('columnheader', { name: 'λ' })).toBeVisible();
+    expect(agentBodies.at(-1)!.context.project.documents).toContain(
+      'Attached-Lecture-Sentinel',
+    );
+    await page.screenshot({ path: test.info().outputPath('document.png') });
+    const download = page.waitForEvent('download');
+    await card
+      .getByRole('button', { name: 'Download as a Markdown file (.md)' })
+      .click();
+    expect((await download).suggestedFilename()).toBe('Eigen notes.md');
+    await page.reload();
+    await chats.getByText('Write notes on eigenvalues').click();
+    await expect(
+      page.getByRole('region', { name: 'Eigen notes' }),
+    ).toBeVisible();
   } finally {
     await backend.close();
   }

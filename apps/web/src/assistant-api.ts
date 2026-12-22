@@ -203,6 +203,7 @@ export async function runAgent(
   return {
     answer: result.answer,
     proposals: projectProposals(result.proposals, context.project.memory),
+    document: result.document,
   };
 }
 
@@ -226,7 +227,11 @@ async function readAgentStream(
       const event = agentStreamEventSchema.parse(JSON.parse(line));
       if (event.type === 'error') throw new Error(event.error);
       if (event.type === 'done')
-        return { answer: event.answer, proposals: event.proposals };
+        return {
+          answer: event.answer,
+          proposals: event.proposals,
+          document: event.document,
+        };
       text = event.type === 'text' ? text + event.text : event.text;
       onText?.(text);
     }

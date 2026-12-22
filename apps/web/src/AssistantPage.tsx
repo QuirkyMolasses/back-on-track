@@ -3,6 +3,8 @@ import {
   ArrowUp,
   Globe,
   PanelLeftOpen,
+  Paperclip,
+  X,
   Info,
   Lock,
   Mic,
@@ -42,8 +44,17 @@ import {
   searchWithExtension,
   WebSearchProblem,
   webSearchPreferred,
+  readLinksWithExtension,
 } from './web-search';
 import type { WebSource } from '../../../packages/domain/src/web-search';
+import {
+  linksInText,
+  WEB_LINKS,
+  type LinkedPage,
+} from '../../../packages/domain/src/web-links';
+import { courseFileTypes, extractCourseDocument } from './course-documents';
+import { Markdown } from './Markdown';
+import { AssistantDocumentCard } from './AssistantDocument';
 import {
   readAgentSettings,
   hasAssistantPreprompt,
@@ -181,6 +192,7 @@ const phaseStatus = {
   recording: 'assistantRecording',
   saving: 'assistantSavingPreprompt',
   transcribing: 'assistantTranscribing',
+  reading: 'assistantReadingLinks',
   searching: 'assistantSearching',
   sending: 'assistantSending',
   waiting: 'assistantWaiting',
@@ -235,6 +247,10 @@ function AssistantTurn({
   const [recording, setRecording] = useState<Blob | string | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const attachInput = useRef<HTMLInputElement>(null);
+  const attached = (sources.documents ?? []).filter(({ id }) =>
+    sources.selected.includes(id),
+  );
   // Recording, saving and speaking belong to this page; answering a
   // question runs on in the background (see assistant-runs).
   const [localPhase, setPhase] = useState<
@@ -335,23 +351,7 @@ function AssistantTurn({
     question: string,
     signal: AbortSignal,
   ): Promise<{ results: WebSource[]; note: string }> {
-    const integration = z
-      .object({
-        connections: z
-          .array(
-            z.object({
-              extension_id: z.string().nullish(),
-              revoked: z.boolean().nullish(),
-            }),
-          )
-          .catch([]),
-      })
-      .safeParse(vault ? await vault.api('/api/integration', 'GET') : null);
-    const ids = integration.success
-      ? integration.data.connections.flatMap((row) =>
-          row.extension_id && !row.revoked ? [row.extension_id] : [],
-        )
-      : [];
+    const ids = await extensionIds();
     try {
       return {
         results: await searchWithExtension(ids, question, signal),
@@ -369,6 +369,99 @@ function AssistantTurn({
         ) + (error.detail ? ` (${error.detail})` : '');
       return { results: [], note: note.slice(0, 1_000) };
     }
+  }
+
+  /**
+   * The pages and files a question links to, opened by the paired browser
+   * extension. Links that cannot be read come back as notes.
+   */
+  async function linkedPages(
+    urls: string[],
+    signal: AbortSignal,
+  ): Promise<{ pages: LinkedPage[]; notes: string[] }> {
+    if (!urls.length) return { pages: [], notes: [] };
+    let results;
+    try {
+      results = await readLinksWithExtension(
+        await extensionIds(),
+        urls,
+        signal,
+      );
+    } catch (error) {
+      if (!(error instanceof WebSearchProblem)) throw error;
+      const note =
+        t(
+          error.reason === 'extension'
+            ? 'assistantLinksNoExtension'
+            : error.reason === 'permission'
+              ? 'assistantLinksNoPermission'
+              : 'assistantLinksFailed',
+        ) + (error.detail ? ` (${error.detail})` : '');
+      return { pages: [], notes: [note.slice(0, 1_000)] };
+    }
+    const pages: LinkedPage[] = [];
+    const notes: string[] = [];
+    const failed = (url: string, reason: string) =>
+      notes.push(
+        `${t('assistantLinkFailed')} ${url} (${reason})`.slice(0, 1_000),
+      );
+    for (const result of results) {
+      if ('error' in result) {
+        failed(result.url, result.error);
+        continue;
+      }
+      if ('text' in result) {
+        pages.push(result);
+        continue;
+      }
+      // PDF and Word files are read here, like an uploaded document.
+      const name =
+        decodeURIComponent(
+          new URL(result.url).pathname.split('/').pop() ?? '',
+        ).slice(0, 200) || `link.${result.file.type}`;
+      try {
+        const bytes = Uint8Array.from(atob(result.file.data), (char) =>
+          char.charCodeAt(0),
+        );
+        const file = new File(
+          [bytes],
+          name.toLowerCase().endsWith(`.${result.file.type}`)
+            ? name
+            : `${name}.${result.file.type}`,
+        );
+        const text = await extractCourseDocument(file, signal, t);
+        pages.push({
+          title: name.slice(0, 300),
+          url: result.url,
+          text: text.slice(0, WEB_LINKS.pageChars),
+        });
+      } catch (error) {
+        signal.throwIfAborted();
+        failed(result.url, errorText(error));
+      }
+    }
+    return { pages, notes };
+  }
+
+  /** The browser extensions paired with this account. */
+  async function extensionIds() {
+    const integration = z
+      .object({
+        connections: z
+          .array(
+            z.object({
+              extension_id: z.string().nullish(),
+              revoked: z.boolean().nullish(),
+            }),
+          )
+          .catch([]),
+      })
+      .safeParse(vault ? await vault.api('/api/integration', 'GET') : null);
+    return integration.success
+      ? integration.data.connections.flatMap((row) =>
+          row.extension_id && !row.revoked ? [row.extension_id] : [],
+        )
+      : [];
   }
 
   function send(voice?: Blob | string) {
@@ -413,10 +506,12 @@ function AssistantTurn({
           progress.phase('sending');
         }
         progress.draft(question, '');
-        if (searchWeb) progress.phase('searching');
-        // Saving the instructions, gathering memory and documents and the
-        // web search are independent, so they run at the same time.
-        const [, approved, { sourceNames, excerpts }, settings, found] =
+        const urls = linksInText(question);
+        if (urls.length) progress.phase('reading');
+        else if (searchWeb) progress.phase('searching');
+        // Saving the instructions, gathering memory and documents, opening
+        // links and the web search are independent: they run at once.
+        const [, approved, { sourceNames, excerpts }, settings, found, linked] =
           await Promise.all([
             typedPreprompt.trim()
               ? saveAssistantPreprompt(account, encryptionKey, typedPreprompt)
@@ -427,9 +522,11 @@ function AssistantTurn({
             searchWeb
               ? webResults(question, signal)
               : { results: [], note: '' },
+            linkedPages(urls, signal),
           ]);
         const web = found.results;
-        if (searchWeb) progress.phase('sending');
+        const links = linked.pages;
+        if (searchWeb || urls.length) progress.phase('sending');
         if (typedPreprompt.trim()) {
           setSavedPreprompt(true);
           setPreprompt('');
@@ -447,6 +544,7 @@ function AssistantTurn({
           {
             ...approvedAgentContext(selected, approved),
             ...(web.length && { web }),
+            ...(links.length && { links }),
           },
           signal,
           () => progress.phase('waiting'),
@@ -456,14 +554,16 @@ function AssistantTurn({
           question,
           answer: result.answer,
           proposals: result.proposals,
+          ...(result.document && { document: result.document }),
           sources: [
             ...[...new Set(selected.map(({ source }) => source))]
               .sort((a, b) => a - b)
               .map((source) => `[${source}] ${sourceNames.get(source)}`),
-            ...web
+            ...[...links, ...web]
               .map(({ title, url }) => `${title.slice(0, 200)} — ${url}`)
               .filter((source) => source.length <= 1_000),
-            // Answered without the web: say why, next to the sources.
+            // Links or the web left out: say why, next to the sources.
+            ...linked.notes,
             ...(found.note ? [found.note] : []),
           ],
         };
@@ -589,7 +689,16 @@ function AssistantTurn({
                 </div>
                 <div className="course-learn-message assistant">
                   <strong className="sr-only">{t('assistantReply')}</strong>
-                  <p className="assistant-reply">{turn.reply.text}</p>
+                  <div className="assistant-reply">
+                    <Markdown text={turn.reply.text} />
+                  </div>
+                  {turn.reply.document && (
+                    <AssistantDocumentCard
+                      document={turn.reply.document}
+                      onSave={(file) => sources.upload([file], 'project')}
+                      t={t}
+                    />
+                  )}
                   {turn.reply.sources.filter(isWebNote).map((note) => (
                     <p key={note} className="assistant-web-note">
                       {note}
@@ -634,7 +743,9 @@ function AssistantTurn({
                 {draft.text && (
                   <div className="course-learn-message assistant">
                     <strong className="sr-only">{t('assistantReply')}</strong>
-                    <p className="assistant-reply">{draft.text}</p>
+                    <div className="assistant-reply">
+                      <Markdown text={draft.text} />
+                    </div>
                   </div>
                 )}
               </div>
@@ -716,6 +827,49 @@ function AssistantTurn({
               {error}
             </p>
           )}
+          {sources.error && (
+            <p className="alert error course-learn-error" role="alert">
+              {sources.error}
+            </p>
+          )}
+          {attached.length > 0 && (
+            <ul
+              className="assistant-attached"
+              aria-label={t('assistantAttached')}
+            >
+              {attached.map((document) => (
+                <li key={document.id}>
+                  <Paperclip size={13} />
+                  <span>{document.name}</span>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    disabled={busy}
+                    onClick={() =>
+                      sources.setSelected((current) =>
+                        current.filter((id) => id !== document.id),
+                      )
+                    }
+                    aria-label={`${t('assistantAttachedRemove')}: ${document.name}`}
+                    title={t('assistantAttachedRemove')}
+                  >
+                    <X size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <input
+            ref={attachInput}
+            type="file"
+            accept={courseFileTypes}
+            multiple
+            hidden
+            onChange={(event) => {
+              sources.upload([...(event.target.files ?? [])], 'project');
+              event.target.value = '';
+            }}
+          />
           <form
             className="course-learn-composer"
             onSubmit={(event) => {
@@ -750,6 +904,16 @@ function AssistantTurn({
                 disabled={busy}
               />
             </label>
+            <button
+              type="button"
+              className="course-learn-icon"
+              disabled={busy || !!sources.busy}
+              onClick={() => attachInput.current?.click()}
+              aria-label={t('assistantAttach')}
+              title={t('assistantAttach')}
+            >
+              <Paperclip size={17} />
+            </button>
             <button
               type="button"
               className={`course-learn-icon assistant-web${webSearch ? ' on' : ''}`}
@@ -1038,7 +1202,9 @@ function SpokenReply({ audio, t }: { audio: Blob; t: T }) {
  * sources so the saved chat remembers it, but shown on its own.
  */
 const isWebNote = (source: string) =>
-  /^(Answered without web search|Ohne Websuche beantwortet):/.test(source);
+  /^(Answered without web search|Ohne Websuche beantwortet|Links? (not read|nicht gelesen)):/.test(
+    source,
+  );
 
 function SourceLabel({ source }: { source: string }) {
   const page = source.match(/^(.*) — (https:\/\/\S+)$/);
@@ -1055,6 +1221,7 @@ function AssistantInfo({ t }: { t: T }) {
   const steps = [
     'assistantInfoAsk',
     'assistantInfoContext',
+    'assistantInfoLinks',
     'assistantInfoWeb',
     'assistantInfoModel',
     'assistantInfoAnswer',

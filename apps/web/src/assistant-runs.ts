@@ -4,6 +4,7 @@
 // elsewhere, announced in the app and as a system notification.
 import { useSyncExternalStore } from 'react';
 import type { AgentMemoryProposal } from '../../../packages/domain/src/agent';
+import type { AgentDocument } from '../../../packages/domain/src/agent-document';
 import {
   chatTitle,
   type AssistantChat,
@@ -13,10 +14,16 @@ import { errorText } from './ui';
 export type Turn = {
   question: string;
   at: string;
-  reply: { text: string; audio: Blob | null; sources: string[] };
+  reply: {
+    text: string;
+    audio: Blob | null;
+    sources: string[];
+    /** A document the assistant wrote with this answer. */
+    document?: AgentDocument;
+  };
 };
 export type RunPhase =
-  'idle' | 'transcribing' | 'searching' | 'sending' | 'waiting';
+  'idle' | 'transcribing' | 'reading' | 'searching' | 'sending' | 'waiting';
 export type Conversation = {
   chatId: string;
   createdAt: string;
@@ -101,7 +108,12 @@ export function openChat(key: string, chat: AssistantChat) {
     turns: chat.turns.map((turn) => ({
       question: turn.question,
       at: turn.at,
-      reply: { text: turn.answer, audio: null, sources: turn.sources },
+      reply: {
+        text: turn.answer,
+        audio: null,
+        sources: turn.sources,
+        ...(turn.document && { document: turn.document }),
+      },
     })),
   });
   emit();
@@ -123,6 +135,7 @@ export function chatRecord(
       answer: turn.reply.text,
       sources: turn.reply.sources,
       at: turn.at,
+      ...(turn.reply.document && { document: turn.reply.document }),
     })),
   };
 }
@@ -136,6 +149,7 @@ export type RunResult = {
   answer: string;
   sources: string[];
   proposals: AgentMemoryProposal[];
+  document?: AgentDocument;
 };
 
 /**
@@ -183,7 +197,12 @@ export async function runTurn(
         {
           question: result.question,
           at: new Date().toISOString(),
-          reply: { text: result.answer, audio: null, sources: result.sources },
+          reply: {
+            text: result.answer,
+            audio: null,
+            sources: result.sources,
+            ...(result.document && { document: result.document }),
+          },
         },
       ],
       proposals: result.proposals,

@@ -407,6 +407,21 @@ export const de = {
   extensionPairNoAnswer:
     'Die Erweiterung antwortet nicht. Lade sie unter chrome://extensions neu und klicke in ihrem Menü erneut auf „Verbinden“.',
   assistantSearching: 'Suche im Web …',
+  assistantReadingLinks: 'Öffne Links …',
+  assistantDocumentDownload: 'Als Markdown-Datei (.md) herunterladen',
+  assistantDocumentCopy: 'Markdown kopieren',
+  assistantDocumentPrint: 'Drucken oder als PDF speichern',
+  assistantDocumentSave: 'Zu den Dokumenten dieses Bereichs hinzufügen',
+  assistantAttach: 'Datei anhängen (PDF, DOCX, TXT, MD, CSV)',
+  assistantAttached: 'Dokumente, die der Assistent liest',
+  assistantAttachedRemove: 'Für Fragen nicht mehr verwenden',
+  assistantLinkFailed: 'Link nicht gelesen:',
+  assistantLinksNoExtension:
+    'Links nicht gelesen: Dafür braucht es die Back-on-Track-Erweiterung in diesem Browser, gekoppelt mit diesem Konto.',
+  assistantLinksNoPermission:
+    'Links nicht gelesen: Erlaube den Zugriff im Menü der Erweiterung mit „Websuche erlauben“.',
+  assistantLinksFailed:
+    'Links nicht gelesen: Die Erweiterung konnte sie nicht öffnen.',
   assistantWebToggle: 'Websuche',
   assistantWebOn: 'Websuche an: Die Erweiterung sucht zu deiner Frage im Web',
   assistantWebOff: 'Websuche aus',
@@ -423,13 +438,15 @@ export const de = {
   assistantInfoAsk:
     'Du schreibst oder sprichst deine Frage. Gesprochenes wird von einem Spracherkennungsmodell am KIT in Text umgewandelt.',
   assistantInfoContext:
-    'Dein Browser wählt aus, was dazu passt: deine bestätigten Erinnerungen und die passenden Stellen aus deinen Dokumenten. Entschlüsselt werden sie nur in deinem Browser.',
+    'Dein Browser wählt aus, was dazu passt: deine bestätigten Erinnerungen und die passenden Stellen aus deinen Dokumenten. Mit der Büroklammer hängst du eigene Dateien an (PDF, Word, Text); sie werden in deinem Browser gelesen und verschlüsselt gespeichert.',
+  assistantInfoLinks:
+    'Steht ein Link in deiner Frage, öffnet die Browser-Erweiterung ihn ohne deine Cookies und liest die Seite, auch PDF- und Word-Dateien.',
   assistantInfoWeb:
     'Ist „Web“ an, sucht die Browser-Erweiterung mit deiner Frage bei DuckDuckGo und liest die ersten drei Seiten, ohne deine Cookies. Erinnerungen und Dokumente fließen nie in die Suche ein.',
   assistantInfoModel:
     'Frage, Erinnerungen, Dokumentstellen und Webseiten gehen an ein Sprachmodell, das am KIT läuft. Es liest alles und schreibt die Antwort.',
   assistantInfoAnswer:
-    'Die Antwort erscheint, während sie entsteht, mit ihren Quellen darunter. Du kannst die Seite verlassen und bekommst eine Benachrichtigung, wenn sie fertig ist. Findet das Modell etwas Merkenswertes, schlägt es eine Erinnerung vor, die du speichern oder ignorieren kannst.',
+    'Die Antwort erscheint, während sie entsteht, mit ihren Quellen darunter. Bittest du um ein Dokument (Zusammenfassung, Plan, Brief …), schreibt der Assistent es als Markdown: Du kannst es als .md herunterladen, kopieren, drucken bzw. als PDF speichern oder zu deinen Dokumenten hinzufügen. Du kannst die Seite verlassen und bekommst eine Benachrichtigung, wenn sie fertig ist. Findet das Modell etwas Merkenswertes, schlägt es eine Erinnerung vor, die du speichern oder ignorieren kannst.',
   assistantInfoPrivacy:
     'Chats, Erinnerungen und Einstellungen werden mit deinem Passwort verschlüsselt gespeichert. Der Server reicht jede Frage nur an das KIT weiter und behält nichts davon.',
   assistantSending: 'Anfrage wird verschlüsselt …',
@@ -1088,6 +1105,20 @@ const en: Record<MessageKey, string> = {
   extensionPairNoAnswer:
     'The extension does not answer. Reload it on chrome://extensions and click “Verbinden” (connect) in its menu again.',
   assistantSearching: 'Searching the web…',
+  assistantReadingLinks: 'Opening links…',
+  assistantDocumentDownload: 'Download as a Markdown file (.md)',
+  assistantDocumentCopy: 'Copy Markdown',
+  assistantDocumentPrint: 'Print or save as PDF',
+  assistantDocumentSave: 'Add to this workspace’s documents',
+  assistantAttach: 'Attach a file (PDF, DOCX, TXT, MD, CSV)',
+  assistantAttached: 'Documents the assistant reads',
+  assistantAttachedRemove: 'Stop using for questions',
+  assistantLinkFailed: 'Link not read:',
+  assistantLinksNoExtension:
+    'Links not read: this needs the Back on Track extension in this browser, paired with this account.',
+  assistantLinksNoPermission:
+    'Links not read: allow access in the extension’s menu with “Websuche erlauben” (allow web search).',
+  assistantLinksFailed: 'Links not read: the extension could not open them.',
   assistantWebToggle: 'Web search',
   assistantWebOn:
     'Web search on: the extension searches the web for your question',
@@ -1105,13 +1136,15 @@ const en: Record<MessageKey, string> = {
   assistantInfoAsk:
     'You type or speak your question. Speech is turned into text by a speech recognition model at KIT.',
   assistantInfoContext:
-    'Your browser picks what fits: your approved memories and the matching parts of your documents. They are decrypted only in your browser.',
+    'Your browser picks what fits: your approved memories and the matching parts of your documents. With the paperclip you attach your own files (PDF, Word, text); they are read in your browser and stored encrypted.',
+  assistantInfoLinks:
+    'If your question contains a link, the browser extension opens it without your cookies and reads the page, PDF and Word files included.',
   assistantInfoWeb:
     'If “Web” is on, the browser extension searches DuckDuckGo with your question and reads the first three pages, without your cookies. Memories and documents are never used for the search.',
   assistantInfoModel:
     'The question, memories, document parts and web pages go to a language model running at KIT. It reads everything and writes the answer.',
   assistantInfoAnswer:
-    'The answer appears as it is written, with its sources below. You can leave the page and get a notification when it is ready. If the model notices something worth keeping, it suggests a memory that you can save or ignore.',
+    'The answer appears as it is written, with its sources below. If you ask for a document (summary, plan, letter…), the assistant writes it in Markdown: download it as .md, copy it, print it or save it as PDF, or add it to your documents. You can leave the page and get a notification when it is ready. If the model notices something worth keeping, it suggests a memory that you can save or ignore.',
   assistantInfoPrivacy:
     'Chats, memories and settings are stored encrypted with your password. The server only passes each question on to KIT and keeps none of it.',
   assistantSending: 'Encrypting the request…',

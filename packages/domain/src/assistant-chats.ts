@@ -3,6 +3,7 @@
 // only the account's encryption password unlocks.
 import { z } from 'zod';
 import { agentScopeSchema } from './agent';
+import { agentDocumentSchema } from './agent-document';
 
 /** Stored chat history is kept under this serialized size (oldest go first). */
 export const ASSISTANT_CHAT_BUDGET = 3_000_000;
@@ -15,6 +16,7 @@ export const assistantChatTurnSchema = z
     answer: z.string().max(24_000),
     sources: z.array(z.string().max(1_000)).max(100),
     at: z.string().datetime(),
+    document: agentDocumentSchema.optional(),
   })
   .strict();
 export type AssistantChatTurn = z.infer<typeof assistantChatTurnSchema>;

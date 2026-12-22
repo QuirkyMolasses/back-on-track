@@ -4,6 +4,7 @@ import {
 } from '../../../packages/domain/src/assistant';
 import {
   agentSettingsSchema,
+  AGENT_OLD_DEFAULT_MAX_TOKENS,
   DEFAULT_AGENT_SETTINGS,
   type AgentSettings,
 } from '../../../packages/domain/src/agent';
@@ -224,6 +225,9 @@ export async function readAgentSettings(
     ...DEFAULT_AGENT_SETTINGS,
     ...(parsed.success ? parsed.data : {}),
   };
+  // The old default answer length is too short for written documents.
+  if (merged.maxTokens === AGENT_OLD_DEFAULT_MAX_TOKENS)
+    merged.maxTokens = DEFAULT_AGENT_SETTINGS.maxTokens;
   return agentSettingsSchema.catch(DEFAULT_AGENT_SETTINGS).parse(merged);
 }
 

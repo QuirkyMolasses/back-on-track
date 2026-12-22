@@ -4,6 +4,11 @@ import {
   type WebSearchRequest,
   type WebSource,
 } from '../../../packages/domain/src/web-search';
+import {
+  readLinksResponseSchema,
+  type LinkResult,
+  type ReadLinksRequest,
+} from '../../../packages/domain/src/web-links';
 
 /** Why a web search could not run; each has its own message in the app. */
 export class WebSearchProblem extends Error {
@@ -62,6 +67,49 @@ export async function searchWithExtension(
     // answer; the next paired extension may.
     if (!response.success || response.data.nonce !== request.nonce) continue;
     if (response.data.ok) return response.data.results ?? [];
+    problem = new WebSearchProblem(
+      response.data.error ?? 'failed',
+      response.data.detail,
+    );
+  }
+  throw problem;
+}
+
+/**
+ * Asks the paired browser extension to open the links of a question. Pages
+ * come back as text; PDF and Word files as bytes for local extraction.
+ */
+export async function readLinksWithExtension(
+  extensionIds: string[],
+  urls: string[],
+  signal: AbortSignal,
+): Promise<LinkResult[]> {
+  if (
+    !extensionIds.length ||
+    typeof chrome === 'undefined' ||
+    !chrome.runtime?.sendMessage
+  )
+    throw new WebSearchProblem('extension');
+  let problem = new WebSearchProblem('extension');
+  for (const id of extensionIds) {
+    const request: ReadLinksRequest = {
+      kind: 'back-on-track/read-links',
+      version: 1,
+      nonce: crypto.randomUUID(),
+      urls,
+    };
+    const answer = await Promise.race([
+      chrome.runtime.sendMessage(id, request).catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 60_000)),
+      new Promise<never>((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason), {
+          once: true,
+        }),
+      ),
+    ]);
+    const response = readLinksResponseSchema.safeParse(answer);
+    if (!response.success || response.data.nonce !== request.nonce) continue;
+    if (response.data.ok) return response.data.pages ?? [];
     problem = new WebSearchProblem(
       response.data.error ?? 'failed',
       response.data.detail,

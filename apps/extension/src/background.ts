@@ -15,6 +15,8 @@ import { requireIlias } from './features';
 import { AppAccessMissing, pairWithToken } from './pairing';
 import { extensionPairRequestSchema } from '../../../packages/domain/src/extension-pairing';
 import { webSearchRequestSchema } from '../../../packages/domain/src/web-search';
+import { readLinksRequestSchema } from '../../../packages/domain/src/web-links';
+import { answerReadLinks } from './web-links';
 import {
   importSchema,
   syncRequestSchema,
@@ -167,6 +169,11 @@ chrome.runtime.onMessageExternal.addListener(
     const search = webSearchRequestSchema.safeParse(message);
     if (search.success) {
       void answerWebSearch(search.data).then(respond);
+      return true;
+    }
+    const links = readLinksRequestSchema.safeParse(message);
+    if (links.success) {
+      void answerReadLinks(links.data).then(respond);
       return true;
     }
     const lock = privateExtensionLockSchema.safeParse(message);

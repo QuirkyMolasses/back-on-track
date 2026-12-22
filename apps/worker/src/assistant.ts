@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { AGENT_DOCUMENT_NOTE } from '../../../packages/domain/src/agent-document';
 import {
   AGENT_WEB_NOTE,
+  AGENT_LINKS_NOTE,
   agentResultSchema,
   projectProposals,
   type AgentRequest,
@@ -424,6 +426,8 @@ export async function runAssistantAgent(
           content: JSON.stringify({
             instructions: body.instructions,
             ...(body.context.web?.length && { web: AGENT_WEB_NOTE }),
+            ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
+            output: AGENT_DOCUMENT_NOTE,
             task: body.task,
             reference: body.context,
           }),
@@ -460,6 +464,7 @@ function agentResult(raw: string, body: AgentRequest) {
       result.data.proposals,
       body.context.project.memory,
     ),
+    ...(result.data.document && { document: result.data.document }),
   };
 }
 

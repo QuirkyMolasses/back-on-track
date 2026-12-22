@@ -277,7 +277,7 @@ test('prefixes typed questions and transcripts and encrypts each request before 
     await settings.getByRole('button', { name: 'Restore defaults' }).click();
     await expect(
       settings.getByLabel('Maximum reply length (tokens)'),
-    ).toHaveValue('2000');
+    ).toHaveValue('6000');
     await settings.getByRole('button', { name: 'Close' }).click();
     await page.evaluate(() => {
       const add = IDBObjectStore.prototype.add;
