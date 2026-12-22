@@ -11,12 +11,30 @@ import type { StoredDocument } from './integration';
 import type { ReplayedWorkDay } from './statistics';
 import { studyEffortSampleSchema } from './study-effort';
 
+/** The default lengths of a study block and a break. */
 export const PHASE_MS = { study: 25 * 60_000, break: 5 * 60_000 };
+/** The lengths a user can choose, in minutes. */
+export const PHASE_MINUTES = {
+  study: { min: 1, max: 180 },
+  break: { min: 1, max: 60 },
+} as const;
+const MAX_PHASE_MS = PHASE_MINUTES.study.max * 60_000;
+export type PhaseLengths = { studyMs: number; breakMs: number };
+const phaseLength = (phase: 'study' | 'break') =>
+  z
+    .number()
+    .int()
+    .min(PHASE_MINUTES[phase].min * 60_000)
+    .max(PHASE_MINUTES[phase].max * 60_000);
+export const phaseLengthsSchema = z.strictObject({
+  studyMs: phaseLength('study'),
+  breakMs: phaseLength('break'),
+});
 const instant = z.number().int().nonnegative().max(4_102_444_800_000);
 export const studyIntervalSchema = z
   .object({ id: z.string().uuid(), start: instant, end: instant })
   .refine(
-    (v) => v.end >= v.start && v.end - v.start <= PHASE_MS.study,
+    (v) => v.end >= v.start && v.end - v.start <= MAX_PHASE_MS,
     'Invalid study interval',
   );
 export type StudyInterval = z.infer<typeof studyIntervalSchema>;
@@ -25,14 +43,17 @@ export const pomodoroStateSchema = z
     phase: z.enum(['study', 'break']),
     status: z.enum(['paused', 'running', 'waiting']),
     phaseId: z.string().uuid(),
-    remainingMs: z.number().int().min(0).max(PHASE_MS.study),
+    remainingMs: z.number().int().min(0).max(MAX_PHASE_MS),
     startedAt: instant.nullable(),
     deadline: instant.nullable(),
     intervalId: z.string().uuid().nullable(),
+    /** Chosen lengths; states saved before the choice use the defaults. */
+    studyMs: phaseLength('study').optional(),
+    breakMs: phaseLength('break').optional(),
   })
   .refine(
     (s) =>
-      s.remainingMs <= PHASE_MS[s.phase] &&
+      s.remainingMs <= phaseMs(s, s.phase) &&
       (s.status === 'running'
         ? s.startedAt !== null &&
           s.deadline !== null &&
@@ -76,18 +97,38 @@ export const pomodoroIntervalsSchema = z
     effort: z.array(studyEffortSampleSchema).max(100).optional(),
   })
   .strict();
-export type TimerCommand = 'start' | 'pause' | 'stop' | { remainingMs: number };
+export type TimerCommand =
+  | 'start'
+  | 'pause'
+  | 'stop'
+  | { remainingMs: number }
+  | { lengths: PhaseLengths };
+
+/** How long a phase lasts in this timer. */
+export function phaseMs(
+  state: { studyMs?: number; breakMs?: number },
+  phase: 'study' | 'break',
+): number {
+  return phase === 'study'
+    ? (state.studyMs ?? PHASE_MS.study)
+    : (state.breakMs ?? PHASE_MS.break);
+}
+export function phaseLengths(state: PomodoroState): PhaseLengths {
+  return { studyMs: phaseMs(state, 'study'), breakMs: phaseMs(state, 'break') };
+}
 export function freshPomodoro(
   phase: PomodoroState['phase'] = 'study',
+  lengths?: PhaseLengths,
 ): PomodoroState {
   return {
     phase,
     phaseId: crypto.randomUUID(),
     status: 'paused',
-    remainingMs: PHASE_MS[phase],
+    remainingMs: lengths ? phaseMs(lengths, phase) : PHASE_MS[phase],
     startedAt: null,
     deadline: null,
     intervalId: null,
+    ...lengths,
   };
 }
 export function remainingTime(state: PomodoroState, now: number) {
@@ -121,7 +162,10 @@ export function samplePomodoro(
       : null;
   if (state.status !== 'running' || now < state.deadline!)
     return { state, interval, completed: null as string | null };
-  const next = freshPomodoro(state.phase === 'study' ? 'break' : 'study');
+  const next = freshPomodoro(
+    state.phase === 'study' ? 'break' : 'study',
+    phaseLengths(state),
+  );
   return {
     state:
       recovered || now - state.deadline! > 5000
@@ -140,7 +184,8 @@ export function changePomodoro(
   let completed = sampled.completed;
   let state = sampled.state;
   const interval = sampled.interval;
-  if (command === 'stop') state = freshPomodoro();
+  const lengths = phaseLengths(state);
+  if (command === 'stop') state = freshPomodoro('study', lengths);
   else if (command === 'pause')
     state = {
       ...state,
@@ -153,12 +198,33 @@ export function changePomodoro(
   else if (command === 'start') {
     if (state.status !== 'running')
       state = running(
-        state.remainingMs ? state : freshPomodoro(state.phase),
+        state.remainingMs ? state : freshPomodoro(state.phase, lengths),
         now,
       );
+  } else if ('lengths' in command) {
+    const chosen = phaseLengthsSchema.parse(command.lengths);
+    const full = phaseMs(state, state.phase);
+    const remaining = remainingTime(state, now);
+    const wasRunning = state.status === 'running';
+    // An untouched phase starts over with its new length; one in progress
+    // keeps its time, cut to the new length if that is shorter.
+    const remainingMs =
+      !wasRunning && remaining === full
+        ? phaseMs(chosen, state.phase)
+        : Math.min(remaining, phaseMs(chosen, state.phase));
+    state = {
+      ...state,
+      ...chosen,
+      remainingMs,
+      status: wasRunning ? 'paused' : state.status,
+      startedAt: null,
+      deadline: null,
+      intervalId: null,
+    };
+    if (wasRunning) state = running(state, now);
   } else {
     const ms = command.remainingMs;
-    if (!Number.isInteger(ms) || ms < 0 || ms > PHASE_MS[state.phase])
+    if (!Number.isInteger(ms) || ms < 0 || ms > phaseMs(state, state.phase))
       throw new Error('Invalid remaining time');
     const wasRunning = state.status === 'running';
     state = {
@@ -172,7 +238,10 @@ export function changePomodoro(
     if (wasRunning) state = running(state, now);
     if (ms === 0) {
       completed ??= state.phaseId;
-      const next = freshPomodoro(state.phase === 'study' ? 'break' : 'study');
+      const next = freshPomodoro(
+        state.phase === 'study' ? 'break' : 'study',
+        lengths,
+      );
       state = wasRunning ? running(next, now) : { ...next, status: 'waiting' };
     }
   }

@@ -7,6 +7,7 @@ import {
   pomodoroSnapshotSchema,
   studyIntervalSchema,
   changePomodoro,
+  phaseMs,
   samplePomodoro,
   mergeStudyIntervals,
   unionStudyIntervals,
@@ -496,14 +497,15 @@ export class PomodoroController {
     const registration = await navigator.serviceWorker?.getRegistration();
     await registration
       ?.showNotification('Pomodoro', {
-        body:
+        body: `${
           this.record.state.phase === 'break'
-            ? document.documentElement.lang === 'de'
-              ? 'Pause · 5 min'
-              : 'Break · 5 min'
+            ? 'Pause'
             : document.documentElement.lang === 'de'
-              ? 'Lernzeit · 25 min'
-              : 'Study · 25 min',
+              ? 'Lernzeit'
+              : 'Study'
+        } · ${Math.round(
+          phaseMs(this.record.state, this.record.state.phase) / 60_000,
+        )} min`,
         tag: `pomodoro:${this.record.lastAlert}`,
         data: { url: '/#pomodoro' },
         icon: '/icons/icon-192.png',

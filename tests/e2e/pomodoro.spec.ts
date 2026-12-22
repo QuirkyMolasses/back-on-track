@@ -112,6 +112,20 @@ test('counts actual study time across pause, rewind, navigation and reload, and 
     .locator('.pomodoro-totals section')
     .filter({ hasText: 'Lernzeit insgesamt' });
   await expect(remaining).toHaveValue('25:00');
+  // Chosen lengths apply to the waiting timer at once and survive a reload;
+  // invalid values fall back.
+  const studyMinutes = page.getByLabel('Lernzeit (Minuten)');
+  await studyMinutes.fill('50');
+  await studyMinutes.press('Enter');
+  await expect(remaining).toHaveValue('50:00');
+  await page.reload();
+  await expect(remaining).toHaveValue('50:00');
+  await page.getByLabel('Pause (Minuten)').fill('99');
+  await page.getByLabel('Pause (Minuten)').press('Enter');
+  await expect(page.getByLabel('Pause (Minuten)')).toHaveValue('5');
+  await studyMinutes.fill('25');
+  await studyMinutes.press('Enter');
+  await expect(remaining).toHaveValue('25:00');
   await page
     .getByRole('button', { name: 'Starten / Fortsetzen', exact: true })
     .click();

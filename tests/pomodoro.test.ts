@@ -14,6 +14,7 @@ import {
   setMaterialCompleted,
   setMaterialWeight,
   reconcileMaterialEditorChange,
+  pomodoroStateSchema,
   type StudyInterval,
 } from '../packages/domain/src/index';
 import { fixtureCourse } from './helpers';
@@ -90,6 +91,51 @@ describe('Pomodoro accounting', () => {
     expect(next.state).toMatchObject({ phase: 'break', status: 'running' });
     expect(next.completed).toBe(state.phaseId);
     expect(studyTimeByDay([next.interval!])[0]!.seconds).toBe(180);
+  });
+  it('uses chosen study and break lengths and keeps them across phases', () => {
+    const lengths = { studyMs: 50 * minute, breakMs: 10 * minute };
+    const set = changePomodoro(freshPomodoro(), { lengths }, base).state;
+    expect(set).toMatchObject({ ...lengths, remainingMs: 50 * minute });
+    expect(pomodoroStateSchema.parse(set)).toEqual(set);
+    const started = changePomodoro(set, 'start', base).state;
+    // A 50-minute block counts in full, then the break lasts 10 minutes.
+    const done = samplePomodoro(started, base + 50 * minute);
+    expect(studyTimeByDay([done.interval!])[0]!.seconds).toBe(50 * 60);
+    expect(done.state).toMatchObject({
+      phase: 'break',
+      remainingMs: 10 * minute,
+      ...lengths,
+    });
+    expect(
+      changePomodoro(done.state, 'stop', base + 51 * minute).state,
+    ).toMatchObject({ phase: 'study', remainingMs: 50 * minute, ...lengths });
+  });
+  it('keeps the time of a phase in progress when the lengths change', () => {
+    const started = changePomodoro(freshPomodoro(), 'start', base).state;
+    const shorter = changePomodoro(
+      started,
+      { lengths: { studyMs: 20 * minute, breakMs: 5 * minute } },
+      base + 10 * minute,
+    ).state;
+    expect(shorter.status).toBe('running');
+    expect(remainingTime(shorter, base + 10 * minute)).toBe(15 * minute);
+    const cut = changePomodoro(
+      started,
+      { lengths: { studyMs: 5 * minute, breakMs: 5 * minute } },
+      base + 10 * minute,
+    ).state;
+    expect(remainingTime(cut, base + 10 * minute)).toBe(5 * minute);
+    expect(() =>
+      changePomodoro(
+        started,
+        { lengths: { studyMs: 181 * minute, breakMs: 5 * minute } },
+        base,
+      ),
+    ).toThrow();
+    // A timer saved before lengths existed keeps 25 and 5 minutes.
+    expect(pomodoroStateSchema.parse(freshPomodoro('break')).remainingMs).toBe(
+      5 * minute,
+    );
   });
   it('merges retried checkpoints and overlapping devices without deduplicating later rewound study', () => {
     const a = interval(base, base + 10 * minute);

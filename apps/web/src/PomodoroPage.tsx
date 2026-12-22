@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Pause, Play, RotateCcw, Square, Timer } from 'lucide-react';
 import {
-  PHASE_MS,
+  PHASE_MINUTES,
+  phaseLengths,
+  phaseMs,
   remainingTime,
   studyTimeByDay,
   todayInBerlin,
@@ -78,10 +80,10 @@ export function PomodoroPage({ t }: { t: T }) {
   const today = days.find((day) => day.date === todayInBerlin())?.seconds ?? 0;
   const running = state.status === 'running';
   const parseDraft = (value: string) => {
-    if (!/^\d{1,2}:\d{2}$/.test(value)) return null;
+    if (!/^\d{1,3}:\d{2}$/.test(value)) return null;
     const [minutes, seconds] = value.split(':').map(Number);
     const ms = (minutes! * 60 + seconds!) * 1000;
-    return seconds! < 60 && ms <= PHASE_MS[state.phase] ? ms : null;
+    return seconds! < 60 && ms <= phaseMs(state, state.phase) ? ms : null;
   };
   const invalid = draft !== null && parseDraft(draft) === null;
   return (
@@ -173,7 +175,7 @@ export function PomodoroPage({ t }: { t: T }) {
               onClick={() =>
                 void timer.act({
                   remainingMs: Math.min(
-                    PHASE_MS[state.phase],
+                    phaseMs(state, state.phase),
                     remainingTime(state, Date.now()) + 60_000,
                   ),
                 })
@@ -184,7 +186,7 @@ export function PomodoroPage({ t }: { t: T }) {
             <button
               className="secondary"
               onClick={() =>
-                void timer.act({ remainingMs: PHASE_MS[state.phase] })
+                void timer.act({ remainingMs: phaseMs(state, state.phase) })
               }
             >
               <RotateCcw size={16} />
@@ -193,6 +195,34 @@ export function PomodoroPage({ t }: { t: T }) {
           </div>
         )}
         <p className="subtle">{t('pomodoroAccountingHint')}</p>
+      </section>
+      <section className="panel">
+        <h2>{t('pomodoroLengths')}</h2>
+        <div className="pomodoro-lengths">
+          {(['study', 'break'] as const).map((phase) => (
+            <PhaseLengthField
+              key={`${phase}-${phaseMs(state, phase)}`}
+              label={t(
+                phase === 'study'
+                  ? 'pomodoroStudyMinutes'
+                  : 'pomodoroBreakMinutes',
+              )}
+              minutes={phaseMs(state, phase) / 60_000}
+              range={PHASE_MINUTES[phase]}
+              disabled={timer.foreign}
+              onChange={(minutes) =>
+                void timer.act({
+                  lengths: {
+                    ...phaseLengths(state),
+                    [phase === 'study' ? 'studyMs' : 'breakMs']:
+                      minutes * 60_000,
+                  },
+                })
+              }
+            />
+          ))}
+        </div>
+        <p className="subtle">{t('pomodoroLengthsHint')}</p>
       </section>
       <div className="pomodoro-totals">
         <section className="panel">
@@ -276,5 +306,49 @@ export function PomodoroPage({ t }: { t: T }) {
         </div>
       )}
     </>
+  );
+}
+
+/** Minutes of a study block or a break; saved when the value is valid. */
+function PhaseLengthField({
+  label,
+  minutes,
+  range,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  minutes: number;
+  range: { min: number; max: number };
+  disabled: boolean;
+  onChange: (minutes: number) => void;
+}) {
+  const [value, setValue] = useState(String(minutes));
+  const parsed = Number(value);
+  const valid =
+    /^\d+$/.test(value) && parsed >= range.min && parsed <= range.max;
+  const save = () => {
+    if (!valid) setValue(String(minutes));
+    else if (parsed !== minutes) onChange(parsed);
+  };
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={range.min}
+        max={range.max}
+        step={1}
+        value={value}
+        disabled={disabled}
+        aria-invalid={!valid || undefined}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+        }}
+      />
+    </label>
   );
 }

@@ -2961,3 +2961,12 @@ dialog > p {
   align-items: center;
   gap: 8px;
 }
+
+.pomodoro-lengths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.pomodoro-lengths .field {
+  width: 160px;
+}

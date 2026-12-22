@@ -141,7 +141,7 @@ export const de = {
   pomodoroPaused: 'Timer angehalten',
   pomodoroWaiting: 'Phase beendet. Weiter startet die nächste Phase.',
   pomodoroTimeRange:
-    'Zeit als MM:SS eingeben: höchstens 25:00 beim Lernen und 05:00 in der Pause.',
+    'Zeit als MM:SS eingeben, höchstens die eingestellte Dauer dieser Phase.',
   pomodoroOtherDevice: 'Dein Timer läuft auf einem anderen Gerät.',
   pomodoroTakeover: 'Auf diesem Gerät übernehmen',
   pomodoroToday: 'Heute gelernt',
@@ -180,6 +180,11 @@ export const de = {
   pomodoroAccountingHint:
     'Zurückstellen und Neustarten löschen keine Lernzeit. Nur tatsächlich laufende Lernzeit zählt; Pausen und angehaltene Zeit nicht.',
   pomodoroSound: 'Sanfter Benachrichtigungston',
+  pomodoroLengths: 'Dauer',
+  pomodoroStudyMinutes: 'Lernzeit (Minuten)',
+  pomodoroBreakMinutes: 'Pause (Minuten)',
+  pomodoroLengthsHint:
+    'Lernzeit 1–180 Minuten, Pause 1–60 Minuten. Gilt auf allen deinen Geräten; eine laufende Phase behält ihre Zeit, höchstens die neue Dauer.',
   pomodoroVolume: 'Lautstärke',
   pomodoroMute: 'Stumm',
   pomodoroTestSound: 'Ton testen',
@@ -436,7 +441,7 @@ export const de = {
   assistantInfoIntro:
     'Der Assistent ist ein Sprachmodell mit ein paar Schritten drumherum. Wenn du eine Frage schickst, passiert Folgendes:',
   assistantInfoAsk:
-    'Du schreibst oder sprichst deine Frage. Gesprochenes wird von einem Spracherkennungsmodell am KIT in Text umgewandelt.',
+    'Du schreibst oder sprichst deine Frage. Gesprochenes wird von einem Spracherkennungsmodell in Text umgewandelt.',
   assistantInfoContext:
     'Dein Browser wählt aus, was dazu passt: deine bestätigten Erinnerungen und die passenden Stellen aus deinen Dokumenten. Mit der Büroklammer hängst du eigene Dateien an (PDF, Word, Text); sie werden in deinem Browser gelesen und verschlüsselt gespeichert.',
   assistantInfoLinks:
@@ -444,11 +449,11 @@ export const de = {
   assistantInfoWeb:
     'Ist „Web“ an, sucht die Browser-Erweiterung mit deiner Frage bei DuckDuckGo und liest die ersten drei Seiten, ohne deine Cookies. Erinnerungen und Dokumente fließen nie in die Suche ein.',
   assistantInfoModel:
-    'Frage, Erinnerungen, Dokumentstellen und Webseiten gehen an ein Sprachmodell, das am KIT läuft. Es liest alles und schreibt die Antwort.',
+    'Frage, Erinnerungen, Dokumentstellen und Webseiten gehen an ein Sprachmodell. Es liest alles und schreibt die Antwort.',
   assistantInfoAnswer:
     'Die Antwort erscheint, während sie entsteht, mit ihren Quellen darunter. Bittest du um ein Dokument (Zusammenfassung, Plan, Brief …), schreibt der Assistent es als Markdown: Du kannst es als .md herunterladen, kopieren, drucken bzw. als PDF speichern oder zu deinen Dokumenten hinzufügen. Du kannst die Seite verlassen und bekommst eine Benachrichtigung, wenn sie fertig ist. Findet das Modell etwas Merkenswertes, schlägt es eine Erinnerung vor, die du speichern oder ignorieren kannst.',
   assistantInfoPrivacy:
-    'Chats, Erinnerungen und Einstellungen werden mit deinem Passwort verschlüsselt gespeichert. Der Server reicht jede Frage nur an das KIT weiter und behält nichts davon.',
+    'Chats, Erinnerungen und Einstellungen werden mit deinem Passwort verschlüsselt gespeichert. Der Server reicht jede Frage nur an das Sprachmodell weiter und behält nichts davon.',
   assistantSending: 'Anfrage wird verschlüsselt …',
   assistantWaiting: 'Warte auf die Antwort des Modells …',
   assistantChatModel: 'Modell für Chat',
@@ -844,7 +849,7 @@ const en: Record<MessageKey, string> = {
   pomodoroRunning: 'Timer running',
   pomodoroPaused: 'Timer paused',
   pomodoroWaiting: 'Phase finished. Continue starts the next phase.',
-  pomodoroTimeRange: 'Enter MM:SS, up to 25:00 for study or 05:00 for breaks.',
+  pomodoroTimeRange: 'Enter MM:SS, up to the set length of this phase.',
   pomodoroOtherDevice: 'Your timer is running on another device.',
   pomodoroTakeover: 'Use timer on this device',
   pomodoroToday: 'Studied today',
@@ -883,6 +888,11 @@ const en: Record<MessageKey, string> = {
   pomodoroAccountingHint:
     'Rewinding and restarting preserve recorded time. Only actual running study time counts; breaks and paused time do not.',
   pomodoroSound: 'Gentle notification sound',
+  pomodoroLengths: 'Lengths',
+  pomodoroStudyMinutes: 'Study (minutes)',
+  pomodoroBreakMinutes: 'Break (minutes)',
+  pomodoroLengthsHint:
+    'Study 1–180 minutes, break 1–60 minutes. Applies on all your devices; a phase in progress keeps its time, at most the new length.',
   pomodoroVolume: 'Volume',
   pomodoroMute: 'Mute',
   pomodoroTestSound: 'Test sound',
@@ -1134,7 +1144,7 @@ const en: Record<MessageKey, string> = {
   assistantInfoIntro:
     'The assistant is a language model with a few steps around it. When you send a question, this happens:',
   assistantInfoAsk:
-    'You type or speak your question. Speech is turned into text by a speech recognition model at KIT.',
+    'You type or speak your question. Speech is turned into text by a speech recognition model.',
   assistantInfoContext:
     'Your browser picks what fits: your approved memories and the matching parts of your documents. With the paperclip you attach your own files (PDF, Word, text); they are read in your browser and stored encrypted.',
   assistantInfoLinks:
@@ -1142,11 +1152,11 @@ const en: Record<MessageKey, string> = {
   assistantInfoWeb:
     'If “Web” is on, the browser extension searches DuckDuckGo with your question and reads the first three pages, without your cookies. Memories and documents are never used for the search.',
   assistantInfoModel:
-    'The question, memories, document parts and web pages go to a language model running at KIT. It reads everything and writes the answer.',
+    'The question, memories, document parts and web pages go to a language model. It reads everything and writes the answer.',
   assistantInfoAnswer:
     'The answer appears as it is written, with its sources below. If you ask for a document (summary, plan, letter…), the assistant writes it in Markdown: download it as .md, copy it, print it or save it as PDF, or add it to your documents. You can leave the page and get a notification when it is ready. If the model notices something worth keeping, it suggests a memory that you can save or ignore.',
   assistantInfoPrivacy:
-    'Chats, memories and settings are stored encrypted with your password. The server only passes each question on to KIT and keeps none of it.',
+    'Chats, memories and settings are stored encrypted with your password. The server only passes each question on to the language model and keeps none of it.',
   assistantSending: 'Encrypting the request…',
   assistantWaiting: 'Waiting for the model’s reply…',
   assistantChatModel: 'Chat model',
