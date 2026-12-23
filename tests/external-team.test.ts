@@ -289,6 +289,18 @@ describe('the external team at work', () => {
     ).toHaveLength(3);
   });
 
+  it('ends the searches of a leader that goes in circles too', async () => {
+    let query = 0;
+    const { run } = setup(() =>
+      query < 6 ? `<search>query ${query++}</search>` : 'End<done/>',
+    );
+    expect(
+      (await run()).turns[0]!.log.filter((line) =>
+        line.includes('externalLogSearch'),
+      ),
+    ).toHaveLength(3);
+  });
+
   it('does not take an announcement for the final answer', async () => {
     const texts = ['I will start now.', '<note>Real work</note>', 'End<done/>'];
     const working = setup(() => texts.shift()!);

@@ -272,8 +272,8 @@ export class ExternalTeam {
       if (worker && text) worker.part.report = text;
       const texts = (type: 'search' | 'read') =>
         actions.flatMap((action) => (action.type === type ? action.text : []));
-      // A worker that searches in circles is stopped; the leader decides.
-      const closed = !!worker && (stale >= 2 || searches >= WORKER_SEARCHES);
+      // An agent that searches in circles is stopped.
+      const closed = stale >= 2 || (!!worker && searches >= WORKER_SEARCHES);
       const web = await this.#web.run(
         closed ? [] : texts('search'),
         texts('read'),
@@ -283,7 +283,7 @@ export class ExternalTeam {
       log(...web.log);
       if (closed && texts('search').length)
         web.results.push(
-          'Searching has ended for your part. Write your result now with what you have, and say what is missing.',
+          'Searching has ended: write your result now with what you have, and say what is missing.',
         );
       else if (texts('search').length) {
         const found = web.sources.some(({ url }) => !given.has(url));
