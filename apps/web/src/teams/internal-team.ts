@@ -13,7 +13,13 @@ import {
   TEAM_WORKERS,
 } from '../../../../packages/domain/src/model-access';
 import { runAgent } from '../assistant-api';
-import { pause, runPool } from './pool';
+import {
+  onlyOptions,
+  pause,
+  runPool,
+  type TeamProgress,
+  type WorkerState,
+} from './pool';
 
 /** Reads the memory the user approved. Writing stays with the user. */
 export type MemoryHandle = {
@@ -34,8 +40,6 @@ type Ask = (
 export type TeamContext = Omit<AgentContext, 'global' | 'project' | 'team'> & {
   documents: { global: string; project: string };
 };
-export type TeamProgress = { title: string; state: WorkerState }[];
-export type WorkerState = 'waiting' | 'working' | 'done' | 'failed';
 
 /** A worker that takes longer is given up; the leader goes on without it. */
 const WORKER_TIMEOUT = 5 * 60_000;
@@ -55,6 +59,8 @@ export class InternalTeam {
     /** Milliseconds before a failed worker is started again. */
     retry?: number;
   }) {
+    // Nothing else may come in, also not from code the types do not check.
+    onlyOptions(options, ['ask', 'memory', 'workers', 'retry']);
     this.#ask = options.ask;
     this.#memory = options.memory;
     this.#retry = options.retry ?? 2_000;
@@ -197,6 +203,7 @@ export const createInternalTeam = (options: {
   workers: number;
 }) =>
   new InternalTeam({
-    ...options,
+    memory: options.memory,
+    workers: options.workers,
     ask: (...request) => runAgent(options.account, options.key, ...request),
   });

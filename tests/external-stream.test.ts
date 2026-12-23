@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { runExternalStep } from '../apps/web/src/assistant-api';
+import { sendTeamStep } from '../apps/web/src/teams/external-client';
 
 vi.mock('../apps/web/src/api-transport', async (original) => ({
   ...(await original<typeof import('../apps/web/src/api-transport')>()),
@@ -8,7 +8,7 @@ vi.mock('../apps/web/src/api-transport', async (original) => ({
 afterEach(() => vi.unstubAllGlobals());
 
 const request = {
-  kind: 'external',
+  role: 'leader',
   system: 'a',
   prompt: 'b',
   store: false,
@@ -33,7 +33,7 @@ const run = (parts: string[], breaks = false) => {
         { headers: { 'Content-Type': 'text/event-stream' } },
       ),
   );
-  return runExternalStep(
+  return sendTeamStep(
     'account',
     request,
     new AbortController().signal,

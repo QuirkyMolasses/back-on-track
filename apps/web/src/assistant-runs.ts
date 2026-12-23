@@ -2,7 +2,7 @@
 // running when the user switches to another page or scope; the finished
 // turn is recorded in the encrypted chat history and, if the user is
 // elsewhere, announced in the app and as a system notification.
-import type { TeamProgress } from './teams/internal-team';
+import type { TeamProgress } from './teams/pool';
 import { useSyncExternalStore } from 'react';
 import type { AgentMemoryProposal } from '../../../packages/domain/src/agent';
 import type { AgentDocument } from '../../../packages/domain/src/agent-document';

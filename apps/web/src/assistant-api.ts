@@ -1,15 +1,9 @@
-import { errorText } from './ui';
 import { z } from 'zod';
 import {
   assistantTranscriptSchema,
   type AssistantOutbound,
   ASSISTANT_CLIENT_TIMEOUT,
 } from '../../../packages/domain/src/assistant';
-import {
-  externalStatusSchema,
-  readStreamLine,
-  type ExternalRequest,
-} from '../../../packages/domain/src/external-agent';
 import { accountAccessToken } from './api-transport';
 import {
   AGENT_STREAM_TYPE,
@@ -248,117 +242,5 @@ async function readAgentStream(
       onText?.(text);
     }
     if (done) throw new Error('The assistant reply was interrupted.');
-  }
-}
-
-/** A refused external step; `status` 402 means no credit. */
-export class ExternalError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
-
-/** The external agent's models and remaining credit. */
-export async function externalStatus(account: string, signal: AbortSignal) {
-  const token = await accountAccessToken(account);
-  return externalStatusSchema.parse(
-    await readReply(
-      await fetch('/api/assistant/external', {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
-      }),
-    ),
-  );
-}
-
-/**
- * Runs one step of the external agent; `onText` gets the reply so far. `cut`:
- * it hit the length limit or the connection broke off.
- */
-export async function runExternalStep(
-  account: string,
-  request: ExternalRequest,
-  signal: AbortSignal,
-  onText: (text: string) => void,
-) {
-  const token = await accountAccessToken(account);
-  const response = await fetch('/api/assistant/external', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(request),
-    cache: 'no-store',
-    redirect: 'error',
-    signal: AbortSignal.any([
-      signal,
-      AbortSignal.timeout(ASSISTANT_CLIENT_TIMEOUT),
-    ]),
-  });
-  if (!response.ok || !response.body)
-    throw new ExternalError(
-      await readReply(response).then(
-        () => 'The assistant backend is unavailable.',
-        (error: Error) => error.message,
-      ),
-      response.status,
-    );
-  let text = '';
-  let finish: string | null = null;
-  let usage: { input: number; output: number; cost: number | null } | null =
-    null;
-  let problem = '';
-  try {
-    for await (const line of streamLines(response.body)) {
-      const piece = readStreamLine(line);
-      if (!piece) continue;
-      if (piece.error) {
-        problem = piece.error;
-        break;
-      }
-      finish = piece.finish ?? finish;
-      if (piece.usage)
-        usage = {
-          input: piece.usage.prompt_tokens ?? 0,
-          output: piece.usage.completion_tokens ?? 0,
-          cost: piece.usage.cost ?? null,
-        };
-      if (piece.text) {
-        text += piece.text;
-        onText(text);
-      }
-    }
-  } catch (error) {
-    signal.throwIfAborted();
-    problem = errorText(error);
-  }
-  // A connection that broke off keeps what arrived; the agent goes on there.
-  if (!text && (problem || !finish))
-    throw new ExternalError(
-      /budget/i.test(problem)
-        ? 'The credit for external models is used up or not set up.'
-        : 'The assistant reply was interrupted.',
-      /budget/i.test(problem) ? 402 : 502,
-    );
-  return { text, usage, cut: finish !== 'stop' };
-}
-
-async function* streamLines(body: ReadableStream<Uint8Array>) {
-  const reader = body
-    .pipeThrough(new TextDecoderStream() as never)
-    .getReader() as ReadableStreamDefaultReader<string>;
-  let pending = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    pending += value ?? '';
-    const lines = pending.split('\n');
-    pending = done ? '' : lines.pop()!;
-    for (const line of lines) if (line.trim()) yield line;
-    if (done) return;
   }
 }

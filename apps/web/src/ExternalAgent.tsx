@@ -16,11 +16,13 @@ import {
 import {
   EXTERNAL,
   EXTERNAL_PREPROMPT,
-  EXTERNAL_PROTOCOL,
+  externalProtocol,
   externalMarkdown,
   type ExternalStatus,
   type ExternalTurn,
 } from '../../../packages/domain/src/external-agent';
+import { TEAM_WORKERS } from '../../../packages/domain/src/model-access';
+import { TeamList } from './TeamList';
 import { AssistantDocumentCard } from './AssistantDocument';
 import { askNotificationPermission } from './assistant-runs';
 import { chatListOpenByDefault, rememberChatList } from './ChatSidebar';
@@ -452,6 +454,7 @@ const phaseText = {
   writing: 'externalWriting',
   searching: 'externalSearching',
   reading: 'externalReading',
+  team: 'externalTeam',
 } as const satisfies Record<NonNullable<Live>['phase'], string>;
 
 /** The only part that is drawn again while text arrives. */
@@ -472,6 +475,7 @@ function LiveStep({ store, t }: { store: ExternalStore; t: T }) {
           detail: live.detail,
         })}
       </p>
+      {live.team.length > 0 && <TeamList team={live.team} t={t} />}
     </>
   );
 }
@@ -609,7 +613,9 @@ function Settings({
         </div>
         <details className="external-details">
           <summary>{t('externalProtocol')}</summary>
-          <pre className="assistant-request-json">{EXTERNAL_PROTOCOL}</pre>
+          <pre className="assistant-request-json">
+            {externalProtocol(settings.workers)}
+          </pre>
         </details>
       </section>
       <section>
@@ -643,6 +649,18 @@ function Settings({
               else setMaxCost(String(settings.maxCost));
             }}
           />
+        </Field>
+        <Field label={t('teamWorkers')}>
+          <select
+            value={settings.workers}
+            onChange={(event) =>
+              store.saveSettings({ workers: Number(event.target.value) })
+            }
+          >
+            {Array.from({ length: TEAM_WORKERS.max + 1 }, (_, count) => (
+              <option key={count}>{count}</option>
+            ))}
+          </select>
         </Field>
         {status?.models.length ? (
           <dl className="assistant-settings-list">

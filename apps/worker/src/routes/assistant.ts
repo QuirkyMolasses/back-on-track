@@ -29,7 +29,9 @@ import {
 import {
   EXTERNAL_REQUEST_LIMIT,
   externalRequestSchema,
+  teamStepSchema,
 } from '../../../../packages/domain/src/external-agent';
+import { runTeamStep, teamStatus } from '../teams/external';
 import { internalAccess } from '../teams/local';
 import { externalStatus, runExternalStep } from '../external';
 import { ApiError } from '../env';
@@ -123,6 +125,20 @@ export const assistantRoutes: Routes<RouteContext> = {
       );
       return withModel(await agentReply(upstream, body), model);
     }),
+  },
+  '/api/teams/external': {
+    '*': owned(
+      async ({ env }) =>
+        Response.json(await teamStatus(env), {
+          headers: { 'Cache-Control': 'no-store' },
+        }),
+      async ({ env, request }) =>
+        runTeamStep(
+          env,
+          teamStepSchema.parse(await jsonBody(request, EXTERNAL_REQUEST_LIMIT)),
+          request.signal,
+        ),
+    ),
   },
   '/api/assistant/external': {
     '*': owned(

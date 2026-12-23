@@ -4,41 +4,32 @@
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import {
-  applyToChat,
   DEFAULT_EXTERNAL_SETTINGS,
   EXTERNAL,
   EXTERNAL_PREPROMPT,
-  EXTERNAL_PROTOCOL,
   externalChatSchema,
   externalMemorySchema,
-  externalPrompt,
   externalSettingsSchema,
-  readExternalReply,
-  type ExternalAction,
   type ExternalChange,
   type ExternalChat,
   type ExternalMemory,
-  type ExternalModel,
   type ExternalSettings,
   type ExternalStatus,
-  type ExternalTurn,
 } from '../../../packages/domain/src/external-agent';
 import { chatTitle } from '../../../packages/domain/src/assistant-chats';
-import { linksInText } from '../../../packages/domain/src/web-links';
-import {
-  externalStatus,
-  ExternalError,
-  runExternalStep,
-} from './assistant-api';
 import { systemNotification } from './assistant-runs';
 import type { PrivateVaultController } from './private-vault-controller';
-import { readPages } from './read-links';
-import { errorText, type T } from './ui';
 import {
-  pairedExtensionIds,
-  searchWithExtension,
-  WebSearchProblem,
-} from './web-search';
+  ExternalModels,
+  LocalModel,
+  sendTeamStep,
+  teamStatus,
+  type SendStep,
+} from './teams/external-client';
+import { ExternalTeam, type TeamLive } from './teams/external-team';
+import { createWebTool } from './teams/web-tool';
+import { errorText, type T } from './ui';
+import { pairedExtensionIds } from './web-search';
 
 const PATH = '/api/external';
 const storedSchema = z.object({
@@ -60,13 +51,7 @@ type State = {
   error: string;
 };
 /** Changes many times a second, so it is kept apart from the rest. */
-export type Live = {
-  step: number;
-  model: string | null;
-  phase: 'thinking' | 'writing' | 'searching' | 'reading';
-  detail: string;
-  text: string;
-} | null;
+export type Live = TeamLive | null;
 
 function emptyChat(): ExternalChat {
   const now = new Date().toISOString();
@@ -99,6 +84,7 @@ export class ExternalStore {
   watched = false;
   private listeners = new Set<() => void>();
   private controller: AbortController | null = null;
+  private latest: Live = null;
   private flushing: ReturnType<typeof setTimeout> | undefined;
   private statusAt = 0;
   /** Counts local changes, so an older read never undoes one. */
@@ -136,11 +122,12 @@ export class ExternalStore {
     this.emit();
   }
   /** Streamed text reaches the screen a few times a second, not per word. */
-  private stream(live: () => NonNullable<Live>) {
+  private stream(live: NonNullable<Live>) {
+    this.latest = live;
     this.flushing ??= setTimeout(() => {
       this.flushing = undefined;
       if (this.controller) {
-        this.live = live();
+        this.live = this.latest;
         this.emit();
       }
     }, 120);
@@ -204,7 +191,7 @@ export class ExternalStore {
     if (Date.now() - this.statusAt < age) return;
     this.statusAt = Date.now();
     try {
-      const status = await externalStatus(
+      const status = await teamStatus(
         this.vault.account,
         new AbortController().signal,
       );
@@ -283,23 +270,6 @@ export class ExternalStore {
         },
       ].slice(-EXTERNAL.turns),
     };
-    const turn = (change: Partial<ExternalTurn>) => {
-      chat = {
-        ...chat,
-        updated_at: new Date().toISOString(),
-        turns: [
-          ...chat.turns.slice(0, -1),
-          { ...chat.turns.at(-1)!, ...change },
-        ],
-      };
-    };
-    const log = (...lines: string[]) =>
-      turn({
-        log: [
-          ...chat.turns.at(-1)!.log,
-          ...lines.map((line) => line.replace(/\s+/g, ' ').slice(0, 300)),
-        ].slice(-300),
-      });
     let saving: Promise<unknown> | null = null;
     let savedAt = 0;
     /** Keeps the work safe while it grows, without saving every step. */
@@ -316,200 +286,61 @@ export class ExternalStore {
 
     let failure = '';
     try {
-      // Without the stored memory the agent would work as if it had none.
+      // The settings hold the instructions and limits.
       if (!this.state.loaded) await this.load();
       if (!this.state.loaded) throw new Error(this.state.error);
       const [ids] = await Promise.all([
         pairedExtensionIds(this.vault).catch(() => []),
         this.refreshStatus(60_000),
       ]);
-      let web = ids.length > 0;
-      let model: string | null = null;
-      let paid = this.state.settings.paidModels;
-      let results: string[] = [];
-      let retries = 0;
-      /** Pages the agent may open: nothing it made up, nothing smuggled in. */
-      const seen = new Set([
-        ...chat.sources.map(({ url }) => url),
-        ...chat.turns.flatMap((item) => addresses(item.question)),
-      ]);
-      for (let step = 1; step <= EXTERNAL.steps; step++) {
-        signal.throwIfAborted();
-        const { settings, status, memory } = this.state;
-        const spent = chat.turns.at(-1)!.cost;
-        const credit = status?.credit;
-        // No credit report means no known limit; the service decides then.
-        const allowed =
-          paid &&
-          spent < settings.maxCost &&
-          (credit?.remaining === null ||
-            credit?.remaining === undefined ||
-            credit.remaining > 0);
-        const models = allowed ? (status?.models ?? []) : [];
-        if (model && !models.some(({ id }) => id === model)) model = null;
-        const progress: NonNullable<Live> = {
-          step,
-          model,
-          phase: 'thinking',
-          detail: '',
-          text: '',
-        };
-        this.setLive(progress);
-        const build = () =>
-          externalPrompt({
-            chat,
-            memory,
-            status,
-            models,
-            model,
-            spent,
-            maxCost: settings.maxCost,
-            web,
-            step,
-            today,
-            results,
-          });
-        const system = `${settings.preprompt ?? EXTERNAL_PREPROMPT}\n\n${EXTERNAL_PROTOCOL}`;
-        let prompt = build();
-        const price = models.find(({ id }) => id === model);
-        if (
-          price &&
-          spent + highestCost(price, system.length + prompt.length) >
-            Math.min(settings.maxCost, credit?.remaining ?? Infinity)
-        ) {
-          log(`${model}: ${t('externalLogTooExpensive')}`);
-          results = [
-            ...results.slice(-1),
-            `A step with ${model} could cost more than is left for this task. The local model continues.`,
-          ];
-          model = null;
-          prompt = build();
-          this.setLive({ ...progress, model });
-        }
-        let reply;
-        try {
-          reply = await runExternalStep(
-            this.vault.account,
-            {
-              kind: 'external',
-              system,
-              prompt,
-              ...(model && { model }),
-              store: false,
-            },
-            signal,
-            (text) =>
-              this.stream(() => {
-                const partial = readExternalReply(text);
-                return {
-                  ...progress,
-                  phase: partial.writing ? 'writing' : 'thinking',
-                  detail: partial.writing ?? '',
-                  text: partial.text,
-                };
-              }),
-          );
-        } catch (error) {
-          signal.throwIfAborted();
-          const status = error instanceof ExternalError ? error.status : 0;
-          if (model) {
-            // Without credit, or when a paid model fails, the free one goes on.
-            log(`${model}: ${errorText(error)}`);
-            if (status === 402) {
-              paid = false;
-              void this.refreshStatus();
-            }
-            model = null;
-            continue;
-          }
-          if (retries++ < 2 && (!status || status >= 500 || status === 429)) {
-            await pause(retries * 5_000, signal);
-            step--;
-            continue;
-          }
-          throw error;
-        }
-        const { text, actions } = readExternalReply(reply.text);
-        // The service names the cost only for some models.
-        const cost = !model
-          ? 0
-          : (reply.usage?.cost ??
-            ((reply.usage?.input ?? (system.length + prompt.length) / 3) *
-              (price?.input ?? 0) +
-              (reply.usage?.output ?? reply.text.length / 3) *
-                (price?.output ?? 0)) /
-              1_000_000);
-        if (!text && !actions.length) {
-          turn({ cost: spent + cost });
-          if (cost > 0) this.charge(cost);
-          if (retries++ < 2) {
-            step--;
-            continue;
-          }
-          throw new Error(t('externalEmptyReply'));
-        }
-        retries = 0;
-        chat = applyToChat(chat, actions);
-        const used = model ?? status?.local ?? 'local';
-        turn({
-          cost: spent + cost,
-          models: [...new Set([...chat.turns.at(-1)!.models, used])].slice(-20),
-          ...(text && { answer: text.slice(0, EXTERNAL.answer) }),
-        });
-        if (cost > 0) this.charge(cost);
-        this.remember(actions);
-        const work = await this.perform(actions, {
-          chat: () => chat,
-          ids,
-          web,
-          seen,
-          signal,
-          t,
-          progress: (change) => this.setLive({ ...progress, text, ...change }),
-        });
-        web = work.web;
-        log(...work.log);
-        if (work.sources.length) {
-          const known = new Set(chat.sources.map(({ url }) => url));
-          chat = {
-            ...chat,
-            sources: [
-              ...chat.sources,
-              ...work.sources.filter(({ url }) => !known.has(url)),
-            ].slice(-EXTERNAL.sources),
-          };
-        }
-        for (const action of actions)
-          if (action.type === 'model')
-            if (action.id === 'local' || action.id === status?.local)
-              model = null;
-            else if (models.some(({ id }) => id === action.id)) {
-              model = action.id;
-              log(`→ ${model}`);
-            } else
-              work.results.push(
-                `The model "${action.id}" cannot be used now; continuing locally.`,
-              );
-        if (reply.cut)
-          work.results.push(
-            'Your last reply was cut off. Everything before the cut was kept; continue exactly there.',
-          );
-        results = [...results.slice(-1), work.results.join('\n\n')];
-        const finished =
-          !reply.cut &&
-          (actions.some(({ type }) => type === 'done') || !actions.length);
-        if (finished) turn({ done: true });
-        this.show(chat);
-        if (finished) break;
-        checkpoint();
-      }
+      const { settings, status } = this.state;
+      const send: SendStep = (...request) =>
+        sendTeamStep(this.vault.account, ...request);
+      // The team gets models, the web and the question; never the vault.
+      const team = new ExternalTeam({
+        local: new LocalModel(send),
+        external:
+          settings.paidModels && status?.models.length
+            ? new ExternalModels({
+                send,
+                models: status.models,
+                // No credit report means no known limit; the service decides.
+                maxCost: Math.min(
+                  settings.maxCost,
+                  status.credit?.remaining ?? Infinity,
+                ),
+                maxRequests: EXTERNAL.requests,
+                onCost: (cost) => this.charge(cost),
+              })
+            : null,
+        web: createWebTool({ ids, t, signal }),
+        workers: settings.workers,
+        instructions: settings.preprompt ?? EXTERNAL_PREPROMPT,
+        status,
+        t,
+      });
+      await team.run({
+        chat,
+        today,
+        signal,
+        onChat: (next) => {
+          if (this.controller !== controller) return;
+          chat = { ...next, updated_at: new Date().toISOString() };
+          this.show(chat);
+          checkpoint();
+        },
+        onLive: (live, streaming) => {
+          if (this.controller !== controller) return;
+          if (streaming) this.stream(live);
+          else this.setLive(live);
+        },
+      });
     } catch (error) {
       if (!signal.aborted) failure = errorText(error);
     }
     // Locked meanwhile: everything was already cleared.
     if (this.controller !== controller) return;
     this.controller = null;
-    turn({});
     this.setLive(null);
     this.show(chat);
     this.set({ running: null, ...(failure && { error: failure }) });
@@ -547,207 +378,7 @@ export class ExternalStore {
       },
     });
   }
-
-  private remember(actions: ExternalAction[]) {
-    const before = this.state.memory;
-    let memory = before;
-    for (const action of actions) {
-      if (action.type === 'forget')
-        memory = memory.filter(({ id }) => id !== action.id);
-      if (
-        action.type === 'remember' &&
-        !memory.some(
-          ({ text }) => text.toLowerCase() === action.text.toLowerCase(),
-        )
-      )
-        memory = [
-          ...memory,
-          {
-            id: crypto.randomUUID().slice(0, 8),
-            text: action.text.slice(0, EXTERNAL.memory),
-            savedAt: new Date().toISOString(),
-          },
-        ].slice(-EXTERNAL.memories);
-    }
-    const remember = memory.filter((entry) => !before.includes(entry));
-    const forget = before
-      .filter((entry) => !memory.includes(entry))
-      .map(({ id }) => id);
-    if (!remember.length && !forget.length) return;
-    this.set({ memory });
-    void this.store({ remember, forget });
-  }
-
-  /** Carries out what the agent asked for and collects the results. */
-  private async perform(
-    actions: ExternalAction[],
-    run: {
-      chat: () => ExternalChat;
-      ids: string[];
-      web: boolean;
-      seen: Set<string>;
-      signal: AbortSignal;
-      t: T;
-      progress: (change: Partial<NonNullable<Live>>) => void;
-    },
-  ) {
-    const { ids, seen, signal, t } = run;
-    let { web } = run;
-    const results: string[] = [];
-    const log: string[] = [];
-    const sources: { title: string; url: string }[] = [];
-    const texts = (type: 'search' | 'read') => [
-      ...new Set(
-        actions.flatMap((action) =>
-          action.type === type ? [action.text.trim()] : [],
-        ),
-      ),
-    ];
-    const page = (title: string, url: string, text: string) =>
-      `<page url="${url}">\n${title}\n${text}\n</page>`;
-    const problem = (error: unknown) => {
-      signal.throwIfAborted();
-      if (!(error instanceof WebSearchProblem)) throw error;
-      if (error.reason === 'failed') return error.detail || 'failed';
-      // Missing or not allowed: no use in trying again in this run.
-      web = false;
-      return t(
-        error.reason === 'extension'
-          ? 'assistantWebNoExtension'
-          : 'assistantWebNoPermission',
-      );
-    };
-    for (const query of texts('search').slice(0, 3)) {
-      if (!web) break;
-      run.progress({ phase: 'searching', detail: query });
-      try {
-        const found = await searchWithExtension(ids, query, signal);
-        log.push(`${t('externalLogSearch')}: ${query}`);
-        for (const { title, url, text } of found) {
-          seen.add(url);
-          for (const link of addresses(text)) seen.add(link);
-          sources.push({ title, url });
-        }
-        results.push(
-          `Search "${query}":\n${found.map(({ title, url, text }) => page(title, url, text)).join('\n')}`,
-        );
-      } catch (error) {
-        const reason = problem(error);
-        log.push(`${t('externalLogSearch')}: ${query} – ${reason}`);
-        results.push(`Search "${query}" failed: ${reason}`);
-      }
-    }
-    const wanted = texts('read').slice(0, 3);
-    const urls = wanted.filter((url) => seen.has(url));
-    for (const url of wanted)
-      if (!seen.has(url))
-        results.push(
-          `${url} was not opened: it is not in any result, note or message. Search for it first.`,
-        );
-    if (web && urls.length) {
-      run.progress({
-        phase: 'reading',
-        detail: urls.map((url) => new URL(url).hostname).join(', '),
-      });
-      try {
-        const { pages, failed } = await readPages(
-          ids,
-          urls,
-          signal,
-          t,
-          true,
-        ).catch((error: unknown) => {
-          // Extensions before 1.18 do not know about links.
-          if (
-            !(error instanceof WebSearchProblem) ||
-            error.reason !== 'extension'
-          )
-            throw error;
-          return readPages(ids, urls, signal, t);
-        });
-        for (const { title, url, text, links = [] } of pages) {
-          log.push(`${t('externalLogRead')}: ${title || url}`);
-          sources.push({ title, url });
-          const next = links.slice(0, 40);
-          for (const link of next) seen.add(link.url);
-          for (const link of addresses(text)) seen.add(link);
-          results.push(
-            page(
-              title,
-              url,
-              text +
-                (next.length
-                  ? `\nLinks: ${next.map((link) => `${link.text.slice(0, 80)} <${link.url}>`).join('; ')}`
-                  : ''),
-            ),
-          );
-        }
-        for (const { url, reason } of failed) {
-          log.push(`${t('externalLogRead')}: ${url} – ${reason}`);
-          results.push(`${url} could not be read: ${reason}`);
-        }
-      } catch (error) {
-        const reason = problem(error);
-        log.push(`${t('externalLogRead')}: ${reason}`);
-        results.push(`Reading failed: ${reason}`);
-      }
-    }
-    for (const action of actions) {
-      if (action.type === 'section' || action.type === 'append')
-        log.push(`${t('externalLogWrote')}: ${action.title}`);
-      if (action.type === 'open') {
-        const section = run
-          .chat()
-          .document.sections.find(
-            ({ title }) => title.toLowerCase() === action.title.toLowerCase(),
-          );
-        results.push(
-          section
-            ? `Section "${section.title}":\n${section.markdown}`
-            : `There is no section "${action.title}".`,
-        );
-      }
-    }
-    // Every result keeps a fair share when they are too long together.
-    const share = Math.floor(EXTERNAL.results / Math.max(1, results.length));
-    return {
-      web,
-      log,
-      sources: sources.map(({ title, url }) => ({
-        title: title.slice(0, 300),
-        url,
-      })),
-      results: results.map((text) =>
-        text.length > share ? `${text.slice(0, share)}\n[… shortened]` : text,
-      ),
-    };
-  }
 }
-
-/** What a step costs at most: about three characters are one token. */
-const highestCost = (price: ExternalModel, characters: number) =>
-  ((characters / 3) * price.input + EXTERNAL.maxTokens * price.output) /
-  1_000_000;
-
-/** All public addresses in a text (linksInText stops at three). */
-function addresses(text: string) {
-  return (text.match(/https:\/\/[^\s<>"'`]+/gi) ?? []).flatMap((url) =>
-    linksInText(url),
-  );
-}
-
-const pause = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        reject(signal.reason);
-      },
-      { once: true },
-    );
-  });
 
 const stores = new WeakMap<PrivateVaultController, ExternalStore>();
 export function externalStore(vault: PrivateVaultController) {

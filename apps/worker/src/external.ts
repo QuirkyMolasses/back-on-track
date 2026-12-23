@@ -11,6 +11,10 @@ import { ASSISTANT_FIRST_RESPONSE_TIMEOUT } from '../../../packages/domain/src/a
 import { assistantAgentProvider, requestProvider } from './assistant';
 import { ApiError, type Env } from './env';
 
+/** ASSISTANT_EXTERNAL=off keeps everything on local models. */
+export const externalAllowed = (env: Env) =>
+  env.ASSISTANT_EXTERNAL?.trim().toLowerCase() !== 'off';
+
 type Connection = ReturnType<typeof assistantAgentProvider>;
 
 async function ask(provider: Connection, path: string): Promise<unknown> {
@@ -50,6 +54,8 @@ export async function externalModels(
   provider: Connection,
   env: Env,
 ): Promise<ExternalModel[]> {
+  // The switch holds for every way to a paid model.
+  if (!externalAllowed(env)) return [];
   if (known?.url === provider.url && Date.now() - known.at < 600_000)
     return known.models;
   const parsed = modelInfoSchema.safeParse(
@@ -114,7 +120,10 @@ export async function externalStatus(env: Env): Promise<ExternalStatus> {
   };
 }
 
-/** One step: the provider's own stream, passed on as it is. */
+/**
+ * One step of the single agent of before the teams, kept for tabs that still
+ * use it: the provider's own stream, passed on as it is.
+ */
 export async function runExternalStep(
   env: Env,
   body: ExternalRequest,

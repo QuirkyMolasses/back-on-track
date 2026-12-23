@@ -86,3 +86,14 @@ export const pause = (ms: number, signal: AbortSignal) =>
     }, ms);
     signal.addEventListener('abort', stop, { once: true });
   });
+
+/** What a team shows while its workers run. */
+export type WorkerState = 'waiting' | 'working' | 'done' | 'failed';
+export type TeamProgress = { title: string; state: WorkerState }[];
+
+/** Refuses anything a team is not meant to be given, also at run time. */
+export function onlyOptions(options: object, allowed: string[]) {
+  const extra = Object.keys(options).filter((key) => !allowed.includes(key));
+  if (extra.length)
+    throw new Error(`A team must not be given: ${extra.join(', ')}.`);
+}

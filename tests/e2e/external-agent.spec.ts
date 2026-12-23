@@ -6,7 +6,7 @@ import { fixtureAccount, startWorkspaceBackend } from './workspace-backend';
 
 const password = 'E2E encryption passphrase 2026';
 
-test('the external agent works in steps with its own memory, shows the credit and knows nothing of the app', async ({
+test('the external agent works as a team, falls back to the local model, shows the credit and knows nothing of the app', async ({
   context,
   page,
 }, testInfo) => {
@@ -20,15 +20,22 @@ test('the external agent works in steps with its own memory, shows the credit an
     await page.route('**/api/assistant', (route) =>
       route.fulfill({ json: { available: true } }),
     );
-    const steps: { system: string; prompt: string; model?: string }[] = [];
+    const steps: {
+      role: string;
+      system: string;
+      prompt: string;
+      model?: string;
+    }[] = [];
     const replies = [
-      'I start with the outline.\n<remember>Studies chemistry</remember><document title="Battery thesis"/><section title="1 Introduction">Solid electrolytes</section><model id="alias.complex-claude"/>',
-      null, // the paid model is refused: no credit
+      null, // the paid model for the plan is refused: no credit
+      'I start with the outline.\n<document title="Battery thesis"/><delegate title="Basics" role="Chemist">Write section one</delegate><delegate title="Costs">Write section two</delegate>',
+      'WORKER',
+      'WORKER',
       '<append title="1 Introduction">matter.</append>',
       'The thesis **is ready**.<done/>',
       'Second answer.<done/>',
     ];
-    await page.route('**/api/assistant/external', async (route) => {
+    await page.route('**/api/teams/external', async (route) => {
       if (route.request().method() === 'GET')
         return route.fulfill({
           json: {
@@ -43,7 +50,13 @@ test('the external agent works in steps with its own memory, shows the credit an
           },
         });
       const body = route.request().postDataJSON();
-      const reply = replies[steps.push(body) - 1];
+      const next = replies[steps.push(body) - 1];
+      const reply =
+        next !== 'WORKER'
+          ? next
+          : body.prompt.includes('Write section one')
+            ? '<section title="1 Introduction">Solid electrolytes</section>Basics done<done/>'
+            : '<section title="2 Costs">Cheaper soon</section>Costs done<done/>';
       if (reply === null)
         return route.fulfill({ status: 402, json: { error: 'No credit' } });
       return route.fulfill({
@@ -91,17 +104,19 @@ test('the external agent works in steps with its own memory, shows the credit an
     await expect(log).toContainText('The thesis is ready.');
     const document = page.getByRole('region', { name: 'Battery thesis' });
     await expect(document).toContainText('Solid electrolytes matter.');
-    expect(steps).toHaveLength(4);
-    expect(steps.map(({ model }) => model)).toEqual([
-      undefined,
+    await expect(document).toContainText('Cheaper soon');
+    expect(steps.map(({ role, model }) => model ?? role)).toEqual([
       'alias.complex-claude',
-      undefined,
-      undefined,
+      'leader',
+      'worker',
+      'worker',
+      'leader',
+      'leader',
     ]);
     expect(steps[0]!.system).toContain('independent senior researcher');
-    // The refused model is not offered again; what was learned is.
-    expect(steps[2]!.prompt).toContain('No external model can be used now');
-    expect(steps[2]!.prompt).toContain('Studies chemistry');
+    // The refused model is not offered again.
+    expect(steps[1]!.prompt).toContain('No external model can be used now');
+    expect(steps[4]!.prompt).toContain('Costs done');
     expect(JSON.stringify(steps)).not.toContain('Secret course name');
     await page.screenshot({
       path: testInfo.outputPath('external-agent.png'),
@@ -113,7 +128,9 @@ test('the external agent works in steps with its own memory, shows the credit an
     const settings = page.getByRole('dialog');
     const preprompt = settings.getByLabel('Preprompt', { exact: true });
     await expect(preprompt).toHaveValue(/Take the lead/);
-    await expect(settings).toContainText('Studies chemistry');
+    await settings
+      .getByLabel('Workers at the same time (0 = none)')
+      .selectOption('0');
     await preprompt.fill('Only write haiku.');
     await settings.getByRole('button', { name: /^Save/ }).click();
     await expect(
@@ -121,7 +138,7 @@ test('the external agent works in steps with its own memory, shows the credit an
     ).toBeVisible();
     await settings.getByRole('button', { name: 'Close' }).click();
 
-    // A new chat still has the memory, not the other chat.
+    // A new chat knows nothing of the other one.
     await page
       .getByRole('button', { name: 'New chat', exact: true })
       .first()
@@ -129,10 +146,10 @@ test('the external agent works in steps with its own memory, shows the credit an
     await page.getByLabel('Your question').fill('Another topic');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(log).toContainText('Second answer.');
-    expect(steps[4]!.system).toContain('Only write haiku.');
-    expect(steps[4]!.system).not.toContain('independent senior researcher');
-    expect(steps[4]!.prompt).toContain('Studies chemistry');
-    expect(steps[4]!.prompt).not.toContain('Solid electrolytes');
+    expect(steps[6]!.system).toContain('Only write haiku.');
+    expect(steps[6]!.system).not.toContain('independent senior researcher');
+    expect(steps[6]!.system).not.toContain('<delegate');
+    expect(steps[6]!.prompt).not.toContain('Solid electrolytes');
 
     // Back to the assistant: its chats do not contain the agent's.
     await page.getByRole('button', { name: 'To the assistant' }).click();

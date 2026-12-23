@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
 import { ExternalStore } from '../apps/web/src/external-store';
-import { externalStatus, runExternalStep } from '../apps/web/src/assistant-api';
+import {
+  sendTeamStep,
+  teamStatus,
+} from '../apps/web/src/teams/external-client';
 import type { PrivateVaultController } from '../apps/web/src/private-vault-controller';
-import type { ExternalRequest } from '../packages/domain/src/external-agent';
+import type { TeamStep } from '../packages/domain/src/external-agent';
 
-vi.mock('../apps/web/src/assistant-api', async (original) => ({
-  ...(await original<typeof import('../apps/web/src/assistant-api')>()),
-  externalStatus: vi.fn(),
-  runExternalStep: vi.fn(),
+vi.mock('../apps/web/src/teams/external-client', async (original) => ({
+  ...(await original<typeof import('../apps/web/src/teams/external-client')>()),
+  teamStatus: vi.fn(),
+  sendTeamStep: vi.fn(),
 }));
 
 const t = ((key: string) => key) as never;
@@ -38,9 +41,11 @@ function setup() {
     changes,
   };
 }
+const model = (step: TeamStep) =>
+  step.role === 'leader' ? step.model : undefined;
 const replies = (...texts: { text: string; cost?: number }[]) => {
-  const requests: ExternalRequest[] = [];
-  vi.mocked(runExternalStep).mockImplementation(async (_, request) => {
+  const requests: TeamStep[] = [];
+  vi.mocked(sendTeamStep).mockImplementation(async (_, request) => {
     const reply = texts[requests.push(request) - 1]!;
     return {
       text: reply.text,
@@ -51,23 +56,19 @@ const replies = (...texts: { text: string; cost?: number }[]) => {
   return requests;
 };
 
-it('waits for its stored memory and adds to it without replacing it', async () => {
-  vi.mocked(externalStatus).mockRejectedValue(new Error('offline'));
+it('neither reads nor changes the memory of earlier versions', async () => {
+  vi.mocked(teamStatus).mockRejectedValue(new Error('offline'));
   const { store, changes } = setup();
   const requests = replies({
-    text: '<remember>New fact</remember>Done<done/>',
+    text: '<remember>New fact</remember><forget id="old"/>Done<done/>',
   });
   await store.send('Question', '2026-12-23', t);
-  expect(requests[0]!.prompt).toContain('Known before');
-  expect(store.state.memory.map(({ text }) => text)).toEqual([
-    'Known before',
-    'New fact',
-  ]);
-  const remembered = changes.find((change) => change.remember);
-  expect(remembered).toMatchObject({
-    remember: [{ text: 'New fact' }],
-    forget: [],
-  });
+  expect(JSON.stringify(requests)).not.toContain('Known before');
+  // It stays stored, for the user to read and delete.
+  expect(store.state.memory.map(({ text }) => text)).toEqual(['Known before']);
+  expect(changes.some(({ remember, forget }) => remember || forget)).toBe(
+    false,
+  );
   expect(store.state.chats[0]!.turns[0]).toMatchObject({
     answer: 'Done',
     done: true,
@@ -75,32 +76,30 @@ it('waits for its stored memory and adds to it without replacing it', async () =
 });
 
 it('never starts a paid step that could pass the limit of the task', async () => {
-  vi.mocked(externalStatus).mockResolvedValue({
+  vi.mocked(teamStatus).mockResolvedValue({
     local: 'local',
     models: [{ id: 'paid', input: 4, output: 20 }],
     credit: { limit: 5, spent: 0, remaining: 5, resetAt: null },
   });
   const { store } = setup();
   const requests = replies(
-    { text: 'a<model id="paid"/>' },
+    // Planning would leave too little of the limit, so it is local too.
+    // Planning uses the paid model by itself; then the leader chooses it.
+    { text: 'a<model id="paid"/>', cost: 0 },
     { text: 'b<note>n</note>', cost: 0.3 },
     { text: 'c<done/>' },
   );
   await store.send('Question', '2026-12-23', t);
   // One more step could cost over $0.24, but only $0.20 is left.
-  expect(requests.map(({ model }) => model)).toEqual([
-    undefined,
-    'paid',
-    undefined,
-  ]);
+  expect(requests.map(model)).toEqual(['paid', 'paid', undefined]);
   expect(store.state.chats[0]!.turns[0]!.cost).toBeCloseTo(0.3);
   expect(store.state.status!.credit!.remaining).toBeCloseTo(4.7);
 });
 
 it('keeps a deleted chat deleted and forgets everything when locked', async () => {
-  vi.mocked(externalStatus).mockRejectedValue(new Error('offline'));
+  vi.mocked(teamStatus).mockRejectedValue(new Error('offline'));
   const { store, vault, changes } = setup();
-  vi.mocked(runExternalStep).mockImplementation(async (_, __, signal) => {
+  vi.mocked(sendTeamStep).mockImplementation(async (_, __, signal) => {
     store.deleteChat(store.state.current.id);
     signal.throwIfAborted();
     return { text: 'late', usage: null, cut: false };
@@ -109,7 +108,7 @@ it('keeps a deleted chat deleted and forgets everything when locked', async () =
   expect(store.state).toMatchObject({ chats: [], running: null, error: '' });
   expect(changes.some((change) => change.chat)).toBe(false);
 
-  vi.mocked(runExternalStep).mockImplementation(async (_, __, signal) => {
+  vi.mocked(sendTeamStep).mockImplementation(async (_, __, signal) => {
     vault.unlocked = false;
     for (const listener of vault.listeners) listener();
     signal.throwIfAborted();

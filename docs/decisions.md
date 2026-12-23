@@ -12,3 +12,11 @@ Made without asking, as requested. Each entry: what, and why.
 8. **Daily checks and form filling use the leader alone.** They are one small structured request each; there is nothing to split.
 9. **Leaders may invent roles** (asked for during the work). A role is text in a worker's instructions. It never changes models, tools or access.
 10. **The single agents stay next to the teams:** the route `/api/assistant/agent` and the external agent's route remain for open tabs, and 0 workers makes a leader work alone like the old agent.
+11. **The external team has no memory at all.** The old external agent kept a notebook about the user across chats. "No agent in this team may read or write local memory" is taken strictly, so the team gets no handle to it. What was saved stays stored, visible and deletable in the settings. Lasting wishes can go into the preprompt. Within one chat, earlier turns, notes and the document are still passed along; that is the task itself, written by the user's screen and not by an agent.
+12. **When the leader uses an external model by itself:** for the first step (plan and split) and for the step after workers return (judge and merge). It takes the dearest model the budget still allows, as a stand-in for the most capable. Everything else is local unless the leader switches.
+13. **Fallback:** a refusal (no key, no credit, switched off) closes external models for the rest of the task at once; rate limits, outages and time limits close them after two in a row. The same step is repeated locally, so nothing is lost.
+14. **Budget per task:** the existing limit in dollars, plus at most 20 external calls. The highest possible price is reserved before a call.
+15. **`ASSISTANT_EXTERNAL=off`** on the server switches external models off for everything. The default is unchanged.
+16. **Workers of the external team may use the web.** Research is their purpose, and the web is neither a paid model nor local memory. They only open addresses the team has seen.
+17. **Two workers with the same section title** both keep their text; the second gets the worker's name added.
+18. **No deployment from this branch.** It is a large change that should be looked at first.

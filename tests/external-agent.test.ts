@@ -39,7 +39,7 @@ const chat = (): ExternalChat => ({
 describe('replies of the external agent', () => {
   it('separates the visible text from the actions', () => {
     const reply = readExternalReply(
-      '<think>hidden <done/></think>I look for sources.\n<search>solid state battery review</search><read>https://example.org/a</read>\n<note>Fact (https://example.org/a)</note><document title="Batteries"/><section title="1 Intro" after="0 Abstract">Text with <read>kept</read></section><remember>Studies chemistry</remember><forget id="ab"/><model id="alias.x"/><done/>',
+      '<think>hidden <done/></think>I look for sources.\n<search>solid state battery review</search><read>https://example.org/a</read>\n<note>Fact (https://example.org/a)</note><document title="Batteries"/><section title="1 Intro" after="0 Abstract">Text with <read>kept</read></section><remember>Studies chemistry</remember><forget id="ab"/><delegate title="Costs" role="Critic">Find <search>prices</search></delegate><model id="alias.x"/><done/>',
     );
     expect(reply.text).toBe('I look for sources.');
     expect(reply.actions).toEqual([
@@ -55,6 +55,12 @@ describe('replies of the external agent', () => {
       },
       { type: 'remember', text: 'Studies chemistry' },
       { type: 'forget', id: 'ab' },
+      {
+        type: 'delegate',
+        title: 'Costs',
+        role: 'Critic',
+        text: 'Find <search>prices</search>',
+      },
       { type: 'model', id: 'alias.x' },
       { type: 'done' },
     ]);
@@ -96,16 +102,12 @@ describe('replies of the external agent', () => {
     }));
     const prompt = externalPrompt({
       chat: big,
-      memory: Array.from({ length: 200 }, (_, index) => ({
-        id: String(index),
-        text: 'm'.repeat(1_200),
-        savedAt: at,
-      })),
+      steps: EXTERNAL.steps,
       status: null,
       models: [],
       model: null,
       spent: 0,
-      maxCost: 1,
+      left: 1,
       web: true,
       step: 1,
       today: '2026-12-23',

@@ -1,5 +1,5 @@
 import { Check, Circle, Loader2, X } from 'lucide-react';
-import type { TeamProgress } from './teams/internal-team';
+import type { TeamProgress } from './teams/pool';
 import type { T } from './ui';
 
 const icons = {
