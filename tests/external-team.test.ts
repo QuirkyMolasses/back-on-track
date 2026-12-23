@@ -270,6 +270,25 @@ describe('the external team at work', () => {
     expect(steps[2]!.prompt).toContain('only pages you already had');
   });
 
+  it('ends the searches of a worker that goes in circles', async () => {
+    let round = 0;
+    let query = 0;
+    const { run, steps } = setup((step) =>
+      step.role === 'leader'
+        ? round++
+          ? 'End<done/>'
+          : delegate(1)
+        : `<search>query ${query++}</search>`,
+    );
+    const done = await run();
+    const last = steps.filter(({ role }) => role === 'worker').at(-1)!;
+    expect(last.prompt).toContain('Searching has ended');
+    // One that found something and two that did not.
+    expect(
+      done.turns[0]!.log.filter((line) => line.includes('externalLogSearch')),
+    ).toHaveLength(3);
+  });
+
   it('works alone without workers', async () => {
     let round = 0;
     const { run, steps } = setup(() => (round++ ? 'End<done/>' : delegate(2)), {

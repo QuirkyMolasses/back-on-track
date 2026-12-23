@@ -149,6 +149,8 @@ export class ExternalTeam {
     let reasoning = true;
     /** Pages this agent was given before. */
     const given = new Set<string>();
+    /** Rounds of searches in a row that found nothing new. */
+    let stale = 0;
     let empty = 0;
     let hurried = false;
 
@@ -265,21 +267,27 @@ export class ExternalTeam {
       if (worker && text) worker.part.report = text;
       const texts = (type: 'search' | 'read') =>
         actions.flatMap((action) => (action.type === type ? action.text : []));
+      // A worker that searches in circles is stopped; the leader decides.
+      const closed = !!worker && stale >= 2;
       const web = await this.#web.run(
-        texts('search'),
+        closed ? [] : texts('search'),
         texts('read'),
         signal,
         (phase, detail) => o.onLive({ ...live, text, phase, detail }, false),
       );
       log(...web.log);
-      if (
-        texts('search').length &&
-        web.sources.length &&
-        web.sources.every(({ url }) => given.has(url))
-      )
+      if (closed && texts('search').length)
         web.results.push(
-          'These searches found only pages you already had. Do not search for this again; work with what you have and say what is missing.',
+          'Searching has ended for your part: the last searches found nothing new. Finish with what you have.',
         );
+      else if (texts('search').length) {
+        const found = web.sources.some(({ url }) => !given.has(url));
+        stale = found ? 0 : stale + 1;
+        if (!found && web.sources.length)
+          web.results.push(
+            'These searches found only pages you already had. Do not search for this again; work with what you have and say what is missing.',
+          );
+      }
       for (const { url } of web.sources) given.add(url);
       chat = addSources(chat, web.sources);
       worker?.part.sources.push(...web.sources);
