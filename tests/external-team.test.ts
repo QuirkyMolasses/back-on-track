@@ -216,7 +216,7 @@ describe('the external team at work', () => {
     expect(done.turns.at(-1)).toMatchObject({ answer: 'End', done: true });
     expect(done.notes).toContain('Half a finding');
     const judged = steps.filter(({ role }) => role === 'leader')[1]!.prompt;
-    expect(judged).toMatch(/Worker "Part 0" failed \(The worker took too long/);
+    expect(judged).toMatch(/Worker "Part 0" failed \(The agent took too long/);
     expect(judged).toContain('Worker "Part 1" failed (No)');
     expect(judged).toContain('Report 2');
     // Saved while the others were still working.
@@ -286,6 +286,22 @@ describe('the fallback to the local model', () => {
     );
     expect((await local.run()).turns.at(-1)!.done).toBe(true);
     expect(models(local.steps)).toEqual(['local', 'local']);
+  });
+  it('gives up a paid model that hangs, for good after the second time', async () => {
+    const send = vi.fn<SendStep>(() => new Promise(() => {}));
+    const external = new ExternalModels({
+      send,
+      models: [paid],
+      maxCost: 100,
+      maxRequests: 9,
+      timeout: 5,
+    });
+    const { signal } = new AbortController();
+    for (let i = 0; i < 2; i++)
+      await expect(external.ask(paid.id, 's', 'p', signal)).rejects.toThrow(
+        'too long',
+      );
+    expect(external.usable()).toEqual([]);
   });
   it('does not pay twice for an empty reply', async () => {
     const { run, steps } = setup(flow(() => ''));

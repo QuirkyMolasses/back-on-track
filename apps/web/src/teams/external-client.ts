@@ -11,7 +11,7 @@ import {
 import { ASSISTANT_CLIENT_TIMEOUT } from '../../../../packages/domain/src/assistant';
 import { accountAccessToken } from '../api-transport';
 import { errorText } from '../ui';
-import { pause } from './pool';
+import { limited, pause } from './pool';
 
 const PATH = '/api/teams/external';
 /** A connection without a sign of life for this long is given up. */
@@ -223,6 +223,7 @@ export class ExternalModels {
   readonly #models: ExternalModel[];
   readonly #maxRequests: number;
   readonly #onCost: (cost: number) => void;
+  readonly #timeout: number;
   #left: number;
   #requests = 0;
   #failures = 0;
@@ -234,12 +235,15 @@ export class ExternalModels {
     maxCost: number;
     maxRequests: number;
     onCost?: (cost: number) => void;
+    /** Then the leader goes on locally. */
+    timeout?: number;
   }) {
     this.#send = options.send;
     this.#models = options.models;
     this.#left = options.maxCost;
     this.#maxRequests = options.maxRequests;
     this.#onCost = options.onCost ?? (() => {});
+    this.#timeout = options.timeout ?? 5 * 60_000;
   }
   get left() {
     return Math.max(0, this.#left);
@@ -286,10 +290,12 @@ export class ExternalModels {
     this.#left -= reserved;
     this.#requests++;
     try {
-      const reply = await this.#send(
-        { role: 'leader', system, prompt, model: id, store: false },
-        signal,
-        onText,
+      const reply = await limited(this.#timeout, signal, (stop) =>
+        this.#send(
+          { role: 'leader', system, prompt, model: id, store: false },
+          stop,
+          onText,
+        ),
       );
       // The service names the cost only for some models.
       const cost =

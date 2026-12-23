@@ -20,6 +20,7 @@ import {
 import { errorText, type T } from '../ui';
 import type { ExternalModels, LocalModel, StepReply } from './external-client';
 import {
+  limited,
   onlyOptions,
   runPool,
   type TeamProgress,
@@ -215,12 +216,10 @@ export class ExternalTeam {
       }
       if (!reply) {
         o.onLive(live, false);
-        reply = await this.#local.ask(
-          worker ? 'worker' : 'leader',
-          system,
-          prompt,
-          signal,
-          onText,
+        const role = worker ? 'worker' : 'leader';
+        // Ends also when the call itself hangs and does not hear the stop.
+        reply = await limited(this.#timeout, signal, (stop) =>
+          this.#local.ask(role, system, prompt, stop, onText),
         );
       }
       signal.throwIfAborted();

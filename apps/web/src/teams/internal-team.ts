@@ -14,6 +14,7 @@ import {
 } from '../../../../packages/domain/src/model-access';
 import { runAgent } from '../assistant-api';
 import {
+  limited,
   onlyOptions,
   pause,
   runPool,
@@ -52,18 +53,21 @@ export class InternalTeam {
   readonly #ask: Ask;
   readonly #memory: MemoryHandle;
   readonly #retry: number;
+  readonly #timeout: number;
   constructor(options: {
     ask: Ask;
     memory: MemoryHandle;
     workers: number;
     /** Milliseconds before a failed worker is started again. */
     retry?: number;
+    timeout?: number;
   }) {
     // Nothing else may come in, also not from code the types do not check.
-    onlyOptions(options, ['ask', 'memory', 'workers', 'retry']);
+    onlyOptions(options, ['ask', 'memory', 'workers', 'retry', 'timeout']);
     this.#ask = options.ask;
     this.#memory = options.memory;
     this.#retry = options.retry ?? 2_000;
+    this.#timeout = options.timeout ?? WORKER_TIMEOUT;
     this.workers = Math.min(
       TEAM_WORKERS.max,
       Math.max(0, Math.floor(options.workers) || 0),
@@ -97,7 +101,10 @@ export class InternalTeam {
       if (team.results) delete own.canSearch;
       // A leader alone is a plain agent; nothing to say about a team.
       if (team.workers || team.results) own.team = team;
-      return this.#ask(task, own, signal, onSending, onText);
+      // Ends also when the call itself hangs and does not hear the stop.
+      return limited(this.#timeout * 2, signal, (stop) =>
+        this.#ask(task, own, stop, onSending, onText),
+      );
     };
     const results: WorkerResult[] = [];
     let answer = await lead({ role: 'leader', workers: this.workers });
@@ -151,7 +158,7 @@ export class InternalTeam {
     const outcome = await runPool({
       tasks,
       workers: this.workers,
-      timeout: WORKER_TIMEOUT,
+      timeout: this.#timeout,
       signal,
       run: async ({ instructions, role }, own, index) => {
         show(index, 'working');

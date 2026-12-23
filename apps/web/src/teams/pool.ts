@@ -41,7 +41,7 @@ export async function runPool<S, R>(options: {
 }
 
 /** Ends with the time limit or the abort even if `run` never does. */
-function limited<R>(
+export function limited<R>(
   ms: number,
   signal: AbortSignal,
   run: (signal: AbortSignal) => Promise<R>,
@@ -60,7 +60,7 @@ function limited<R>(
     };
     const stop = () => end(signal.reason);
     const timer = setTimeout(
-      () => end(new DOMException('The worker took too long.', 'TimeoutError')),
+      () => end(new DOMException('The agent took too long.', 'TimeoutError')),
       ms,
     );
     signal.addEventListener('abort', stop, { once: true });
