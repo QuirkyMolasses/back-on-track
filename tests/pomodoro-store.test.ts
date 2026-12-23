@@ -129,7 +129,39 @@ it('recovers only one phase after suspension and does not play its chime twice',
   expect(total(c)).toBe(1500);
   expect(c.record.state.status).toBe('waiting');
   expect(chime).toHaveBeenCalledTimes(1);
-  expect(readTimerRecord(timerStorageKey()).state.phase).toBe('break');
+  // The phase stays until the user ends it; sleep is not overtime.
+  expect(readTimerRecord(timerStorageKey()).state.phase).toBe('study');
+  await c.act('next');
+  expect(c.record.state).toMatchObject({ phase: 'break', status: 'running' });
+  expect(chime).toHaveBeenCalledTimes(1);
+});
+it('records study overtime and reminds every minute of break overtime', async () => {
+  const c = controller();
+  const chime = vi.spyOn(c, 'chime').mockImplementation(() => {});
+  const wait = async (seconds: number) => {
+    for (let i = 0; i < seconds; i += 10) {
+      vi.setSystemTime(Date.now() + 10_000);
+      await c.tick();
+    }
+  };
+  await c.act('start');
+  await wait(25 * 60);
+  expect(chime).toHaveBeenCalledTimes(1);
+  await wait(4 * 60);
+  expect(total(c)).toBe(29 * 60);
+  // Study overtime counts without reminding again.
+  expect(chime).toHaveBeenCalledTimes(1);
+  await c.act('next');
+  await wait(5 * 60);
+  expect(chime).toHaveBeenCalledTimes(2);
+  await wait(3 * 60);
+  expect(chime).toHaveBeenCalledTimes(5);
+  expect(total(c)).toBe(29 * 60);
+  await c.act('next');
+  expect(c.record.state).toMatchObject({ phase: 'study', status: 'running' });
+  await wait(60);
+  expect(chime).toHaveBeenCalledTimes(5);
+  expect(total(c)).toBe(30 * 60);
 });
 
 it('assigns each part of a running interval once and carries paused time forward on reload', async () => {

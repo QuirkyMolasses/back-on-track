@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AGENT_DOCUMENT_NOTE } from '../../../packages/domain/src/agent-document';
 import { AGENT_PLANNING_NOTE } from '../../../packages/domain/src/agent-plans';
+import { AGENT_FORM_NOTE } from '../../../packages/domain/src/applications';
 import { AGENT_RESEARCH_NOTE } from '../../../packages/domain/src/web-search';
 import {
   AGENT_WEB_NOTE,
@@ -164,6 +165,12 @@ const GATEWAY_TIMEOUT = new Set([408, 504, 522, 524]);
 function providerRefusal(status: number, problem: string) {
   const codes = providerErrorCodes(problem);
   const reference = `HTTP ${status}${codes ? `, ${codes}` : ''}`;
+  // Said before the length check: "budget has been exceeded" is not a length.
+  if (/budget/i.test(problem) && status >= 400 && status < 500)
+    return new ApiError(
+      402,
+      'The credit for external models is used up or not set up.',
+    );
   if (status === 401 || status === 403)
     return new ApiError(
       503,
@@ -203,7 +210,7 @@ function providerRefusal(status: number, problem: string) {
   );
 }
 
-async function requestProvider(
+export async function requestProvider(
   provider: Pick<Provider, 'key' | 'url'>,
   path: 'chat/completions' | 'audio/transcriptions' | 'audio/speech',
   body: Record<string, unknown> | FormData,
@@ -275,12 +282,19 @@ async function requestProvider(
 const streamed = (reply: Response) =>
   !!reply.headers.get('content-type')?.includes('text/event-stream');
 
+/**
+ * Most pieces of a reasoning model are its hidden thoughts. They are skipped
+ * unread, since decoding them would use up the Worker's computing time.
+ */
+const VISIBLE = /"(?:content|refusal)":\s*"/;
+
 /** The text pieces of a streamed reply, as the model writes them. */
 async function* replyPieces({ reply, alive }: Upstream) {
   const reader = reply.body!.pipeThrough(new TextDecoderStream()).getReader();
   let pending = '';
   const pieces = (lines: string[]) =>
     lines.flatMap((line) => {
+      if (!VISIBLE.test(line)) return [];
       const data = line.match(/^data:\s?(.*)$/)?.[1]?.trim();
       if (!data || data === '[DONE]') return [];
       let chunk: unknown;
@@ -432,6 +446,7 @@ export async function runAssistantAgent(
             ...(body.context.canSearch &&
               !body.context.web?.length && { research: AGENT_RESEARCH_NOTE }),
             ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
+            ...(body.context.form && { form: AGENT_FORM_NOTE }),
             output: AGENT_DOCUMENT_NOTE,
             planning: AGENT_PLANNING_NOTE,
             task: body.task,
@@ -478,6 +493,14 @@ function agentResult(raw: string, body: AgentRequest) {
     ...(body.context.canSearch &&
       !body.context.web?.length &&
       result.data.search && { search: result.data.search }),
+    ...(body.context.links?.length && {
+      ...(result.data.applications?.length && {
+        applications: result.data.applications,
+      }),
+      ...(result.data.nothingNew && { nothingNew: true }),
+    }),
+    ...(body.context.form &&
+      result.data.fields && { fields: result.data.fields }),
   };
 }
 
@@ -525,8 +548,8 @@ function streamAgentReply(upstream: Upstream, body: AgentRequest) {
           if (raw.length > 200_000)
             throw new ApiError(502, 'The assistant reply was too long.');
           // The preview re-reads the whole reply, so it is taken at most
-          // every 60 ms (and once more at the end).
-          if (Date.now() - previewed < 60) continue;
+          // every 150 ms (and once more at the end).
+          if (Date.now() - previewed < 150) continue;
           previewed = Date.now();
           relay();
         }

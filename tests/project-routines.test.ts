@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  linesWithLinks,
   newPageText,
+  quietRun,
   routinesDue,
 } from '../packages/domain/src/project-routines';
 import {
   projectFromProposal,
   projectProposalSchema,
 } from '../packages/domain/src/agent-plans';
+import { newApplications } from '../packages/domain/src/applications';
+import { pageLinks } from '../packages/domain/src/web-links';
+import { agentResultSchema } from '../packages/domain/src/agent';
 import {
   emptyWorkspace,
   workspaceSchema,
@@ -97,5 +102,71 @@ describe('daily tasks', () => {
       workspaceSchema.safeParse({ ...emptyWorkspace(), projects: [created] })
         .success,
     ).toBe(true);
+  });
+});
+
+describe('applications found by a daily check', () => {
+  const html = `<nav><a href="/">Home</a></nav>
+    <a class="card" href="/job/1?a=1&amp;b=2"><h3>Data <b>engineer</b></h3><p>Acme</p></a>
+    <a href='https://other.example.org/job/2#top'>Backend intern</a>
+    <a href="http://insecure.example.org/job/3">Insecure job</a>
+    <a href="javascript:alert(1)">Script job</a>`;
+  const links = pageLinks(html, 'https://jobs.example.org/list');
+
+  it('reads the public links of a page', () => {
+    expect(links).toEqual([
+      { text: 'Home', url: 'https://jobs.example.org/' },
+      {
+        text: 'Data engineer Acme',
+        url: 'https://jobs.example.org/job/1?a=1&b=2',
+      },
+      { text: 'Backend intern', url: 'https://other.example.org/job/2' },
+    ]);
+  });
+
+  it('puts the link behind the line it belongs to, once', () => {
+    expect(
+      linesWithLinks('Data engineer\nAcme\nBackend intern\nAbout', links),
+    ).toBe(
+      'Data engineer <https://jobs.example.org/job/1?a=1&b=2>\nAcme\nBackend intern <https://other.example.org/job/2>\nAbout',
+    );
+  });
+
+  it('accepts only links that were on the page and not offered before', () => {
+    const { applications } = agentResultSchema.parse({
+      answer: 'Two jobs',
+      applications: [
+        {
+          title: 'Data engineer',
+          url: 'https://jobs.example.org/job/1?a=1&b=2',
+        },
+        { title: 'Made up', url: 'https://jobs.example.org/job/99' },
+        { title: 'No address' },
+        { title: 'Backend intern', url: 'https://other.example.org/job/2' },
+        { title: 'Twice', url: 'https://jobs.example.org/job/1?a=1&b=2' },
+      ],
+    });
+    expect(applications).toHaveLength(4);
+    expect(
+      newApplications(applications!, links, [
+        { url: 'https://other.example.org/job/2' },
+      ]).map(({ title }) => title),
+    ).toEqual(['Data engineer']);
+  });
+
+  it('is quiet only when nothing was found and nothing failed', () => {
+    const page = {
+      url: 'https://jobs.example.org/',
+      title: 'Jobs',
+      newText: '',
+      first: false,
+    };
+    expect(quietRun({ pages: [page] })).toBe(true);
+    expect(quietRun({ pages: [page, { ...page, newText: 'A job' }] })).toBe(
+      false,
+    );
+    expect(quietRun({ pages: [{ ...page, error: 'No answer' }] })).toBe(false);
+    // Reminders have no pages and always show.
+    expect(quietRun({ pages: [] })).toBe(false);
   });
 });

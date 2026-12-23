@@ -97,7 +97,7 @@ function decodeEntities(text: string) {
     return ENTITIES[name.toLowerCase()] ?? whole;
   });
 }
-const inline = (html: string) =>
+export const inline = (html: string) =>
   decodeEntities(html.replace(/<[^>]*>/g, ''))
     .replace(/\s+/g, ' ')
     .trim();
@@ -172,7 +172,7 @@ export function pageText(html: string, limit: number = WEB_SEARCH.pageChars) {
  * needs the web and, if so, asks for a search instead of answering.
  */
 export const AGENT_RESEARCH_NOTE =
-  'The app can search the web for you. If a good answer needs current or outside information that reference does not contain (news, prices, schedules, opening hours, recent events or releases, laws, facts you are not sure of), do not guess: return "search": "a short search query using the user\'s own words" and "answer": "one short sentence saying what you are looking up". The app then searches and asks you again with the pages in reference.web. Do not search for general knowledge you are sure of, writing, planning, or questions about the user\'s own documents, projects or memory.';
+  'The app can search the web for you. If a good answer needs current or outside information that reference does not contain (news, prices, schedules, opening hours, recent events or releases, laws, facts you are not sure of), do not guess: return "search": "a short search query using the user\'s own words" and "answer": "one short sentence saying what you are looking up". The app then searches and asks you again with the pages in reference.web. Also search when the user wants websites watched daily (jobs, flats, prices, news) but named no pages: find suitable pages yourself instead of asking for them. Do not search for general knowledge you are sure of, writing, other planning, or questions about the user\'s own documents, projects or memory.';
 
 export const searchQuerySchema = z.string().trim().min(2).max(WEB_SEARCH.query);
 

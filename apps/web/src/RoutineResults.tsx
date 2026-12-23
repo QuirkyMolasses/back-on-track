@@ -1,6 +1,10 @@
+import { useState } from 'react';
 import { Check, Repeat } from 'lucide-react';
 import type { Project } from '../../../packages/domain/src/index';
-import type { RoutineRun } from '../../../packages/domain/src/project-routines';
+import {
+  quietRun,
+  type RoutineRun,
+} from '../../../packages/domain/src/project-routines';
 import {
   markRoutineRunsRead,
   useDailyRoutines,
@@ -8,7 +12,7 @@ import {
 } from './daily-routines';
 import { Markdown } from './Markdown';
 import { usePrivateVault } from './PrivateVault';
-import type { T } from './ui';
+import { errorText, type T } from './ui';
 import './assistant.css';
 
 /** Runs the day's tasks in the background; renders nothing. */
@@ -49,10 +53,15 @@ export function DailyRoutineRunner({
 export function RoutineResults({ locale, t }: { locale: string; t: T }) {
   const controller = usePrivateVault().controller;
   const runs = useRoutineRuns(controller);
-  const unread = runs.filter((run) => run.readAt === null);
+  const [error, setError] = useState('');
+  const unread = runs.filter((run) => run.readAt === null && !quietRun(run));
   if (!controller || !unread.length) return null;
-  const read = (list: RoutineRun[]) =>
-    void markRoutineRunsRead(controller, list).catch(() => {});
+  const read = (list: RoutineRun[]) => {
+    setError('');
+    markRoutineRunsRead(controller, list).catch((failure: unknown) =>
+      setError(errorText(failure)),
+    );
+  };
   return (
     <section className="panel routine-results" aria-label={t('routineTitle')}>
       <div className="routine-results-head">
@@ -69,6 +78,7 @@ export function RoutineResults({ locale, t }: { locale: string; t: T }) {
           </button>
         )}
       </div>
+      {error && <p className="routine-error">{error}</p>}
       <ul>
         {unread.map((run) => {
           const reminder = run.pages.length === 0;

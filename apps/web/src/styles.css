@@ -2962,6 +2962,20 @@ dialog > p {
   gap: 8px;
 }
 
+.pomodoro-clock.overtime input.pomodoro-countdown,
+.pomodoro-mini.overtime a {
+  color: var(--red);
+}
+.pomodoro-lengths-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: center;
+  margin: 18px 0 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
 .pomodoro-lengths {
   display: flex;
   flex-wrap: wrap;

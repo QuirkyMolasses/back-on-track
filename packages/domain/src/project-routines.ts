@@ -2,6 +2,7 @@
 // compared with the day before. Everything runs in the user's browser (the
 // browser extension reads the pages); results live in the encrypted vault.
 import { z } from 'zod';
+import type { PageLink } from './web-links';
 import { dateSchema, type Project, type Routine } from './model';
 
 export const ROUTINE_RUNS = {
@@ -106,5 +107,36 @@ export function routineSummaryTask(project: Project, routine: Routine) {
       ? `What the user is looking for: ${routine.note}`
       : 'Summarize what is new.',
     "reference.links holds, for each page, only the lines that are new since the last check (the whole start of the page on the first check). Reply with a short summary in the user's language: the relevant new items as a list with their links where available, or one sentence saying that nothing relevant is new. Ignore navigation, ads and unrelated text.",
+    'A line may end with its link in angle brackets. If new items are something the user wants to apply to (jobs, internships, scholarships, flats…) and fit what the user is looking for, return the best of them (at most 5) as "applications": [{"title": "...", "organization": "...", "url": "the item\'s own link, copied exactly", "reason": "one sentence on why it fits"}]; the app asks the user about each. Never build a link yourself: without its own link, an item only goes into the summary. Do not repeat items from applications in the summary.',
+    'If nothing in the new lines is relevant to the user, or everything relevant is already in applications, also return "nothingNew": true.',
   ].join('\n');
 }
+
+/** New lines with the link each one belongs to, for the assistant. */
+export function linesWithLinks(newText: string, links: PageLink[]) {
+  const texts = links.map(({ text, url }) => ({
+    text: text.replace(/\s+/g, ' ').trim(),
+    url,
+  }));
+  const used = new Set<string>();
+  return newText
+    .split('\n')
+    .map((line) => {
+      const link =
+        texts.find(({ text }) => text === line) ??
+        texts.find(
+          ({ text }) =>
+            (line.length >= 5 && text.includes(line)) ||
+            (text.length >= 5 && line.includes(text)),
+        );
+      if (!link || used.has(link.url)) return line;
+      used.add(link.url);
+      return `${line} <${link.url}>`;
+    })
+    .join('\n');
+}
+
+/** A website check that found nothing and had no problem: not shown. */
+export const quietRun = (run: Pick<RoutineRun, 'pages'>) =>
+  run.pages.length > 0 &&
+  run.pages.every((page) => !page.newText && !page.error);

@@ -31,6 +31,7 @@
   font-weight: 600;
 }
 .assistant-title span {
+  letter-spacing: normal;
   overflow: hidden;
   color: var(--muted);
   font-size: 13px;
@@ -240,6 +241,11 @@
 }
 .markdown a {
   color: var(--accent);
+}
+
+/* Text that is still being written, in finished blocks and the current one. */
+.markdown-stream > .markdown + .markdown {
+  margin-top: 0.75em;
 }
 
 /* A document the assistant wrote, under its answer. */
@@ -604,4 +610,89 @@ main.assistant-main .page-footer {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* The external agent. */
+.agent-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+.external-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  padding: 8px 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  border-block: 1px solid var(--border);
+}
+.external-status strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.external-details {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.external-details summary {
+  cursor: pointer;
+}
+.external-details li {
+  overflow-wrap: anywhere;
+}
+.external-unfinished {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+.external-preprompt {
+  width: 100%;
+  min-height: 320px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.external-memory {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.external-memory li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.external-memory span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  /* In a column, "flex: 1" would shrink the chat to its content. */
+  .assistant-page .assistant-layout > .assistant-chat {
+    flex: none;
+  }
+  .assistant-title {
+    flex-direction: column;
+    gap: 0;
+    font-size: 15px;
+    letter-spacing: normal;
+  }
+  .assistant-title span {
+    max-width: 100%;
+  }
+  .agent-switch {
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+  .external-status {
+    padding: 6px 14px;
+  }
 }

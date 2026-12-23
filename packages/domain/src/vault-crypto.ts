@@ -8,19 +8,36 @@ const encoder = new TextEncoder();
 /** Distinct AAD purposes so one ciphertext can never stand in for another. */
 export type VaultPurpose = 'content' | 'journal' | 'manifest';
 export const VAULT_ITERATIONS = 600_000;
+/** Browsers of 2025 and later convert base64 themselves, far faster. */
+type NativeBase64 = {
+  toBase64?: (options: object) => string;
+};
+const nativeDecode = (
+  Uint8Array as unknown as {
+    fromBase64?: (text: string) => Uint8Array<ArrayBuffer>;
+  }
+).fromBase64?.bind(Uint8Array);
 export function vaultEncode(bytes: Uint8Array): string {
+  const native = bytes as NativeBase64;
+  if (native.toBase64)
+    return native.toBase64({ alphabet: 'base64url', omitPadding: true });
+  // In blocks: one call per byte made saving large vaults slow.
   let text = '';
-  for (const byte of bytes) text += String.fromCharCode(byte);
+  for (let start = 0; start < bytes.length; start += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
   return btoa(text)
     .replaceAll('+', '-')
     .replaceAll('/', '_')
     .replace(/=+$/, '');
 }
 export function vaultDecode(text: string): Uint8Array<ArrayBuffer> {
-  return Uint8Array.from(
-    atob(text.replaceAll('-', '+').replaceAll('_', '/')),
-    (c) => c.charCodeAt(0),
-  );
+  const standard = text.replaceAll('-', '+').replaceAll('_', '/');
+  if (nativeDecode) return nativeDecode(standard);
+  const raw = atob(standard);
+  const bytes = new Uint8Array(raw.length);
+  for (let index = 0; index < raw.length; index++)
+    bytes[index] = raw.charCodeAt(index);
+  return bytes;
 }
 function context(account: string, kind: string) {
   return encoder.encode(`back-on-track/private-vault/v1/${account}/${kind}`);

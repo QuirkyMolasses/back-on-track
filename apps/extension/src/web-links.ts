@@ -5,6 +5,7 @@ import {
 } from '../../../packages/domain/src/web-search';
 import {
   WEB_LINKS,
+  pageLinks,
   type LinkResult,
   type ReadLinksRequest,
   type ReadLinksResponse,
@@ -29,7 +30,7 @@ export async function answerReadLinks(
     return { ...reply, ok: false, error: 'permission' };
   const pages = await Promise.all(
     request.urls.map((url) =>
-      openLink(url).catch((error: unknown): LinkResult => ({
+      openLink(url, request.links).catch((error: unknown): LinkResult => ({
         url,
         error: (error instanceof Error ? error.message : 'Failed').slice(
           0,
@@ -41,7 +42,7 @@ export async function answerReadLinks(
   return { ...reply, ok: true, pages };
 }
 
-async function openLink(url: string): Promise<LinkResult> {
+async function openLink(url: string, withLinks = false): Promise<LinkResult> {
   if (!readableWebAddress(url)) throw new Error('Not a public HTTPS address.');
   const response = await fetch(url, {
     credentials: 'omit',
@@ -90,7 +91,12 @@ async function openLink(url: string): Promise<LinkResult> {
     WEB_LINKS.pageChars,
   );
   if (!read.text) throw new Error('The page has no readable text.');
-  return { url, title: (read.title || url).slice(0, 300), text: read.text };
+  return {
+    url,
+    title: (read.title || url).slice(0, 300),
+    text: read.text,
+    ...(withLinks && { links: pageLinks(html, response.url) }),
+  };
 }
 
 /** All bytes of a body up to a limit; null when it is longer (unless cut). */

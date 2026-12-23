@@ -722,10 +722,18 @@ export class PrivateVaultController {
             'journal',
           ),
         );
-        const opened = await this.openSnapshot(this.key, shared.snapshot);
-        this.snapshot = shared.snapshot;
-        this.base = opened.content;
-        this.adoptChunks(opened.chunks);
+        // Usually no other tab saved anything: the very same sealed revision
+        // is already open here, and decrypting all of it again for every
+        // read and write made the app stutter.
+        if (
+          shared.snapshot.revision !== this.snapshot.revision ||
+          !sameCiphertext(shared.snapshot.payload, this.snapshot.payload)
+        ) {
+          const opened = await this.openSnapshot(this.key, shared.snapshot);
+          this.snapshot = shared.snapshot;
+          this.base = opened.content;
+          this.adoptChunks(opened.chunks);
+        }
       }
       if (
         navigator.onLine &&

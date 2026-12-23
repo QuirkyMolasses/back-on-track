@@ -54,24 +54,26 @@ export function chatTitle(question: string) {
 }
 
 /**
- * Newest first, at most ASSISTANT_CHAT_LIMIT chats and ASSISTANT_CHAT_BUDGET
- * characters of JSON; the least recently used chats are dropped first.
+ * Newest first, at most `limit` chats and `budget` characters of JSON; the
+ * least recently used chats are dropped first.
  */
-export function keepChats(chats: AssistantChat[]) {
+export function keepNewest<T extends { updated_at: string }>(
+  chats: T[],
+  limit: number,
+  budget: number,
+) {
   const sorted = [...chats].sort((a, b) =>
     b.updated_at.localeCompare(a.updated_at),
   );
-  const kept: AssistantChat[] = [];
+  const kept: T[] = [];
   let size = 0;
   for (const chat of sorted) {
     size += JSON.stringify(chat).length;
     // The newest chat (the one just written) is always kept.
-    if (
-      kept.length &&
-      (kept.length >= ASSISTANT_CHAT_LIMIT || size > ASSISTANT_CHAT_BUDGET)
-    )
-      break;
+    if (kept.length && (kept.length >= limit || size > budget)) break;
     kept.push(chat);
   }
   return kept;
 }
+export const keepChats = (chats: AssistantChat[]) =>
+  keepNewest(chats, ASSISTANT_CHAT_LIMIT, ASSISTANT_CHAT_BUDGET);

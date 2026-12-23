@@ -545,6 +545,9 @@ it('lets the agent ask for a web search only when the app can run one', async ()
   const offered = await ask({ canSearch: true });
   expect(offered.sent.research).toBe(AGENT_RESEARCH_NOTE);
   expect(offered.reply.search).toBe('library opening hours');
+  // Finding pages for a daily check is the agent's job, not the user's.
+  expect(offered.sent.research).toContain('find suitable pages yourself');
+  expect(offered.sent.planning).toContain('never ask the user which websites');
   // Without an extension, or once the results are there, no second search.
   const plain = await ask({});
   expect(plain.sent).not.toHaveProperty('research');

@@ -39,7 +39,7 @@ export function ProjectRoutines({
     setChecking(routine.id);
     setStatus('');
     try {
-      await runRoutine({
+      const { run, news } = await runRoutine({
         vault: controller,
         project,
         routine,
@@ -55,7 +55,9 @@ export function ProjectRoutines({
         },
         signal: new AbortController().signal,
       });
-      setStatus(t('routineChecked'));
+      setStatus(
+        t(run.readAt && !news ? 'routineCheckedNothing' : 'routineChecked'),
+      );
     } catch (error) {
       setStatus(errorText(error));
     } finally {

@@ -4,6 +4,8 @@ import {
   changePomodoro,
   samplePomodoro,
   remainingTime,
+  inOvertime,
+  overtimeTime,
   mergeStudyIntervals,
   studyTimeByDay,
   completedWorkDelta,
@@ -35,10 +37,12 @@ describe('Pomodoro accounting', () => {
       base + 10 * minute,
     );
     const finish = samplePomodoro(rewind.state, base + 30 * minute);
+    // The phase stays; its overtime begins.
     expect(finish.state).toMatchObject({
-      phase: 'break',
+      phase: 'study',
       status: 'running',
-      remainingMs: 5 * minute,
+      remainingMs: 0,
+      overtimeMs: 0,
     });
     const days = studyTimeByDay([rewind.interval!, finish.interval!]);
     expect(days).toEqual([{ date: '2026-01-10', seconds: 30 * 60 }]);
@@ -62,21 +66,27 @@ describe('Pomodoro accounting', () => {
       status: 'paused',
       remainingMs: 25 * minute,
     });
-    const breakState = samplePomodoro(
+    const breakState = changePomodoro(
       changePomodoro(freshPomodoro(), 'start', base).state,
+      'next',
       base + 25 * minute,
     ).state;
-    const next = samplePomodoro(breakState, base + 30 * minute);
-    expect(next.interval).toBeNull();
-    expect(next.state.phase).toBe('study');
+    expect(breakState).toMatchObject({ phase: 'break', status: 'running' });
+    const over = samplePomodoro(breakState, base + 30 * minute);
+    expect(over.interval).toBeNull();
+    // Overtime of a break is not study time either.
+    const later = samplePomodoro(over.state, base + 33 * minute);
+    expect(later).toMatchObject({ interval: null, completed: null });
+    expect(overtimeTime(later.state, base + 33 * minute)).toBe(3 * minute);
     expect(remainingTime(paused.state, base + 200 * minute)).toBe(23 * minute);
   });
   it('stops at the first boundary after sleep instead of reconstructing unattended cycles', () => {
     const state = changePomodoro(freshPomodoro(), 'start', base).state;
-    const recovered = samplePomodoro(state, base + 8 * 3600_000, true);
+    const recovered = samplePomodoro(state, base + 8 * 3600_000, base + minute);
     expect(recovered.state).toMatchObject({
-      phase: 'break',
+      phase: 'study',
       status: 'waiting',
+      overtimeMs: 0,
     });
     expect(recovered.interval!.end - recovered.interval!.start).toBe(
       25 * minute,
@@ -88,7 +98,11 @@ describe('Pomodoro accounting', () => {
   it('advances a phase without crediting skipped time and identifies its completion sound', () => {
     const state = changePomodoro(freshPomodoro(), 'start', base).state;
     const next = changePomodoro(state, { remainingMs: 0 }, base + 3 * minute);
-    expect(next.state).toMatchObject({ phase: 'break', status: 'running' });
+    expect(next.state).toMatchObject({
+      phase: 'study',
+      status: 'running',
+      overtimeMs: 0,
+    });
     expect(next.completed).toBe(state.phaseId);
     expect(studyTimeByDay([next.interval!])[0]!.seconds).toBe(180);
   });
@@ -101,13 +115,14 @@ describe('Pomodoro accounting', () => {
     // A 50-minute block counts in full, then the break lasts 10 minutes.
     const done = samplePomodoro(started, base + 50 * minute);
     expect(studyTimeByDay([done.interval!])[0]!.seconds).toBe(50 * 60);
-    expect(done.state).toMatchObject({
+    const rest = changePomodoro(done.state, 'next', base + 50 * minute).state;
+    expect(rest).toMatchObject({
       phase: 'break',
       remainingMs: 10 * minute,
       ...lengths,
     });
     expect(
-      changePomodoro(done.state, 'stop', base + 51 * minute).state,
+      changePomodoro(rest, 'stop', base + 51 * minute).state,
     ).toMatchObject({ phase: 'study', remainingMs: 50 * minute, ...lengths });
   });
   it('keeps the time of a phase in progress when the lengths change', () => {
@@ -136,6 +151,64 @@ describe('Pomodoro accounting', () => {
     expect(pomodoroStateSchema.parse(freshPomodoro('break')).remainingMs).toBe(
       5 * minute,
     );
+  });
+  it('counts study overtime, in pieces, until the phase is ended', () => {
+    const started = changePomodoro(freshPomodoro(), 'start', base).state;
+    const over = samplePomodoro(started, base + 25 * minute);
+    expect(pomodoroStateSchema.parse(over.state)).toEqual(over.state);
+    // Seen again and again, so it runs on past one interval's length.
+    const intervals = [over.interval!];
+    let state = over.state;
+    for (let at = 26; at <= 225; at++) {
+      const next = samplePomodoro(state, base + at * minute);
+      intervals.push(next.interval!);
+      state = pomodoroStateSchema.parse(next.state);
+      expect(next.completed).toBeNull();
+    }
+    expect(new Set(intervals.map(({ id }) => id)).size).toBeGreaterThan(3);
+    expect(overtimeTime(state, base + 225 * minute)).toBe(200 * minute);
+    expect(studyTimeByDay(intervals)[0]!.seconds).toBe(225 * 60);
+    const ended = changePomodoro(state, 'next', base + 225 * minute).state;
+    expect(ended).toMatchObject({ phase: 'break', remainingMs: 5 * minute });
+    expect(inOvertime(ended)).toBe(false);
+  });
+  it('pauses and resumes overtime, and leaves it when time is added', () => {
+    const started = changePomodoro(freshPomodoro(), 'start', base).state;
+    const over = samplePomodoro(started, base + 25 * minute).state;
+    const paused = changePomodoro(over, 'pause', base + 27 * minute);
+    expect(paused.state).toMatchObject({
+      status: 'paused',
+      overtimeMs: 2 * minute,
+    });
+    expect(paused.interval!.end - paused.interval!.start).toBe(2 * minute);
+    const resumed = changePomodoro(
+      paused.state,
+      'start',
+      base + 40 * minute,
+    ).state;
+    expect(overtimeTime(resumed, base + 41 * minute)).toBe(3 * minute);
+    const longer = changePomodoro(
+      resumed,
+      { remainingMs: minute },
+      base + 41 * minute,
+    ).state;
+    expect(inOvertime(longer)).toBe(false);
+    expect(longer.phaseId).not.toBe(over.phaseId);
+    expect(remainingTime(longer, base + 41 * minute)).toBe(minute);
+  });
+  it('ends a phase early and does not count overtime while the device slept', () => {
+    const started = changePomodoro(freshPomodoro(), 'start', base).state;
+    const early = changePomodoro(started, 'next', base + 10 * minute);
+    expect(early.interval!.end - early.interval!.start).toBe(10 * minute);
+    expect(early.state).toMatchObject({ phase: 'break', status: 'running' });
+    expect(early.completed).toBeNull();
+    const over = samplePomodoro(started, base + 25 * minute).state;
+    const woken = samplePomodoro(over, base + 8 * 3600_000, base + 30 * minute);
+    expect(woken.interval!.end - woken.interval!.start).toBe(5 * minute);
+    expect(woken.state).toMatchObject({
+      status: 'waiting',
+      overtimeMs: 5 * minute,
+    });
   });
   it('merges retried checkpoints and overlapping devices without deduplicating later rewound study', () => {
     const a = interval(base, base + 10 * minute);

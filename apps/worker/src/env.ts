@@ -19,6 +19,8 @@ export interface Env {
   ASSISTANT_TRANSCRIPTION_MODEL?: string;
   ASSISTANT_SPEECH_MODEL?: string;
   ASSISTANT_SPEECH_VOICE?: string;
+  /** Paid models the external agent may use, comma-separated (optional). */
+  ASSISTANT_EXTERNAL_MODELS?: string;
   ASSISTANT_USER_ID?: string;
   /** Email of the administrator who approves new accounts. */
   ADMIN_EMAIL?: string;

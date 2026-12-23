@@ -428,7 +428,7 @@ export function askNotificationPermission() {
     void Notification.requestPermission().catch(() => {});
 }
 /** A generic system notification: answers stay inside the app. */
-async function systemNotification(ok: boolean) {
+export async function systemNotification(ok: boolean) {
   if (
     typeof Notification === 'undefined' ||
     Notification.permission !== 'granted'

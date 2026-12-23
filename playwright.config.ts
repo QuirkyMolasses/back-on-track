@@ -32,6 +32,7 @@ export default defineConfig({
         'private-vault.spec.ts',
         'file-details.spec.ts',
         'assistant.spec.ts',
+        'external-agent.spec.ts',
         'assistant-history.spec.ts',
         'assistant-plans.spec.ts',
         'sync-traffic.spec.ts',
@@ -56,6 +57,7 @@ export default defineConfig({
         'private-vault.spec.ts',
         'file-details.spec.ts',
         'assistant.spec.ts',
+        'external-agent.spec.ts',
         'course-learn.spec.ts',
       ],
       use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' },
@@ -65,6 +67,7 @@ export default defineConfig({
       testMatch: [
         'extension.spec.ts',
         'extension-runtime.spec.ts',
+        'application-form.spec.ts',
         'local-ai.spec.ts',
         'private-extension.spec.ts',
       ],
