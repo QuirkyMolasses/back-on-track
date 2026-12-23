@@ -61,15 +61,26 @@ const env = environment();
 let calls = 0;
 let active = 0;
 let most = 0;
-const counted = async <R>(run: () => Promise<R>) => {
+const times: string[] = [];
+const counted = async <R>(run: () => Promise<[R, string]>) => {
   calls++;
   most = Math.max(most, ++active);
+  const start = performance.now();
+  let model = 'failed';
   try {
-    return await run();
+    const [value, used] = await run();
+    model = used;
+    return value;
   } finally {
     active--;
+    times.push(
+      `${model.replace(/^(alias|kit)\./, '')} ${((performance.now() - start) / 1000).toFixed(0)}s`,
+    );
   }
 };
+/** The service answers a repeated question from its cache; avoid that. */
+const unique = (text: string) =>
+  live ? `(Run ${crypto.randomUUID().slice(0, 8)}) ${text}` : text;
 
 const TOPICS = ['cost', 'safety', 'lifetime', 'supply of raw materials'];
 const PLANTS = ['Lithium iron phosphate', 'Vanadium redox flow', 'Sodium-ion'];
@@ -108,7 +119,10 @@ const send: SendStep = (step, signal) =>
               at <= TOPICS.length * 3
               ? `<search>${topic} ${at}</search><note>n</note>`
               : 'Done<done/>';
-      return { text: await fakeStep(text), usage: null, cut: false };
+      return [
+        { text: await fakeStep(text), usage: null, cut: false },
+        'simulated',
+      ];
     }
     const reply = await runTeamStep(env, step, signal);
     let text = '';
@@ -118,7 +132,10 @@ const send: SendStep = (step, signal) =>
       text += piece?.text ?? '';
       finish = piece?.finish ?? finish;
     }
-    return { text, usage: null, cut: finish !== 'stop' };
+    return [
+      { text, usage: null, cut: finish !== 'stop' },
+      reply.headers.get('x-agent-model')!,
+    ];
   });
 
 async function external(question: string, workers: number) {
@@ -193,20 +210,6 @@ async function internal(task: string, workers: number) {
     },
     ask: (task, context, signal) =>
       counted(async () => {
-        const { team } = context;
-        if (!live)
-          return {
-            answer: await fakeStep('x'),
-            proposals: [],
-            questions: [],
-            applications: [],
-            nothingNew: false,
-            fields: [],
-            subtasks:
-              team?.role === 'leader' && !team.results
-                ? REPORTS.map((_, i) => ({ title: `R${i}`, instructions: 'x' }))
-                : [],
-          } as never;
         const body: AgentRequest = {
           kind: 'agent',
           system: AGENT_PROMPT,
@@ -217,7 +220,7 @@ async function internal(task: string, workers: number) {
           stream: true,
           max_tokens: 8000,
         };
-        const { upstream } = await internalAccess(env).local.open(
+        const { upstream, model } = await internalAccess(env).local.open(
           agentMessages(body),
           signal,
         );
@@ -225,14 +228,15 @@ async function internal(task: string, workers: number) {
         const reply = agentResultSchema.parse(
           JSON.parse(lines.split('\n').at(-1)!),
         );
-        return {
+        const answer = {
           ...reply,
           questions: reply.questions ?? [],
           applications: [],
           fields: [],
           nothingNew: false,
           subtasks: reply.subtasks ?? [],
-        } as never;
+        };
+        return [answer as never, model];
       }),
   });
   const result = await team.run({
@@ -247,28 +251,33 @@ async function internal(task: string, workers: number) {
 const TASKS: Record<string, (workers: number) => Promise<string>> = {
   research: (workers) =>
     external(
-      'Compare lithium iron phosphate, vanadium redox flow and sodium-ion storage for a 1 MWh campus battery by cost, safety, lifetime and raw materials. Write a document with one section per criterion (about 150 words each) and give one recommendation.',
+      unique(
+        'Compare lithium iron phosphate, vanadium redox flow and sodium-ion storage for a 1 MWh campus battery by cost, safety, lifetime and raw materials. Write a document with one section per criterion (about 150 words each) and give one recommendation.',
+      ),
       workers,
     ),
   decision: (workers) =>
     internal(
-      'Evaluate each of the three reports in depth (benefits, risks, cost per tonne of CO2 over 20 years), then decide which project the city should do first and explain why.',
+      unique(
+        'Evaluate each of the three reports in depth (benefits, risks, cost per tonne of CO2 over 20 years), then decide which project the city should do first and explain why.',
+      ),
       workers,
     ),
   simple: (workers) =>
-    internal('Which report has the shortest building time?', workers),
+    internal(unique('Which report has the shortest building time?'), workers),
 };
 for (const [name, run] of Object.entries(TASKS)) {
   // How long a real answer takes is what matters there, so only live.
   if (!live && name !== 'research') continue;
   if (option('task') && !option('task')!.split(',').includes(name)) continue;
   for (const workers of (option('workers') ?? '0,3').split(',').map(Number)) {
-    calls = most = 0;
+    calls = most = times.length = 0;
     const start = performance.now();
     const result = await run(workers).catch(
       (error: unknown) => `FAILED: ${String(error).slice(0, 200)}`,
     );
     const seconds = ((performance.now() - start) / 1000) * (live ? 1 : SPEED);
+    if (live) console.log(`  calls: ${times.join(', ')}`);
     console.log(
       `${name} | ${workers} workers | ${seconds.toFixed(0)} s | ${calls} calls, ${most} at once | ${result}`,
     );
