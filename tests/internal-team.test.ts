@@ -154,6 +154,83 @@ describe('the internal team never reaches an external model', () => {
   });
 });
 
+describe('a silent local model', () => {
+  afterEach(() => vi.useRealTimers());
+  const stream = { stream: true };
+  const signal = () => new AbortController().signal;
+  /** Models named in `silent` never answer; aborts are recorded. */
+  const provider = (silent: string[]) => {
+    const asked: string[] = [];
+    const aborted: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.endsWith('/model/info'))
+        return Response.json({
+          data: ['alias.medium-local', 'kit.other'].map((model_name) => ({
+            model_name,
+          })),
+        });
+      const { model } = JSON.parse(init.body as string) as { model: string };
+      asked.push(model);
+      if (!silent.includes(model)) return new Response('data: x');
+      return new Promise<Response>((_, reject) =>
+        init.signal!.addEventListener('abort', () => {
+          aborted.push(model);
+          reject(init.signal!.reason);
+        }),
+      );
+    });
+    return { asked, aborted };
+  };
+  it('gets a second one beside it, and is stopped when that answers', async () => {
+    vi.useFakeTimers();
+    const { asked, aborted } = provider(['alias.complex-local']);
+    const { local } = internalAccess(env());
+    const reply = local.open(stream, signal());
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(asked).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect((await reply).model).toBe('alias.medium-local');
+    expect(aborted).toEqual(['alias.complex-local']);
+    // The silent one rests, so the next request does not wait for it.
+    expect((await local.open(stream, signal())).model).toBe(
+      'alias.medium-local',
+    );
+  });
+  it('is waited for when the reply does not stream', async () => {
+    vi.useFakeTimers();
+    const { asked } = provider(['alias.complex-local']);
+    const { local } = internalAccess(env());
+    void local.open({}, signal()).catch(() => {});
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked).toEqual(['alias.complex-local']);
+  });
+  it('ends in an error when all are silent, and at once when stopped', async () => {
+    vi.useFakeTimers();
+    const { asked, aborted } = provider([
+      'alias.complex-local',
+      'alias.medium-local',
+      'kit.other',
+    ]);
+    const { local } = internalAccess(env());
+    const failed = expect(local.open(stream, signal())).rejects.toMatchObject({
+      status: 504,
+    });
+    await vi.advanceTimersByTimeAsync(151_000);
+    await failed;
+    expect(asked).toHaveLength(3);
+
+    aborted.length = 0;
+    const controller = new AbortController();
+    const stopped = expect(
+      local.open(stream, controller.signal),
+    ).rejects.toThrow('stopped');
+    await vi.advanceTimersByTimeAsync(16_000);
+    controller.abort(new Error('stopped'));
+    await stopped;
+    expect(aborted).toHaveLength(2);
+  });
+});
+
 const context = {
   documents: { global: 'Doc A', project: 'Doc B' },
   canSearch: true as const,

@@ -24,6 +24,21 @@ const LAST_MODEL_AFTER = 120_000;
 const RESTING = 60_000;
 const LONGEST_REST = 10 * 60_000;
 const ATTEMPTS = 3;
+/** A streaming model usually begins within a few seconds. */
+const SECOND_AFTER = 15_000;
+type Attempt = {
+  controller: AbortController;
+  result: Promise<ModelReply | { model: string; error: unknown }>;
+};
+function sleep(ms: number) {
+  let timer: ReturnType<typeof setTimeout>;
+  return {
+    done: new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), ms);
+    }),
+    clear: () => clearTimeout(timer),
+  };
+}
 
 /** What failed or was found recently, per service; lost on a restart. */
 const resting = new Map<string, { until: number; failures: number }>();
@@ -86,7 +101,10 @@ export class LocalModelClient {
       );
   }
 
-  /** Sends the request; when a model fails, another local one takes over. */
+  /**
+   * Sends the request. When a model fails, another local one takes over; when
+   * one stays silent, another starts beside it and the first to answer wins.
+   */
   async open(
     body: ModelBody,
     signal: AbortSignal,
@@ -95,38 +113,71 @@ export class LocalModelClient {
     if (preferred !== undefined && !isLocalModel(preferred, this.#declared))
       throw new ApiError(400, 'This model is not a local one.');
     const tried = new Set<string>();
+    const running = new Map<string, Attempt>();
     let failure: unknown;
-    for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-      const model = await this.#next(tried, preferred, attempt > 1);
-      if (!model) break;
-      tried.add(model);
+    const start = async () => {
+      const model =
+        tried.size < ATTEMPTS
+          ? await this.#next(tried, preferred, tried.size > 0)
+          : undefined;
+      if (!model) return false;
       this.#check(model);
-      try {
-        const upstream = await requestProvider(
+      tried.add(model);
+      const controller = new AbortController();
+      running.set(model, {
+        controller,
+        result: requestProvider(
           this.#provider,
           'chat/completions',
           { ...body, model },
-          signal,
-          attempt < ATTEMPTS
+          AbortSignal.any([signal, controller.signal]),
+          tried.size < ATTEMPTS
             ? SILENT[body.stream ? 'streaming' : 'whole']
             : LAST_MODEL_AFTER,
           // Another model is a better second try than the same one again.
           2,
-        );
-        resting.delete(model);
-        return { upstream, model };
-      } catch (error) {
+        ).then(
+          (upstream) => ({ model, upstream }),
+          (error: unknown) => ({ model, error }),
+        ),
+      });
+      return true;
+    };
+    try {
+      let more = await start();
+      while (running.size) {
+        // Without streaming, silence only means that it is still writing.
+        const second = more && body.stream ? sleep(SECOND_AFTER) : null;
+        const event = await Promise.race([
+          ...[...running.values()].map(({ result }) => result),
+          ...(second ? [second.done] : []),
+        ]).finally(() => second?.clear());
         signal.throwIfAborted();
+        if (!event) {
+          more = await start();
+          continue;
+        }
+        running.delete(event.model);
+        if ('upstream' in event) {
+          resting.delete(event.model);
+          // Slower than one that started later: tried after it next time.
+          for (const model of running.keys()) rest(model, false);
+          return event;
+        }
+        const { error } = event;
         // Too long for one is too long to help by waiting; say so.
         if (error instanceof ApiError && error.status === 413) throw error;
         // The first problem names the model the user expects.
         failure ??= error;
-        rest(model, error instanceof ApiError && error.status === 504);
+        rest(event.model, error instanceof ApiError && error.status === 504);
+        if (!running.size) more = await start();
       }
+      throw (
+        failure ?? new ApiError(503, 'No local model is available right now.')
+      );
+    } finally {
+      for (const { controller } of running.values()) controller.abort();
     }
-    throw (
-      failure ?? new ApiError(503, 'No local model is available right now.')
-    );
   }
 
   async #next(

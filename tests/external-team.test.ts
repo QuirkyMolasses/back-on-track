@@ -287,6 +287,12 @@ describe('the fallback to the local model', () => {
     expect((await local.run()).turns.at(-1)!.done).toBe(true);
     expect(models(local.steps)).toEqual(['local', 'local']);
   });
+  it('does not pay twice for an empty reply', async () => {
+    const { run, steps } = setup(flow(() => ''));
+    expect((await run()).turns.at(-1)!.done).toBe(true);
+    // Once for the plan, once for judging; the local model answers instead.
+    expect(models(steps)).toEqual([paid.id, 'local', paid.id, 'local']);
+  });
   it('stops calling external models once the budget is used up', async () => {
     let round = 0;
     const { run, steps, external } = setup(

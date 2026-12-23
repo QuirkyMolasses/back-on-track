@@ -228,6 +228,9 @@ export class ExternalTeam {
       const { text, actions } = readExternalReply(reply.text);
       if (!text && !actions.length) {
         change({ cost: spent + cost });
+        // An empty reply of a paid model is not bought a second time.
+        chosen = null;
+        reasoning = false;
         if (empty++ < 2) {
           step--;
           continue;
