@@ -19,6 +19,10 @@ export interface Env {
   ASSISTANT_TRANSCRIPTION_MODEL?: string;
   ASSISTANT_SPEECH_MODEL?: string;
   ASSISTANT_SPEECH_VOICE?: string;
+  /** Local models besides the agent's, comma-separated, in order (optional). */
+  ASSISTANT_LOCAL_MODELS?: string;
+  /** `off` keeps the external team on local models (optional). */
+  ASSISTANT_EXTERNAL?: string;
   /** Paid models the external agent may use, comma-separated (optional). */
   ASSISTANT_EXTERNAL_MODELS?: string;
   ASSISTANT_USER_ID?: string;

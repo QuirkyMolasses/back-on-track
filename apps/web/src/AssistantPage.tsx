@@ -43,7 +43,6 @@ import {
 import {
   assistantModels,
   type AssistantModels,
-  runAgent,
   synthesizeAssistantReply,
   transcribeAssistantRecording,
 } from './assistant-api';
@@ -104,7 +103,9 @@ import {
   chatsChanged,
   rememberChatList,
 } from './ChatSidebar';
-import { approvedAgentContext, contextForQuestion } from './course-context';
+import { contextForQuestion, excerptText } from './course-context';
+import { createInternalTeam } from './teams/internal-team';
+import { TeamList } from './TeamList';
 import './course-learn.css';
 import './assistant.css';
 
@@ -543,12 +544,11 @@ function AssistantTurn({
         if (urls.length) progress.phase('reading');
         // Saving the instructions, gathering memory and documents, opening
         // links and checking for the extension are independent: they run at once.
-        const [, approved, { sourceNames, excerpts }, settings, ids, linked] =
+        const [, { sourceNames, excerpts }, settings, ids, linked] =
           await Promise.all([
             typedPreprompt.trim()
               ? saveAssistantPreprompt(account, encryptionKey, typedPreprompt)
               : undefined,
-            memory.approved(),
             sources.approved(signal),
             readAgentSettings(account, encryptionKey),
             extensionIds().catch(() => []),
@@ -566,13 +566,17 @@ function AssistantTurn({
           sourceNames,
           settings.contextLimit,
         );
+        const team = createInternalTeam({
+          account,
+          key: encryptionKey,
+          memory: { read: () => memory.approved() },
+          workers: settings.workers,
+        });
         const ask = (web: WebSource[], canSearch: boolean) =>
-          runAgent(
-            account,
-            encryptionKey,
-            question,
-            {
-              ...approvedAgentContext(selected, approved),
+          team.run({
+            task: question,
+            context: {
+              documents: excerptText(selected),
               ...(web.length && { web }),
               ...(canSearch && { canSearch: true as const }),
               ...(links.length && { links }),
@@ -581,9 +585,10 @@ function AssistantTurn({
               questions: questionsForAgent(earlierQuestions),
             },
             signal,
-            () => progress.phase('waiting'),
-            (answer) => progress.draft(question, answer),
-          );
+            onSending: () => progress.phase('waiting'),
+            onText: (answer) => progress.draft(question, answer),
+            onTeam: progress.team,
+          });
         // The agent decides whether the web is needed; it may ask once.
         let result = await ask([], ids.length > 0);
         let found: { results: WebSource[]; note: string } = {
@@ -847,6 +852,7 @@ function AssistantTurn({
           {t(phaseStatus[phase])}
         </p>
       )}
+      {chat.team.length > 0 && <TeamList team={chat.team} t={t} />}
     </>
   );
   const review = (

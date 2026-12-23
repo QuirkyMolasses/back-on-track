@@ -9,6 +9,8 @@ import {
   projectProposalSchema,
 } from './agent-plans';
 import { dateSchema } from './model';
+import { internalRoleSchema, subtaskSchema } from './internal-team';
+import { TEAM_SUBTASKS, TEAM_WORKERS } from './model-access';
 import {
   APPLICATIONS,
   applicationFormSchema,
@@ -66,6 +68,8 @@ export const agentContextSchema = z.strictObject({
   links: z.array(linkedPageSchema).max(WEB_LINKS.count).optional(),
   /** An application form open in the user's browser, to be filled. */
   form: applicationFormSchema.optional(),
+  /** The part this agent plays in the internal team. */
+  team: internalRoleSchema.optional(),
   /** Today's date in the user's calendar, for deadlines. */
   today: dateSchema.optional(),
   /** The user's ongoing projects, for planning and reminders. */
@@ -102,6 +106,13 @@ export const agentSettingsSchema = z.strictObject({
   stream: z.boolean(),
   /** Characters of document excerpts attached to one request. */
   contextLimit: z.number().int().min(AGENT_CONTEXT.min).max(AGENT_CONTEXT.max),
+  /** Workers of the internal team; settings from before get the default. */
+  workers: z
+    .number()
+    .int()
+    .min(TEAM_WORKERS.min)
+    .max(TEAM_WORKERS.max)
+    .default(TEAM_WORKERS.default),
 });
 export type AgentSettings = z.infer<typeof agentSettingsSchema>;
 export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
@@ -110,6 +121,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   maxTokens: AGENT_MAX_TOKENS.default,
   stream: true,
   contextLimit: AGENT_CONTEXT.default,
+  workers: TEAM_WORKERS.default,
 };
 
 export const agentRequestSchema = z
@@ -173,6 +185,8 @@ export const agentResultSchema = z.object({
   applications: validItems(offeredApplicationSchema, 20),
   /** A daily check found nothing the user is looking for. */
   nothingNew: z.boolean().optional().catch(undefined),
+  /** The leader splits the task instead of answering it alone. */
+  subtasks: validItems(subtaskSchema, TEAM_SUBTASKS),
   /** Values for the fields of reference.form. */
   fields: validItems(formValueSchema, APPLICATIONS.fields),
 });

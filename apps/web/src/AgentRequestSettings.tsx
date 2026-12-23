@@ -17,6 +17,7 @@ import {
   readLastAgentRequest,
   saveAgentSettings,
 } from './assistant-store';
+import { TEAM_WORKERS } from '../../../packages/domain/src/model-access';
 import { errorText, Field, type T } from './ui';
 
 export function AgentRequestSettings({
@@ -142,6 +143,19 @@ export function AgentRequestSettings({
             disabled={disabled}
             onChange={(event) =>
               change({ contextLimit: event.target.valueAsNumber })
+            }
+          />
+        </Field>
+        <Field label={t('teamWorkers')}>
+          <input
+            type="number"
+            min={TEAM_WORKERS.min}
+            max={TEAM_WORKERS.max}
+            step={1}
+            value={draft.workers}
+            disabled={disabled}
+            onChange={(event) =>
+              change({ workers: event.target.valueAsNumber })
             }
           />
         </Field>

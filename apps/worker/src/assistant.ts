@@ -3,6 +3,7 @@ import { AGENT_DOCUMENT_NOTE } from '../../../packages/domain/src/agent-document
 import { AGENT_PLANNING_NOTE } from '../../../packages/domain/src/agent-plans';
 import { AGENT_FORM_NOTE } from '../../../packages/domain/src/applications';
 import { AGENT_RESEARCH_NOTE } from '../../../packages/domain/src/web-search';
+import { teamNote } from '../../../packages/domain/src/internal-team';
 import {
   AGENT_WEB_NOTE,
   AGENT_LINKS_NOTE,
@@ -129,7 +130,7 @@ function timeLimit(ms: number) {
 }
 
 /** A provider reply and its timer: alive() after each piece, done() at the end. */
-type Upstream = { reply: Response; alive: () => void; done: () => void };
+export type Upstream = { reply: Response; alive: () => void; done: () => void };
 
 /**
  * The provider's own error identifiers (`type`, `code`), when it sends them
@@ -419,6 +420,7 @@ export async function answerAssistant(
   return Response.json({ text });
 }
 
+/** The single agent of before the teams; kept for tabs that still use it. */
 export async function runAssistantAgent(
   provider: ReturnType<typeof assistantAgentProvider>,
   body: AgentRequest,
@@ -427,37 +429,49 @@ export async function runAssistantAgent(
 ) {
   if (body.model !== undefined && !allowedModels.includes(body.model))
     throw new ApiError(400, 'This model is not available for the assistant.');
-  const upstream = await requestProvider(
-    provider,
-    'chat/completions',
-    {
-      model: body.model ?? provider.model,
-      store: body.store,
-      max_tokens: body.max_tokens,
-      ...(body.stream && { stream: true }),
-      messages: [
-        { role: 'system', content: body.system },
-        {
-          role: 'user',
-          content: JSON.stringify({
-            instructions: body.instructions,
-            ...(body.context.web?.length && { web: AGENT_WEB_NOTE }),
-            // One search per question: offered only before any results.
-            ...(body.context.canSearch &&
-              !body.context.web?.length && { research: AGENT_RESEARCH_NOTE }),
-            ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
-            ...(body.context.form && { form: AGENT_FORM_NOTE }),
-            output: AGENT_DOCUMENT_NOTE,
-            planning: AGENT_PLANNING_NOTE,
-            task: body.task,
-            reference: body.context,
-          }),
-        },
-      ],
-    },
-    signal,
-    ASSISTANT_FIRST_RESPONSE_TIMEOUT,
+  return agentReply(
+    await requestProvider(
+      provider,
+      'chat/completions',
+      { model: body.model ?? provider.model, ...agentMessages(body) },
+      signal,
+      ASSISTANT_FIRST_RESPONSE_TIMEOUT,
+    ),
+    body,
   );
+}
+
+/** What an agent of the assistant is sent, without the model. */
+export function agentMessages(body: AgentRequest) {
+  const { team, ...reference } = body.context;
+  return {
+    store: body.store,
+    max_tokens: body.max_tokens,
+    ...(body.stream && { stream: true }),
+    messages: [
+      { role: 'system', content: body.system },
+      {
+        role: 'user',
+        content: JSON.stringify({
+          instructions: body.instructions,
+          ...(body.context.web?.length && { web: AGENT_WEB_NOTE }),
+          // One search per question: offered only before any results.
+          ...(body.context.canSearch &&
+            !body.context.web?.length && { research: AGENT_RESEARCH_NOTE }),
+          ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
+          ...(body.context.form && { form: AGENT_FORM_NOTE }),
+          output: AGENT_DOCUMENT_NOTE,
+          planning: AGENT_PLANNING_NOTE,
+          ...(team && { team: teamNote(team) }),
+          task: body.task,
+          reference,
+        }),
+      },
+    ],
+  };
+}
+
+export async function agentReply(upstream: Upstream, body: AgentRequest) {
   // A provider may ignore `stream`; its complete reply is handled as before.
   if (!streamed(upstream.reply))
     return Response.json(agentResult(await replyText(upstream), body));
@@ -499,6 +513,10 @@ function agentResult(raw: string, body: AgentRequest) {
       }),
       ...(result.data.nothingNew && { nothingNew: true }),
     }),
+    // Only a leader may split a task.
+    ...(body.context.team?.role === 'leader' &&
+      body.context.team.workers > 0 &&
+      result.data.subtasks?.length && { subtasks: result.data.subtasks }),
     ...(body.context.form &&
       result.data.fields && { fields: result.data.fields }),
   };

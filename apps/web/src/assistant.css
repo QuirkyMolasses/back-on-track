@@ -696,3 +696,9 @@ main.assistant-main .page-footer {
     padding: 6px 14px;
   }
 }
+
+.team-list ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}

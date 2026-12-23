@@ -24,6 +24,7 @@ it('keeps agent settings encrypted on the device and shows the last request sent
     maxTokens: 900,
     stream: false,
     contextLimit: 12_000,
+    workers: 5,
   };
   await saveAgentSettings(account, key, changed);
   expect(await readAgentSettings(account, key)).toEqual(changed);

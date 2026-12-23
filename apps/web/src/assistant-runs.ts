@@ -2,6 +2,7 @@
 // running when the user switches to another page or scope; the finished
 // turn is recorded in the encrypted chat history and, if the user is
 // elsewhere, announced in the app and as a system notification.
+import type { TeamProgress } from './teams/internal-team';
 import { useSyncExternalStore } from 'react';
 import type { AgentMemoryProposal } from '../../../packages/domain/src/agent';
 import type { AgentDocument } from '../../../packages/domain/src/agent-document';
@@ -37,6 +38,8 @@ export type Conversation = {
   /** The question being answered and the reply so far, while it streams. */
   draft: { question: string; text: string } | null;
   phase: RunPhase;
+  /** The internal team's workers while they run. */
+  team: TeamProgress;
   error: string;
   proposals: AgentMemoryProposal[];
   /** Input of a failed run, handed back to the composer once. */
@@ -85,6 +88,7 @@ function fresh(): Conversation {
     turns: [],
     draft: null,
     phase: 'idle',
+    team: [],
     error: '',
     proposals: [],
     failed: null,
@@ -246,6 +250,7 @@ export function chatRecord(
 
 export type RunProgress = {
   phase: (phase: RunPhase) => void;
+  team: (team: TeamProgress) => void;
   draft: (question: string, text: string) => void;
 };
 export type RunResult = {
@@ -292,6 +297,9 @@ export async function runTurn(
     phase: (phase) => {
       if (!controller.signal.aborted) updateChat(chatId, { phase });
     },
+    team: (team) => {
+      if (!controller.signal.aborted) updateChat(chatId, { team });
+    },
     draft: (asked, text) => {
       question = asked;
       latest = { question: asked, text };
@@ -329,6 +337,7 @@ export async function runTurn(
       // chat is still being saved.
       draft: null,
       phase: 'idle',
+      team: [],
     }));
     // The run is over; a next question in this chat may start right away
     // (its own save follows this one in the vault's queue).
@@ -361,7 +370,7 @@ export async function runTurn(
     if (runs.get(chatId) === controller) {
       runs.delete(chatId);
       if (!controller.signal.aborted)
-        updateChat(chatId, { draft: null, phase: 'idle' });
+        updateChat(chatId, { draft: null, phase: 'idle', team: [] });
     }
   }
 }

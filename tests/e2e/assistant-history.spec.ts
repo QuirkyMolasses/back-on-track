@@ -19,7 +19,7 @@ test('an encrypted account keeps answered chats in its history', async ({
       task: string;
       context: { project: { documents: string } };
     }[] = [];
-    await page.route('**/api/assistant{,/agent}', async (route) => {
+    await page.route('**/api/{assistant,teams/internal}', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({ json: { available: true } });
         return;

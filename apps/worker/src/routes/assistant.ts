@@ -16,6 +16,8 @@ import {
   courseLearningRequestSchema,
 } from '../../../../packages/domain/src/course-learning';
 import {
+  agentMessages,
+  agentReply,
   answerAssistant,
   assistantProvider,
   agentModelChoices,
@@ -28,6 +30,7 @@ import {
   EXTERNAL_REQUEST_LIMIT,
   externalRequestSchema,
 } from '../../../../packages/domain/src/external-agent';
+import { internalAccess } from '../teams/local';
 import { externalStatus, runExternalStep } from '../external';
 import { ApiError } from '../env';
 import {
@@ -57,6 +60,12 @@ function owned(get: Assistant | null, post: Assistant): Assistant {
       throw new ApiError(405, 'Method not allowed.');
     return post(c);
   });
+}
+
+/** Names the model that answered, for the log of a run. */
+function withModel(reply: Response, model: string) {
+  reply.headers.set('X-Agent-Model', model);
+  return reply;
 }
 
 /**
@@ -100,6 +109,20 @@ export const assistantRoutes: Routes<RouteContext> = {
         agentModelChoices(env),
       ),
     ),
+  },
+  '/api/teams/internal': {
+    '*': owned(null, async ({ env, request }) => {
+      const { local } = internalAccess(env);
+      const body = agentRequestSchema.parse(
+        await jsonBody(request, AGENT_REQUEST_LIMIT),
+      );
+      const { upstream, model } = await local.open(
+        agentMessages(body),
+        request.signal,
+        body.model,
+      );
+      return withModel(await agentReply(upstream, body), model);
+    }),
   },
   '/api/assistant/external': {
     '*': owned(

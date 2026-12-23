@@ -92,7 +92,8 @@ async function sendRecordedRequest(
     transcription: '/api/assistant/transcription',
     speech: '/api/assistant/speech',
     course: '/api/assistant/course',
-    agent: '/api/assistant/agent',
+    // Local models only; the server refuses any other.
+    agent: '/api/teams/internal',
   };
   return fetch(paths[request.kind], {
     method: 'POST',
@@ -204,6 +205,7 @@ export async function runAgent(
     project: result.project,
     questions: result.questions ?? [],
     search: result.search,
+    subtasks: result.subtasks ?? [],
     applications: result.applications ?? [],
     nothingNew: result.nothingNew ?? false,
     fields: result.fields ?? [],
@@ -237,6 +239,7 @@ async function readAgentStream(
           project: event.project,
           questions: event.questions,
           search: event.search,
+          subtasks: event.subtasks,
           applications: event.applications,
           nothingNew: event.nothingNew,
           fields: event.fields,

@@ -36,7 +36,7 @@ test('prefixes typed questions and transcripts and encrypts each request before 
       entries.filter((entry) => typeof entry === 'object');
     let wav = '';
     await page.route(
-      '**/api/assistant{,/agent,/transcription,/speech}',
+      '**/api/{assistant,assistant/transcription,assistant/speech,teams/internal}',
       async (route) => {
         if (route.request().method() === 'GET') {
           await route.fulfill({ json: { available: true } });

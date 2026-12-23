@@ -6,10 +6,11 @@ Branch `agent-teams`. Design: [docs/agent-architecture.md](docs/agent-architectu
 
 - Baseline commit of the work that was live but uncommitted.
 - Architecture document of the single agents.
+- Internal team: leader, parallel workers with roles, local-only model client with fallback between local models, access tests.
 
 ## In progress
 
-- Internal team.
+- External team.
 
 ## Known issues
 

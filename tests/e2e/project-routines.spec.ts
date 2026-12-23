@@ -76,7 +76,7 @@ test('a project checks websites daily and leaves the news and reminders on the o
       });
     });
     const summaries: { task: string; links: { text: string }[] }[] = [];
-    await page.route('**/api/assistant{,/agent}', async (route) => {
+    await page.route('**/api/{assistant,teams/internal}', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({ json: { available: true } });
         return;
@@ -296,7 +296,7 @@ test('a found job is offered on the overview, filled in after a yes and sent by 
         project: { documents: string };
       };
     }[] = [];
-    await page.route('**/api/assistant{,/agent}', async (route) => {
+    await page.route('**/api/{assistant,teams/internal}', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({ json: { available: true } });
         return;

@@ -28,7 +28,7 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
         questions?: { question: string; answer: string | null }[];
       };
     }[] = [];
-    await page.route('**/api/assistant{,/agent}', async (route) => {
+    await page.route('**/api/{assistant,teams/internal}', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({ json: { available: true } });
         return;
@@ -244,7 +244,7 @@ test('the assistant decides by itself to search the web', async ({
       task: string;
       context: { canSearch?: boolean; web?: unknown[] };
     }[] = [];
-    await page.route('**/api/assistant{,/agent}', async (route) => {
+    await page.route('**/api/{assistant,teams/internal}', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({ json: { available: true } });
         return;
@@ -328,7 +328,7 @@ test('a new chat can start while another is still being answered', async ({
     await connectBrowser(context, backend);
     let release = () => {};
     const slowAnswer = new Promise<void>((resolve) => (release = resolve));
-    await page.route('**/api/assistant{,/agent}', async (route) => {
+    await page.route('**/api/{assistant,teams/internal}', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({ json: { available: true } });
         return;

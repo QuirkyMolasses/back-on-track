@@ -3,6 +3,16 @@ import type { AgentContext } from '../../../packages/domain/src/agent';
 
 type Excerpt = { text: string; scope: 'global' | 'project'; source: number };
 
+/** The chosen excerpts as text, by where they come from. */
+export function excerptText(excerpts: Excerpt[]) {
+  const text = (scope: Excerpt['scope']) =>
+    excerpts
+      .filter((part) => part.scope === scope)
+      .map(({ text }) => text)
+      .join('\n\n');
+  return { global: text('global'), project: text('project') };
+}
+
 export function approvedAgentContext(
   excerpts: Excerpt[],
   memory: {
@@ -10,14 +20,10 @@ export function approvedAgentContext(
     project: AgentContext['project']['memory'];
   },
 ): AgentContext {
-  const documents = (scope: Excerpt['scope']) =>
-    excerpts
-      .filter((part) => part.scope === scope)
-      .map(({ text }) => text)
-      .join('\n\n');
+  const documents = excerptText(excerpts);
   return {
-    global: { documents: documents('global'), memory: memory.global },
-    project: { documents: documents('project'), memory: memory.project },
+    global: { documents: documents.global, memory: memory.global },
+    project: { documents: documents.project, memory: memory.project },
   };
 }
 

@@ -64,7 +64,7 @@ test('keeps course documents encrypted and includes selected sources in summarie
     const observedRecords: unknown[][] = [];
     const projectMemory = 'Use diagrams to explain optical effects.';
     const globalText = 'Approved shared formula sheet.';
-    await page.route('**/api/assistant/agent', async (route) => {
+    await page.route('**/api/teams/internal', async (route) => {
       requests.push(agentRequestSchema.parse(route.request().postDataJSON()));
       observedRecords.push(
         await page.evaluate(
