@@ -289,6 +289,22 @@ describe('the external team at work', () => {
     ).toHaveLength(3);
   });
 
+  it('does not take an announcement for the final answer', async () => {
+    const texts = ['I will start now.', '<note>Real work</note>', 'End<done/>'];
+    const working = setup(() => texts.shift()!);
+    expect(await working.run()).toMatchObject({
+      notes: ['Known note', 'Real work'],
+      turns: [{ answer: 'End', done: true }],
+    });
+    // A real answer without the tag is confirmed once and kept.
+    const answers = ['Paris.', '<done/>'];
+    const simple = setup(() => answers.shift()!);
+    expect((await simple.run()).turns[0]).toMatchObject({
+      answer: 'Paris.',
+      done: true,
+    });
+  });
+
   it('works alone without workers', async () => {
     let round = 0;
     const { run, steps } = setup(() => (round++ ? 'End<done/>' : delegate(2)), {

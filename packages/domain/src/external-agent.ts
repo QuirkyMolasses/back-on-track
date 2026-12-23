@@ -89,7 +89,7 @@ ${
 <model id="name"/> use this model from the next step on; <model id="local"/> goes back to the free one.
 <done/> the whole task is finished. Your text in this reply is the final answer.
 
-A reply without any tag also ends the task. Put long texts into the document, not into the answer. Write about one or two sections per step yourself.
+Every final answer needs <done/>, also a short one. Put long texts into the document, not into the answer. Write about one or two sections per step yourself.
 ${RULES}`;
 
 /** All a worker is told. The user's instructions are for the leader. */
@@ -103,7 +103,7 @@ You work in steps. Every reply is one step. You act by writing these tags (exact
 ${ACTIONS}
 <done/> your part is finished. Your text in this reply is your report to the leader.
 
-A reply without any tag also ends your part. Write sections only if you were told to. The report must stand alone: findings with source addresses, how sure you are, contradictions, and what is missing. Two or three steps are usually enough, and one if the notes already hold what you need; you can search in three steps at most: search with all your different questions at once, read what matters, then report. Do not search again for what you already have or what two searches did not find; report it as missing.
+Your report needs <done/>. Write sections only if you were told to. The report must stand alone: findings with source addresses, how sure you are, contradictions, and what is missing. Two or three steps are usually enough, and one if the notes already hold what you need; you can search in three steps at most: search with all your different questions at once, read what matters, then report. Do not search again for what you already have or what two searches did not find; report it as missing.
 ${RULES}`;
 
 export const externalSettingsSchema = z.strictObject({

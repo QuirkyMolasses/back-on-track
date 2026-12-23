@@ -155,6 +155,8 @@ export class ExternalTeam {
     let stale = 0;
     let searches = 0;
     let empty = 0;
+    /** It was asked whether a reply without any tag was the end. */
+    let asked = false;
     let hurried = false;
 
     for (let step = 1; step <= steps; step++) {
@@ -340,10 +342,19 @@ export class ExternalTeam {
         web.results.push(
           'Your last reply was cut off. Everything before the cut was kept; continue exactly there.',
         );
+      // "I will start with …" and nothing else is an announcement, no answer.
+      const announced = !actions.length && !reply.cut && !asked;
+      if (announced) {
+        asked = true;
+        web.results.push(
+          `Your last reply had no tag, so nothing happened. It was: "${text.slice(0, 2_000)}". If it was your final answer, reply with <done/> only. If not, do the next step now.`,
+        );
+      }
       results = [...results.slice(-1), fairShare(web.results).join('\n\n')];
       const finished =
         !reply.cut &&
         !tasks.length &&
+        !announced &&
         (actions.some(({ type }) => type === 'done') || !actions.length);
       if (finished) change({ done: true });
       o.onChat(chat);
