@@ -49,3 +49,50 @@ There is no agent that can _only_ call external models. The description of the t
 ## Speed
 
 Every agent works strictly one step after another. A step is one model reply of 5–40 s. The external agent needs one step for each round of searches or each one or two sections, so a thesis of ten sections takes the sum of all steps. Subtasks that do not depend on each other still wait for each other. This is what the teams change.
+
+## Teams
+
+Each team is a leader and up to eight workers. The number is a setting per team (default 3; 0 lets the leader work alone, like the old single agent).
+
+|                 | Internal team                               | External team                                                                              |
+| --------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Used by         | the assistant                               | the external agent                                                                         |
+| Leader's models | local                                       | external to plan, split and judge; local for the rest                                      |
+| Workers' models | local                                       | local                                                                                      |
+| Local memory    | read; writing only after the user confirms  | none                                                                                       |
+| Web             | none of its own; the app passes pages to it | search and read, for the leader and the workers                                            |
+| Code            | `teams/internal-team.ts`, `teams/local.ts`  | `teams/external-team.ts`, `external-client.ts`, `web-tool.ts`, Worker: `teams/external.ts` |
+
+### How a task runs
+
+1. The leader gets the task. It answers small ones itself, in one call.
+2. Otherwise it splits the task and may give every part a role. The internal leader returns `subtasks`, the external one writes `<delegate>` tags. A role is only text: it never changes models, tools or access.
+3. `runPool` runs the workers at the same time. A worker that fails or hangs is given up without holding up the others; what an external worker did until then is kept.
+4. The leader gets all results as untrusted data, checks them against each other and merges them. It can give out more work: the internal leader once more, the external leader as often as its steps allow.
+
+### Where access is enforced
+
+| Rule                                          | Enforced by                                                                                                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Internal team never reaches an external model | `LocalModelClient` refuses every model that is not known to be local, when created and before each request. `/api/teams/internal` has no other client. |
+| External workers never reach one              | `workerAccess` has only the local client; a worker's request that names a model is refused.                                                            |
+| External team never gets memory               | `ExternalTeam` throws when it is given anything but its models, web tool and settings; it has no vault or key.                                         |
+| No accidental import                          | ESLint, and a test that follows every import of both teams.                                                                                            |
+
+Local and external models share one address and key, so the server decides by model name. An unknown name counts as external.
+
+### When something fails
+
+- **External models:** refused for lack of a key or credit, or switched off: closed for the rest of the task. Rate limits, outages, time limits: closed after two in a row. The same step runs again locally.
+- **Local models:** the server tries up to three local models. A failed one rests for one to ten minutes. The browser then repeats a busy step with growing pauses that all workers share.
+- **Budget:** a dollar limit per task and at most 20 external calls. The highest possible price is reserved before each call.
+- **Switch:** `ASSISTANT_EXTERNAL=off` on the server removes external models everywhere.
+
+### Settings on the server
+
+| Variable                 | Meaning                                                   |
+| ------------------------ | --------------------------------------------------------- |
+| `ASSISTANT_LOCAL_MODELS` | more local models, in the order they are tried (optional) |
+| `ASSISTANT_EXTERNAL`     | `off` keeps both teams on local models (optional)         |
+
+The old routes `/api/assistant/agent` and `/api/assistant/external` still work for tabs that were open during an update.
