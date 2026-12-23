@@ -24,3 +24,5 @@ Made without asking, as requested. Each entry: what, and why.
 20. **The last worker is asked to wrap up** once all others are done (it always gets at least four steps, and then two more). Its work is kept, and the leader can hand out what is missing.
 21. **Workers' reports are cut** to 12,000 characters each, and 80,000 (internal) or 90,000 (external) together, so the leader's request stays within what local models can read.
 22. **The benchmark uses invented pages and reports**, unique prompts (the service caches repeated ones) and never an external model. Without `--live` it simulates the models, which measures only how well the team runs things in parallel.
+23. **Three workers stay the default** although the leader alone was faster in most runs, because the teams were asked for and the measurements come from one evening with an unstable service. The leaders are told to split only large tasks, and 0 workers is one setting away.
+24. **An agent that searches in circles is stopped in code:** after two rounds of searches without a new page, and a worker after three rounds in any case.

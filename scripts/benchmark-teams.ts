@@ -276,6 +276,14 @@ const TASKS: Record<string, (workers: number) => Promise<string>> = {
       ),
       workers,
     ),
+  // Asks for the split, to see it work with real models.
+  split: (workers) =>
+    internal(
+      unique(
+        'Let one worker per report argue as an advocate for its project (three subtasks, about 200 words each), then judge the arguments and decide which one the city should do first.',
+      ),
+      workers,
+    ),
   simple: (workers) =>
     internal(unique('Which report has the shortest building time?'), workers),
 };
