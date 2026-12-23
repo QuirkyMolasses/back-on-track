@@ -136,7 +136,7 @@ const send: SendStep = (step, signal) =>
     }
     if (process.argv.includes('--trace'))
       console.log(
-        `  ${since(performance.now())}s ${step.role}: ${[...text.matchAll(/<(\w+)[ >\/]/g)].map(([, tag]) => tag).join(' ')} (${text.split(/\s+/).length} words, ${finish})`,
+        `  ${since(performance.now())}s ${step.role}: ${[...text.matchAll(/<(\w+)[ >/]/g)].map(([, tag]) => tag).join(' ')} (${text.split(/\s+/).length} words, ${finish})`,
       );
     return [
       { text, usage: null, cut: finish !== 'stop' },
