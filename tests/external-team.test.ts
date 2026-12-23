@@ -238,7 +238,7 @@ describe('the external team at work', () => {
     const slow = steps.filter(
       (step) => step.role === 'worker' && part(step) === '0',
     );
-    expect(slow).toHaveLength(5);
+    expect(slow).toHaveLength(4);
     expect(slow.at(-1)!.prompt).toContain('Finish now');
     expect(steps.filter(({ role }) => role === 'leader')[1]!.prompt).toContain(
       'Worker "Part 0" ran out of steps',
@@ -258,6 +258,16 @@ describe('the external team at work', () => {
     await expect(running).rejects.toThrow('stopped');
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(steps).toHaveLength(4);
+  });
+
+  it('tells an agent when its searches find nothing new', async () => {
+    let round = 0;
+    const { run, steps } = setup(() =>
+      round++ < 2 ? `<search>query ${round}</search>` : 'End<done/>',
+    );
+    await run();
+    expect(steps[1]!.prompt).not.toContain('only pages you already had');
+    expect(steps[2]!.prompt).toContain('only pages you already had');
   });
 
   it('works alone without workers', async () => {

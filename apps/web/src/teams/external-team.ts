@@ -48,7 +48,7 @@ type Part = {
 /** A worker that takes longer is given up, but its work so far is kept. */
 const WORKER_TIMEOUT = 10 * 60_000;
 /** Steps every worker gets, also when the others are done sooner. */
-const FEW_STEPS = 4;
+const FEW_STEPS = 3;
 
 export class ExternalTeam {
   readonly kind = 'external';
@@ -147,6 +147,8 @@ export class ExternalTeam {
     let chosen: string | null = null;
     /** Planning, splitting and judging: worth a better model. */
     let reasoning = true;
+    /** Pages this agent was given before. */
+    const given = new Set<string>();
     let empty = 0;
     let hurried = false;
 
@@ -270,6 +272,15 @@ export class ExternalTeam {
         (phase, detail) => o.onLive({ ...live, text, phase, detail }, false),
       );
       log(...web.log);
+      if (
+        texts('search').length &&
+        web.sources.length &&
+        web.sources.every(({ url }) => given.has(url))
+      )
+        web.results.push(
+          'These searches found only pages you already had. Do not search for this again; work with what you have and say what is missing.',
+        );
+      for (const { url } of web.sources) given.add(url);
       chat = addSources(chat, web.sources);
       worker?.part.sources.push(...web.sources);
       for (const action of actions) {

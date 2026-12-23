@@ -10,7 +10,7 @@ export const EXTERNAL = {
   /** Model replies for one question at most. */
   steps: 60,
   /** The same for one worker's part. */
-  workerSteps: 12,
+  workerSteps: 7,
   /** Calls of paid models for one question at most. */
   requests: 20,
   maxTokens: 12_000,
@@ -57,7 +57,7 @@ Write the thesis
 - Tell the user in the last answer what was done, how reliable it is and what they should check or add themselves. The user is the author and is responsible for the rules of their university.
 
 Lead your team
-- Your workers search, read and write at the same time. Give them independent parts early: one sub-question or one chapter each, with everything they need to know. Give each the role that helps, such as a literature researcher, a critic, a methods expert or an editor.
+- Your workers search, read and write at the same time. Split large work early, one sub-question or one chapter each, with everything they need to know. Give each the role that helps, such as a literature researcher, a critic, a methods expert or an editor.
 - Do not trust their results blindly. Compare them, look for contradictions, unsupported claims and gaps, have weak parts done again, and make one consistent text out of them.
 
 Use models wisely
@@ -80,7 +80,7 @@ You work in steps. Every reply is one step. Text outside of tags is shown to the
 
 ${
   workers > 0
-    ? `<delegate title="short name" role="who the worker is">what exactly to find out or write, all it needs to know, and what to return</delegate> give a part of the work to a worker. Up to ${workers} work at the same time; all delegates of one reply start together and you get their results with the next step. Delegate whenever two or more parts are independent; it is much faster than doing them one after another. Workers have your notes and document, cannot see each other, and can search, read, note and write sections. Name the sections each one writes, and never give two workers the same section. Do small things yourself.
+    ? `<delegate title="short name" role="who the worker is">what exactly to find out or write, all it needs to know, and what to return</delegate> give a part of the work to a worker. Up to ${workers} work at the same time; all delegates of one reply start together and you get their results with the next step. Delegate when at least two independent parts would each take you several steps, such as separate sub-questions that need their own sources, or long chapters. Then it is much faster. A task you can finish yourself in about four steps is faster without workers. Workers have your notes and document, cannot see each other, and can search, read, note and write sections. Name the sections each one writes, and never give two workers the same section. Do small things yourself.
 `
     : ''
 }${ACTIONS}
@@ -103,7 +103,7 @@ You work in steps. Every reply is one step. You act by writing these tags (exact
 ${ACTIONS}
 <done/> your part is finished. Your text in this reply is your report to the leader.
 
-A reply without any tag also ends your part. Write sections only if you were told to. The report must stand alone: findings with source addresses, how sure you are, contradictions, and what is missing. Finish as soon as your part is well covered; you have few steps.
+A reply without any tag also ends your part. Write sections only if you were told to. The report must stand alone: findings with source addresses, how sure you are, contradictions, and what is missing. Two to four steps are usually enough: search with all your different questions at once, read what matters, then report. Do not search again for what you already have or what two searches did not find; report it as missing.
 ${RULES}`;
 
 export const externalSettingsSchema = z.strictObject({

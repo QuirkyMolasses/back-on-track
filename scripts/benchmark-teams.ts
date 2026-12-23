@@ -87,7 +87,7 @@ const PLANTS = ['Lithium iron phosphate', 'Vanadium redox flow', 'Sodium-ion'];
 const pages = (query: string) =>
   PLANTS.map((name, index) => ({
     title: `${name}: ${query.slice(0, 60)}`,
-    url: `https://example.org/${name.toLowerCase().replace(/\W+/g, '-')}/${encodeURIComponent(query.toLowerCase().slice(0, 40))}`,
+    url: `https://example.org/${name.toLowerCase().replace(/\W+/g, '-')}`,
     text: `${name} storage, reviewed 2025 (fictional benchmark data). Cost: ${[110, 260, 90][index]} EUR per kWh installed. Safety: ${['low fire risk, needs monitoring', 'not flammable, acid must be contained', 'low fire risk'][index]}. Lifetime: ${[6000, 15000, 4500][index]} cycles. Round-trip efficiency: ${[92, 72, 88][index]} percent. Raw materials: ${['lithium and phosphate, prices vary', 'vanadium, few producers', 'sodium is abundant'][index]}. The authors call long-term field data ${['good', 'good', 'sparse'][index]}. ${'More background on method and test conditions follows here. '.repeat(12)}`,
   }));
 
@@ -253,6 +253,13 @@ const TASKS: Record<string, (workers: number) => Promise<string>> = {
     external(
       unique(
         'Compare lithium iron phosphate, vanadium redox flow and sodium-ion storage for a 1 MWh campus battery by cost, safety, lifetime and raw materials. Write a document with one section per criterion (about 150 words each) and give one recommendation.',
+      ),
+      workers,
+    ),
+  thesis: (workers) =>
+    external(
+      unique(
+        'Write a seminar paper on battery storage for university campuses with these eight chapters, each about 500 words: 1 Introduction, 2 Lithium iron phosphate, 3 Vanadium redox flow, 4 Sodium-ion, 5 Economic comparison, 6 Safety and permits, 7 Raw materials and recycling, 8 Conclusion with a recommendation.',
       ),
       workers,
     ),
