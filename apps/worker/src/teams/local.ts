@@ -19,7 +19,10 @@ const SILENT = 150_000;
 /** A failed model is tried last: a minute, then longer each time. */
 const RESTING = 60_000;
 const LONGEST_REST = 10 * 60_000;
-const ATTEMPTS = 3;
+/** Different models one request may try; those that refuse at once cost nothing. */
+const ATTEMPTS = 6;
+/** Requests open at the same time for one answer. */
+const BESIDE = 3;
 /** A streaming model usually begins within a few seconds. */
 const SECOND_AFTER = 15_000;
 type Attempt = {
@@ -139,15 +142,19 @@ export class LocalModelClient {
     };
     try {
       let more = await start();
+      /** How many should be trying now; one more after each silence. */
+      let wanted = 1;
       while (running.size) {
         // Without streaming, silence only means that it is still writing.
-        const second = more && body.stream ? sleep(SECOND_AFTER) : null;
+        const second =
+          more && body.stream && wanted < BESIDE ? sleep(SECOND_AFTER) : null;
         const event = await Promise.race([
           ...[...running.values()].map(({ result }) => result),
           ...(second ? [second.done] : []),
         ]).finally(() => second?.clear());
         signal.throwIfAborted();
         if (!event) {
+          wanted++;
           more = await start();
           continue;
         }
@@ -164,7 +171,8 @@ export class LocalModelClient {
         // The first problem names the model the user expects.
         failure ??= error;
         rest(event.model, error instanceof ApiError && error.status === 504);
-        if (!running.size) more = await start();
+        // One that refuses is replaced at once.
+        while (more && running.size < wanted) more = await start();
       }
       throw (
         failure ?? new ApiError(503, 'No local model is available right now.')

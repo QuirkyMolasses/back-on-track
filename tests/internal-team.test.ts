@@ -210,6 +210,28 @@ describe('a silent local model', () => {
     await vi.advanceTimersByTimeAsync(71_000);
     expect((await reply).model).toBe('alias.complex-local');
   });
+  it('does not keep a working model from being asked', async () => {
+    vi.useFakeTimers();
+    const names = ['alias.medium-local', 'kit.a', 'kit.b', 'kit.works'];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.endsWith('/model/info'))
+        return Response.json({
+          data: names.map((model_name) => ({ model_name })),
+        });
+      const { model } = JSON.parse(init.body as string) as { model: string };
+      if (model === 'kit.works') return new Response('data: x');
+      if (model === 'kit.a')
+        return new Promise<Response>((_, reject) =>
+          init.signal!.addEventListener('abort', () =>
+            reject(init.signal!.reason),
+          ),
+        );
+      return new Response('', { status: 404 });
+    });
+    const reply = internalAccess(env()).local.open(stream, signal());
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect((await reply).model).toBe('kit.works');
+  });
   it('is waited for when the reply does not stream', async () => {
     vi.useFakeTimers();
     const { asked } = provider(['alias.complex-local']);
