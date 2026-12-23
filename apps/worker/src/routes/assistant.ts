@@ -31,8 +31,9 @@ import {
   externalRequestSchema,
   teamStepSchema,
 } from '../../../../packages/domain/src/external-agent';
+import { isLocalModel } from '../../../../packages/domain/src/model-access';
 import { runTeamStep, teamStatus } from '../teams/external';
-import { internalAccess } from '../teams/local';
+import { declaredLocal, internalAccess } from '../teams/local';
 import { externalStatus, runExternalStep } from '../external';
 import { ApiError } from '../env';
 import {
@@ -83,7 +84,10 @@ const describe: Assistant = ({ env }) => {
     model: agent,
     models: {
       agent,
-      agentChoices: agentModelChoices(env),
+      // The internal team accepts only these.
+      agentChoices: agentModelChoices(env).filter((id) =>
+        isLocalModel(id, declaredLocal(env)),
+      ),
       chat: provider.model,
       course: provider.courseModel,
     },

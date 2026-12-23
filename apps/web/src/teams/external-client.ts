@@ -192,7 +192,10 @@ export class LocalModel {
         );
       } catch (error) {
         signal.throwIfAborted();
-        if (attempt >= 4 || !temporary(error)) throw error;
+        // A time limit already took minutes and three models; once more only.
+        const most =
+          error instanceof ExternalError && error.status === 504 ? 2 : 4;
+        if (attempt >= most || !temporary(error)) throw error;
         // 2, 6 and 18 seconds; spread, so workers do not return together.
         const wait =
           this.#wait * 3 ** (attempt - 1) * (0.75 + Math.random() / 2);

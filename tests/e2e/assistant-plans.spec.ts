@@ -394,3 +394,81 @@ test('a new chat can start while another is still being answered', async ({
     await backend.close();
   }
 });
+
+test('the internal team splits a question, shows its workers and merges their results', async ({
+  context,
+  page,
+}) => {
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    type Team = { role: string; workers?: number; results?: unknown[] };
+    const teams: Team[] = [];
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    const external: string[] = [];
+    page.on('request', (request) => {
+      if (/\/api\/(teams|assistant)\/external/.test(request.url()))
+        external.push(request.url());
+    });
+    await page.route('**/api/{assistant,teams/internal}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: { available: true } });
+      const body = route.request().postDataJSON() as {
+        task: string;
+        context: { team: Team };
+      };
+      const { team } = body.context;
+      teams.push(team);
+      if (team.role === 'worker') {
+        if (body.task === 'Look at B') await held;
+        return route.fulfill({
+          json: { answer: `Result of ${body.task}`, proposals: [] },
+        });
+      }
+      return route.fulfill({
+        json: team.results
+          ? { answer: 'Take option A.', proposals: [] }
+          : {
+              answer: 'I split this.',
+              proposals: [],
+              subtasks: [
+                {
+                  title: 'Option A',
+                  role: 'Critic',
+                  instructions: 'Look at A',
+                },
+                { title: 'Option B', instructions: 'Look at B' },
+              ],
+            },
+      });
+    });
+    await page.goto('/#assistant');
+    const secret = 'E2E encryption passphrase 2026';
+    await page.getByLabel('Encryption password', { exact: true }).fill(secret);
+    await page.getByLabel('Repeat password').fill(secret);
+    await page.getByRole('button', { name: 'Set up local encryption' }).click();
+    await page.getByLabel('Your question').fill('Compare A and B');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    const list = page.locator('.team-list');
+    await expect(list).toContainText('1 of 2 subtasks done');
+    await expect(list).toContainText('Critic: Option A');
+    finish();
+    await expect(page.getByText('Take option A.')).toBeVisible();
+    await expect(list).toHaveCount(0);
+    expect(teams.map(({ role }) => role)).toEqual([
+      'leader',
+      'worker',
+      'worker',
+      'leader',
+    ]);
+    expect(teams.at(-1)!.results).toHaveLength(2);
+    expect(external).toEqual([]);
+  } finally {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await backend.close();
+  }
+});

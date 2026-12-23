@@ -44,7 +44,7 @@ export type TeamContext = Omit<AgentContext, 'global' | 'project' | 'team'> & {
 /** A worker that takes longer is given up; the leader goes on without it. */
 const WORKER_TIMEOUT = 5 * 60_000;
 /** Characters of all workers' results together. */
-const RESULTS = 160_000;
+const RESULTS = 80_000;
 
 export class InternalTeam {
   readonly kind = 'internal';
@@ -91,15 +91,14 @@ export class InternalTeam {
       global: { documents: documents.global, memory: memory.global },
       project: { documents: documents.project, memory: memory.project },
     };
-    const lead = (team: InternalRole & { role: 'leader' }) =>
-      this.#ask(
-        task,
-        // A leader alone is a plain agent; nothing to say about a team.
-        team.workers || team.results ? { ...context, team } : context,
-        signal,
-        onSending,
-        onText,
-      );
+    const lead = (team: InternalRole & { role: 'leader' }) => {
+      const own: AgentContext = { ...context };
+      // A search after the workers would start all of them again.
+      if (team.results) delete own.canSearch;
+      // A leader alone is a plain agent; nothing to say about a team.
+      if (team.workers || team.results) own.team = team;
+      return this.#ask(task, own, signal, onSending, onText);
+    };
     const results: WorkerResult[] = [];
     let answer = await lead({ role: 'leader', workers: this.workers });
     for (let round = 1; round <= INTERNAL_TEAM.rounds; round++) {

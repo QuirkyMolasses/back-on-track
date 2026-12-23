@@ -239,6 +239,9 @@ describe('the internal team at work', () => {
       expect(context.global.memory).toHaveLength(1);
       expect(context.canSearch).toBeUndefined();
     }
+    // The web is searched before the split or not at all.
+    expect(calls[0]!.context.canSearch).toBe(true);
+    expect(calls.at(-1)!.context.canSearch).toBeUndefined();
     const merge = calls.at(-1)!.context.team;
     expect(merge).toMatchObject({ role: 'leader' });
     expect(

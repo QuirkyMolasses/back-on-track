@@ -14,21 +14,35 @@ export type ModelReply = { upstream: Upstream; model: string };
 /** Everything of a request except the model, which the client chooses. */
 export type ModelBody = Record<string, unknown> & { model?: never };
 
-/** With other models to try, a silent one is not waited for so long. */
-const NEXT_MODEL_AFTER = 90_000;
-const LAST_MODEL_AFTER = 300_000;
-/** A model that failed is tried last for this long. */
+/**
+ * With other models to try, a silent one is not waited for so long. Without
+ * streaming the first sign of life is the whole answer, so that takes longer.
+ */
+const SILENT = { streaming: 45_000, whole: 120_000 };
+const LAST_MODEL_AFTER = 120_000;
+/** A failed model is tried last: a minute, then longer each time. */
 const RESTING = 60_000;
+const LONGEST_REST = 10 * 60_000;
 const ATTEMPTS = 3;
 
 /** What failed or was found recently, per service; lost on a restart. */
-const resting = new Map<string, number>();
+const resting = new Map<string, { until: number; failures: number }>();
 let found: { url: string; at: number; models: string[] } | null = null;
 /** For tests. */
 export function forgetLocalModels() {
   resting.clear();
   found = null;
 }
+function rest(model: string, silent: boolean) {
+  // One that let us wait costs far more time than one that refuses at once.
+  const failures = (resting.get(model)?.failures ?? 0) + (silent ? 3 : 1);
+  resting.set(model, {
+    until: Date.now() + Math.min(LONGEST_REST, RESTING * 2 ** (failures - 1)),
+    failures,
+  });
+}
+const rested = (model: string) =>
+  (resting.get(model)?.until ?? 0) <= Date.now();
 
 const modelInfoSchema = z.object({
   data: z.array(
@@ -44,6 +58,13 @@ const modelInfoSchema = z.object({
   ),
 });
 
+/** Other models the administrator says are local. */
+export const declaredLocal = (env: Env) =>
+  (env.ASSISTANT_LOCAL_MODELS ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+
 export class LocalModelClient {
   readonly kind = 'local';
   readonly #provider: ReturnType<typeof assistantAgentProvider>;
@@ -53,10 +74,7 @@ export class LocalModelClient {
 
   constructor(env: Env) {
     this.#provider = assistantAgentProvider(env);
-    this.#declared = (env.ASSISTANT_LOCAL_MODELS ?? '')
-      .split(',')
-      .map((id) => id.trim())
-      .filter(Boolean);
+    this.#declared = declaredLocal(env);
     this.models = [...new Set([this.#provider.model, ...this.#declared])];
     for (const model of this.models) this.#check(model);
   }
@@ -89,7 +107,9 @@ export class LocalModelClient {
           'chat/completions',
           { ...body, model },
           signal,
-          attempt < ATTEMPTS ? NEXT_MODEL_AFTER : LAST_MODEL_AFTER,
+          attempt < ATTEMPTS
+            ? SILENT[body.stream ? 'streaming' : 'whole']
+            : LAST_MODEL_AFTER,
           // Another model is a better second try than the same one again.
           2,
         );
@@ -101,7 +121,7 @@ export class LocalModelClient {
         if (error instanceof ApiError && error.status === 413) throw error;
         // The first problem names the model the user expects.
         failure ??= error;
-        resting.set(model, Date.now() + RESTING);
+        rest(model, error instanceof ApiError && error.status === 504);
       }
     }
     throw (
@@ -121,14 +141,13 @@ export class LocalModelClient {
         ...(more ? await this.#others() : []),
       ]),
     ].filter((model) => !tried.has(model));
-    const now = Date.now();
     return (
-      order.find((model) => (resting.get(model) ?? 0) < now) ??
+      order.find(rested) ??
       (more
         ? order[0]
         : // All set models failed a moment ago: look for others first.
           ((await this.#others()).find(
-            (model) => !tried.has(model) && (resting.get(model) ?? 0) < now,
+            (model) => !tried.has(model) && rested(model),
           ) ?? order[0]))
     );
   }

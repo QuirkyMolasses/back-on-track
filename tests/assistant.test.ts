@@ -217,7 +217,7 @@ it('tells the browser only the model names, never the service address or speech 
     model: 'course-model-fixture',
     models: {
       agent: 'course-model-fixture',
-      agentChoices: ['course-model-fixture', 'private-model-fixture'],
+      agentChoices: [],
       chat: 'private-model-fixture',
       course: 'course-model-fixture',
     },
