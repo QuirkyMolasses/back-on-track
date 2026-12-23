@@ -196,6 +196,20 @@ describe('a silent local model', () => {
       'alias.medium-local',
     );
   });
+  it('still wins when it begins after all, during heavy load', async () => {
+    vi.useFakeTimers();
+    provider(['alias.medium-local', 'kit.other']);
+    const others = fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!init.body || !(init.body as string).includes('complex-local'))
+        return others(url, init);
+      await new Promise((resolve) => setTimeout(resolve, 70_000));
+      return new Response('data: x');
+    });
+    const reply = internalAccess(env()).local.open(stream, signal());
+    await vi.advanceTimersByTimeAsync(71_000);
+    expect((await reply).model).toBe('alias.complex-local');
+  });
   it('is waited for when the reply does not stream', async () => {
     vi.useFakeTimers();
     const { asked } = provider(['alias.complex-local']);
@@ -215,7 +229,7 @@ describe('a silent local model', () => {
     const failed = expect(local.open(stream, signal())).rejects.toMatchObject({
       status: 504,
     });
-    await vi.advanceTimersByTimeAsync(151_000);
+    await vi.advanceTimersByTimeAsync(181_000);
     await failed;
     expect(asked).toHaveLength(3);
 

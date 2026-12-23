@@ -14,12 +14,8 @@ export type ModelReply = { upstream: Upstream; model: string };
 /** Everything of a request except the model, which the client chooses. */
 export type ModelBody = Record<string, unknown> & { model?: never };
 
-/**
- * With other models to try, a silent one is not waited for so long. Without
- * streaming the first sign of life is the whole answer, so that takes longer.
- */
-const SILENT = { streaming: 45_000, whole: 120_000 };
-const LAST_MODEL_AFTER = 120_000;
+/** Until then a model may stay silent; others can start beside it. */
+const SILENT = 150_000;
 /** A failed model is tried last: a minute, then longer each time. */
 const RESTING = 60_000;
 const LONGEST_REST = 10 * 60_000;
@@ -131,9 +127,7 @@ export class LocalModelClient {
           'chat/completions',
           { ...body, model },
           AbortSignal.any([signal, controller.signal]),
-          tried.size < ATTEMPTS
-            ? SILENT[body.stream ? 'streaming' : 'whole']
-            : LAST_MODEL_AFTER,
+          SILENT,
           // Another model is a better second try than the same one again.
           2,
         ).then(
