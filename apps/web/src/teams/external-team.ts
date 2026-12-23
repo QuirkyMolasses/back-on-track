@@ -49,6 +49,8 @@ type Part = {
 const WORKER_TIMEOUT = 10 * 60_000;
 /** Steps every worker gets, also when the others are done sooner. */
 const FEW_STEPS = 3;
+/** Steps with searches; the rest of a worker's steps is for writing. */
+const WORKER_SEARCHES = 3;
 
 export class ExternalTeam {
   readonly kind = 'external';
@@ -151,6 +153,7 @@ export class ExternalTeam {
     const given = new Set<string>();
     /** Rounds of searches in a row that found nothing new. */
     let stale = 0;
+    let searches = 0;
     let empty = 0;
     let hurried = false;
 
@@ -268,7 +271,7 @@ export class ExternalTeam {
       const texts = (type: 'search' | 'read') =>
         actions.flatMap((action) => (action.type === type ? action.text : []));
       // A worker that searches in circles is stopped; the leader decides.
-      const closed = !!worker && stale >= 2;
+      const closed = !!worker && (stale >= 2 || searches >= WORKER_SEARCHES);
       const web = await this.#web.run(
         closed ? [] : texts('search'),
         texts('read'),
@@ -278,11 +281,12 @@ export class ExternalTeam {
       log(...web.log);
       if (closed && texts('search').length)
         web.results.push(
-          'Searching has ended for your part: the last searches found nothing new. Finish with what you have.',
+          'Searching has ended for your part. Write your result now with what you have, and say what is missing.',
         );
       else if (texts('search').length) {
         const found = web.sources.some(({ url }) => !given.has(url));
         stale = found ? 0 : stale + 1;
+        searches++;
         if (!found && web.sources.length)
           web.results.push(
             'These searches found only pages you already had. Do not search for this again; work with what you have and say what is missing.',
@@ -321,7 +325,10 @@ export class ExternalTeam {
             o.onLive({ ...live, text, phase: 'team', team: progress }, true),
         });
         chat = team.chat;
-        web.results.push(...team.results);
+        web.results.push(
+          ...team.results,
+          'All workers are back. Check their results against each other. If they are good, put right what needs it, write what is missing yourself, and finish, all in one reply.',
+        );
         if (tasks.length > TEAM_SUBTASKS)
           web.results.push(
             `Only the first ${TEAM_SUBTASKS} parts were given out. Delegate the rest now.`,

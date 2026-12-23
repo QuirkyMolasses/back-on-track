@@ -62,7 +62,9 @@ let calls = 0;
 let active = 0;
 let most = 0;
 const times: string[] = [];
-const counted = async <R>(run: () => Promise<[R, string]>) => {
+let began = 0;
+const since = (at: number) => ((at - began) / 1000).toFixed(0);
+const counted = async <R>(who: string, run: () => Promise<[R, string]>) => {
   calls++;
   most = Math.max(most, ++active);
   const start = performance.now();
@@ -74,7 +76,7 @@ const counted = async <R>(run: () => Promise<[R, string]>) => {
   } finally {
     active--;
     times.push(
-      `${model.replace(/^(alias|kit)\./, '')} ${((performance.now() - start) / 1000).toFixed(0)}s`,
+      `${model.replace(/^(alias|kit)\./, '')} ${since(start)}-${since(performance.now())}s ${who}`,
     );
   }
 };
@@ -99,7 +101,7 @@ const fakeStep = async (text: string) => {
 };
 
 const send: SendStep = (step, signal) =>
-  counted(async () => {
+  counted(step.role, async () => {
     if (!live) {
       const at = Number(/This is step (\d+)/.exec(step.prompt)![1]);
       const topic = step.role === 'worker' ? '' : TOPICS[at - 1];
@@ -132,6 +134,10 @@ const send: SendStep = (step, signal) =>
       text += piece?.text ?? '';
       finish = piece?.finish ?? finish;
     }
+    if (process.argv.includes('--trace'))
+      console.log(
+        `  ${since(performance.now())}s ${step.role}: ${[...text.matchAll(/<(\w+)[ >\/]/g)].map(([, tag]) => tag).join(' ')} (${text.split(/\s+/).length} words, ${finish})`,
+      );
     return [
       { text, usage: null, cut: finish !== 'stop' },
       reply.headers.get('x-agent-model')!,
@@ -209,7 +215,7 @@ async function internal(task: string, workers: number) {
       }),
     },
     ask: (task, context, signal) =>
-      counted(async () => {
+      counted(context.team?.role ?? 'leader', async () => {
         const body: AgentRequest = {
           kind: 'agent',
           system: AGENT_PROMPT,
@@ -279,7 +285,7 @@ for (const [name, run] of Object.entries(TASKS)) {
   if (option('task') && !option('task')!.split(',').includes(name)) continue;
   for (const workers of (option('workers') ?? '0,3').split(',').map(Number)) {
     calls = most = times.length = 0;
-    const start = performance.now();
+    const start = (began = performance.now());
     const result = await run(workers).catch(
       (error: unknown) => `FAILED: ${String(error).slice(0, 200)}`,
     );

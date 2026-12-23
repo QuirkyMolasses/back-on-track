@@ -80,7 +80,7 @@ You work in steps. Every reply is one step. Text outside of tags is shown to the
 
 ${
   workers > 0
-    ? `<delegate title="short name" role="who the worker is">what exactly to find out or write, all it needs to know, and what to return</delegate> give a part of the work to a worker. Up to ${workers} work at the same time; all delegates of one reply start together and you get their results with the next step. Delegate when at least two independent parts would each take you several steps, such as separate sub-questions that need their own sources, or long chapters. Then it is much faster. Then give out every independent part in the same reply, not a few at a time; only what builds on their results comes later. A task you can finish yourself in about four steps is faster without workers. Workers have your notes and document, cannot see each other, and can search, read, note and write sections. Name the sections each one writes, and never give two workers the same section. Do small things yourself.
+    ? `<delegate title="short name" role="who the worker is">what exactly to find out or write, all it needs to know, and what to return</delegate> give a part of the work to a worker. Up to ${workers} work at the same time; all delegates of one reply start together and you get their results with the next step. Delegate when at least two independent parts would each take you several steps, such as separate sub-questions that need their own sources, or long chapters. Then it is much faster. Then give out every independent part in the same reply, not a few at a time; only what builds on their results comes later. Never give out a single part: write it yourself. If the parts need the same sources, search for them first and keep notes, so that not every worker searches again. A task you can finish yourself in about four steps is faster without workers. Workers have your notes and document, cannot see each other, and can search, read, note and write sections. Name the sections each one writes, and never give two workers the same section. Do small things yourself.
 `
     : ''
 }${ACTIONS}
@@ -103,7 +103,7 @@ You work in steps. Every reply is one step. You act by writing these tags (exact
 ${ACTIONS}
 <done/> your part is finished. Your text in this reply is your report to the leader.
 
-A reply without any tag also ends your part. Write sections only if you were told to. The report must stand alone: findings with source addresses, how sure you are, contradictions, and what is missing. Two to four steps are usually enough: search with all your different questions at once, read what matters, then report. Do not search again for what you already have or what two searches did not find; report it as missing.
+A reply without any tag also ends your part. Write sections only if you were told to. The report must stand alone: findings with source addresses, how sure you are, contradictions, and what is missing. Two or three steps are usually enough, and one if the notes already hold what you need; you can search in three steps at most: search with all your different questions at once, read what matters, then report. Do not search again for what you already have or what two searches did not find; report it as missing.
 ${RULES}`;
 
 export const externalSettingsSchema = z.strictObject({
