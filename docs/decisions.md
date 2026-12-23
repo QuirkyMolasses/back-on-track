@@ -20,3 +20,7 @@ Made without asking, as requested. Each entry: what, and why.
 16. **Workers of the external team may use the web.** Research is their purpose, and the web is neither a paid model nor local memory. They only open addresses the team has seen.
 17. **Two workers with the same section title** both keep their text; the second gets the worker's name added.
 18. **No deployment from this branch.** It is a large change that should be looked at first.
+19. **A silent local model gets company.** If a streaming model has not begun after 15 seconds, a second one starts beside it, and later a third. The first to answer wins and the others are stopped. This costs an extra free request now and then and saves up to minutes.
+20. **The last worker is asked to wrap up** once all others are done (it always gets at least four steps, and then two more). Its work is kept, and the leader can hand out what is missing.
+21. **Workers' reports are cut** to 12,000 characters each, and 80,000 (internal) or 90,000 (external) together, so the leader's request stays within what local models can read.
+22. **The benchmark uses invented pages and reports**, unique prompts (the service caches repeated ones) and never an external model. Without `--live` it simulates the models, which measures only how well the team runs things in parallel.

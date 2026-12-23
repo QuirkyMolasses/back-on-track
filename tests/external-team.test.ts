@@ -223,6 +223,28 @@ describe('the external team at work', () => {
     expect(chats[0]!.notes).toContain('Half a finding');
   });
 
+  it('asks the last worker to finish once the others are done', async () => {
+    let round = 0;
+    const { run, steps } = setup((step) =>
+      step.role === 'leader'
+        ? round++
+          ? 'End<done/>'
+          : delegate(3)
+        : part(step) === '0'
+          ? '<note>one more thing</note>'
+          : 'Report<done/>',
+    );
+    await run();
+    const slow = steps.filter(
+      (step) => step.role === 'worker' && part(step) === '0',
+    );
+    expect(slow).toHaveLength(5);
+    expect(slow.at(-1)!.prompt).toContain('Finish now');
+    expect(steps.filter(({ role }) => role === 'leader')[1]!.prompt).toContain(
+      'Worker "Part 0" ran out of steps',
+    );
+  });
+
   it('stops all workers at once when the user stops', async () => {
     const { run, steps, controller } = setup((step, signal) => {
       if (step.role === 'leader') return delegate(6);

@@ -47,6 +47,8 @@ type Part = {
 
 /** A worker that takes longer is given up, but its work so far is kept. */
 const WORKER_TIMEOUT = 10 * 60_000;
+/** Steps every worker gets, also when the others are done sooner. */
+const FEW_STEPS = 4;
 
 export class ExternalTeam {
   readonly kind = 'external';
@@ -116,7 +118,13 @@ export class ExternalTeam {
     today: string;
     signal: AbortSignal;
     /** null: the leader. */
-    worker: { goal: string; role: string; part: Part } | null;
+    worker: {
+      goal: string;
+      role: string;
+      part: Part;
+      /** All others are done and the leader waits only for this one. */
+      last: () => boolean;
+    } | null;
     onChat: (chat: ExternalChat) => void;
     onLive: (live: TeamLive, streaming: boolean) => void;
   }): Promise<ExternalChat> {
@@ -126,7 +134,7 @@ export class ExternalTeam {
     const system = worker
       ? externalWorkerProtocol(worker.role)
       : `${this.#instructions}\n\n${externalProtocol(this.workers)}`;
-    const steps = worker ? EXTERNAL.workerSteps : EXTERNAL.steps;
+    let steps: number = worker ? EXTERNAL.workerSteps : EXTERNAL.steps;
     const change = (next: Partial<ExternalTurn>) => {
       chat = changeTurn(chat, next);
     };
@@ -140,9 +148,15 @@ export class ExternalTeam {
     /** Planning, splitting and judging: worth a better model. */
     let reasoning = true;
     let empty = 0;
+    let hurried = false;
 
     for (let step = 1; step <= steps; step++) {
       signal.throwIfAborted();
+      // Two more steps to round it off; its part can be continued later.
+      if (worker?.last() && !hurried) {
+        hurried = true;
+        steps = Math.min(steps, Math.max(step, FEW_STEPS) + 1);
+      }
       const spent = chat.turns.at(-1)!.cost;
       const live: TeamLive = {
         step,
@@ -351,7 +365,17 @@ export class ExternalTeam {
             chat: { ...base, turns: [{ ...emptyTurn(base), question: text }] },
             today: o.today,
             signal,
-            worker: { goal, role, part },
+            worker: {
+              goal,
+              role,
+              part,
+              last: () =>
+                tasks.length > 1 &&
+                team.every(
+                  ({ state }, other) =>
+                    other === index || state === 'done' || state === 'failed',
+                ),
+            },
             onLive: () => {},
             onChat: () => {
               // One that was given up may still be ending its last step.
