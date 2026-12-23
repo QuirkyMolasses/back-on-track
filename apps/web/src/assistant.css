@@ -43,6 +43,11 @@
   flex-direction: column;
   gap: 22px;
 }
+/* Earlier turns of a long chat are laid out only when scrolled to. */
+.assistant-turn:not(:nth-last-child(-n + 4)) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+}
 .assistant-speak {
   display: inline-flex;
   align-items: center;
@@ -541,11 +546,11 @@
  * earlier chats as a full-height column, the conversation in the rest (its
  * text keeps a readable width in the middle).
  */
-main:has(.assistant-page) {
+main.assistant-main {
   max-width: none;
   padding: 0;
 }
-main:has(.assistant-page) .page-footer {
+main.assistant-main .page-footer {
   display: none;
 }
 .assistant-page .assistant-layout {
@@ -586,11 +591,11 @@ main:has(.assistant-page) .page-footer {
   }
 }
 /* The password step and other states before the chat keep the page margins. */
-.assistant-page:not(:has(.assistant-layout)) {
+.assistant-page:not(:has(> .assistant-layout)) {
   padding: 43px 44px 0;
 }
 @media (max-width: 520px) {
-  .assistant-page:not(:has(.assistant-layout)) {
+  .assistant-page:not(:has(> .assistant-layout)) {
     padding: 28px 19px 0;
   }
 }

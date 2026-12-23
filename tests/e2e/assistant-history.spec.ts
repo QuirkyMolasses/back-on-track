@@ -70,7 +70,12 @@ test('an encrypted account keeps answered chats in its history', async ({
 
     await page.getByRole('button', { name: 'Assistant', exact: true }).click();
     const question = page.getByLabel('Your question');
-    if (!(await question.isVisible({ timeout: 5000 }).catch(() => false))) {
+    const assistantPassword = page.getByLabel('Encryption password', {
+      exact: true,
+    });
+    // The page loads when first opened: wait for the chat or its unlock step.
+    await expect(question.or(assistantPassword)).toBeVisible();
+    if (!(await question.isVisible())) {
       // The assistant may ask for its own password in this account.
       await page
         .getByLabel('Encryption password', { exact: true })

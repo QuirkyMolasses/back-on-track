@@ -186,7 +186,7 @@ describe('German app and accessible course creation', () => {
       screen.queryByText('Deine Gesamtlage · nach ECTS'),
     ).not.toBeInTheDocument();
   });
-  it('creates and persists a course, showing missing-work state', () => {
+  it('creates and persists a course, showing missing-work state', async () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Kurs anlegen' }));
     const dialog = screen.getByRole('dialog');
@@ -197,7 +197,7 @@ describe('German app and accessible course creation', () => {
       within(dialog).getByRole('button', { name: 'Kurs anlegen' }),
     );
     expect(
-      screen.getByRole('heading', { name: 'Algebra', level: 1 }),
+      await screen.findByRole('heading', { name: 'Algebra', level: 1 }),
     ).toBeInTheDocument();
     expect(
       screen.getByText('Noch kein gewichtetes Lernmaterial'),
@@ -207,10 +207,10 @@ describe('German app and accessible course creation', () => {
         .name,
     ).toBe('Algebra');
   });
-  it('can switch locale through centralized messages', () => {
+  it('can switch locale through centralized messages', async () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Einstellungen' }));
-    fireEvent.change(screen.getByLabelText('Sprache'), {
+    fireEvent.change(await screen.findByLabelText('Sprache'), {
       target: { value: 'en' },
     });
     expect(
@@ -222,7 +222,7 @@ describe('German app and accessible course creation', () => {
     ['en', 'Notes to myself', 'Back to overview'],
   ] as const)(
     'saves separate course notes immediately and retains edits and clearing after reopening (%s)',
-    (locale, label, back) => {
+    async (locale, label, back) => {
       const algebra = createCourse('Algebra', '2026-01-01');
       const physics = createCourse('Physics', '2026-01-01');
       const workspace = emptyWorkspace();
@@ -238,7 +238,7 @@ describe('German app and accessible course creation', () => {
           window.dispatchEvent(new HashChangeEvent('hashchange'));
         });
       const note = 'Review eigenvalues.\nAsk about the proof.';
-      fireEvent.change(screen.getByRole('textbox', { name: label }), {
+      fireEvent.change(await screen.findByRole('textbox', { name: label }), {
         target: { value: note },
       });
       fireEvent.click(screen.getByRole('button', { name: back }));

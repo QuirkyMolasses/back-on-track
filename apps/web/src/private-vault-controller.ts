@@ -66,6 +66,21 @@ const journalSchema = z.object({
 type Journal = z.infer<typeof journalSchema>;
 const equal = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
+// A command's result is compared with the decrypted base it started from.
+// The base is never changed in place (commands run on a copy), so its text
+// form is kept and not serialized again for every read and save.
+const serializedBases = new WeakMap<object, string>();
+// A fresh random IV per encryption: the same IV and data is the same seal.
+const sameCiphertext = (a: Ciphertext, b: Ciphertext) =>
+  a.version === b.version && a.iv === b.iv && a.data === b.data;
+const sameAsBase = (state: PrivateDatabase, base: PrivateDatabase) => {
+  let text = serializedBases.get(base);
+  if (text === undefined) {
+    text = JSON.stringify(base);
+    serializedBases.set(base, text);
+  }
+  return JSON.stringify(state) === text;
+};
 const makeExtensionCacheKey = () =>
   vaultEncode(crypto.getRandomValues(new Uint8Array(32)));
 export class PrivateVaultController {
@@ -75,6 +90,13 @@ export class PrivateVaultController {
   private journal: Journal = { commands: [], rejected: [], request: null };
   /** Chunk layout of the current snapshot; null for a single-ciphertext vault. */
   private chunks: { chunkKey: string; ids: string[] } | null = null;
+  /** What the last revision sealed on this device holds, to skip reopening it. */
+  private lastSealed: {
+    manifest: Ciphertext;
+    chunkKey: string;
+    ids: string[];
+    state: PrivateDatabase;
+  } | null = null;
   private serial: Promise<unknown> = Promise.resolve();
   private destroyed = false;
   private readonly extensionSession = crypto.randomUUID();
@@ -234,14 +256,21 @@ export class PrivateVaultController {
     header: VaultHeader,
     state: PrivateDatabase,
   ) {
+    const chunkKey = this.chunks?.chunkKey ?? createChunkKey();
     const sealed = await sealVaultChunks(
       key,
       this.account,
       revision,
       state,
-      this.chunks?.chunkKey ?? createChunkKey(),
+      chunkKey,
       new Set(this.chunks?.ids ?? []),
     );
+    this.lastSealed = {
+      manifest: sealed.manifest,
+      chunkKey,
+      ids: sealed.ids,
+      state,
+    };
     // Cache locally first so verifying the saved revision needs no download.
     await writeVaultChunks(this.account, sealed.added);
     return {
@@ -408,6 +437,7 @@ export class PrivateVaultController {
     this.base = null;
     this.snapshot = null;
     this.chunks = null;
+    this.lastSealed = null;
     this.journal = { commands: [], rejected: [], request: null };
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage)
       for (const id of this.sentGrants.keys()) {
@@ -461,8 +491,8 @@ export class PrivateVaultController {
       );
     }
     if (
-      !equal(database.state, base) &&
       command.method !== 'GET' &&
+      !sameAsBase(database.state, base) &&
       !(
         command.body &&
         typeof command.body === 'object' &&
@@ -585,7 +615,7 @@ export class PrivateVaultController {
         }
         throw e;
       }
-      if (equal(applied.state, this.base)) {
+      if (sameAsBase(applied.state, this.base)) {
         this.journal.commands.shift();
         this.journal.request = null;
         if (command.id === targetId) response = applied.response;
@@ -621,7 +651,21 @@ export class PrivateVaultController {
             }),
           }),
         );
-        const opened = await this.openSnapshot(this.key, saved);
+        // The server stored exactly the manifest sealed here from this
+        // state: no need to decrypt every chunk again to learn its content.
+        const sealed = this.lastSealed;
+        const opened =
+          sealed &&
+          saved.header.layout === 'chunks/v1' &&
+          sameCiphertext(saved.payload, request.payload) &&
+          sameCiphertext(sealed.manifest, request.payload) &&
+          saved.revision === request.expectedRevision + 1
+            ? {
+                content: sealed.state,
+                chunks: { chunkKey: sealed.chunkKey, ids: sealed.ids },
+              }
+            : await this.openSnapshot(this.key, saved);
+        this.lastSealed = null;
         this.snapshot = saved;
         this.base = opened.content;
         this.adoptChunks(opened.chunks);
@@ -696,7 +740,7 @@ export class PrivateVaultController {
           body: metadata,
         };
         const updated = await this.run(command, this.base);
-        if (!equal(updated.state, this.base))
+        if (!sameAsBase(updated.state, this.base))
           this.journal.commands.push(command);
       }
       const existing = this.journal.commands.find(

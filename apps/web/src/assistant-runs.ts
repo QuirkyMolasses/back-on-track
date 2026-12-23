@@ -280,6 +280,8 @@ export async function runTurn(
   const controller = new AbortController();
   runs.set(chatId, controller);
   let question = options.question;
+  let latest: { question: string; text: string } | null = null;
+  let flush: ReturnType<typeof setTimeout> | undefined;
   updateChat(chatId, {
     phase: options.recording ? 'transcribing' : 'sending',
     error: '',
@@ -292,8 +294,15 @@ export async function runTurn(
     },
     draft: (asked, text) => {
       question = asked;
-      if (!controller.signal.aborted)
-        updateChat(chatId, { draft: { question: asked, text } });
+      latest = { question: asked, text };
+      // Streamed text reaches the screen at most every 70 ms: one render per
+      // word made typing and scrolling lag during long answers.
+      if (!flush)
+        flush = setTimeout(() => {
+          flush = undefined;
+          if (!controller.signal.aborted && runs.get(chatId) === controller)
+            updateChat(chatId, { draft: latest });
+        }, 70);
     },
   };
   try {
@@ -346,6 +355,7 @@ export async function runTurn(
     });
     announce(key, chatId, options.scopeName, false);
   } finally {
+    clearTimeout(flush);
     // Only a run that is still registered (one that failed) is closed here;
     // a later question in the same chat is not touched.
     if (runs.get(chatId) === controller) {

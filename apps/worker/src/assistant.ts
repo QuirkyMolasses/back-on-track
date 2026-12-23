@@ -508,20 +508,29 @@ function streamAgentReply(upstream: Upstream, body: AgentRequest) {
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       let raw = '';
       let shown = '';
+      let previewed = 0;
+      const relay = () => {
+        const preview = answerPreview(raw).slice(0, 24_000);
+        if (preview === shown) return;
+        send(
+          preview.startsWith(shown)
+            ? { type: 'text', text: preview.slice(shown.length) }
+            : { type: 'reset', text: preview },
+        );
+        shown = preview;
+      };
       try {
         for await (const piece of replyPieces(upstream)) {
           raw += piece;
           if (raw.length > 200_000)
             throw new ApiError(502, 'The assistant reply was too long.');
-          const preview = answerPreview(raw).slice(0, 24_000);
-          if (preview === shown) continue;
-          send(
-            preview.startsWith(shown)
-              ? { type: 'text', text: preview.slice(shown.length) }
-              : { type: 'reset', text: preview },
-          );
-          shown = preview;
+          // The preview re-reads the whole reply, so it is taken at most
+          // every 60 ms (and once more at the end).
+          if (Date.now() - previewed < 60) continue;
+          previewed = Date.now();
+          relay();
         }
+        relay();
         send({ type: 'done', ...agentResult(raw, body) });
       } catch (error) {
         send({ type: 'error', error: interrupted(error).message });

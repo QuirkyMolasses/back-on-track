@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUp,
   PanelLeftOpen,
@@ -316,8 +316,17 @@ function AssistantTurn({
     return () => controller.abort();
   }, [account]);
 
+  // The log follows new text only while the user is at its end: reading
+  // further up is not interrupted by each streamed word. A new question
+  // (or another chat) always shows the end.
+  const following = useRef(true);
+  const asked = draft?.question;
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+    following.current = true;
+  }, [asked, chat.chatId]);
+  useEffect(() => {
+    const element = log.current;
+    if (element && following.current) element.scrollTop = element.scrollHeight;
   }, [turns, phase, proposals, draft]);
   useEffect(() => {
     if (!text && input.current) input.current.style.height = '';
@@ -724,6 +733,171 @@ function AssistantTurn({
   }
 
   const busy = phase !== 'idle';
+  // Handlers read through a ref so the message list below can be kept
+  // between renders: typing re-renders the page on every key, and long
+  // chats made the composer and scrolling lag.
+  const handlers = {
+    upload: (file: File) => void sources.upload([file], 'project'),
+    createProject,
+    keepTurn,
+    reply,
+    speak,
+    save: memory.save,
+  };
+  const actions = useRef(handlers);
+  actions.current = handlers;
+  const saving = memory.saving;
+  const thread = useMemo(
+    () => (
+      <div className="course-learn-thread">
+        {!turns.length && (
+          <div className="course-learn-welcome">
+            <p className="course-learn-welcome-title">{scopeName}</p>
+            <p className="course-learn-empty">{t('assistantEmpty')}</p>
+          </div>
+        )}
+        {turns.map((turn, index) => (
+          <div className="assistant-turn" key={index}>
+            <div className="course-learn-message user">
+              <strong className="sr-only">{t('learnYou')}</strong>
+              <p>{turn.question}</p>
+            </div>
+            <div className="course-learn-message assistant">
+              <strong className="sr-only">{t('assistantReply')}</strong>
+              <div className="assistant-reply">
+                <Markdown text={turn.reply.text} />
+              </div>
+              {turn.reply.document && (
+                <AssistantDocumentCard
+                  document={turn.reply.document}
+                  onSave={(file) => actions.current.upload(file)}
+                  t={t}
+                />
+              )}
+              {turn.reply.project && (
+                <ProjectProposalCard
+                  proposal={turn.reply.project}
+                  status={turn.reply.projectStatus}
+                  today={today}
+                  disabled={busy}
+                  onCreate={(proposal) =>
+                    actions.current.createProject(index, proposal)
+                  }
+                  onDismiss={() =>
+                    void actions.current.keepTurn(index, {
+                      projectStatus: 'dismissed',
+                    })
+                  }
+                  t={t}
+                />
+              )}
+              {turn.reply.questions?.map((question) => (
+                <QuestionCard
+                  key={question.id}
+                  text={question.text}
+                  stored={questions.find(({ id }) => id === question.id)}
+                  disabled={busy}
+                  onAnswer={(answer) =>
+                    void actions.current.reply(question.id, answer)
+                  }
+                  t={t}
+                />
+              ))}
+              {turn.reply.sources.filter(isWebNote).map((note) => (
+                <p key={note} className="assistant-web-note">
+                  {note}
+                </p>
+              ))}
+              {turn.reply.sources.some((source) => !isWebNote(source)) && (
+                <details>
+                  <summary>{t('learnSources')}</summary>
+                  <ul>
+                    {turn.reply.sources
+                      .filter((source) => !isWebNote(source))
+                      .map((source) => (
+                        <li key={source}>
+                          <SourceLabel source={source} />
+                        </li>
+                      ))}
+                  </ul>
+                </details>
+              )}
+              {turn.reply.audio ? (
+                <SpokenReply audio={turn.reply.audio} t={t} />
+              ) : (
+                <button
+                  type="button"
+                  className="text-button assistant-speak"
+                  disabled={busy}
+                  onClick={() => void actions.current.speak(index)}
+                >
+                  <Volume2 size={15} />
+                  {t('assistantReadAloud')}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        {draft && (
+          <div className="assistant-turn">
+            <div className="course-learn-message user">
+              <strong className="sr-only">{t('learnYou')}</strong>
+              <p>{draft.question}</p>
+            </div>
+            {draft.text && (
+              <div className="course-learn-message assistant">
+                <strong className="sr-only">{t('assistantReply')}</strong>
+                <div className="assistant-reply">
+                  <Markdown text={draft.text} />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {busy && !draft?.text && (
+          <p className="course-learn-typing" role="status">
+            <span aria-hidden="true" />
+            {t(phaseStatus[phase])}
+          </p>
+        )}
+        <AgentProposals
+          proposals={proposals}
+          t={t}
+          disabled={busy || saving}
+          onSave={(index) => {
+            void actions.current.save(proposals[index]!).then((saved) => {
+              if (saved)
+                updateConversation(key, (current) => ({
+                  proposals: current.proposals.filter(
+                    (_, position) => position !== index,
+                  ),
+                }));
+            });
+          }}
+          onDismiss={(index) =>
+            updateConversation(key, (current) => ({
+              proposals: current.proposals.filter(
+                (_, position) => position !== index,
+              ),
+            }))
+          }
+        />
+      </div>
+    ),
+    [
+      turns,
+      draft,
+      busy,
+      phase,
+      proposals,
+      questions,
+      today,
+      t,
+      scopeName,
+      saving,
+      key,
+    ],
+  );
   return (
     <>
       <div className={`assistant-chat${turns.length ? '' : ' empty'}`}>
@@ -791,140 +965,19 @@ function AssistantTurn({
         </header>
         <div
           ref={log}
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            following.current =
+              element.scrollHeight - element.scrollTop - element.clientHeight <
+              80;
+          }}
           className="course-learn-log"
           role="log"
           aria-label={t('assistant')}
           aria-live="polite"
           aria-busy={!!draft?.text}
         >
-          <div className="course-learn-thread">
-            {!turns.length && (
-              <div className="course-learn-welcome">
-                <p className="course-learn-welcome-title">{scopeName}</p>
-                <p className="course-learn-empty">{t('assistantEmpty')}</p>
-              </div>
-            )}
-            {turns.map((turn, index) => (
-              <div className="assistant-turn" key={index}>
-                <div className="course-learn-message user">
-                  <strong className="sr-only">{t('learnYou')}</strong>
-                  <p>{turn.question}</p>
-                </div>
-                <div className="course-learn-message assistant">
-                  <strong className="sr-only">{t('assistantReply')}</strong>
-                  <div className="assistant-reply">
-                    <Markdown text={turn.reply.text} />
-                  </div>
-                  {turn.reply.document && (
-                    <AssistantDocumentCard
-                      document={turn.reply.document}
-                      onSave={(file) => sources.upload([file], 'project')}
-                      t={t}
-                    />
-                  )}
-                  {turn.reply.project && (
-                    <ProjectProposalCard
-                      proposal={turn.reply.project}
-                      status={turn.reply.projectStatus}
-                      today={today}
-                      disabled={busy}
-                      onCreate={(proposal) => createProject(index, proposal)}
-                      onDismiss={() =>
-                        void keepTurn(index, { projectStatus: 'dismissed' })
-                      }
-                      t={t}
-                    />
-                  )}
-                  {turn.reply.questions?.map((question) => (
-                    <QuestionCard
-                      key={question.id}
-                      text={question.text}
-                      stored={questions.find(({ id }) => id === question.id)}
-                      disabled={busy}
-                      onAnswer={(answer) => void reply(question.id, answer)}
-                      t={t}
-                    />
-                  ))}
-                  {turn.reply.sources.filter(isWebNote).map((note) => (
-                    <p key={note} className="assistant-web-note">
-                      {note}
-                    </p>
-                  ))}
-                  {turn.reply.sources.some((source) => !isWebNote(source)) && (
-                    <details>
-                      <summary>{t('learnSources')}</summary>
-                      <ul>
-                        {turn.reply.sources
-                          .filter((source) => !isWebNote(source))
-                          .map((source) => (
-                            <li key={source}>
-                              <SourceLabel source={source} />
-                            </li>
-                          ))}
-                      </ul>
-                    </details>
-                  )}
-                  {turn.reply.audio ? (
-                    <SpokenReply audio={turn.reply.audio} t={t} />
-                  ) : (
-                    <button
-                      type="button"
-                      className="text-button assistant-speak"
-                      disabled={busy}
-                      onClick={() => void speak(index)}
-                    >
-                      <Volume2 size={15} />
-                      {t('assistantReadAloud')}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-            {draft && (
-              <div className="assistant-turn">
-                <div className="course-learn-message user">
-                  <strong className="sr-only">{t('learnYou')}</strong>
-                  <p>{draft.question}</p>
-                </div>
-                {draft.text && (
-                  <div className="course-learn-message assistant">
-                    <strong className="sr-only">{t('assistantReply')}</strong>
-                    <div className="assistant-reply">
-                      <Markdown text={draft.text} />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-            {busy && !draft?.text && (
-              <p className="course-learn-typing" role="status">
-                <span aria-hidden="true" />
-                {t(phaseStatus[phase])}
-              </p>
-            )}
-            <AgentProposals
-              proposals={proposals}
-              t={t}
-              disabled={busy || memory.saving}
-              onSave={(index) => {
-                void memory.save(proposals[index]!).then((saved) => {
-                  if (saved)
-                    updateConversation(key, (current) => ({
-                      proposals: current.proposals.filter(
-                        (_, position) => position !== index,
-                      ),
-                    }));
-                });
-              }}
-              onDismiss={(index) =>
-                updateConversation(key, (current) => ({
-                  proposals: current.proposals.filter(
-                    (_, position) => position !== index,
-                  ),
-                }))
-              }
-            />
-          </div>
+          {thread}
         </div>
         <div className="course-learn-bottom">
           {recording !== null && (

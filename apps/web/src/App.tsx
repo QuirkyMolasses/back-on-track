@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   Bell,
@@ -27,21 +27,16 @@ import {
 import { cloud } from './persistence';
 import { useWorkspace, WorkspaceContext } from './useWorkspace';
 import { translator } from './i18n';
-import { CourseDetail } from './CourseDetail';
 import { Overview } from './Overview';
 import { ProjectsPage } from './ProjectsPage';
 import { DailyReminderSettings } from './DailyReminderSettings';
 import { DailyRoutineRunner } from './RoutineResults';
 import { StatisticsPage, StatisticsToggle } from './StatisticsPage';
-import { FitnessPage } from './FitnessPage';
 import { useFitness } from './useFitness';
 import { PomodoroProvider } from './usePomodoro';
 import { PomodoroPage, PomodoroMini } from './PomodoroPage';
-import { HabitsPage } from './HabitsPage';
 import { useHabits } from './useHabits';
 import { readBufferScenario } from './BufferComparison';
-import { SettingsPage } from './SettingsPage';
-import { AssistantPage } from './AssistantPage';
 import { NewCourseDialog } from './NewCourseDialog';
 import { ExamProgram } from './ExamProgram';
 import { IntegrationPanel } from './IntegrationPanel';
@@ -61,6 +56,25 @@ import {
   openNotice,
   useAssistantNotices,
 } from './assistant-runs';
+
+// Pages that are not the start page load when first opened.
+const CourseDetail = lazy(() =>
+  import('./CourseDetail').then((module) => ({ default: module.CourseDetail })),
+);
+const FitnessPage = lazy(() =>
+  import('./FitnessPage').then((module) => ({ default: module.FitnessPage })),
+);
+const HabitsPage = lazy(() =>
+  import('./HabitsPage').then((module) => ({ default: module.HabitsPage })),
+);
+const SettingsPage = lazy(() =>
+  import('./SettingsPage').then((module) => ({ default: module.SettingsPage })),
+);
+const AssistantPage = lazy(() =>
+  import('./AssistantPage').then((module) => ({
+    default: module.AssistantPage,
+  })),
+);
 
 const hashPages = [
   'fitness',
@@ -424,7 +438,11 @@ function WorkspaceApp({
           </div>
         </aside>
         <div className="main-shell">
-          <main>
+          <main
+            className={
+              !selected && page === 'assistant' ? 'assistant-main' : undefined
+            }
+          >
             <DailyRoutineRunner
               projects={workspace.projects ?? []}
               today={today}
@@ -501,143 +519,145 @@ function WorkspaceApp({
                   </button>
                 </div>
               )}
-              {selected && !selectedCourse ? (
-                <div className="empty-state">
-                  <h1>Kurs nicht gefunden</h1>
-                  <button onClick={() => navigate('overview')}>
-                    {t('back')}
-                  </button>
-                </div>
-              ) : selectedCourse ? (
-                <CourseDetail
-                  key={selectedCourse.id}
-                  course={selectedCourse}
-                  account={user?.id}
-                  onSettings={() => navigate('settings')}
-                  update={updateCourse}
-                  today={today}
-                  t={t}
-                  locale={workspace.preferences.locale}
-                  confirm={confirm}
-                  onBack={() => navigate('overview')}
-                  onDelete={() =>
-                    confirm(t('deleteCourse'), () => {
-                      update({
-                        ...workspace,
-                        courses: workspace.courses.filter(
-                          (c) => c.id !== selectedCourse.id,
-                        ),
-                      });
-                      navigate('overview');
-                    })
-                  }
-                />
-              ) : page === 'overview' ? (
-                <Overview
-                  workspace={workspace}
-                  today={today}
-                  t={t}
-                  openCourse={openCourse}
-                  onNewCourse={() => setNewCourse(true)}
-                  program={overviewProgram}
-                  habits={habits}
-                  fitness={fitness}
-                  programReady={habits.ready}
-                  onProgramChange={(program) =>
-                    void habits.change({ type: 'program', program })
-                  }
-                />
-              ) : page === 'projects' ? (
-                <ProjectsPage
-                  workspace={workspace}
-                  fitness={fitness}
-                  save={update}
-                  today={today}
-                  locale={workspace.preferences.locale}
-                  t={t}
-                  ready={sync.ready}
-                  account={user?.id}
-                  onSettings={() => navigate('settings')}
-                  confirm={confirm}
-                />
-              ) : page === 'exams' ? (
-                <>
-                  <ExamProgram
-                    courses={workspace.courses}
+              <Suspense fallback={<p role="status">…</p>}>
+                {selected && !selectedCourse ? (
+                  <div className="empty-state">
+                    <h1>Kurs nicht gefunden</h1>
+                    <button onClick={() => navigate('overview')}>
+                      {t('back')}
+                    </button>
+                  </div>
+                ) : selectedCourse ? (
+                  <CourseDetail
+                    key={selectedCourse.id}
+                    course={selectedCourse}
+                    account={user?.id}
+                    onSettings={() => navigate('settings')}
+                    update={updateCourse}
+                    today={today}
+                    t={t}
+                    locale={workspace.preferences.locale}
+                    confirm={confirm}
+                    onBack={() => navigate('overview')}
+                    onDelete={() =>
+                      confirm(t('deleteCourse'), () => {
+                        update({
+                          ...workspace,
+                          courses: workspace.courses.filter(
+                            (c) => c.id !== selectedCourse.id,
+                          ),
+                        });
+                        navigate('overview');
+                      })
+                    }
+                  />
+                ) : page === 'overview' ? (
+                  <Overview
+                    workspace={workspace}
+                    today={today}
+                    t={t}
+                    openCourse={openCourse}
+                    onNewCourse={() => setNewCourse(true)}
+                    program={overviewProgram}
+                    habits={habits}
+                    fitness={fitness}
+                    programReady={habits.ready}
+                    onProgramChange={(program) =>
+                      void habits.change({ type: 'program', program })
+                    }
+                  />
+                ) : page === 'projects' ? (
+                  <ProjectsPage
+                    workspace={workspace}
+                    fitness={fitness}
+                    save={update}
                     today={today}
                     locale={workspace.preferences.locale}
                     t={t}
-                    onOpenCourse={openCourse}
-                    onUpdateCourse={updateCourse}
-                    onNewCourse={() => setNewCourse(true)}
+                    ready={sync.ready}
+                    account={user?.id}
+                    onSettings={() => navigate('settings')}
+                    confirm={confirm}
                   />
-                  <StatisticsToggle t={t}>
-                    <StatisticsPage
-                      workspace={workspace}
+                ) : page === 'exams' ? (
+                  <>
+                    <ExamProgram
+                      courses={workspace.courses}
                       today={today}
-                      account={user?.id}
-                      revision={snapshot?.revision}
+                      locale={workspace.preferences.locale}
                       t={t}
+                      onOpenCourse={openCourse}
+                      onUpdateCourse={updateCourse}
+                      onNewCourse={() => setNewCourse(true)}
                     />
-                  </StatisticsToggle>
-                </>
-              ) : page === 'fitness' ? (
-                <FitnessPage
-                  key={user?.id ?? 'local'}
-                  store={fitness}
-                  account={user?.id}
-                  locale={workspace.preferences.locale}
-                  t={t}
-                />
-              ) : page === 'notifications' ? (
-                <>
-                  {user && <DailyReminderSettings t={t} />}
-                  <IntegrationPanel
-                    workspace={workspace}
-                    section="notifications"
-                    onRefresh={() => void sync.refresh()}
+                    <StatisticsToggle t={t}>
+                      <StatisticsPage
+                        workspace={workspace}
+                        today={today}
+                        account={user?.id}
+                        revision={snapshot?.revision}
+                        t={t}
+                      />
+                    </StatisticsToggle>
+                  </>
+                ) : page === 'fitness' ? (
+                  <FitnessPage
+                    key={user?.id ?? 'local'}
+                    store={fitness}
+                    account={user?.id}
+                    locale={workspace.preferences.locale}
+                    t={t}
                   />
-                </>
-              ) : page === 'pomodoro' ? (
-                <PomodoroPage t={t} />
-              ) : page === 'assistant' ? (
-                <AssistantPage
-                  account={user?.id}
-                  workspace={workspace}
-                  today={today}
-                  onCreateProject={(project) =>
-                    update({
-                      ...workspace,
-                      projects: [...(workspace.projects ?? []), project],
-                    })
-                  }
-                  onSettings={() => navigate('settings')}
-                  t={t}
-                  confirm={confirm}
-                />
-              ) : page === 'habits' ? (
-                <HabitsPage
-                  key={user?.id ?? 'local'}
-                  today={today}
-                  locale={workspace.preferences.locale}
-                  account={user?.id}
-                  store={habits}
-                  behind={behind}
-                  t={t}
-                  confirm={confirm}
-                />
-              ) : (
-                <SettingsPage
-                  workspace={workspace}
-                  update={update}
-                  user={user}
-                  status={sync.status}
-                  run={run}
-                  onRefresh={() => void sync.refresh()}
-                  t={t}
-                  confirm={confirm}
-                />
-              )}
+                ) : page === 'notifications' ? (
+                  <>
+                    {user && <DailyReminderSettings t={t} />}
+                    <IntegrationPanel
+                      workspace={workspace}
+                      section="notifications"
+                      onRefresh={() => void sync.refresh()}
+                    />
+                  </>
+                ) : page === 'pomodoro' ? (
+                  <PomodoroPage t={t} />
+                ) : page === 'assistant' ? (
+                  <AssistantPage
+                    account={user?.id}
+                    workspace={workspace}
+                    today={today}
+                    onCreateProject={(project) =>
+                      update({
+                        ...workspace,
+                        projects: [...(workspace.projects ?? []), project],
+                      })
+                    }
+                    onSettings={() => navigate('settings')}
+                    t={t}
+                    confirm={confirm}
+                  />
+                ) : page === 'habits' ? (
+                  <HabitsPage
+                    key={user?.id ?? 'local'}
+                    today={today}
+                    locale={workspace.preferences.locale}
+                    account={user?.id}
+                    store={habits}
+                    behind={behind}
+                    t={t}
+                    confirm={confirm}
+                  />
+                ) : (
+                  <SettingsPage
+                    workspace={workspace}
+                    update={update}
+                    user={user}
+                    status={sync.status}
+                    run={run}
+                    onRefresh={() => void sync.refresh()}
+                    t={t}
+                    confirm={confirm}
+                  />
+                )}
+              </Suspense>
               {snapshot?.conflicts.map((conflict) => (
                 <section className="panel" key={conflict.id}>
                   <h2>Welche Änderung möchtest du behalten?</h2>

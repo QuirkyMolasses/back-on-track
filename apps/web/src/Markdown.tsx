@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, memo, type ReactNode } from 'react';
 
 /**
  * Renders the Markdown the assistant writes: headings, paragraphs, lists
@@ -7,9 +7,11 @@ import { Fragment, type ReactNode } from 'react';
  * inserts HTML, so text from the model cannot run code or load anything;
  * links open only http(s) and mail addresses.
  */
-export function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
+  // Memoized: a chat re-renders on every keystroke and streamed word, but a
+  // finished message's text does not change, so it is not parsed again.
   return <div className="markdown">{blocks(text.replace(/\r\n?/g, '\n'))}</div>;
-}
+});
 
 type Line = { indent: number; text: string };
 
