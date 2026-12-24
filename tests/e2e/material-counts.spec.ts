@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import { expect, test } from '@playwright/test';
 import { emptyWorkspace } from '../../packages/domain/src/index';
 import { fixtureCourse, fixtureItem } from '../helpers';
@@ -161,10 +162,7 @@ test('shows editable completed counts on every course page, saves progress and t
         .items.length,
   );
   expect(savedItems).toBe(course.items.length);
-  await page
-    .getByRole('button', { name: 'Einstellungen', exact: true })
-    .first()
-    .click();
+  await openPage(page, 'Einstellungen');
   await page.getByLabel('Sprache').selectOption('en');
   await goToCourse(page, course.name);
   await showCourseInfo(page);

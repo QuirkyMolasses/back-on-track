@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import { test, expect } from '@playwright/test';
 import { fixtureCourse } from '../helpers';
 import { openProgressEditor, switchToDark } from './workspace-browser';
@@ -116,10 +117,7 @@ test('keeps recovery in settings and restores progress without duplicate courses
   const course = fixtureCourse({ name: 'Gesicherter Kurs' });
   const backup = { ...emptyWorkspace(), courses: [course] };
   await page.goto('/');
-  await page
-    .getByRole('button', { name: 'Einstellungen', exact: true })
-    .first()
-    .click();
+  await openPage(page, 'Einstellungen');
   await expect(
     page.getByRole('heading', { level: 1, name: 'Einstellungen' }),
   ).toBeVisible();
@@ -127,10 +125,7 @@ test('keeps recovery in settings and restores progress without duplicate courses
     0,
   );
   await expect(page.locator('input[type=file]')).not.toBeVisible();
-  await page
-    .getByRole('button', { name: 'Einstellungen', exact: true })
-    .first()
-    .click();
+  await openPage(page, 'Einstellungen');
   await page
     .getByText('Datensicherung und Wiederherstellung', { exact: true })
     .click();

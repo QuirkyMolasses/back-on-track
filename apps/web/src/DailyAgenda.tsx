@@ -85,7 +85,10 @@ export function DailyAgenda({
                     : item.title}
                 </strong>
                 {item.kind === 'deliverable' && (
-                  <small> · {item.project}</small>
+                  <small>
+                    <span className="daily-agenda-dot"> · </span>
+                    {item.project}
+                  </small>
                 )}
               </span>
             </li>

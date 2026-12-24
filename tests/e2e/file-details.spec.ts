@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import { test, expect } from '@playwright/test';
 import {
   startWorkspaceBackend,
@@ -131,9 +132,7 @@ test('scan details show read pages, partial files, blocked links, search and pag
       },
     );
     await page.goto('/');
-    await page
-      .getByRole('button', { name: 'Benachrichtigungen', exact: true })
-      .click();
+    await openPage(page, 'Benachrichtigungen');
     expect(detailRequests).toBe(0);
     await page.locator('.file-check-details > summary').click();
     const inspector = page.locator('.scan-inspector');

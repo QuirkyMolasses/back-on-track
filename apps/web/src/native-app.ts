@@ -2,6 +2,7 @@
 // no notifications, no printing, no saving of files, and is frozen in the
 // background. The app lends these to the page; here they take the shape the
 // rest of the code already uses in browsers. In a browser nothing changes.
+import { z } from 'zod';
 import androidVersion from '../../android/version.json';
 
 type Bridge = {
@@ -15,7 +16,16 @@ type Bridge = {
   save(name: string, type: string, base64: string): void;
   print(name: string): void;
   colors(background: string, dark: boolean): void;
+  // Since version 2:
+  contacts?(): string;
+  saveContacts?(people: string): void;
+  answered?(name: string): void;
+  testAlarm?(name: string): void;
+  openSettings?(screen: PhoneScreen): void;
+  updatesAllowed?(): boolean;
+  update?(): void;
 };
+export type PhoneScreen = 'notifications' | 'app' | 'install';
 const bridge = () =>
   (globalThis as { BackOnTrackAndroid?: Bridge }).BackOnTrackAndroid;
 
@@ -26,6 +36,49 @@ export const androidUpdate = () => {
   const app = bridge();
   return app !== undefined && app.version() < androidVersion.code;
 };
+
+/** Newer versions install themselves once the user allowed it. */
+export const canUpdateItself = () => bridge()?.update !== undefined;
+export const updatesAllowed = () => bridge()?.updatesAllowed?.() ?? false;
+export const updateNow = () => bridge()?.update?.();
+export const openPhoneSettings = (screen: PhoneScreen) =>
+  bridge()?.openSettings?.(screen);
+
+const contactSchema = z.object({
+  name: z.string(),
+  /** How long a message may wait before the phone reminds. */
+  minutes: z.number(),
+  /** Minutes of the day; equal values mean no quiet hours. */
+  quietFrom: z.number(),
+  quietTo: z.number(),
+  /** Times in milliseconds; 0 for never. */
+  lastMessage: z.number(),
+  lastCall: z.number(),
+  lastAnswer: z.number(),
+  since: z.number(),
+  read: z.boolean(),
+});
+export type Contact = z.infer<typeof contactSchema>;
+const contactsSchema = z.object({
+  access: z.boolean(),
+  installed: z.boolean(),
+  people: z.array(contactSchema),
+  /** Others who wrote since the app started. */
+  seen: z.array(z.string()),
+});
+export type Contacts = z.infer<typeof contactsSchema>;
+/** Signal contacts the phone watches; null outside the app. */
+export function contacts(): Contacts | null {
+  const text = bridge()?.contacts?.();
+  if (text === undefined) return null;
+  const parsed = contactsSchema.safeParse(JSON.parse(text));
+  return parsed.success ? parsed.data : null;
+}
+export const saveContacts = (
+  people: Pick<Contact, 'name' | 'minutes' | 'quietFrom' | 'quietTo'>[],
+) => bridge()?.saveContacts?.(JSON.stringify(people));
+export const markAnswered = (name: string) => bridge()?.answered?.(name);
+export const testAlarm = (name: string) => bridge()?.testAlarm?.(name);
 
 function show(title: string, options: NotificationOptions = {}) {
   const url = (options.data as { url?: unknown } | undefined)?.url;

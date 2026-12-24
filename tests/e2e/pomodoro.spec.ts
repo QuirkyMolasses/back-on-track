@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import { test, expect } from '@playwright/test';
 import { emptyWorkspace } from '../../packages/domain/src/index';
 import { fixtureCourse } from '../helpers';
@@ -249,10 +250,7 @@ test('moves ILIAS into settings and shares the account timer with explicit takeo
     await expect(
       page.getByRole('button', { name: 'ILIAS', exact: true }),
     ).toHaveCount(0);
-    await page
-      .getByRole('button', { name: 'Einstellungen', exact: true })
-      .first()
-      .click();
+    await openPage(page, 'Einstellungen');
     const details = page.locator('.ilias-settings');
     await expect(details).not.toHaveAttribute('open', '');
     await details.locator('summary').click();

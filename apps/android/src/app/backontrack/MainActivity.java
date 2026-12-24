@@ -18,6 +18,7 @@ import android.print.PageRange;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
@@ -48,6 +49,9 @@ public final class MainActivity extends Activity {
     private static final Pattern LINK = Pattern.compile("https?://[^\\s<>\"]+");
     private static final Uri ORIGIN = Uri.parse(Config.ORIGIN);
 
+    /** In front of the user; updates wait for it to go. */
+    static volatile boolean visible;
+
     private FrameLayout root;
     private WebView web;
     private View offline;
@@ -59,6 +63,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Notices.createChannels(this);
+        Updater.plan(this);
         WebView.setWebContentsDebuggingEnabled(Config.DEBUG);
         root = new FrameLayout(this);
         // The page stays clear of the status bar, the cutout and the keyboard.
@@ -387,6 +392,63 @@ public final class MainActivity extends Activity {
             });
         }
 
+        /** People, their times and whether the app may see notifications. */
+        @JavascriptInterface
+        public String contacts() {
+            return Contacts.state(MainActivity.this).toString();
+        }
+
+        @JavascriptInterface
+        public void saveContacts(String people) {
+            Contacts.save(MainActivity.this, people);
+        }
+
+        @JavascriptInterface
+        public void answered(String name) {
+            long now = System.currentTimeMillis();
+            Contacts.change(MainActivity.this, name, person -> person.answered(now));
+        }
+
+        @JavascriptInterface
+        public void testAlarm(String name) {
+            Notices.remind(MainActivity.this, name, true, 60);
+        }
+
+        /** notifications, app or install: a screen of the phone's settings. */
+        @JavascriptInterface
+        public void openSettings(String screen) {
+            Uri self = Uri.fromParts("package", getPackageName(), null);
+            Intent intent;
+            if ("install".equals(screen))
+                intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, self);
+            else if ("app".equals(screen))
+                intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self);
+            else intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            runOnUiThread(() -> {
+                try {
+                    startActivity(intent);
+                } catch (ActivityNotFoundException none) {
+                    toast(R.string.no_app);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean updatesAllowed() {
+            return Updater.allowed(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void update() {
+            new Thread(() -> {
+                try {
+                    Updater.update(MainActivity.this, true);
+                } catch (java.io.IOException | RuntimeException failure) {
+                    runOnUiThread(() -> toast(R.string.update_failed));
+                }
+            }).start();
+        }
+
         @JavascriptInterface
         public void print(String name) {
             runOnUiThread(() -> getSystemService(PrintManager.class).print(name,
@@ -472,6 +534,21 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("deprecation") // Android 12 and older.
     public void onBackPressed() {
         back();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        Updater.afterUse(this, false);
+        tell("shown"); // Permissions may have changed in the settings.
+    }
+
+    @Override
+    protected void onStop() {
+        visible = false;
+        Updater.afterUse(this, true);
+        super.onStop();
     }
 
     @Override

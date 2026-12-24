@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import {
   expect,
   type BrowserContext,
@@ -210,10 +211,7 @@ export async function switchAccount(page: Page, account: string) {
 
 /** Statistics are a closed section at the bottom of the Exams page. */
 export async function openStatistics(page: Page) {
-  await page
-    .getByRole('button', { name: /^(Prüfungen|Exams)$/ })
-    .first()
-    .click();
+  await openPage(page, /^(Prüfungen|Exams)$/);
   const toggle = page.getByRole('button', { name: /^(Statistik|Statistics)$/ });
   if ((await toggle.getAttribute('aria-expanded')) !== 'true')
     await toggle.click();

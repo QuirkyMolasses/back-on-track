@@ -11,4 +11,18 @@
     <string name="saved">Saved</string>
     <string name="save_failed">The file could not be saved.</string>
     <string name="no_app">No app on this phone can open that.</string>
+    <string name="channel_alarm">Loud: someone waits for your answer</string>
+    <string name="channel_question">Questions and updates</string>
+    <string name="listener">Back on Track: reminders for Signal</string>
+    <string name="remind_title">%1$s is waiting for your answer</string>
+    <string name="remind_text">For %1$s now. The message is still unread.</string>
+    <string name="question_title">Did you answer %1$s?</string>
+    <string name="question_text">You read the message; it came %1$s ago.</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours">%1$d h</string>
+    <string name="answered">Answered</string>
+    <string name="later">Remind me in 15 min</string>
+    <string name="update_title">Update for Back on Track</string>
+    <string name="update_text">Tap to install it.</string>
+    <string name="update_failed">The update did not work. Please try again later.</string>
 </resources>

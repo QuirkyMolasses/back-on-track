@@ -699,8 +699,44 @@ export const de = {
   androidStepSignIn:
     'In der App anmelden und deine Inhalte mit deinem Verschlüsselungspasswort entsperren.',
   androidDownload: 'App herunterladen',
-  androidCurrent:
-    'Du nutzt die App. Neue Funktionen der Website erscheinen hier von selbst.',
+  androidUpdatesOn:
+    'Neue Versionen der App installieren sich von selbst, wenn du sie gerade nicht benutzt. Du musst nichts tun.',
+  androidUpdatesOff:
+    'Erlaube der App einmal, sich selbst zu aktualisieren. Danach musst du sie nie wieder von Hand installieren.',
+  androidUpdatesAllow: 'Automatische Updates erlauben',
+  androidUpdateNow: 'Jetzt aktualisieren (die App schließt sich kurz)',
+  navMore: 'Mehr',
+  contactsTitle: 'Erinnerungen für Signal',
+  contactsText:
+    'Wartet eine Signal-Nachricht dieser Personen zu lange, klingelt das Handy laut, auch wenn es stumm ist. Hast du die Nachricht schon gelesen, fragt es nur leise, ob du geantwortet hast.',
+  contactsNotInstalled: 'Signal ist auf diesem Handy nicht installiert.',
+  contactsNoAccess:
+    'Der Zugriff auf Benachrichtigungen fehlt; es gibt keine Erinnerungen.',
+  contactsAccessTitle:
+    'Die App darf Signal-Benachrichtigungen noch nicht sehen',
+  contactsAccessTry:
+    '„Zugriff öffnen“ antippen und Back on Track einschalten. Klappt es, bist du fertig.',
+  contactsAccessRestricted:
+    'Meldet Android eine eingeschränkte Einstellung: „App-Info öffnen“, oben rechts auf ⋮ und „Eingeschränkte Einstellungen zulassen“ antippen.',
+  contactsAccessAgain: 'Danach Schritt 1 wiederholen.',
+  contactsAccessOpen: 'Zugriff öffnen',
+  contactsAccessApp: 'App-Info öffnen',
+  contactsWait: 'Erinnern nach',
+  contactsQuietFrom: 'Ruhe von',
+  contactsQuietTo: 'Ruhe bis',
+  contactsName: 'Name, genau wie in Signal',
+  contactsAdd: 'Hinzufügen',
+  contactsSeen: 'Haben zuletzt geschrieben:',
+  contactsTest: 'Lauten Alarm testen',
+  contactsLimits:
+    'Name und Zeiten bleiben nur auf diesem Handy; den Text liest die App nie. Signal muss Namen in Benachrichtigungen anzeigen. Stummgeschaltete Chats und Gruppen zählen nicht. Nach dem Antworten „Beantwortet“ antippen, sonst fragt das Handy nach.',
+  contactsManage: 'Verwalten',
+  contactsAnswered: 'Beantwortet',
+  contactsWaitingSince: 'Ungelesen, schrieb {time}',
+  contactsReadSince: 'Gelesen, noch offen – schrieb {time}',
+  contactsWrote: 'Schrieb {time}',
+  contactsCalled: 'Rief {time} an',
+  contactsNothing: 'Noch nichts gehört',
   androidUpdate:
     'Eine neue Version der App ist da. Lade sie und installiere sie über die alte; deine Daten bleiben.',
   androidLimits:
@@ -1588,8 +1624,43 @@ const en: Record<MessageKey, string> = {
   androidStepSignIn:
     'Sign in inside the app and unlock your content with your encryption password.',
   androidDownload: 'Download the app',
-  androidCurrent:
-    'You are using the app. New features of the website appear here by themselves.',
+  androidUpdatesOn:
+    'New versions of the app install themselves while you are not using it. You do not need to do anything.',
+  androidUpdatesOff:
+    'Allow the app once to update itself. After that you never have to install it by hand again.',
+  androidUpdatesAllow: 'Allow automatic updates',
+  androidUpdateNow: 'Update now (the app closes for a moment)',
+  navMore: 'More',
+  contactsTitle: 'Reminders for Signal',
+  contactsText:
+    'If a Signal message from these people waits too long, the phone rings loudly, even when it is silent. If you already read the message, it only asks quietly whether you answered.',
+  contactsNotInstalled: 'Signal is not installed on this phone.',
+  contactsNoAccess:
+    'Access to notifications is missing; there are no reminders.',
+  contactsAccessTitle: 'The app cannot see Signal notifications yet',
+  contactsAccessTry:
+    'Tap “Open access” and switch on Back on Track. If that works, you are done.',
+  contactsAccessRestricted:
+    'If Android reports a restricted setting: tap “Open app info”, then ⋮ at the top right and “Allow restricted settings”.',
+  contactsAccessAgain: 'Then repeat step 1.',
+  contactsAccessOpen: 'Open access',
+  contactsAccessApp: 'Open app info',
+  contactsWait: 'Remind after',
+  contactsQuietFrom: 'Quiet from',
+  contactsQuietTo: 'Quiet until',
+  contactsName: 'Name, exactly as in Signal',
+  contactsAdd: 'Add',
+  contactsSeen: 'Wrote recently:',
+  contactsTest: 'Test the loud alarm',
+  contactsLimits:
+    'Names and times stay on this phone only; the app never reads the text. Signal must show names in notifications. Muted chats and groups do not count. Tap “Answered” after you replied, otherwise the phone asks.',
+  contactsManage: 'Manage',
+  contactsAnswered: 'Answered',
+  contactsWaitingSince: 'Unread, wrote {time}',
+  contactsReadSince: 'Read, still open – wrote {time}',
+  contactsWrote: 'Wrote {time}',
+  contactsCalled: 'Called {time}',
+  contactsNothing: 'Nothing heard yet',
   androidUpdate:
     'A new version of the app is available. Download it and install it over the old one; your data stays.',
   androidLimits:

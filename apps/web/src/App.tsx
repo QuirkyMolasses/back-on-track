@@ -9,6 +9,7 @@ import {
   Flag,
   FolderKanban,
   LayoutDashboard,
+  Menu,
   MessageCircle,
   Settings,
   X,
@@ -164,6 +165,8 @@ function WorkspaceApp({
     location.hash.startsWith('#course/') ? location.hash.slice(8) : null,
   );
   const [newCourse, setNewCourse] = useState(false);
+  /** The phone's bottom bar has room for four pages; the rest opens here. */
+  const [moreOpen, setMoreOpen] = useState(false);
   const [menuClosed, setMenuClosed] = useState(
     () => localStorage.getItem(MENU_CLOSED) === 'true',
   );
@@ -241,9 +244,15 @@ function WorkspaceApp({
   };
   const navigate = (next: Page) => {
     setSelected(null);
+    setMoreOpen(false);
+    // A new page starts at its top, not where the last one was left.
+    if (next !== page || selected) window.scrollTo(0, 0);
     location.hash = next === 'overview' || next === 'notifications' ? '' : next;
     setPage(next);
   };
+  const extraPage =
+    !selected &&
+    !['overview', 'projects', 'pomodoro', 'assistant'].includes(page);
   const selectedCourse = workspace.courses.find((c) => c.id === selected);
   async function run(action: () => Promise<void>) {
     setError(null);
@@ -283,6 +292,13 @@ function WorkspaceApp({
   return (
     <WorkspaceContext.Provider value={{ snapshot, refresh: sync.refresh }}>
       <div className="app-shell">
+        {moreOpen && (
+          <div
+            className="nav-backdrop"
+            aria-hidden="true"
+            onClick={() => setMoreOpen(false)}
+          />
+        )}
         <aside className={menuClosed ? 'sidebar closed' : 'sidebar'}>
           <div className="sidebar-top">
             <a
@@ -312,7 +328,10 @@ function WorkspaceApp({
               )}
             </button>
           </div>
-          <nav aria-label="Hauptnavigation">
+          <nav
+            aria-label="Hauptnavigation"
+            className={moreOpen ? 'more-open' : undefined}
+          >
             <button
               className={
                 !selected && page === 'overview'
@@ -341,7 +360,9 @@ function WorkspaceApp({
             </button>
             <button
               className={
-                !selected && page === 'exams' ? 'nav-item selected' : 'nav-item'
+                !selected && page === 'exams'
+                  ? 'nav-item nav-extra selected'
+                  : 'nav-item nav-extra'
               }
               onClick={() => navigate('exams')}
             >
@@ -362,8 +383,8 @@ function WorkspaceApp({
             <button
               className={
                 !selected && page === 'habits'
-                  ? 'nav-item selected'
-                  : 'nav-item'
+                  ? 'nav-item nav-extra selected'
+                  : 'nav-item nav-extra'
               }
               onClick={() => navigate('habits')}
             >
@@ -373,8 +394,8 @@ function WorkspaceApp({
             <button
               className={
                 !selected && page === 'fitness'
-                  ? 'nav-item selected'
-                  : 'nav-item'
+                  ? 'nav-item nav-extra selected'
+                  : 'nav-item nav-extra'
               }
               onClick={() => navigate('fitness')}
             >
@@ -399,8 +420,8 @@ function WorkspaceApp({
             <button
               className={
                 !selected && page === 'notifications'
-                  ? 'nav-item selected'
-                  : 'nav-item'
+                  ? 'nav-item nav-extra selected'
+                  : 'nav-item nav-extra'
               }
               onClick={() => navigate('notifications')}
             >
@@ -410,13 +431,23 @@ function WorkspaceApp({
             <button
               className={
                 !selected && page === 'settings'
-                  ? 'nav-item selected'
-                  : 'nav-item'
+                  ? 'nav-item nav-extra selected'
+                  : 'nav-item nav-extra'
               }
               onClick={() => navigate('settings')}
             >
               <Settings size={18} />
               <span className="nav-label">{t('settings')}</span>
+            </button>
+            <button
+              className={
+                extraPage ? 'nav-item nav-more selected' : 'nav-item nav-more'
+              }
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen(!moreOpen)}
+            >
+              <Menu size={18} />
+              <span className="nav-label">{t('navMore')}</span>
             </button>
           </nav>
           <div className="sidebar-bottom">

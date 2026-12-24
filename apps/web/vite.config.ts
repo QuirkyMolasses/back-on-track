@@ -2,7 +2,32 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
+import type { Helpers, Root, Rule } from 'postcss';
+/**
+ * A touch leaves `:hover` stuck on what was tapped. Every hover style applies
+ * only to devices that can hover; writing it down once covers all of them.
+ */
+const hoverOnlyWithMouse = {
+  postcssPlugin: 'hover-only-with-mouse',
+  Once(root: Root, { AtRule }: Helpers) {
+    const rules: Rule[] = [];
+    root.walkRules(/:hover/, (rule) => void rules.push(rule));
+    for (const rule of rules) {
+      const hovering = rule.selectors.filter((s) => s.includes(':hover'));
+      const others = rule.selectors.filter((s) => !s.includes(':hover'));
+      const media = new AtRule({
+        name: 'media',
+        params: '(hover: hover) and (pointer: fine)',
+      });
+      media.append(rule.clone({ selectors: hovering }));
+      rule.after(media);
+      if (others.length) rule.selectors = others;
+      else rule.remove();
+    }
+  },
+};
 export default defineConfig({
+  css: { postcss: { plugins: [hoverOnlyWithMouse] } },
   root: fileURLToPath(new URL('.', import.meta.url)),
   plugins: [
     react(),

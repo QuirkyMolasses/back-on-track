@@ -14,3 +14,5 @@
 /back-on-track.apk
   Content-Type: application/vnd.android.package-archive
   Cache-Control: no-cache
+/android.json
+  Cache-Control: no-cache

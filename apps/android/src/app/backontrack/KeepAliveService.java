@@ -46,6 +46,10 @@ public final class KeepAliveService extends Service {
         }
     }
 
+    static boolean running() {
+        return running != null || starting;
+    }
+
     static void stop(Context context) {
         if (starting) unwanted = true;
         else context.stopService(new Intent(context, KeepAliveService.class));

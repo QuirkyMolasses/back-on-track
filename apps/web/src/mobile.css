@@ -1,0 +1,475 @@
+/* Phones and touch. Loaded last, so it wins over the pages' own styles. */
+html {
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+button,
+a,
+summary,
+[role='button'] {
+  touch-action: manipulation;
+}
+button,
+.nav-item {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.nav-more,
+.nav-backdrop {
+  display: none;
+}
+
+/* Signal people on the overview and in the settings. */
+.overview-contacts ul,
+.contact-reminders > ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.overview-contacts h2,
+.contact-reminders h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.overview-contacts h2 {
+  margin: 0;
+}
+.overview-contacts .overview-tile-head a {
+  font-size: 13px;
+}
+.overview-contacts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.overview-contacts ul {
+  margin-top: 12px;
+}
+.overview-contacts li > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.overview-contacts small {
+  color: var(--muted);
+}
+.overview-contacts small.negative {
+  color: var(--red);
+}
+.overview-contacts li button {
+  flex-shrink: 0;
+}
+.contact-reminders > ul > li {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.contact-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.contact-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.contact-fields .field,
+.contact-add .field {
+  margin-bottom: 0;
+}
+.contact-add {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  margin: 12px 0;
+}
+.contact-add .field {
+  flex: 1;
+}
+.contact-seen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.contact-seen small {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+.contact-access {
+  display: block;
+}
+.contact-access ol {
+  margin: 8px 0 12px;
+  padding-left: 20px;
+}
+.contact-reminders > .subtle,
+.panel > button + .subtle,
+.panel > a.primary + .subtle {
+  margin: 14px 0 0;
+}
+
+@media (max-width: 520px) {
+  h1 {
+    letter-spacing: -1px;
+  }
+  p,
+  .panel p {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  small,
+  .subtle,
+  p.subtle {
+    font-size: 13px;
+  }
+  main {
+    padding: 18px 16px 0;
+  }
+  .main-shell {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+  .panel {
+    margin-bottom: 14px;
+    padding: 18px 16px;
+    border-radius: 16px;
+  }
+
+  /* ---- Sizes a thumb can read and hit ---- */
+  .primary,
+  .secondary,
+  .button-row .primary,
+  .button-row .secondary,
+  .page-heading > .primary {
+    min-height: 44px;
+    padding: 10px 15px;
+    font-size: 14px;
+    border-radius: 11px;
+    white-space: normal;
+  }
+  .text-button,
+  .overview-edit,
+  .exam-edit {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .icon-button,
+  .row-actions .icon-button {
+    width: 44px;
+    height: 44px;
+    padding: 10px;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.97);
+    transition-duration: 0.1s;
+  }
+  .field,
+  .rule-row,
+  .category-name {
+    font-size: 13px !important;
+  }
+  .eyebrow {
+    display: none;
+  }
+  summary {
+    min-height: 44px;
+    padding: 11px 0;
+    font-size: 14px;
+  }
+  .page-footer {
+    display: none;
+  }
+
+  .page-heading {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .page-heading:has(> :nth-child(2)) p {
+    display: none;
+  }
+  .page-heading h1 {
+    margin: 0;
+    font-size: 27px;
+  }
+  .page-heading p {
+    margin-top: 6px;
+    font-size: 14px;
+  }
+  .page-heading > .primary {
+    flex-shrink: 0;
+  }
+
+  /* ---- Bottom bar: four pages and the rest behind "More" ---- */
+  .sidebar {
+    height: auto;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  .sidebar nav {
+    gap: 2px;
+  }
+  .sidebar.closed .nav-item,
+  .nav-item {
+    gap: 4px;
+    min-height: 54px;
+    padding: 7px 2px;
+    justify-content: center;
+    font-size: 11.5px;
+    border-radius: 12px;
+  }
+  .nav-item svg {
+    width: 22px;
+    height: 22px;
+  }
+  .nav-more {
+    display: flex;
+  }
+  .nav-extra {
+    display: none;
+  }
+  .more-open .nav-extra {
+    display: flex;
+    position: fixed;
+    right: 10px;
+    left: 10px;
+    z-index: 12;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 14px;
+    min-height: 56px;
+    padding: 0 20px;
+    font-size: 16px;
+    color: var(--text);
+    background: var(--surface);
+    border-radius: 0;
+  }
+  .more-open .nav-extra.selected {
+    color: var(--accent);
+  }
+  .more-open .nav-extra {
+    bottom: calc(76px + var(--row) * 56px + env(safe-area-inset-bottom, 0px));
+  }
+  .nav-item:nth-of-type(9) {
+    --row: 0;
+    border-radius: 0 0 18px 18px;
+  }
+  .nav-item:nth-of-type(8) {
+    --row: 1;
+  }
+  .nav-item:nth-of-type(6) {
+    --row: 2;
+  }
+  .nav-item:nth-of-type(5) {
+    --row: 3;
+  }
+  .nav-item:nth-of-type(3) {
+    --row: 4;
+  }
+  .more-open .nav-item:nth-of-type(9) {
+    border-radius: 0 0 18px 18px;
+  }
+  .more-open .nav-item:nth-of-type(3) {
+    border-radius: 18px 18px 0 0;
+  }
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    background: #0a120d73;
+  }
+
+  /* ---- Overview ---- */
+  .overview-tiles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .overview-tile {
+    gap: 6px;
+    padding: 8px 16px 16px;
+    border-radius: 16px;
+  }
+  .overview-tile-head {
+    min-height: 44px;
+  }
+  .overview-tile h2,
+  .overview-tile-menu,
+  .overview-habits h2,
+  .overview-contacts h2,
+  .daily-agenda h2 {
+    font-size: 16px;
+  }
+  .overview-tile h2 a,
+  .overview-tile-menu,
+  .overview-contacts .overview-tile-head a,
+  .overview-habits .section-heading > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .overview-tile > .subtle {
+    font-size: 13px;
+  }
+  /* One value needs one line. */
+  .overview-fitness {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 16px;
+  }
+  .overview-fitness .overview-tile-head {
+    width: auto;
+  }
+  .overview-fitness .pace.large,
+  .overview-fitness .pace.large strong,
+  .overview-fitness .pace.large:has(svg) strong {
+    font-size: 17px;
+    letter-spacing: -0.3px;
+    text-align: right;
+  }
+  .overview-course-links {
+    display: grid;
+    width: 100%;
+  }
+  .overview-course-links a {
+    display: flex;
+    align-items: center;
+    min-height: 46px;
+    padding: 8px 14px;
+    font-size: 15px;
+    border-radius: 11px;
+  }
+  .overview-contacts,
+  .overview-habits {
+    padding: 8px 16px;
+  }
+  .overview-habits {
+    margin-bottom: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+  .overview-habits .section-heading {
+    align-items: center;
+    margin: 0;
+  }
+  .overview-habits .section-heading h2 {
+    margin: 0;
+  }
+  .overview-habit-row {
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+  }
+  .overview-habit-row > span {
+    font-size: 15px;
+  }
+  .count {
+    font-size: 12px;
+  }
+  .overview-habit-list button {
+    max-width: 50%;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+  .daily-agenda h2 {
+    margin-bottom: 6px;
+  }
+  .daily-agenda ul {
+    gap: 0;
+    margin: 0;
+  }
+  /* What to do first, when below it. */
+  .daily-agenda li {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 3px;
+    padding: 11px 0;
+    border-top: 1px solid var(--border);
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  .daily-agenda li:first-child {
+    border-top: 0;
+  }
+  .daily-agenda li small {
+    display: block;
+    margin-top: 2px;
+  }
+  .daily-agenda-links a {
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .daily-agenda-dot {
+    display: none;
+  }
+  .daily-agenda {
+    padding-bottom: 8px;
+  }
+
+  /* ---- Other pages ---- */
+  .alert {
+    font-size: 14px;
+    line-height: 1.5;
+    border-radius: 12px;
+  }
+  .alert.error {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .alert.error > p {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .project-card-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .project-card-header .project-actions {
+    align-items: center;
+  }
+  .project-card-header .project-actions > .secondary {
+    margin-right: auto;
+  }
+  .project-dates,
+  .project-progress-label,
+  .project-weight,
+  .project-due {
+    font-size: 13px;
+  }
+  .project-deliverable-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    font-size: 15px;
+  }
+  main input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+  }
+  .contact-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .contact-fields .field:first-child {
+    grid-column: 1 / -1;
+  }
+}
+/* The keyboard is open: the bar would cover what is being written. */
+@media (max-width: 520px) and (max-height: 600px) {
+  .app-shell:has(main :is(input, textarea):focus) .sidebar {
+    display: none;
+  }
+}

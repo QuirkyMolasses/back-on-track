@@ -96,6 +96,10 @@ if (!existsSync(keystore)) {
 }
 
 const version = JSON.parse(await readFile('apps/android/version.json', 'utf8'));
+const testCode = process.argv.find((argument) =>
+  argument.startsWith('--code='),
+);
+if (testDir && testCode) version.code = Number(testCode.slice(7));
 const work = await mkdtemp(join(tmpdir(), 'back-on-track-android-'));
 try {
   await cp('apps/android/res', join(work, 'res'), { recursive: true });
@@ -160,6 +164,11 @@ final class Config {
     ...['--v4-signing-enabled', 'false', out],
   ]);
   run(tool('apksigner'), ['verify', '--min-sdk-version', '26', out]);
+  // Installed apps compare it with their own version.
+  await writeFile(
+    join(testDir || 'apps/web/public', 'android.json'),
+    `${JSON.stringify({ code: version.code })}\n`,
+  );
   if (!testDir) {
     const fingerprint = run('keytool', [
       ...['-list', '-v', '-keystore', keystore],

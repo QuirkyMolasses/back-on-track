@@ -16,3 +16,4 @@ supabase/.temp
 
 # Written by scripts/build-android.mjs
 apps/web/public/.well-known/
+apps/web/public/android.json
