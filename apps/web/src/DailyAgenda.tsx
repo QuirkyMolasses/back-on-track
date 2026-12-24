@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { CalendarClock, MessageCircleQuestion } from 'lucide-react';
+import { CalendarClock } from 'lucide-react';
 import {
   dailyAgenda,
   type AgendaItem,
 } from '../../../packages/domain/src/agent-plans';
 import type { Project } from '../../../packages/domain/src/index';
+import { AgendaQuestions } from './AgendaQuestions';
 import { useQuestions } from './assistant-questions';
 import { usePrivateVault } from './PrivateVault';
 import { usePhone } from './usePhone';
@@ -34,7 +35,8 @@ export function DailyAgenda({
   const items = dailyAgenda(projects, today);
   const phone = usePhone();
   const [all, setAll] = useState(false);
-  const questions = useQuestions(usePrivateVault().controller).filter(
+  const controller = usePrivateVault().controller;
+  const questions = useQuestions(controller).filter(
     ({ answer }) => answer === null,
   );
   const summary = agendaSummary(items, questions.length, t);
@@ -115,13 +117,18 @@ export function DailyAgenda({
           </button>
         )}
         <a href="#projects">{t('projects')}</a>
-        {questions.length > 0 && (
-          <a href="#assistant">
-            <MessageCircleQuestion size={15} />{' '}
-            {t('agendaQuestions').replace('{count}', String(questions.length))}
-          </a>
-        )}
       </div>
+      {controller && questions.length > 0 && (
+        <AgendaQuestions
+          controller={controller}
+          questions={questions}
+          projectName={(scope) =>
+            projects.find(({ id }) => scope === `project:${id}`)?.name
+          }
+          locale={locale}
+          t={t}
+        />
+      )}
     </section>
   );
 }

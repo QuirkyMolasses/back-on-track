@@ -133,6 +133,9 @@ export const de = {
   agendaTomorrow: 'morgen',
   agendaDeadline: 'Deadline: {project}',
   agendaQuestions: '{count} offene Rückfragen',
+  agendaQuestionsHint:
+    'Das wollte der Assistent von dir wissen. Er nutzt deine Antworten bei der nächsten Aufgabe.',
+  agendaQuestionDismiss: 'Nicht mehr nötig',
   agendaSummaryOverdue: '{count} überfällig',
   agendaSummarySoon: '{count} bald fällig',
   assistantProjectOffer: 'Vorgeschlagenes Projekt',
@@ -1070,6 +1073,9 @@ const en: Record<MessageKey, string> = {
   agendaTomorrow: 'tomorrow',
   agendaDeadline: 'Deadline: {project}',
   agendaQuestions: '{count} open questions',
+  agendaQuestionsHint:
+    'The assistant wanted to know this. It uses your answers in its next task.',
+  agendaQuestionDismiss: 'No longer needed',
   agendaSummaryOverdue: '{count} overdue',
   agendaSummarySoon: '{count} due soon',
   assistantProjectOffer: 'Suggested project',

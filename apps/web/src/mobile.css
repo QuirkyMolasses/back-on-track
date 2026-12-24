@@ -43,6 +43,46 @@ main :is(table, h1, h2, h3, button) {
   overflow-x: auto;
 }
 
+/* The assistant's open questions in the agenda. */
+.agenda-questions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.agenda-questions ul {
+  display: grid;
+  gap: 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.daily-agenda .agenda-questions li {
+  display: block;
+  padding: 0;
+  border-top: 0;
+}
+.daily-agenda .agenda-questions li strong {
+  font-weight: 600;
+}
+
+.agenda-questions .assistant-question p {
+  display: flex;
+  gap: 8px;
+  margin: 2px 0 8px;
+}
+.agenda-questions .assistant-question svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.agenda-questions form {
+  display: flex;
+  gap: 8px;
+}
+.agenda-questions input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* Signal people in the settings. */
 .contact-reminders > ul {
   display: grid;

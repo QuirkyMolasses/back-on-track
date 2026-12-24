@@ -37,7 +37,11 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
       bodies.push(body);
       if (body.task.startsWith('Answer to'))
         await route.fulfill({
-          json: { answer: 'Then start with the CV.', proposals: [] },
+          json: {
+            answer: 'Then start with the CV.',
+            proposals: [],
+            questions: ['When can you start?'],
+          },
         });
       else
         await route.fulfill({
@@ -143,6 +147,18 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
     await expect(agenda.getByText('Update CV')).toBeVisible();
     await expect(agenda.getByText('Cover letter')).toBeVisible();
 
+    // An open question is read and answered right there.
+    await expect(agenda.getByText('When can you start?')).toHaveCount(0);
+    await agenda.getByRole('button', { name: '1 open questions' }).click();
+    await page.setViewportSize({ width: 360, height: 780 });
+    await agenda.getByLabel('Answer: When can you start?').fill('In March');
+    await page.screenshot({ path: test.info().outputPath('questions.png') });
+    await agenda.getByRole('button', { name: 'Answer', exact: true }).click();
+    await expect(
+      agenda.getByRole('button', { name: /open questions/ }),
+    ).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
     // The daily push only knows the time.
     await page
       .getByRole('button', { name: 'Notifications', exact: true })
@@ -167,7 +183,7 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const saved = page.getByRole('region', { name: 'Your saved data' });
     await saved.getByRole('button', { name: 'Show data' }).click();
-    await saved.getByText(/^assistant_questions · 1 entries/).click();
+    await saved.getByText(/^assistant_questions · 2 entries/).click();
     await expect(saved.locator('pre').first()).toContainText('Acme Robotics');
     await saved.getByText(/^_inbox_crypto/).click();
     await expect(saved.getByText('"privateKey": "(hidden)"')).toBeVisible();
