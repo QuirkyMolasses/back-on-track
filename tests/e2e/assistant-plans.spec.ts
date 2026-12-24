@@ -149,13 +149,15 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
 
     // An open question is read and answered right there.
     await expect(agenda.getByText('When can you start?')).toHaveCount(0);
-    await agenda.getByRole('button', { name: '1 open questions' }).click();
+    await agenda
+      .getByRole('button', { name: '1 open question for you' })
+      .click();
     await page.setViewportSize({ width: 360, height: 780 });
     await agenda.getByLabel('Answer: When can you start?').fill('In March');
     await page.screenshot({ path: test.info().outputPath('questions.png') });
     await agenda.getByRole('button', { name: 'Answer', exact: true }).click();
     await expect(
-      agenda.getByRole('button', { name: /open questions/ }),
+      agenda.getByRole('button', { name: /open question/ }),
     ).toHaveCount(0);
     await page.setViewportSize({ width: 1280, height: 720 });
 

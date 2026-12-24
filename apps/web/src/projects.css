@@ -33,7 +33,7 @@
 .project-dates {
   gap: 6px 20px;
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
 }
 .project-dates > div {
   gap: 6px;
@@ -47,14 +47,14 @@
 .project-progress {
   margin: 20px 0 24px;
   padding: 14px 16px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--bg);
 }
 .project-progress-label {
   align-items: baseline;
   flex-wrap: wrap;
   margin-bottom: 8px;
-  font-size: 12px;
+  font-size: 14px;
 }
 .project-progress-label strong {
   margin-left: 3px;
@@ -66,7 +66,7 @@
 }
 .project-deliverables-heading h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 15px;
 }
 .project-deliverables-empty {
   margin: 12px 0 0;
@@ -100,10 +100,20 @@
 }
 .project-weight {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 .project-deadlineless {
   margin: 0 0 18px;
+}
+@media (min-width: 521px) {
+  /* One row, however many of due date, weight and buttons there are. */
+  .project-deliverables li {
+    display: flex;
+  }
+  .project-deliverable-title {
+    flex: 1;
+    min-width: 0;
+  }
 }
 @media (max-width: 520px) {
   .project-card .project-actions {
@@ -137,7 +147,7 @@
   min-height: 46px;
   padding: 4px 0;
   border-top: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 14px;
 }
 .project-link-name {
   margin-right: auto;

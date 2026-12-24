@@ -1,7 +1,14 @@
 import { test, expect, type CDPSession, type Page } from '@playwright/test';
 test.use({ channel: 'chromium' });
 const origin = 'http://localhost:5173';
+/**
+ * Chrome drops a notification when a page asks for the list at the very moment
+ * it is created. So the list is read only after a pause, and seldom.
+ */
+const PAUSE = 1500;
+const seldom = { intervals: [PAUSE], timeout: 15000 };
 async function notifications(page: Page) {
+  await page.waitForTimeout(PAUSE);
   return page.evaluate(async () => {
     const registration = await navigator.serviceWorker.getRegistration();
     return (await registration!.getNotifications()).map((n) => ({
@@ -52,7 +59,7 @@ test('real service worker displays safe notifications and remembers duplicates a
   expect(await page.evaluate(() => Notification.permission)).toBe('granted');
   await deliver(cdp, registrationId, payload);
   await expect
-    .poll(() => notifications(page))
+    .poll(() => notifications(page), seldom)
     .toEqual([
       {
         title: payload.title,
@@ -77,7 +84,7 @@ test('real service worker displays safe notifications and remembers duplicates a
   };
   await deliver(cdp, registrationId, barrier);
   await expect
-    .poll(async () => (await notifications(page)).map((n) => n.title))
+    .poll(async () => (await notifications(page)).map((n) => n.title), seldom)
     .toEqual(['Next event']);
   await deliver(cdp, registrationId, {
     ...payload,
@@ -96,7 +103,10 @@ test('real service worker displays safe notifications and remembers duplicates a
   };
   await deliver(cdp, registrationId, final);
   await expect
-    .poll(async () => (await notifications(page)).map((n) => n.title).sort())
+    .poll(
+      async () => (await notifications(page)).map((n) => n.title).sort(),
+      seldom,
+    )
     .toEqual(['Final event', 'Next event']);
   expect(errors).toEqual([]);
 });

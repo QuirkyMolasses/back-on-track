@@ -186,13 +186,19 @@ function WorkspaceApp({
     });
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () =>
-      (document.documentElement.dataset.theme =
+    const apply = () => {
+      const theme =
         workspace.preferences.theme === 'system'
           ? media.matches
             ? 'dark'
             : 'light'
-          : workspace.preferences.theme);
+          : workspace.preferences.theme;
+      document.documentElement.dataset.theme = theme;
+      // The browser's bar has the colour of the page (--bg).
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute('content', theme === 'dark' ? '#1b1815' : '#faf6ef');
+    };
     apply();
     media.addEventListener('change', apply);
     document.documentElement.lang = workspace.preferences.locale;

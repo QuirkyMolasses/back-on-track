@@ -6,7 +6,7 @@ import {
   type Project,
   type Routine,
 } from '../../../packages/domain/src/index';
-import { runRoutine } from './daily-routines';
+import { routineMessages, runRoutine } from './daily-routines';
 import { usePrivateVault } from './PrivateVault';
 import { errorText, Field, Modal, type T } from './ui';
 
@@ -47,12 +47,7 @@ export function ProjectRoutines({
         assistant: vault.assistantKey
           ? { account: controller.account, key: vault.assistantKey }
           : null,
-        messages: {
-          noExtension: t('routineNoExtension'),
-          noPermission: t('routineNoPermission'),
-          failed: t('routineFailed'),
-          fileSkipped: t('routineFileSkipped'),
-        },
+        messages: routineMessages(t),
         signal: new AbortController().signal,
       });
       setStatus(

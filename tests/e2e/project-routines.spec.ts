@@ -451,3 +451,163 @@ test('a found job is offered on the overview, filled in after a yes and sent by 
     await backend.close();
   }
 });
+
+test('a daily task asks on the overview and goes on once everything is answered', async ({
+  context,
+  page,
+}) => {
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    workspace.projects = [
+      {
+        id: crypto.randomUUID(),
+        name: 'Find a job',
+        dates: { startDate: '2026-01-01', deadline: null },
+        deliverables: [],
+        routines: [
+          {
+            id: crypto.randomUUID(),
+            title: 'Check job boards',
+            urls: ['https://jobs.example.org/list'],
+            note: '',
+            active: true,
+          },
+        ],
+      },
+    ];
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    await backend.db.query(
+      'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
+      [
+        fixtureAccount,
+        'Routine fixture',
+        'b'.repeat(32),
+        'routine-token-hash',
+        '2099-01-01T00:00:00Z',
+      ],
+    );
+    await page.addInitScript(() => {
+      Object.assign(window, {
+        chrome: {
+          runtime: {
+            sendMessage: async (
+              _id: string,
+              request: { kind?: string; nonce: string; urls?: string[] },
+            ) =>
+              request.kind === 'back-on-track/read-links'
+                ? {
+                    version: 1,
+                    nonce: request.nonce,
+                    ok: true,
+                    pages: (request.urls ?? []).map((url) => ({
+                      url,
+                      title: 'Job board',
+                      text: 'Backend intern at Initech',
+                    })),
+                  }
+                : null,
+          },
+        },
+      });
+    });
+    const asked = ['Which city?', 'Remote too?', 'From when?', 'Full time?'];
+    const requests: {
+      task: string;
+      context: { questions?: { question: string; answer: string | null }[] };
+    }[] = [];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { available: true } });
+        return;
+      }
+      requests.push(route.request().postDataJSON());
+      // The first try to go on fails; the user can repeat it.
+      if (requests.length === 2)
+        await route.fulfill({ status: 400, json: { error: 'Busy' } });
+      else
+        await route.fulfill({
+          json: {
+            answer:
+              requests.length === 1
+                ? 'One job, but I am not sure.'
+                : 'Initech in Karlsruhe fits.',
+            proposals: [],
+            questions: asked,
+          },
+        });
+    });
+    await page.goto('/#settings');
+    await page
+      .getByRole('button', {
+        name: 'Set up encrypted cloud storage',
+        exact: true,
+      })
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog
+      .getByLabel('Encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByLabel('Confirm encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByRole('button', { name: 'Encrypt existing content', exact: true })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Lock encrypted content', exact: true }),
+    ).toBeVisible({ timeout: 20000 });
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+
+    const agenda = page.getByRole('region', { name: 'Today’s check-in' });
+    await agenda
+      .getByRole('button', { name: '4 open questions for you' })
+      .click({ timeout: 20000 });
+    await expect(
+      agenda.getByText(/^Check job boards · Find a job/),
+    ).toHaveCount(4);
+    await page.screenshot({
+      path: test.info().outputPath('task-questions.png'),
+    });
+    for (const [question, answer] of [
+      ['Which city?', 'Karlsruhe'],
+      ['Remote too?', 'Yes'],
+      ['From when?', 'March'],
+    ] as const) {
+      const row = agenda.getByRole('listitem').filter({ hasText: question });
+      await row.getByRole('textbox').fill(answer);
+      await row.getByRole('button', { name: 'Answer', exact: true }).click();
+      await expect(row).toHaveCount(0);
+    }
+    // It waits for the last one.
+    expect(requests).toHaveLength(1);
+    await agenda.getByRole('button', { name: 'Skip: Full time?' }).click();
+    await expect(agenda.getByRole('status')).toContainText('could not go on');
+    await agenda.getByRole('button', { name: 'Try again' }).click();
+    await expect(agenda.getByRole('status')).toContainText('is done');
+    const last = requests.at(-1)!;
+    expect(last.task).toContain('the user has now answered them');
+    expect(last.context.questions).toHaveLength(4);
+    expect(last.context.questions).toContainEqual({
+      question: 'Which city?',
+      answer: 'Karlsruhe',
+    });
+    expect(
+      last.context.questions!.find(({ question }) => question === 'Full time?')!
+        .answer,
+    ).toContain('do not ask again');
+    const results = page.getByRole('region', { name: 'Daily tasks' });
+    await expect(results.getByText('Initech in Karlsruhe fits.')).toBeVisible();
+    await expect(results.getByText('One job, but I am not sure.')).toHaveCount(
+      0,
+    );
+    // The same questions again are not shown again.
+    await expect(
+      agenda.getByRole('button', { name: /open question/ }),
+    ).toHaveCount(0);
+  } finally {
+    await backend.close();
+  }
+});

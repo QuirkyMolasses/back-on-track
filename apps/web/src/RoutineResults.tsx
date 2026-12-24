@@ -7,6 +7,7 @@ import {
 } from '../../../packages/domain/src/project-routines';
 import {
   markRoutineRunsRead,
+  routineMessages,
   useDailyRoutines,
   useRoutineRuns,
 } from './daily-routines';
@@ -36,12 +37,7 @@ export function DailyRoutineRunner({
       controller && vault.assistantKey
         ? { account: controller.account, key: vault.assistantKey }
         : null,
-    messages: {
-      noExtension: t('routineNoExtension'),
-      noPermission: t('routineNoPermission'),
-      failed: t('routineFailed'),
-      fileSkipped: t('routineFileSkipped'),
-    },
+    messages: routineMessages(t),
     notify: (count) => t('routineNotify').replace('{count}', String(count)),
   });
   return null;

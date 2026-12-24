@@ -187,7 +187,10 @@ test('encrypts existing history and all new edits, stays unlocked on reload, loc
     await expect(minutes).toHaveValue('37.5');
     // Locking forgets the kept key; the password is required again.
     await page.goto('/#settings');
+    // Locking loads the page again by itself; going on before that would abort.
+    const locked = page.waitForEvent('load');
     await page.getByRole('button', { name: 'Lock encrypted content' }).click();
+    await locked;
     await expect(
       page.getByRole('heading', {
         name: 'Unlock encrypted content',

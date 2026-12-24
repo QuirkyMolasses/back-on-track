@@ -99,8 +99,15 @@ export function newPageText(previous: string | undefined, current: string) {
   };
 }
 
-/** The assistant's task for summarizing one daily check. */
-export function routineSummaryTask(project: Project, routine: Routine) {
+/**
+ * The assistant's task for summarizing one daily check. `continued`: the user
+ * just answered the questions the same check asked.
+ */
+export function routineSummaryTask(
+  project: Project,
+  routine: Routine,
+  continued = false,
+) {
   return [
     `Daily check "${routine.title}" for the project "${project.name}".`,
     routine.note
@@ -109,7 +116,29 @@ export function routineSummaryTask(project: Project, routine: Routine) {
     "reference.links holds, for each page, only the lines that are new since the last check (the whole start of the page on the first check). Reply with a short summary in the user's language: the relevant new items as a list with their links where available, or one sentence saying that nothing relevant is new. Ignore navigation, ads and unrelated text.",
     'A line may end with its link in angle brackets. If new items are something the user wants to apply to (jobs, internships, scholarships, flats…) and fit what the user is looking for, return the best of them (at most 5) as "applications": [{"title": "...", "organization": "...", "url": "the item\'s own link, copied exactly", "reason": "one sentence on why it fits"}]; the app asks the user about each. Never build a link yourself: without its own link, an item only goes into the summary. Do not repeat items from applications in the summary.',
     'If nothing in the new lines is relevant to the user, or everything relevant is already in applications, also return "nothingNew": true.',
+    'reference.questions holds what you asked the user about this project before. Follow the answers. If something only the user can know would clearly improve this or later checks, or decides whether an item fits, ask it as "questions": ["..."]; ask as many as you really need, each short and understandable on its own. Never ask again what reference.questions already contains, answered or not, and do not ask about things you can decide yourself.',
+    ...(continued
+      ? [
+          'You already did this check today and asked questions; the user has now answered them. Do the check again with the answers and give the improved result.',
+        ]
+      : []),
   ].join('\n');
+}
+
+/** Questions that were not asked before, whatever their case and spacing. */
+export function newQuestions(asked: string[], earlier: string[]) {
+  const plain = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+  const seen = new Set(earlier.map(plain));
+  return asked.filter((question) => {
+    const key = plain(question);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** New lines with the link each one belongs to, for the assistant. */

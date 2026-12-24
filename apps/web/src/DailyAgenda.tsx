@@ -35,8 +35,7 @@ export function DailyAgenda({
   const items = dailyAgenda(projects, today);
   const phone = usePhone();
   const [all, setAll] = useState(false);
-  const controller = usePrivateVault().controller;
-  const questions = useQuestions(controller).filter(
+  const questions = useQuestions(usePrivateVault().controller).filter(
     ({ answer }) => answer === null,
   );
   const summary = agendaSummary(items, questions.length, t);
@@ -59,7 +58,13 @@ export function DailyAgenda({
       .catch(() => {});
   }, [summary, today, t]);
 
-  if (!items.length && !questions.length) return null;
+  const asking = (
+    <AgendaQuestions projects={projects} today={today} locale={locale} t={t} />
+  );
+  // Stays in place while a task works with the last answer.
+  const [asked, setAsked] = useState(false);
+  if (questions.length && !asked) setAsked(true);
+  if (!items.length && !questions.length && !asked) return null;
   const shown = phone && !all ? items.slice(0, FIRST) : items;
   const when = (item: AgendaItem) =>
     item.days < 0
@@ -103,32 +108,19 @@ export function DailyAgenda({
           ))}
         </ul>
       )}
-      <div className="daily-agenda-links">
-        {shown.length < items.length && (
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => setAll(true)}
-          >
-            {t('agendaMore').replace(
-              '{count}',
-              String(items.length - shown.length),
-            )}
-          </button>
-        )}
-        <a href="#projects">{t('projects')}</a>
-      </div>
-      {controller && questions.length > 0 && (
-        <AgendaQuestions
-          controller={controller}
-          questions={questions}
-          projectName={(scope) =>
-            projects.find(({ id }) => scope === `project:${id}`)?.name
-          }
-          locale={locale}
-          t={t}
-        />
+      {shown.length < items.length && (
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => setAll(true)}
+        >
+          {t('agendaMore').replace(
+            '{count}',
+            String(items.length - shown.length),
+          )}
+        </button>
       )}
+      {asking}
     </section>
   );
 }
@@ -145,7 +137,10 @@ export function agendaSummary(
     overdue && t('agendaSummaryOverdue').replace('{count}', String(overdue)),
     soon && t('agendaSummarySoon').replace('{count}', String(soon)),
     openQuestions &&
-      t('agendaQuestions').replace('{count}', String(openQuestions)),
+      t(openQuestions === 1 ? 'agendaQuestion' : 'agendaQuestions').replace(
+        '{count}',
+        String(openQuestions),
+      ),
   ]
     .filter(Boolean)
     .join(' · ');

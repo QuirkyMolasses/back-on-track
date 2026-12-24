@@ -3,6 +3,7 @@ import {
   linesWithLinks,
   newPageText,
   quietRun,
+  newQuestions,
   routinesDue,
 } from '../packages/domain/src/project-routines';
 import {
@@ -168,5 +169,20 @@ describe('applications found by a daily check', () => {
     expect(quietRun({ pages: [{ ...page, error: 'No answer' }] })).toBe(false);
     // Reminders have no pages and always show.
     expect(quietRun({ pages: [] })).toBe(false);
+  });
+
+  it('keeps every new question, but asks nothing twice', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `Question ${i}?`);
+    const { questions } = agentResultSchema.parse({
+      answer: 'A few questions',
+      questions: [...many, '', 7],
+    });
+    expect(questions).toEqual(many);
+    expect(
+      newQuestions(
+        ['Which city?', 'which  CITY', 'Remote too?', '?!'],
+        ['Remote, too?'],
+      ),
+    ).toEqual(['Which city?']);
   });
 });

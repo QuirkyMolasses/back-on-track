@@ -43,15 +43,55 @@ main :is(table, h1, h2, h3, button) {
   overflow-x: auto;
 }
 
+/* The colour of a habit is a small dot before its name. */
+.habit-card h2 button::before {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  background: var(--habit-color);
+  border-radius: 50%;
+  content: '';
+}
+
+.habit-card .habit-expand {
+  justify-content: flex-start;
+  gap: 0;
+}
+.habit-card .habit-expand svg {
+  margin-left: auto;
+}
+
+.habit-today:not(.is-done) {
+  background: var(--button);
+  border-color: transparent;
+}
+.overview-habit-list > li:last-child .overview-habit-row {
+  border-bottom: 0;
+}
+
 /* The assistant's open questions in the agenda. */
-.agenda-questions > button {
-  display: inline-flex;
+.agenda-questions-toggle {
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 9px;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  background: var(--soft);
+  border-radius: 14px;
+}
+.agenda-work {
+  margin: 12px 0 0;
 }
 .agenda-questions ul {
   display: grid;
-  gap: 14px;
+  gap: 18px;
   margin: 10px 0 0;
   padding: 0;
   list-style: none;
@@ -66,6 +106,7 @@ main :is(table, h1, h2, h3, button) {
 }
 
 .agenda-questions .assistant-question p {
+  color: var(--text);
   display: flex;
   gap: 8px;
   margin: 2px 0 8px;
@@ -158,7 +199,7 @@ main :is(table, h1, h2, h3, button) {
 
 @media (max-width: 520px) {
   h1 {
-    letter-spacing: -1px;
+    letter-spacing: -0.4px;
   }
   p,
   .panel p {
@@ -179,7 +220,7 @@ main :is(table, h1, h2, h3, button) {
   .panel {
     margin-bottom: 14px;
     padding: 18px 16px;
-    border-radius: 16px;
+    border-radius: 20px;
   }
 
   /* ---- Sizes a thumb can read and hit ---- */
@@ -434,9 +475,6 @@ main :is(table, h1, h2, h3, button) {
   .overview .routine-run-head strong {
     line-height: 1.35;
   }
-  .overview .daily-agenda-links {
-    margin-top: 2px;
-  }
   .overview .overview-habits .section-heading {
     gap: 8px;
   }
@@ -494,7 +532,7 @@ main :is(table, h1, h2, h3, button) {
   .overview-tile {
     gap: 6px;
     padding: 8px 16px 16px;
-    border-radius: 16px;
+    border-radius: 20px;
   }
   .overview-tile-head {
     min-height: 44px;
@@ -550,8 +588,7 @@ main :is(table, h1, h2, h3, button) {
   .overview-habits {
     margin-bottom: 14px;
     background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 16px;
+    border-radius: 20px;
   }
   .overview-habits .section-heading {
     align-items: center;
@@ -607,10 +644,6 @@ main :is(table, h1, h2, h3, button) {
   }
   .daily-agenda li:first-child {
     border-top: 0;
-  }
-  .daily-agenda-links a {
-    min-height: 44px;
-    font-size: 14px;
   }
 
   .daily-agenda-dot {

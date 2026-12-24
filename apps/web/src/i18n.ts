@@ -132,10 +132,17 @@ export const de = {
   agendaToday: 'heute',
   agendaTomorrow: 'morgen',
   agendaDeadline: 'Deadline: {project}',
-  agendaQuestions: '{count} offene Rückfragen',
-  agendaQuestionsHint:
-    'Das wollte der Assistent von dir wissen. Er nutzt deine Antworten bei der nächsten Aufgabe.',
-  agendaQuestionDismiss: 'Nicht mehr nötig',
+  agendaQuestion: '1 offene Frage an dich',
+  agendaQuestions: '{count} offene Fragen an dich',
+  agendaQuestionChat: 'Aus einem Chat',
+  agendaQuestionDismiss: 'Überspringen',
+  agendaQuestionSkipped:
+    'Übersprungen. Bitte selbst entscheiden und nicht noch einmal fragen.',
+  agendaContinuing: '„{title}“ macht mit deinen Antworten weiter …',
+  agendaContinued: '„{title}“ ist fertig. Das Ergebnis steht unten.',
+  agendaContinueFailed:
+    '„{title}“ konnte gerade nicht weitermachen. Deine Antworten sind gespeichert.',
+  agendaContinueAgain: 'Noch einmal versuchen',
   agendaSummaryOverdue: '{count} überfällig',
   agendaSummarySoon: '{count} bald fällig',
   assistantProjectOffer: 'Vorgeschlagenes Projekt',
@@ -1072,10 +1079,17 @@ const en: Record<MessageKey, string> = {
   agendaToday: 'today',
   agendaTomorrow: 'tomorrow',
   agendaDeadline: 'Deadline: {project}',
-  agendaQuestions: '{count} open questions',
-  agendaQuestionsHint:
-    'The assistant wanted to know this. It uses your answers in its next task.',
-  agendaQuestionDismiss: 'No longer needed',
+  agendaQuestion: '1 open question for you',
+  agendaQuestions: '{count} open questions for you',
+  agendaQuestionChat: 'From a chat',
+  agendaQuestionDismiss: 'Skip',
+  agendaQuestionSkipped:
+    'Skipped. Please decide yourself and do not ask again.',
+  agendaContinuing: '“{title}” goes on with your answers…',
+  agendaContinued: '“{title}” is done. The result is below.',
+  agendaContinueFailed:
+    '“{title}” could not go on just now. Your answers are saved.',
+  agendaContinueAgain: 'Try again',
   agendaSummaryOverdue: '{count} overdue',
   agendaSummarySoon: '{count} due soon',
   assistantProjectOffer: 'Suggested project',

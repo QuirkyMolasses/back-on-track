@@ -282,10 +282,16 @@ test('real alarms monitor files without a popup, survive worker restart, and arc
       (await context.waitForEvent('serviceworker'));
     expect(new URL(worker.url()).hostname).toBe(extensionId);
     const beforeProbe = probes;
-    await worker.evaluate(() =>
-      chrome.alarms.create('ilias-sync', { when: Date.now() + 200 }),
-    );
-    await expect.poll(() => probes).toBeGreaterThan(beforeProbe);
+    // An alarm during the check at the browser's start is ignored, rightly;
+    // so it rings again until one is heard.
+    await expect(async () => {
+      await worker.evaluate(() =>
+        chrome.alarms.create('ilias-sync', { when: Date.now() + 200 }),
+      );
+      await expect
+        .poll(() => probes, { timeout: 3000 })
+        .toBeGreaterThan(beforeProbe);
+    }).toPass({ timeout: 30000 });
     expect(syncs).toBe(1);
     expect(ilias.courseRequests()).toBe(2);
     const popup = await context.newPage();

@@ -15,7 +15,7 @@
   margin-bottom: 8px;
 }
 .fitness-save-state {
-  font-size: 12px;
+  font-size: 14px;
   text-align: right;
   max-width: 190px;
 }
@@ -41,7 +41,7 @@
 }
 .fitness-hero-label {
   margin: 12px 0 27px;
-  font-size: 14px;
+  font-size: 15px;
 }
 .fitness-dashboard .positive {
   color: var(--accent);
@@ -58,14 +58,14 @@
   height: 8px;
   max-width: 420px;
   margin: auto;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .fitness-scale-fill {
   position: absolute;
   top: 0;
   height: 100%;
   background: var(--accent);
-  border-radius: 8px;
+  border-radius: 12px;
   transition:
     width 0.2s,
     left 0.2s;
@@ -86,7 +86,7 @@
   justify-content: space-between;
   max-width: 420px;
   margin: 9px auto 0;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -94,7 +94,7 @@
   position: absolute;
   top: 24px;
   left: 50%;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--accent);
   pointer-events: none;
   animation: fitness-rise 1.4s ease-out both;
@@ -134,7 +134,7 @@
   text-align: right;
 }
 .fitness-small-days small {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 400;
   color: var(--muted);
 }
@@ -142,7 +142,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
 }
 .fitness-number-field {
@@ -159,7 +159,7 @@
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  border-radius: 7px;
+  border-radius: 12px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -168,14 +168,14 @@
   outline-offset: 2px;
 }
 .fitness-input-error {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--red);
   max-width: 230px;
   text-align: left;
   margin-top: 6px;
 }
 .fitness-aerobic-hint {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.7;
   margin: 12px 0 26px;
 }
@@ -198,11 +198,11 @@
   gap: 5px;
 }
 .fitness-muscle-name strong {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 550;
 }
 .fitness-muscle-name small {
-  font-size: 12px;
+  font-size: 14px;
 }
 .fitness-checks {
   display: flex;
@@ -214,7 +214,7 @@
   width: 36px;
   height: 36px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--surface);
   color: var(--muted);
   display: grid;
@@ -251,7 +251,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
   cursor: pointer;
@@ -285,10 +285,10 @@
   min-width: 210px;
   padding: 12px 15px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 12px;
   box-shadow: var(--shadow);
   background: var(--surface);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text);
 }
 .fitness-frequency time {
@@ -315,16 +315,16 @@
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 12px;
   padding: 5px;
-  font-size: 12px;
+  font-size: 14px;
 }
 .fitness-chart-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 18px;
   margin: 15px 0;
-  font-size: 11px;
+  font-size: 13px;
 }
 .fitness-legend-credit {
   color: var(--fitness-blue);
@@ -343,7 +343,7 @@
   min-width: 620px;
 }
 .fitness-chart-scroll text {
-  font-size: 11px;
+  font-size: 13px;
   fill: var(--muted);
 }
 .fitness-grid {
@@ -374,7 +374,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px 20px;
-  font-size: 12px;
+  font-size: 14px;
   padding: 10px 0;
   line-height: 1.8;
   font-variant-numeric: tabular-nums;
@@ -389,12 +389,12 @@
 }
 .fitness-history .subtle,
 .fitness-settings > .subtle {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.7;
 }
 .fitness-history-range {
   display: block;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
   margin-top: 14px;
 }
@@ -406,7 +406,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 13px;
+  font-size: 14px;
   margin: 18px 0 20px;
   gap: 16px;
 }
@@ -421,10 +421,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .fitness-setting-row small {
-  font-size: 12px;
+  font-size: 14px;
   text-align: right;
 }
 .fitness-target-totals {
@@ -433,7 +433,7 @@
   flex-wrap: wrap;
   gap: 26px;
   margin: 26px 0;
-  font-size: 12px;
+  font-size: 14px;
 }
 .fitness-target-totals div {
   display: flex;
@@ -452,10 +452,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .fitness-method {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
   line-height: 1.8;
   margin-top: 18px;
@@ -469,7 +469,7 @@
   justify-content: space-between;
   gap: 12px;
   margin-top: 18px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .fitness-target-timing select,
 .fitness-correction input {
@@ -477,7 +477,7 @@
   min-height: 40px;
   padding: 7px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 12px;
   background: var(--surface);
   color: var(--text);
 }
@@ -485,7 +485,7 @@
   margin-top: 10px;
 }
 .fitness-correction {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
   line-height: 1.8;
   margin: 18px 0;
@@ -516,13 +516,13 @@
 .fitness-error {
   padding: 14px 0;
   color: var(--red);
-  font-size: 13px;
+  font-size: 14px;
 }
 .fitness-error button {
   margin-right: 10px;
 }
 .fitness-neutral-confirmation {
-  font-size: 12px;
+  font-size: 14px;
 }
 .sr-only {
   position: absolute;
@@ -616,18 +616,18 @@
     font-size: 15px;
   }
   .fitness-small-days small {
-    font-size: 10px;
+    font-size: 12px;
   }
   .fitness-setting-row {
     grid-template-columns: 1fr 76px 90px;
     gap: 7px;
   }
   .fitness-setting-row label {
-    font-size: 12px;
+    font-size: 14px;
     gap: 6px;
   }
   .fitness-setting-row small {
-    font-size: 10px;
+    font-size: 12px;
   }
   .fitness-number-field input {
     width: 82px;
@@ -641,7 +641,7 @@
     gap: 3px;
   }
   .fitness-chart-heading h2 {
-    font-size: 14px;
+    font-size: 15px;
   }
   .fitness-chart-nav {
     gap: 1px;
