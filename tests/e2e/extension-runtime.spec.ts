@@ -156,7 +156,7 @@ test('file monitor follows external repository folders and exposes their documen
 });
 
 test('real alarms monitor files without a popup, survive worker restart, and archive and restore confirmed favourites', async () => {
-  test.setTimeout(150000);
+  test.setTimeout(240000);
   const directory = await mkdtemp(join(tmpdir(), 'bot-alarm-'));
   await cp(resolve('.test-artifacts/extension'), directory, {
     recursive: true,

@@ -27,7 +27,10 @@ await build({
   bundle: true,
   format: 'iife',
   target: 'chrome120',
-  define: { __APP_ORIGIN__: JSON.stringify(origin) },
+  define: {
+    __APP_ORIGIN__: JSON.stringify(origin),
+    __AUTOMATIC_CHECKS__: String(process.env.BOT_AUTOMATIC_CHECKS === 'on'),
+  },
   minify: true,
 });
 await copyFile('apps/web/public/icons/icon-192.png', `${dir}/icon-192.png`);

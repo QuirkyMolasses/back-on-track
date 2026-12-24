@@ -33,6 +33,10 @@ test('attributes Pomodoro study time on completed-count increases and compares m
   await page
     .getByRole('button', { name: 'Starten / Fortsetzen', exact: true })
     .click();
+  // Starting takes a moment; time that passes before it does not count.
+  await expect(
+    page.locator('main').getByRole('button', { name: 'Anhalten', exact: true }),
+  ).toBeVisible();
   await page.clock.fastForward(7 * 60_000);
   await page
     .locator('main')
@@ -57,6 +61,10 @@ test('attributes Pomodoro study time on completed-count increases and compares m
   await page
     .getByRole('button', { name: 'Starten / Fortsetzen', exact: true })
     .click();
+  // Starting takes a moment; time that passes before it does not count.
+  await expect(
+    page.locator('main').getByRole('button', { name: 'Anhalten', exact: true }),
+  ).toBeVisible();
   await page.clock.fastForward(5 * 60_000);
   await page
     .locator('main')
