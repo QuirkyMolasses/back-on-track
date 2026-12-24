@@ -6,6 +6,7 @@ export default async function buildArtifacts() {
     env: {
       ...process.env,
       BOT_APP_ORIGIN: 'http://localhost:5173',
+      BOT_AUTOMATIC_CHECKS: 'on',
       BOT_EXTENSION_OUT_DIR: resolve('.test-artifacts/extension'),
     },
     stdio: 'pipe',

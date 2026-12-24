@@ -17,6 +17,8 @@ import { extensionPairRequestSchema } from '../../../packages/domain/src/extensi
 import { webSearchRequestSchema } from '../../../packages/domain/src/web-search';
 import { readLinksRequestSchema } from '../../../packages/domain/src/web-links';
 import { answerReadLinks } from './web-links';
+import { applicationRequestSchema } from '../../../packages/domain/src/applications';
+import { answerApplication } from './application-form';
 import {
   importSchema,
   syncRequestSchema,
@@ -174,6 +176,11 @@ chrome.runtime.onMessageExternal.addListener(
     const links = readLinksRequestSchema.safeParse(message);
     if (links.success) {
       void answerReadLinks(links.data).then(respond);
+      return true;
+    }
+    const application = applicationRequestSchema.safeParse(message);
+    if (application.success) {
+      void answerApplication(application.data).then(respond);
       return true;
     }
     const lock = privateExtensionLockSchema.safeParse(message);

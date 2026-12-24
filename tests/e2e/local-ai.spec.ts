@@ -51,6 +51,7 @@ test('local AI defaults to no model and probes the real offscreen WebGPU context
     await expect(popup.locator('#local-ai-cache-status')).toHaveText(
       'Noch kein Modell vollständig heruntergeladen.',
     );
+    await popup.locator('#settings > summary').click();
     await popup.locator('#local-ai-enabled').check();
     await popup.locator('#local-ai-save').click();
     await expect(popup.locator('#local-ai-status')).toContainText(
@@ -397,6 +398,7 @@ test('local AI selects sources before traversal, then parser counts without answ
       .locator('#local-ai-model option')
       .nth(1)
       .getAttribute('value');
+    await popup.locator('#settings > summary').click();
     await popup.locator('#local-ai-model').selectOption(model!);
     await popup.locator('#local-ai-enabled').check();
     await popup.locator('#local-ai-save').click();

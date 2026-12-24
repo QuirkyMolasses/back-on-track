@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import { test, expect } from '@playwright/test';
 import {
   addDays,
@@ -44,10 +45,7 @@ test('exam timeline sorts dates, labels gaps, edits saved dates and supports hor
     await page.clock.setFixedTime(now);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    await page
-      .getByRole('navigation', { name: 'Hauptnavigation' })
-      .getByRole('button', { name: 'Prüfungen', exact: true })
-      .click();
+    await openPage(page, 'Prüfungen');
     await expect(page).toHaveURL(/#exams$/);
     await expect(
       page.getByRole('heading', { level: 1, name: 'Prüfungen' }),
@@ -211,10 +209,7 @@ test('empty exam schedule works in English and adds a first dated exam without i
   await dialog
     .getByRole('button', { name: 'Create course', exact: true })
     .click();
-  await page
-    .getByRole('navigation', { name: 'Hauptnavigation' })
-    .getByRole('button', { name: 'Exams', exact: true })
-    .click();
+  await openPage(page, 'Exams');
   await expect(page.locator('.exam-event strong')).toHaveText(['First exam']);
   await expect(page.locator('.exam-interval')).toHaveCount(0);
   expect(

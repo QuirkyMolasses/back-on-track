@@ -91,7 +91,7 @@ test('a project checks websites daily and leaves the news and reminders on the o
           answer:
             summaries.length === 1
               ? '- Backend intern at Initech'
-              : '- **Data engineer at Acme** (new)',
+              : `- **Data engineer at Acme** (new) https://jobs.example.org/${'x'.repeat(200)}`,
           proposals: [],
         },
       });
@@ -170,10 +170,443 @@ test('a project checks websites daily and leaves the news and reminders on the o
     ).toBeVisible();
     await results.getByText('Show new content').click();
     await expect(results.locator('pre')).toHaveText('Data engineer at Acme');
+    // On a phone it is folded, and a long address does not widen the page.
+    await page.setViewportSize({ width: 360, height: 780 });
+    const answer = results.locator('.markdown');
+    await expect(answer).toBeHidden();
+    await results.locator('.fold > summary').click();
+    await expect(answer).toBeVisible();
+    expect(
+      await page.evaluate(() =>
+        [...document.querySelectorAll('.overview *')]
+          .filter((part) => part.getBoundingClientRect().right > innerWidth + 1)
+          .map((part) => part.outerHTML.slice(0, 80)),
+      ),
+    ).toEqual([]);
     await page.screenshot({
       path: test.info().outputPath('routines.png'),
       fullPage: true,
     });
+  } finally {
+    await backend.close();
+  }
+});
+
+test('a found job is offered on the overview, filled in after a yes and sent by the user', async ({
+  context,
+  page,
+}) => {
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    workspace.projects = [
+      {
+        id: crypto.randomUUID(),
+        name: 'Find a job',
+        dates: { startDate: '2026-01-01', deadline: null },
+        deliverables: [],
+        routines: [
+          {
+            id: crypto.randomUUID(),
+            title: 'Check job boards',
+            urls: ['https://jobs.example.org/list'],
+            note: 'student software jobs',
+            active: true,
+          },
+        ],
+      },
+    ];
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    await backend.db.query(
+      'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
+      [
+        fixtureAccount,
+        'Routine fixture',
+        'b'.repeat(32),
+        'routine-token-hash',
+        '2099-01-01T00:00:00Z',
+      ],
+    );
+    // A stand-in for the extension's page reader; the test changes the page.
+    await page.addInitScript(() => {
+      Object.assign(window, {
+        jobBoard: 'Jobs\nBackend intern at Initech\nAbout us',
+        fills: [],
+        chrome: {
+          runtime: {
+            sendMessage: async (
+              _id: string,
+              request: {
+                kind?: string;
+                nonce: string;
+                urls?: string[];
+                url?: string;
+              },
+            ) => {
+              const reply = { version: 1, nonce: request.nonce, ok: true };
+              if (request.kind === 'back-on-track/application-read')
+                return {
+                  ...reply,
+                  read: {
+                    tabId: 7,
+                    frameId: 0,
+                    found: true,
+                    form: {
+                      url: request.url,
+                      title: 'Apply',
+                      text: 'Backend intern',
+                      fields: [
+                        {
+                          id: 0,
+                          label: 'Name',
+                          type: 'text',
+                          required: true,
+                        },
+                        {
+                          id: 1,
+                          label: 'Salary',
+                          type: 'text',
+                          required: false,
+                        },
+                      ],
+                    },
+                    manual: ['CV'],
+                  },
+                };
+              if (request.kind === 'back-on-track/application-fill') {
+                (window as unknown as { fills: unknown[] }).fills.push(request);
+                return { ...reply, filled: [0] };
+              }
+              if (request.kind !== 'back-on-track/read-links') return null;
+              return {
+                version: 1,
+                nonce: request.nonce,
+                ok: true,
+                pages: (request.urls ?? []).map((url) => ({
+                  url,
+                  title: 'Job board',
+                  text: (window as unknown as { jobBoard: string }).jobBoard,
+                  links: [
+                    {
+                      text: 'Backend intern at Initech',
+                      url: 'https://jobs.example.org/job/1',
+                    },
+                  ],
+                })),
+              };
+            },
+          },
+        },
+      });
+    });
+    const asked: {
+      task: string;
+      context: {
+        links?: { text: string }[];
+        form?: { fields: unknown[] };
+        project: { documents: string };
+      };
+    }[] = [];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { available: true } });
+        return;
+      }
+      const body = route.request().postDataJSON() as (typeof asked)[number];
+      asked.push(body);
+      await route.fulfill({
+        json: body.context.form
+          ? {
+              answer: 'Please add your salary.',
+              proposals: [],
+              fields: [
+                { id: 0, value: 'Kim Example' },
+                { id: 42, value: 'no such field' },
+              ],
+            }
+          : asked.length === 1
+            ? {
+                answer: 'Nothing else is new.',
+                proposals: [],
+                nothingNew: true,
+                applications: [
+                  {
+                    title: 'Backend intern',
+                    organization: 'Initech',
+                    url: 'https://jobs.example.org/job/1',
+                    reason: 'A student software job.',
+                  },
+                  {
+                    title: 'Invented job',
+                    url: 'https://jobs.example.org/job/2',
+                  },
+                ],
+              }
+            : { answer: 'Nothing relevant.', proposals: [], nothingNew: true },
+      });
+    });
+
+    await page.goto('/#settings');
+    await page
+      .getByRole('button', {
+        name: 'Set up encrypted cloud storage',
+        exact: true,
+      })
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog
+      .getByLabel('Encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByLabel('Confirm encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByRole('button', { name: 'Encrypt existing content', exact: true })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Lock encrypted content', exact: true }),
+    ).toBeVisible({ timeout: 20000 });
+
+    // The project knows the user from an attached CV.
+    await page.getByRole('button', { name: 'Assistant', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Assistant settings', exact: true })
+      .click();
+    await page
+      .getByRole('combobox', { name: 'Active project' })
+      .selectOption({ label: 'Find a job' });
+    await page.keyboard.press('Escape');
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({
+        name: 'cv.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('My name is Kim Example.'),
+      });
+    await expect(page.getByText('cv.txt').first()).toBeVisible();
+
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    const offers = page.getByRole('region', { name: 'Applications found' });
+    const job = offers.getByRole('listitem', { name: 'Backend intern' });
+    await expect(
+      job.getByText('Should I fill in the application for you?'),
+    ).toBeVisible({ timeout: 20000 });
+    await expect(offers.getByText('Invented job')).toHaveCount(0);
+    expect(asked[0]!.context.links![0]!.text).toContain(
+      'Backend intern at Initech <https://jobs.example.org/job/1>',
+    );
+    // Nothing else was relevant, so there is no result to read.
+    await expect(page.getByRole('region', { name: 'Daily tasks' })).toHaveCount(
+      0,
+    );
+    const fills = () =>
+      page.evaluate(
+        () =>
+          (window as unknown as { fills: { tabId: number; values: unknown }[] })
+            .fills,
+      );
+    expect(await fills()).toEqual([]);
+
+    await job.getByRole('button', { name: 'Yes, fill it in' }).click();
+    await expect(job.getByText('Fields filled in: 1.')).toBeVisible({
+      timeout: 20000,
+    });
+    expect(asked[1]!.context.project.documents).toContain('Kim Example');
+    expect(asked[1]!.context.form!.fields).toHaveLength(2);
+    expect(await fills()).toMatchObject([
+      { tabId: 7, values: [{ id: 0, value: 'Kim Example' }] },
+    ]);
+    await job.getByText('Still open: 2').click();
+    await expect(job.getByText('Salary', { exact: true })).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath('offer.png'),
+      fullPage: true,
+    });
+    await job.getByRole('button', { name: 'I have sent it' }).click();
+    await expect(offers).toHaveCount(0, { timeout: 500 });
+
+    // Later checks: a change that is not relevant, then no change at all.
+    await page.evaluate(() => {
+      (window as unknown as { jobBoard: string }).jobBoard += '\nImprint';
+    });
+    await page.getByRole('button', { name: 'Projects', exact: true }).click();
+    for (let check = 0; check < 2; check++) {
+      await page
+        .getByRole('button', { name: 'Check now · Check job boards' })
+        .click();
+      await expect(
+        page.getByText('Checked – nothing new for you.'),
+      ).toBeVisible();
+    }
+    expect(asked).toHaveLength(3);
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Daily tasks' })).toHaveCount(
+      0,
+    );
+    await expect(offers).toHaveCount(0);
+  } finally {
+    await backend.close();
+  }
+});
+
+test('a daily task asks on the overview and goes on once everything is answered', async ({
+  context,
+  page,
+}) => {
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    workspace.projects = [
+      {
+        id: crypto.randomUUID(),
+        name: 'Find a job',
+        dates: { startDate: '2026-01-01', deadline: null },
+        deliverables: [],
+        routines: [
+          {
+            id: crypto.randomUUID(),
+            title: 'Check job boards',
+            urls: ['https://jobs.example.org/list'],
+            note: '',
+            active: true,
+          },
+        ],
+      },
+    ];
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    await backend.db.query(
+      'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
+      [
+        fixtureAccount,
+        'Routine fixture',
+        'b'.repeat(32),
+        'routine-token-hash',
+        '2099-01-01T00:00:00Z',
+      ],
+    );
+    await page.addInitScript(() => {
+      Object.assign(window, {
+        chrome: {
+          runtime: {
+            sendMessage: async (
+              _id: string,
+              request: { kind?: string; nonce: string; urls?: string[] },
+            ) =>
+              request.kind === 'back-on-track/read-links'
+                ? {
+                    version: 1,
+                    nonce: request.nonce,
+                    ok: true,
+                    pages: (request.urls ?? []).map((url) => ({
+                      url,
+                      title: 'Job board',
+                      text: 'Backend intern at Initech',
+                    })),
+                  }
+                : null,
+          },
+        },
+      });
+    });
+    const asked = ['Which city?', 'Remote too?', 'From when?', 'Full time?'];
+    const requests: {
+      task: string;
+      context: { questions?: { question: string; answer: string | null }[] };
+    }[] = [];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { available: true } });
+        return;
+      }
+      requests.push(route.request().postDataJSON());
+      // The first try to go on fails; the user can repeat it.
+      if (requests.length === 2)
+        await route.fulfill({ status: 400, json: { error: 'Busy' } });
+      else
+        await route.fulfill({
+          json: {
+            answer:
+              requests.length === 1
+                ? 'One job, but I am not sure.'
+                : 'Initech in Karlsruhe fits.',
+            proposals: [],
+            questions: asked,
+          },
+        });
+    });
+    await page.goto('/#settings');
+    await page
+      .getByRole('button', {
+        name: 'Set up encrypted cloud storage',
+        exact: true,
+      })
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog
+      .getByLabel('Encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByLabel('Confirm encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByRole('button', { name: 'Encrypt existing content', exact: true })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Lock encrypted content', exact: true }),
+    ).toBeVisible({ timeout: 20000 });
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+
+    const agenda = page.getByRole('region', { name: 'Today’s check-in' });
+    await agenda
+      .getByRole('button', { name: '4 open questions for you' })
+      .click({ timeout: 20000 });
+    await expect(
+      agenda.getByText(/^Check job boards · Find a job/),
+    ).toHaveCount(4);
+    await page.screenshot({
+      path: test.info().outputPath('task-questions.png'),
+    });
+    for (const [question, answer] of [
+      ['Which city?', 'Karlsruhe'],
+      ['Remote too?', 'Yes'],
+      ['From when?', 'March'],
+    ] as const) {
+      const row = agenda.getByRole('listitem').filter({ hasText: question });
+      await row.getByRole('textbox').fill(answer);
+      await row.getByRole('button', { name: 'Answer', exact: true }).click();
+      await expect(row).toHaveCount(0);
+    }
+    // It waits for the last one.
+    expect(requests).toHaveLength(1);
+    await agenda.getByRole('button', { name: 'Skip: Full time?' }).click();
+    await expect(agenda.getByRole('status')).toContainText('could not go on');
+    await agenda.getByRole('button', { name: 'Try again' }).click();
+    await expect(agenda.getByRole('status')).toContainText('is done');
+    const last = requests.at(-1)!;
+    expect(last.task).toContain('the user has now answered them');
+    expect(last.context.questions).toHaveLength(4);
+    expect(last.context.questions).toContainEqual({
+      question: 'Which city?',
+      answer: 'Karlsruhe',
+    });
+    expect(
+      last.context.questions!.find(({ question }) => question === 'Full time?')!
+        .answer,
+    ).toContain('do not ask again');
+    const results = page.getByRole('region', { name: 'Daily tasks' });
+    await expect(results.getByText('Initech in Karlsruhe fits.')).toBeVisible();
+    await expect(results.getByText('One job, but I am not sure.')).toHaveCount(
+      0,
+    );
+    // The same questions again are not shown again.
+    await expect(
+      agenda.getByRole('button', { name: /open question/ }),
+    ).toHaveCount(0);
   } finally {
     await backend.close();
   }

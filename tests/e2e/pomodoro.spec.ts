@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import { test, expect } from '@playwright/test';
 import { emptyWorkspace } from '../../packages/domain/src/index';
 import { fixtureCourse } from '../helpers';
@@ -32,6 +33,10 @@ test('attributes Pomodoro study time on completed-count increases and compares m
   await page
     .getByRole('button', { name: 'Starten / Fortsetzen', exact: true })
     .click();
+  // Starting takes a moment; time that passes before it does not count.
+  await expect(
+    page.locator('main').getByRole('button', { name: 'Anhalten', exact: true }),
+  ).toBeVisible();
   await page.clock.fastForward(7 * 60_000);
   await page
     .locator('main')
@@ -56,6 +61,10 @@ test('attributes Pomodoro study time on completed-count increases and compares m
   await page
     .getByRole('button', { name: 'Starten / Fortsetzen', exact: true })
     .click();
+  // Starting takes a moment; time that passes before it does not count.
+  await expect(
+    page.locator('main').getByRole('button', { name: 'Anhalten', exact: true }),
+  ).toBeVisible();
   await page.clock.fastForward(5 * 60_000);
   await page
     .locator('main')
@@ -96,6 +105,16 @@ test('counts actual study time across pause, rewind, navigation and reload, and 
           'back-on-track:v1:local',
           JSON.stringify(workspace),
         );
+      // A browser that was not asked yet; headless ones refuse by default.
+      const asked = window as unknown as { asked: number };
+      asked.asked = 0;
+      Object.defineProperty(Notification, 'permission', {
+        get: () => (asked.asked ? 'denied' : 'default'),
+      });
+      Notification.requestPermission = async () => {
+        asked.asked++;
+        return 'denied';
+      };
       const original = OscillatorNode.prototype.start;
       OscillatorNode.prototype.start = function (...args) {
         (window as unknown as { chimes: number }).chimes =
@@ -115,20 +134,33 @@ test('counts actual study time across pause, rewind, navigation and reload, and 
   // Chosen lengths apply to the waiting timer at once and survive a reload;
   // invalid values fall back.
   const studyMinutes = page.getByLabel('Lernzeit (Minuten)');
+  const edit = page.getByRole('button', { name: 'Dauer bearbeiten' });
+  await expect(studyMinutes).toHaveCount(0);
+  await edit.click();
   await studyMinutes.fill('50');
   await studyMinutes.press('Enter');
   await expect(remaining).toHaveValue('50:00');
   await page.reload();
   await expect(remaining).toHaveValue('50:00');
+  await edit.click();
   await page.getByLabel('Pause (Minuten)').fill('99');
   await page.getByLabel('Pause (Minuten)').press('Enter');
   await expect(page.getByLabel('Pause (Minuten)')).toHaveValue('5');
   await studyMinutes.fill('25');
   await studyMinutes.press('Enter');
   await expect(remaining).toHaveValue('25:00');
+  await edit.click();
+  await expect(studyMinutes).toHaveCount(0);
   await page
     .getByRole('button', { name: 'Starten / Fortsetzen', exact: true })
     .click();
+  // The very first start asks about notifications, once.
+  const question = page.getByRole('dialog');
+  await expect(question).toContainText('Benachrichtigungen erlauben?');
+  await question.getByRole('button', { name: 'Erlauben und starten' }).click();
+  expect(
+    await page.evaluate(() => (window as unknown as { asked: number }).asked),
+  ).toBe(1);
   await expect(
     main.getByRole('button', { name: 'Anhalten', exact: true }),
   ).toBeVisible();
@@ -157,26 +189,49 @@ test('counts actual study time across pause, rewind, navigation and reload, and 
   await page.clock.runFor(1000);
   await page.getByRole('button', { name: 'Pomodoro', exact: true }).click();
   await expect(total).toContainText('0:30:00');
-  await expect(page.locator('.pomodoro-clock .eyebrow')).toHaveText('Pause');
-  await expect(remaining).toHaveValue('05:00');
+  // Overtime counts as study time until the phase is ended.
+  const phase = page.locator('.pomodoro-clock .eyebrow');
+  const overtime = page.getByRole('textbox', { name: 'Überzeit' });
+  const endPhase = main.getByRole('button', { name: 'Phase beenden' });
+  await expect(phase).toHaveText('Lernzeit vorbei');
   await expect
     .poll(() =>
       page.evaluate(() => (window as unknown as { chimes: number }).chimes),
     )
     .toBe(2);
+  await page.clock.fastForward(2 * 60_000);
+  await expect(overtime).toHaveValue(/^\+02:0\d$/);
+  await expect(total).toContainText('0:32:0');
+  await page.screenshot({
+    path: testInfo.outputPath('pomodoro-overtime.png'),
+    fullPage: true,
+  });
+  await endPhase.click();
+  await expect(phase).toHaveText('Pause');
+  await expect(remaining).toHaveValue('05:00');
+  const studied = await total.innerText();
   await page.clock.fastForward(5 * 60_000 - 1000);
   await page.clock.runFor(1000);
-  await expect(page.locator('.pomodoro-clock .eyebrow')).toHaveText('Lernzeit');
-  await expect(total).toContainText('0:30:00');
+  await expect(phase).toHaveText('Pause vorbei');
   await expect
     .poll(() =>
       page.evaluate(() => (window as unknown as { chimes: number }).chimes),
     )
     .toBe(4);
+  // Break overtime reminds every minute and adds no study time.
+  await page.clock.fastForward(60_000);
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { chimes: number }).chimes),
+    )
+    .toBe(6);
+  expect(await total.innerText()).toBe(studied);
+  await endPhase.click();
+  await expect(phase).toHaveText('Lernzeit');
   await main.getByRole('button', { name: 'Stoppen', exact: true }).click();
   await expect(remaining).toHaveValue('25:00');
   await page.reload();
-  await expect(total).toContainText('0:30:00');
+  await expect(total).toContainText('0:32:0');
   await expect(remaining).toHaveValue('25:00');
   expect(
     await page.evaluate(
@@ -203,10 +258,7 @@ test('moves ILIAS into settings and shares the account timer with explicit takeo
     await expect(
       page.getByRole('button', { name: 'ILIAS', exact: true }),
     ).toHaveCount(0);
-    await page
-      .getByRole('button', { name: 'Einstellungen', exact: true })
-      .first()
-      .click();
+    await openPage(page, 'Einstellungen');
     const details = page.locator('.ilias-settings');
     await expect(details).not.toHaveAttribute('open', '');
     await details.locator('summary').click();

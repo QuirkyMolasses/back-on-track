@@ -1,0 +1,709 @@
+/* Phones and touch. Loaded last, so it wins over the pages' own styles. */
+html {
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+button,
+a,
+summary,
+[role='button'] {
+  touch-action: manipulation;
+}
+button,
+.nav-item {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.nav-more,
+.nav-backdrop {
+  display: none;
+}
+
+/* A long web address must never make the page wider than the screen: phones
+   then show the whole page too large or cut off. */
+main {
+  overflow-wrap: anywhere;
+}
+main :is(table, h1, h2, h3, button) {
+  overflow-wrap: break-word;
+}
+.main-shell {
+  overflow-x: clip;
+}
+.routine-results > ul,
+.routine-results > ul > li {
+  grid-template-columns: minmax(0, 1fr);
+}
+.routine-results .markdown {
+  max-width: 100%;
+}
+.routine-results .markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* The colour of a habit is a small dot before its name. */
+.habit-card h2 button::before {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  background: var(--habit-color);
+  border-radius: 50%;
+  content: '';
+}
+
+.habit-card .habit-expand {
+  justify-content: flex-start;
+  gap: 0;
+}
+.habit-card .habit-expand svg {
+  margin-left: auto;
+}
+
+.habit-today:not(.is-done) {
+  background: var(--button);
+  border-color: transparent;
+}
+.overview-habit-list > li:last-child .overview-habit-row {
+  border-bottom: 0;
+}
+
+/* The assistant's open questions in the agenda. */
+.agenda-questions-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  background: var(--soft);
+  border-radius: 14px;
+}
+.agenda-work {
+  margin: 12px 0 0;
+}
+.agenda-questions ul {
+  display: grid;
+  gap: 18px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.daily-agenda .agenda-questions li {
+  display: block;
+  padding: 0;
+  border-top: 0;
+}
+.daily-agenda .agenda-questions li strong {
+  font-weight: 600;
+}
+
+.agenda-questions .assistant-question p {
+  color: var(--text);
+  display: flex;
+  gap: 8px;
+  margin: 2px 0 8px;
+}
+.agenda-questions .assistant-question svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.agenda-questions form {
+  display: flex;
+  gap: 8px;
+}
+.agenda-questions input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Signal people in the settings. */
+.contact-reminders > ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.contact-reminders h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.contact-reminders > ul > li {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.contact-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.contact-waiting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.contact-reminders small.negative {
+  color: var(--red);
+}
+.contact-fields {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.contact-fields .field,
+.contact-add .field {
+  margin-bottom: 0;
+}
+.contact-add {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  margin: 12px 0;
+}
+.contact-add .field {
+  flex: 1;
+}
+.contact-seen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.contact-seen small {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+.contact-access {
+  display: block;
+}
+.contact-access ol {
+  margin: 8px 0 12px;
+  padding-left: 20px;
+}
+.contact-reminders > .subtle,
+.panel > button + .subtle,
+.panel > a.primary + .subtle {
+  margin: 14px 0 0;
+}
+
+@media (max-width: 520px) {
+  h1 {
+    letter-spacing: -0.4px;
+  }
+  p,
+  .panel p {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  small,
+  .subtle,
+  p.subtle {
+    font-size: 13px;
+  }
+  main {
+    padding: 18px 16px 0;
+  }
+  .main-shell {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+  .panel {
+    margin-bottom: 14px;
+    padding: 18px 16px;
+    border-radius: 20px;
+  }
+
+  /* ---- Sizes a thumb can read and hit ---- */
+  .primary,
+  .secondary,
+  .button-row .primary,
+  .button-row .secondary,
+  .page-heading > .primary {
+    min-height: 44px;
+    padding: 10px 15px;
+    font-size: 14px;
+    border-radius: 11px;
+    white-space: normal;
+  }
+  .text-button,
+  .overview-edit,
+  .exam-edit {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .icon-button,
+  .row-actions .icon-button {
+    width: 44px;
+    height: 44px;
+    padding: 10px;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.97);
+    transition-duration: 0.1s;
+  }
+  .field,
+  .rule-row,
+  .category-name {
+    font-size: 13px !important;
+  }
+  .eyebrow {
+    display: none;
+  }
+  summary {
+    min-height: 44px;
+    padding: 11px 0;
+    font-size: 14px;
+  }
+  .page-footer {
+    display: none;
+  }
+
+  .page-heading {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .page-heading:has(> :nth-child(2)) p {
+    display: none;
+  }
+  .page-heading h1 {
+    margin: 0;
+    font-size: 27px;
+  }
+  .page-heading p {
+    margin-top: 6px;
+    font-size: 14px;
+  }
+  .page-heading > .primary {
+    flex-shrink: 0;
+  }
+
+  /* ---- Bottom bar: four pages and the rest behind "More" ---- */
+  .sidebar {
+    height: auto;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  .sidebar nav {
+    gap: 2px;
+  }
+  .sidebar.closed .nav-item,
+  .nav-item {
+    gap: 4px;
+    min-height: 54px;
+    padding: 7px 2px;
+    justify-content: center;
+    font-size: 11.5px;
+    border-radius: 12px;
+  }
+  .nav-item svg {
+    width: 22px;
+    height: 22px;
+  }
+  .nav-more {
+    display: flex;
+  }
+  .nav-extra {
+    display: none;
+  }
+  .more-open .nav-extra {
+    display: flex;
+    position: fixed;
+    right: 10px;
+    left: 10px;
+    z-index: 12;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 14px;
+    min-height: 56px;
+    padding: 0 20px;
+    font-size: 16px;
+    color: var(--text);
+    background: var(--surface);
+    border-radius: 0;
+  }
+  .more-open .nav-extra.selected {
+    color: var(--accent);
+  }
+  .more-open .nav-extra {
+    bottom: calc(76px + var(--row) * 56px + env(safe-area-inset-bottom, 0px));
+  }
+  .nav-item:nth-of-type(9) {
+    --row: 0;
+    border-radius: 0 0 18px 18px;
+  }
+  .nav-item:nth-of-type(8) {
+    --row: 1;
+  }
+  .nav-item:nth-of-type(6) {
+    --row: 2;
+  }
+  .nav-item:nth-of-type(5) {
+    --row: 3;
+  }
+  .nav-item:nth-of-type(3) {
+    --row: 4;
+  }
+  .more-open .nav-item:nth-of-type(9) {
+    border-radius: 0 0 18px 18px;
+  }
+  .more-open .nav-item:nth-of-type(3) {
+    border-radius: 18px 18px 0 0;
+  }
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    background: #0a120d73;
+  }
+
+  /* ---- Overview ---- */
+  .overview {
+    display: flex;
+    flex-direction: column;
+  }
+  .overview > * {
+    min-width: 0;
+  }
+  /* The day and one's own state first, then what others and tasks brought. */
+  .overview > .routine-results {
+    order: 2;
+  }
+  .overview > .empty-state {
+    order: 3;
+  }
+  .overview > .page-heading {
+    margin-bottom: 10px;
+  }
+  .overview > .page-heading h1 {
+    font-size: 24px;
+  }
+  .overview > .page-heading > .primary {
+    width: 44px;
+    padding: 0;
+  }
+  .button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .overview .panel,
+  .overview .overview-habits,
+  .overview .overview-tiles {
+    margin-bottom: 10px;
+  }
+  .overview .panel {
+    padding: 12px 14px;
+  }
+  .overview .overview-habits {
+    padding: 4px 14px;
+  }
+  .overview .overview-tiles {
+    gap: 10px;
+  }
+  .overview .overview-tile {
+    gap: 2px;
+    padding: 4px 14px 12px;
+  }
+  .overview .overview-fitness {
+    padding: 4px 14px;
+  }
+  .overview .overview-total .pace-value.large {
+    font-size: 19px;
+  }
+  .overview .overview-fitness .pace-value.large {
+    font-size: 16px;
+    text-align: right;
+  }
+  /* One round check mark instead of a wide button; its name stays for
+     screen readers. */
+  .overview .overview-habit-list button {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+    border-radius: 50%;
+  }
+  .overview .overview-habit-list button:not(:has(svg))::before {
+    width: 20px;
+    height: 20px;
+    background: var(--accent);
+    content: '';
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+  .overview .overview-habit-list button {
+    gap: 0;
+  }
+  .overview .overview-habit-row {
+    padding: 3px 0;
+  }
+  .overview .routine-results h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .overview .routine-results-head {
+    min-height: 44px;
+  }
+  .overview .routine-results > ul {
+    gap: 0;
+  }
+  .overview .routine-results > ul > li {
+    padding: 0;
+  }
+  .overview .routine-results-head {
+    padding-bottom: 8px;
+  }
+  .overview .routine-results small {
+    font-size: 13px;
+  }
+  .overview .routine-run-head strong {
+    line-height: 1.35;
+  }
+  .overview .overview-habits .section-heading {
+    gap: 8px;
+  }
+  .overview .overview-habits .section-heading > :first-child {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .overview .overview-habits .count {
+    display: none;
+  }
+  .overview .overview-habits .section-heading > a {
+    flex: none;
+    width: min-content;
+    overflow-wrap: normal;
+    text-align: right;
+    white-space: normal;
+  }
+  .fold {
+    width: 100%;
+  }
+  .fold > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 52px;
+    padding: 7px 0;
+    color: var(--text);
+    font-size: 15px;
+    list-style: none;
+  }
+  .fold > summary::-webkit-details-marker {
+    display: none;
+  }
+  .fold > summary > svg {
+    color: var(--muted);
+  }
+  .fold[open] > summary > svg {
+    transform: rotate(180deg);
+  }
+  .fold-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    justify-items: start;
+    padding-bottom: 14px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .overview-tiles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .overview-tile {
+    gap: 6px;
+    padding: 8px 16px 16px;
+    border-radius: 20px;
+  }
+  .overview-tile-head {
+    min-height: 44px;
+  }
+  .overview-tile h2,
+  .overview-tile-menu,
+  .overview-habits h2,
+  .daily-agenda h2 {
+    font-size: 16px;
+  }
+  .overview-tile h2 a,
+  .overview-tile-menu,
+  .overview-habits .section-heading > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .overview-tile > .subtle {
+    font-size: 13px;
+  }
+  /* One value needs one line. */
+  .overview-fitness {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 16px;
+  }
+  .overview-fitness .overview-tile-head {
+    width: auto;
+  }
+  .overview-fitness .pace.large,
+  .overview-fitness .pace.large strong,
+  .overview-fitness .pace.large:has(svg) strong {
+    font-size: 17px;
+    letter-spacing: -0.3px;
+    text-align: right;
+  }
+  .overview-course-links {
+    display: grid;
+    width: 100%;
+  }
+  .overview-course-links a {
+    display: flex;
+    align-items: center;
+    min-height: 46px;
+    padding: 8px 14px;
+    font-size: 15px;
+    border-radius: 11px;
+  }
+  .overview-habits {
+    padding: 8px 16px;
+  }
+  .overview-habits {
+    margin-bottom: 14px;
+    background: var(--surface);
+    border-radius: 20px;
+  }
+  .overview-habits .section-heading {
+    align-items: center;
+    margin: 0;
+  }
+  .overview-habits .section-heading h2 {
+    margin: 0;
+  }
+  .overview-habit-row {
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+  }
+  .overview-habit-row > span {
+    font-size: 15px;
+  }
+  .count {
+    font-size: 12px;
+  }
+  .overview-habit-list button {
+    max-width: 50%;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+  .daily-agenda h2 {
+    margin-bottom: 6px;
+  }
+  .daily-agenda ul {
+    gap: 0;
+    margin: 0;
+  }
+  /* What to do, and below it when and for which project. */
+  .daily-agenda li {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 8px;
+    padding: 9px 0;
+    border-top: 1px solid var(--border);
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  .daily-agenda li > span:last-child {
+    display: contents;
+  }
+  .daily-agenda li strong {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+  .daily-agenda li small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .daily-agenda li:first-child {
+    border-top: 0;
+  }
+
+  .daily-agenda-dot {
+    display: none;
+  }
+  .daily-agenda {
+    padding-bottom: 8px;
+  }
+
+  /* ---- Other pages ---- */
+  .alert {
+    font-size: 14px;
+    line-height: 1.5;
+    border-radius: 12px;
+  }
+  .alert.error {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .alert.error > p {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .project-card-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .project-card-header .project-actions {
+    align-items: center;
+  }
+  .project-card-header .project-actions > .secondary {
+    margin-right: auto;
+  }
+  .project-dates,
+  .project-progress-label,
+  .project-weight,
+  .project-due {
+    font-size: 13px;
+  }
+  .project-deliverable-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    font-size: 15px;
+  }
+  main input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+  }
+  .contact-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .contact-fields .field:first-child {
+    grid-column: 1 / -1;
+  }
+}
+/* The keyboard is open: the bar would cover what is being written. */
+@media (max-width: 520px) and (max-height: 600px) {
+  .app-shell:has(main :is(input, textarea):focus) .sidebar {
+    display: none;
+  }
+}

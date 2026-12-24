@@ -101,7 +101,7 @@ async function tabListing(url: string) {
 }
 
 /** Waits until a tab has finished loading. */
-function loaded(id: number, timeout: number) {
+export function loaded(id: number, timeout: number) {
   return new Promise<void>((resolve, reject) => {
     const done = (error?: Error) => {
       clearTimeout(timer);

@@ -1,15 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Pause, Play, RotateCcw, Square, Timer } from 'lucide-react';
+import {
+  Bell,
+  Pause,
+  Pencil,
+  Play,
+  RotateCcw,
+  SkipForward,
+  Square,
+  Timer,
+} from 'lucide-react';
 import {
   PHASE_MINUTES,
+  inOvertime,
+  overtimeTime,
   phaseLengths,
   phaseMs,
   remainingTime,
   studyTimeByDay,
   todayInBerlin,
+  type PomodoroState,
 } from '../../../packages/domain/src/index';
 import { usePomodoro } from './usePomodoro';
-import type { T } from './ui';
+import { Modal, type T } from './ui';
 
 export function durationText(seconds: number) {
   const value = Math.floor(Math.max(0, seconds));
@@ -28,45 +40,78 @@ export function UnassignedStudyTime({ t }: { t: T }) {
     </span>
   );
 }
+/** The time left, or with a plus how long the phase has been over. */
+function timerText(state: PomodoroState) {
+  const now = Date.now();
+  return inOvertime(state)
+    ? `+${countdownText(Math.floor(overtimeTime(state, now) / 1000) * 1000)}`
+    : countdownText(remainingTime(state, now));
+}
 function countdownText(ms: number) {
   const seconds = Math.ceil(ms / 1000);
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
+const phaseName = (state: PomodoroState) =>
+  state.phase === 'study'
+    ? inOvertime(state)
+      ? 'pomodoroStudyOver'
+      : 'pomodoroStudy'
+    : inOvertime(state)
+      ? 'pomodoroBreakOver'
+      : 'pomodoroBreak';
 export function PomodoroMini({ t }: { t: T }) {
   const timer = usePomodoro();
-  if (!timer || timer.record.state.status !== 'running') return null;
+  if (!timer) return null;
+  const { state } = timer.record;
+  const overtime = inOvertime(state);
+  if (state.status !== 'running' && !overtime) return null;
   return (
-    <div className="pomodoro-mini">
+    <div className={`pomodoro-mini${overtime ? ' overtime' : ''}`}>
       <a href="#pomodoro">
         <Timer size={16} />
         <span>
-          {t(
-            timer.record.state.phase === 'study'
-              ? 'pomodoroStudy'
-              : 'pomodoroBreak',
-          )}{' '}
-          · {countdownText(remainingTime(timer.record.state, Date.now()))}
+          {t(phaseName(state))} · {timerText(state)}
         </span>
       </a>
-      <button
-        className="icon-button"
-        aria-label={t('pomodoroPause')}
-        disabled={timer.foreign}
-        onClick={() => void timer.act('pause')}
-      >
-        <Pause size={15} />
-      </button>
+      {overtime ? (
+        <button
+          className="icon-button"
+          aria-label={t('pomodoroEndPhase')}
+          title={t('pomodoroEndPhase')}
+          disabled={timer.foreign}
+          onClick={() => void timer.act('next')}
+        >
+          <SkipForward size={15} />
+        </button>
+      ) : (
+        <button
+          className="icon-button"
+          aria-label={t('pomodoroPause')}
+          disabled={timer.foreign}
+          onClick={() => void timer.act('pause')}
+        >
+          <Pause size={15} />
+        </button>
+      )}
     </div>
   );
 }
+const ASKED = 'back-on-track:pomodoro-notifications-asked';
+/** Before the first timer: nobody was asked yet and the browser can ask. */
+const shouldAsk = () =>
+  typeof Notification !== 'undefined' &&
+  Notification.permission === 'default' &&
+  localStorage.getItem(ASKED) === null;
+
 export function PomodoroPage({ t }: { t: T }) {
   const timer = usePomodoro();
   const [draft, setDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  /** The start that waits for the answer about notifications. */
+  const [asking, setAsking] = useState<{ takeover: boolean } | null>(null);
   const state = timer?.record.state;
-  const time = state
-    ? countdownText(remainingTime(state, Date.now()))
-    : '25:00';
+  const [editing, setEditing] = useState(false);
+  const time = state ? timerText(state) : '25:00';
   useEffect(() => {
     const previous = document.title;
     document.title = `${time} · Pomodoro · Back on Track`;
@@ -79,6 +124,21 @@ export function PomodoroPage({ t }: { t: T }) {
   const total = days.reduce((sum, day) => sum + day.seconds, 0);
   const today = days.find((day) => day.date === todayInBerlin())?.seconds ?? 0;
   const running = state.status === 'running';
+  const overtime = inOvertime(state);
+  // A study phase that was never started has nothing to end.
+  const untouched =
+    state.status === 'paused' &&
+    state.phase === 'study' &&
+    state.remainingMs === phaseMs(state, 'study');
+  const endPhase = (
+    <button
+      className={overtime ? 'primary' : 'secondary'}
+      onClick={() => void timer.act('next')}
+    >
+      <SkipForward size={16} />
+      {t('pomodoroEndPhase')}
+    </button>
+  );
   const parseDraft = (value: string) => {
     if (!/^\d{1,3}:\d{2}$/.test(value)) return null;
     const [minutes, seconds] = value.split(':').map(Number);
@@ -86,18 +146,46 @@ export function PomodoroPage({ t }: { t: T }) {
     return seconds! < 60 && ms <= phaseMs(state, state.phase) ? ms : null;
   };
   const invalid = draft !== null && parseDraft(draft) === null;
+  const start = (takeover = false) => {
+    if (shouldAsk()) setAsking({ takeover });
+    else void timer.act('start', takeover);
+  };
+  /** The timer starts whatever the answer is; it is asked only once. */
+  const answer = async (allow: boolean) => {
+    const takeover = asking?.takeover ?? false;
+    localStorage.setItem(ASKED, 'true');
+    setAsking(null);
+    // The click also unlocks the sound, before the browser's own question.
+    timer.enableSound();
+    if (allow) await Notification.requestPermission().catch(() => {});
+    await timer.act('start', takeover);
+  };
   return (
     <>
+      {asking && (
+        <Modal title={t('pomodoroAskTitle')} onClose={() => setAsking(null)}>
+          <p>{t('pomodoroAskText')}</p>
+          <div className="button-row">
+            <button className="primary" onClick={() => void answer(true)}>
+              <Bell size={16} /> {t('pomodoroAskAllow')}
+            </button>
+            <button className="secondary" onClick={() => void answer(false)}>
+              {t('pomodoroAskLater')}
+            </button>
+          </div>
+        </Modal>
+      )}
       <div className="page-heading">
         <div>
           <h1>Pomodoro</h1>
           <p>{t('pomodoroSubtitle')}</p>
         </div>
       </div>
-      <section className="panel pomodoro-clock" aria-label={t('pomodoroTimer')}>
-        <span className="eyebrow">
-          {t(state.phase === 'study' ? 'pomodoroStudy' : 'pomodoroBreak')}
-        </span>
+      <section
+        className={`panel pomodoro-clock${overtime ? ' overtime' : ''}`}
+        aria-label={t('pomodoroTimer')}
+      >
+        <span className="eyebrow">{t(phaseName(state))}</span>
         <label className="pomodoro-clock-label">
           <span className="sr-only">{t('pomodoroRemaining')}</span>
           <input
@@ -105,9 +193,9 @@ export function PomodoroPage({ t }: { t: T }) {
             type="text"
             inputMode="numeric"
             value={draft ?? time}
-            aria-label={t('pomodoroRemaining')}
+            aria-label={t(overtime ? 'pomodoroOvertime' : 'pomodoroRemaining')}
             aria-invalid={invalid || undefined}
-            disabled={timer.foreign}
+            disabled={timer.foreign || overtime}
             onFocus={() => setDraft(time)}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => {
@@ -131,8 +219,12 @@ export function PomodoroPage({ t }: { t: T }) {
         )}
         <p className="muted" role="status">
           {t(
-            state.status === 'waiting'
-              ? 'pomodoroWaiting'
+            overtime && state.status !== 'paused'
+              ? running
+                ? state.phase === 'study'
+                  ? 'pomodoroStudyOvertime'
+                  : 'pomodoroBreakOvertime'
+                : 'pomodoroWaiting'
               : running
                 ? 'pomodoroRunning'
                 : 'pomodoroPaused',
@@ -141,28 +233,27 @@ export function PomodoroPage({ t }: { t: T }) {
         {timer.foreign ? (
           <div className="alert">
             <p>{t('pomodoroOtherDevice')}</p>
-            <button
-              className="primary"
-              onClick={() => void timer.act('start', true)}
-            >
+            <button className="primary" onClick={() => start(true)}>
               {t('pomodoroTakeover')}
             </button>
           </div>
         ) : (
           <div className="button-row pomodoro-buttons">
+            {overtime && endPhase}
             <button
-              className="primary"
-              onClick={() => void timer.act(running ? 'pause' : 'start')}
+              className={overtime ? 'secondary' : 'primary'}
+              onClick={() => (running ? void timer.act('pause') : start())}
             >
               {running ? <Pause size={17} /> : <Play size={17} />}
               {t(
                 running
                   ? 'pomodoroPause'
-                  : state.status === 'waiting'
+                  : state.status === 'waiting' && !overtime
                     ? 'pomodoroContinue'
                     : 'pomodoroStart',
               )}
             </button>
+            {!overtime && !untouched && endPhase}
             <button
               className="secondary"
               onClick={() => void timer.act('stop')}
@@ -194,36 +285,52 @@ export function PomodoroPage({ t }: { t: T }) {
             </button>
           </div>
         )}
+        <p className="pomodoro-lengths-line">
+          {t('pomodoroStudy')} {phaseMs(state, 'study') / 60_000} min ·{' '}
+          {t('pomodoroBreak')} {phaseMs(state, 'break') / 60_000} min
+          <button
+            type="button"
+            className="text-button"
+            aria-expanded={editing}
+            aria-label={t('pomodoroEditLengths')}
+            onClick={() => setEditing(!editing)}
+          >
+            <Pencil size={13} />{' '}
+            {t(editing ? 'pomodoroEditDone' : 'pomodoroEdit')}
+          </button>
+        </p>
         <p className="subtle">{t('pomodoroAccountingHint')}</p>
       </section>
-      <section className="panel">
-        <h2>{t('pomodoroLengths')}</h2>
-        <div className="pomodoro-lengths">
-          {(['study', 'break'] as const).map((phase) => (
-            <PhaseLengthField
-              key={`${phase}-${phaseMs(state, phase)}`}
-              label={t(
-                phase === 'study'
-                  ? 'pomodoroStudyMinutes'
-                  : 'pomodoroBreakMinutes',
-              )}
-              minutes={phaseMs(state, phase) / 60_000}
-              range={PHASE_MINUTES[phase]}
-              disabled={timer.foreign}
-              onChange={(minutes) =>
-                void timer.act({
-                  lengths: {
-                    ...phaseLengths(state),
-                    [phase === 'study' ? 'studyMs' : 'breakMs']:
-                      minutes * 60_000,
-                  },
-                })
-              }
-            />
-          ))}
-        </div>
-        <p className="subtle">{t('pomodoroLengthsHint')}</p>
-      </section>
+      {editing && (
+        <section className="panel">
+          <h2>{t('pomodoroLengths')}</h2>
+          <div className="pomodoro-lengths">
+            {(['study', 'break'] as const).map((phase) => (
+              <PhaseLengthField
+                key={`${phase}-${phaseMs(state, phase)}`}
+                label={t(
+                  phase === 'study'
+                    ? 'pomodoroStudyMinutes'
+                    : 'pomodoroBreakMinutes',
+                )}
+                minutes={phaseMs(state, phase) / 60_000}
+                range={PHASE_MINUTES[phase]}
+                disabled={timer.foreign}
+                onChange={(minutes) =>
+                  void timer.act({
+                    lengths: {
+                      ...phaseLengths(state),
+                      [phase === 'study' ? 'studyMs' : 'breakMs']:
+                        minutes * 60_000,
+                    },
+                  })
+                }
+              />
+            ))}
+          </div>
+          <p className="subtle">{t('pomodoroLengthsHint')}</p>
+        </section>
+      )}
       <div className="pomodoro-totals">
         <section className="panel">
           <h2>{t('pomodoroToday')}</h2>

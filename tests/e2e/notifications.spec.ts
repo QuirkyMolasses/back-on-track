@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import { test, expect } from '@playwright/test';
 import {
   emptyWorkspace,
@@ -120,9 +121,7 @@ test('signed-in notification settings, device management and history work withou
     );
   }, userId);
   await page.reload();
-  await page
-    .getByRole('button', { name: 'Benachrichtigungen', exact: true })
-    .click();
+  await openPage(page, 'Benachrichtigungen');
   await expect(
     page.getByRole('heading', { level: 1, name: 'Benachrichtigungen' }),
   ).toBeVisible();
@@ -145,7 +144,8 @@ test('signed-in notification settings, device management and history work withou
       exact: true,
     }),
   ).toBeChecked();
-  expect(status.settings.notifications.enabled).toBe(true);
+  // The box is ticked at once; saving takes a moment longer.
+  await expect.poll(() => status.settings.notifications.enabled).toBe(true);
   await expect(
     page.getByRole('button', {
       name: 'Jetzt auf neue Dateien prüfen',

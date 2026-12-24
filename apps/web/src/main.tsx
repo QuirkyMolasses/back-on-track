@@ -1,7 +1,12 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
+import '@fontsource-variable/nunito/wght.css';
 import './styles.css';
+import './mobile.css';
+import { setUpNativeApp } from './native-app';
+
+setUpNativeApp();
 class ErrorBoundary extends React.Component<
   React.PropsWithChildren,
   { error: boolean }

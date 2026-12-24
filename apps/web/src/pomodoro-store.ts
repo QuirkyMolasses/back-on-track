@@ -1,4 +1,5 @@
 import { pageHidden } from './page-visibility';
+import { keepAwake } from './native-app';
 import { readCachedText, writeCachedText } from './private-local-cache';
 import { privateLocalKey } from './private-session';
 import { z } from 'zod';
@@ -8,12 +9,12 @@ import {
   pomodoroSnapshotSchema,
   studyIntervalSchema,
   changePomodoro,
-  phaseMs,
   samplePomodoro,
   mergeStudyIntervals,
   unionStudyIntervals,
   studyEffortSampleSchema,
   completedWorkMeasurement,
+  overtimeTime,
   todayInBerlin,
   type TimerCommand,
   type PomodoroSnapshot,
@@ -124,6 +125,32 @@ function addInterval(
       [{ ...interval, start }],
     );
 }
+/** When this timer was last known to run, see samplePomodoro. */
+function lastSeen(record: PomodoroRecord, now: number) {
+  const { state } = record;
+  if (record.localActive) return record.lastTick || now;
+  // Another device's timer: its study time is known up to its last upload.
+  if (state.phase !== 'study' || !state.intervalId) return now;
+  return (
+    record.intervals.find(({ id }) => id === state.intervalId)?.end ??
+    state.startedAt!
+  );
+}
+/** Brings the record to `now`; returns the phase that just ended. */
+function advance(record: PomodoroRecord, now: number) {
+  const next = samplePomodoro(record.state, now, lastSeen(record, now));
+  addInterval(record, next.interval);
+  record.state = next.state;
+  return next.completed;
+}
+function pause(record: PomodoroRecord) {
+  const now = Date.now();
+  const seen = lastSeen(record, now);
+  advance(record, now);
+  const next = changePomodoro(record.state, 'pause', now, seen);
+  addInterval(record, next.interval);
+  record.state = next.state;
+}
 function changed(record: PomodoroRecord) {
   record.dirty = true;
   record.mutation = crypto.randomUUID();
@@ -143,6 +170,8 @@ export function recordLocalCompletedWork(before: Workspace, after: Workspace) {
   localStorage.setItem(key, JSON.stringify(record));
 }
 
+const NOTICE_TAG = 'pomodoro';
+
 export class PomodoroController {
   readonly key: string;
   readonly tabId = crypto.randomUUID();
@@ -158,7 +187,7 @@ export class PomodoroController {
   private alive = false;
   private timer?: ReturnType<typeof setInterval>;
   private lastSync = 0;
-  private suspended = true;
+  private clock?: Worker;
   constructor(readonly account?: string) {
     this.key = timerStorageKey(account);
     const storedDevice = localStorage.getItem('bot:pomodoro-device');
@@ -274,12 +303,8 @@ export class PomodoroController {
     this.emit();
   };
   private resume = () => {
-    this.suspended = true;
     void this.tick();
     void this.sync();
-  };
-  private freeze = () => {
-    this.suspended = true;
   };
   private reconnect = () => {
     this.offline = !navigator.onLine;
@@ -293,28 +318,27 @@ export class PomodoroController {
     window.addEventListener('offline', this.reconnect);
     window.addEventListener('pageshow', this.resume);
     window.addEventListener('focus', this.resume);
-    document.addEventListener('freeze', this.freeze);
     document.addEventListener('resume', this.resume);
     this.timer = setInterval(() => void this.tick(), 1000);
     void this.tick();
   }
   stop() {
     this.alive = false;
+    keepAwake('pomodoro', null);
     clearInterval(this.timer);
+    this.clock?.terminate();
+    this.clock = undefined;
     window.removeEventListener('storage', this.refresh);
     window.removeEventListener('online', this.reconnect);
     window.removeEventListener('offline', this.reconnect);
     window.removeEventListener('pageshow', this.resume);
     window.removeEventListener('focus', this.resume);
-    document.removeEventListener('freeze', this.freeze);
     document.removeEventListener('resume', this.resume);
     // Pause only our browser's active timer; followers must not stop its owner.
     void this.locked(async () => {
       const r = await this.read();
       if (r.leader !== this.tabId || !r.localActive) return;
-      const next = changePomodoro(r.state, 'pause', Date.now());
-      addInterval(r, next.interval);
-      r.state = next.state;
+      pause(r);
       changed(r);
       r.leaderUntil = 0;
       await this.save(r);
@@ -328,6 +352,7 @@ export class PomodoroController {
     if (!this.alive) return;
     try {
       let alert = false;
+      let minute = 0;
       await this.locked(async () => {
         const now = Date.now(),
           r = await this.read();
@@ -340,28 +365,35 @@ export class PomodoroController {
         r.leaderUntil = now + 4000;
         this.record = r;
         if (r.localActive) {
-          const next = samplePomodoro(
-            r.state,
-            now,
-            this.suspended || (r.lastTick !== 0 && now - r.lastTick > 5000),
-          );
-          addInterval(r, next.interval);
-          if (next.completed) {
+          const before = r.state;
+          const completed = advance(r, now);
+          if (r.state !== before) {
             this.lastSync = 0;
-            r.state = next.state;
             changed(r);
-            if (r.lastAlert !== next.completed) {
-              r.lastAlert = next.completed;
-              alert = true;
+          }
+          if (completed && r.lastAlert !== completed) {
+            r.lastAlert = completed;
+            alert = true;
+          }
+          // A break that is over reminds once more every minute.
+          if (r.state.phase === 'break' && r.state.status === 'running') {
+            const over = Math.floor(overtimeTime(r.state, now) / 60_000);
+            const key = `${r.state.phaseId}:${over}`;
+            if (over > 0 && r.lastAlert !== key) {
+              r.lastAlert = key;
+              alert = false;
+              minute = over;
             }
           }
         }
         r.lastTick = now;
-        this.suspended = false;
         await this.save(r);
       });
-      if (alert) {
-        await this.alarm(this.record.lastAlert!);
+      this.keepTime();
+      if (alert) await this.alarm(this.record.lastAlert!);
+      else if (minute && this.alive) {
+        this.chime();
+        void this.notify(minute);
       }
       // A hidden tab only uploads its own changes; checking for changes from
       // other devices waits until the tab is looked at again.
@@ -377,7 +409,8 @@ export class PomodoroController {
     }
   }
   async act(command: TimerCommand, takeover = false) {
-    if (command === 'start' || takeover) this.enableSound();
+    if (command === 'start' || command === 'next' || takeover)
+      this.enableSound();
     try {
       let alert: string | null = null;
       await this.locked(async () => {
@@ -385,21 +418,26 @@ export class PomodoroController {
         this.record = r;
         if (this.foreign && !takeover) return;
         const now = Date.now();
-        const next = changePomodoro(r.state, command, now);
+        const seen = lastSeen(r, now);
+        const ended = r.state.phaseId;
+        const completed = advance(r, now);
+        const next = changePomodoro(r.state, command, now, seen);
         addInterval(r, next.interval);
         if (!r.localActive) r.effortCursor = now;
         r.state = next.state;
-        if (next.completed && r.lastAlert !== next.completed) {
-          r.lastAlert = next.completed;
-          alert = next.completed;
+        const over = completed ?? next.completed;
+        if (over && r.lastAlert !== over) {
+          r.lastAlert = over;
+          // Whoever just ended the phase needs no reminder of it.
+          if (command !== 'next' && command !== 'stop') alert = over;
         }
+        if (r.state.phaseId !== ended) void this.clearNotice();
         r.localActive = true;
         changed(r);
         r.takeover = takeover && !this.offline;
         r.leader = this.tabId;
         r.leaderUntil = Date.now() + 4000;
         r.lastTick = Date.now();
-        this.suspended = false;
         await this.save(r);
       });
       void this.sync();
@@ -491,30 +529,98 @@ export class PomodoroController {
       oscillator.stop(start + 1.3);
     }
   }
-  private async notify() {
+  /**
+   * Browsers slow down the timers of a tab in the background, up to once a
+   * minute. A worker's timer keeps the second, so phase ends are on time.
+   */
+  private keepTime() {
+    const needed =
+      this.alive &&
+      this.record.localActive &&
+      this.record.state.status === 'running';
+    keepAwake('pomodoro', needed ? () => this.phoneNotice() : null);
+    if (needed && !this.clock && typeof Worker !== 'undefined') {
+      this.clock = new Worker(new URL('./clock-worker.ts', import.meta.url), {
+        type: 'module',
+      });
+      this.clock.onmessage = () => {
+        if (pageHidden()) void this.tick();
+      };
+    } else if (!needed && this.clock) {
+      this.clock.terminate();
+      this.clock = undefined;
+    }
+  }
+  /** What the phone shows while the timer runs. */
+  private phoneNotice() {
+    const { state } = this.record;
+    const german = document.documentElement.lang === 'de';
+    const study = state.phase === 'study';
+    const over = state.overtimeMs !== undefined;
+    return {
+      title: german
+        ? study
+          ? 'Lernzeit'
+          : 'Pause'
+        : study
+          ? 'Study time'
+          : 'Break',
+      body: over
+        ? german
+          ? 'Überzeit läuft'
+          : 'Overtime is running'
+        : german
+          ? 'Der Timer läuft'
+          : 'The timer is running',
+      path: '/#pomodoro',
+      time: over ? state.startedAt! - state.overtimeMs! : state.deadline!,
+    };
+  }
+  /** `minutes` of overtime; 0 announces that the phase is over. */
+  private async notify(minutes = 0) {
     if (
-      document.visibilityState === 'visible' ||
+      // The timer itself is in front of the user.
+      (!pageHidden() && document.hasFocus() && location.hash === '#pomodoro') ||
       !('Notification' in window) ||
       Notification.permission !== 'granted'
     )
       return;
-    const registration = await navigator.serviceWorker?.getRegistration();
-    await registration
-      ?.showNotification('Pomodoro', {
-        body: `${
-          this.record.state.phase === 'break'
-            ? 'Pause'
-            : document.documentElement.lang === 'de'
-              ? 'Lernzeit'
-              : 'Study'
-        } · ${Math.round(
-          phaseMs(this.record.state, this.record.state.phase) / 60_000,
-        )} min`,
-        tag: `pomodoro:${this.record.lastAlert}`,
-        data: { url: '/#pomodoro' },
-        icon: '/icons/icon-192.png',
-      })
-      .catch(() => {});
+    const { state } = this.record;
+    const german = document.documentElement.lang === 'de';
+    const study = state.phase === 'study';
+    const title = german
+      ? `${study ? 'Lernzeit' : 'Pause'} vorbei`
+      : `${study ? 'Study time' : 'Break'} is over`;
+    const options = {
+      body: minutes
+        ? german
+          ? `Seit ${minutes} min. Beende die Phase, um weiterzulernen.`
+          : `For ${minutes} min now. End the phase to go on studying.`
+        : german
+          ? 'Die Überzeit läuft. Beende die Phase, wenn du so weit bist.'
+          : 'Overtime is running. End the phase when you are ready.',
+      // One notification per phase; each reminder replaces the last one.
+      tag: NOTICE_TAG,
+      renotify: true,
+      data: { url: '/#pomodoro' },
+      icon: '/icons/icon-192.png',
+    };
+    try {
+      const registration = await navigator.serviceWorker?.getRegistration();
+      if (registration) await registration.showNotification(title, options);
+      else new Notification(title, options);
+    } catch {
+      // Some browsers refuse; the sound and the app still show it.
+    }
+  }
+  private async clearNotice() {
+    const registration = await navigator.serviceWorker
+      ?.getRegistration()
+      .catch(() => undefined);
+    const shown = await registration
+      ?.getNotifications?.({ tag: NOTICE_TAG })
+      .catch(() => []);
+    for (const notice of shown ?? []) notice.close();
   }
   async sync() {
     const account = this.account;
@@ -588,8 +694,7 @@ export class PomodoroController {
           server.state?.status === 'running';
         if (foreign && !r.takeover) {
           if (r.dirty) {
-            const paused = changePomodoro(r.state, 'pause', Date.now());
-            addInterval(r, paused.interval);
+            pause(r);
           }
           r.state = server.state ?? freshPomodoro();
           r.localActive = false;
@@ -663,9 +768,7 @@ export class PomodoroController {
       if (error instanceof ApiResponseError && error.status === 409) {
         await this.locked(async () => {
           const r = await this.read();
-          const paused = changePomodoro(r.state, 'pause', Date.now());
-          addInterval(r, paused.interval);
-          r.state = paused.state;
+          pause(r);
           r.localActive = false;
           r.dirty = false;
           r.takeover = false;

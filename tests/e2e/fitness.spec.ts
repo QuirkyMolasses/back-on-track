@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import { test, expect } from '@playwright/test';
 import {
   startWorkspaceBackend,
@@ -88,7 +89,7 @@ test('Projects links the same Fitness ledger on two devices and accepts activity
     await expect(dialog).toHaveCount(0);
     await expect(aerobicProcess).toContainText('2.8 days ahead');
 
-    await second.getByRole('button', { name: 'Fitness', exact: true }).click();
+    await openPage(second, 'Fitness');
     await second.evaluate(() => window.dispatchEvent(new Event('focus')));
     const aerobicInput = second.locator('.fitness-aerobic-input input');
     await expect(aerobicInput).toHaveValue('60');
@@ -163,7 +164,7 @@ test('Fitness shares its balance with the overview and persists activity, target
     };
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Fitness', exact: true }).click();
+  await openPage(page, 'Fitness');
   await expect(page).toHaveURL(/#fitness$/);
   const fitness = page.getByRole('region', { name: 'Fitness', exact: true });
   await expect(fitness.getByTestId('fitness-overall')).toHaveAttribute(

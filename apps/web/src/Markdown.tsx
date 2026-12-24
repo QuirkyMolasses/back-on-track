@@ -13,6 +13,47 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return <div className="markdown">{blocks(text.replace(/\r\n?/g, '\n'))}</div>;
 });
 
+/**
+ * Markdown that is still being written. Finished blocks are kept as they are;
+ * only the last one is parsed again when more text arrives, so a long answer
+ * does not get slower the longer it becomes.
+ */
+export function StreamingMarkdown({ text }: { text: string }) {
+  return (
+    <div className="markdown-stream">
+      {markdownParts(text).map((part, index) => (
+        <Markdown key={index} text={part} />
+      ))}
+    </div>
+  );
+}
+
+/** Splits text before headings and paragraphs, never inside code or lists. */
+export function markdownParts(text: string): string[] {
+  const parts: string[] = [];
+  let part: string[] = [];
+  let size = 0;
+  let fence = '';
+  let blank = false;
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (!fence && blank && size > 600 && /^\S/.test(line) && !listItem(line)) {
+      parts.push(part.join('\n'));
+      part = [];
+      size = 0;
+    }
+    if (mark) {
+      if (!fence) fence = mark;
+      else if (line.trim().startsWith(fence)) fence = '';
+    }
+    part.push(line);
+    size += line.length + 1;
+    blank = !line.trim();
+  }
+  parts.push(part.join('\n'));
+  return parts;
+}
+
 type Line = { indent: number; text: string };
 
 function blocks(source: string): ReactNode[] {

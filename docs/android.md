@@ -1,0 +1,42 @@
+# Android app
+
+`apps/android` is a small app without libraries that shows the live website in Android's WebView. Website updates therefore appear by themselves, and the app updates itself (below). It needs Android 8 or newer and no Google services.
+
+## Install
+
+On the phone, open the website, then **Settings → Android app → Download the app** (`/back-on-track.apk`), open the file and allow the browser to install apps. Sign in inside the app; its storage is separate from the phone's browser.
+
+The sign-in link in the e-mail opens in the app when Android has verified the website (`/.well-known/assetlinks.json`). Otherwise copy the link without tapping it and paste it into the sign-in window, or share it to Back on Track.
+
+## What the app adds
+
+`apps/web/src/native-app.ts` gives the page the browser functions a WebView lacks: notifications, saving files and printing. While a Pomodoro phase runs or an answer is being written, a foreground service with a wake lock keeps the page running with the screen off, shown as a permanent notification. Closing the app from the recent apps list ends it.
+
+## Updates
+
+Every build writes its number to `/android.json`. The app compares it twice a day and ten minutes after it was used, loads a newer APK and installs it over itself while it is not in use (`Updater.java`). The user allows this once in **Settings → Android app**. Android 12 and newer then install without a question, at most once in 30 seconds; older versions show a notification to confirm. Android checks the signing key. Google Play Protect, on phones that have it, may refuse; such phones need the download.
+
+## Reminders for Signal
+
+`SignalListener` reads the notifications of Signal (and Molly): name, time, and whether it is a message or a call. It never reads the text. Only people picked in **Settings → Reminders for Signal** are kept, in the app's own storage, not in the vault: the alarm has to work while the vault is locked. `Reminder.java` holds the rules, tested by `apps/android/test/ReminderTest.java`.
+
+- A message waits an hour (adjustable per person); further messages do not restart it.
+- Still unread: an alarm with the alarm sound and a strong vibration, repeated three times every ten minutes.
+- Read (Signal took its notification away): one quiet question. Swiping a notification away does not count as reading.
+- **Answered** ends it, as does an answer typed into the notification. The app cannot see answers written in Signal.
+- Quiet hours (23:00–08:00 at first) move a reminder to their end.
+- Groups, muted chats and messages that arrive in an open chat are not seen.
+
+Android blocks notification access for apps installed from a file until **App info → ⋮ → Allow restricted settings**.
+
+## Limits
+
+- Web Push goes through Google and does not reach the app. Notifications the page makes itself (timer, answers, daily overview) work.
+- Web search and ILIAS import need the browser extension, which runs on a computer.
+- The app needs a connection to open.
+
+## Build
+
+`npm run build:android` needs the Android SDK (`build-tools`, one platform) and a JDK 17 or newer, and writes the APK and `assetlinks.json` to `apps/web/public`. The next website build includes them. Raise `code` in `apps/android/version.json` for every release; installed apps then update themselves. A device with an older app keeps working with the newer website: `native-app.ts` treats newer bridge functions as optional.
+
+The signing key is in `~/.config/back-on-track` (`android.keystore` and `android.password`), outside the project. **Back it up.** Android refuses updates signed with another key; without it the app has to be uninstalled and set up again.

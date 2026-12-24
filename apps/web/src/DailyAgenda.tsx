@@ -1,14 +1,18 @@
-import { useEffect } from 'react';
-import { CalendarClock, MessageCircleQuestion } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CalendarClock } from 'lucide-react';
 import {
   dailyAgenda,
   type AgendaItem,
 } from '../../../packages/domain/src/agent-plans';
 import type { Project } from '../../../packages/domain/src/index';
+import { AgendaQuestions } from './AgendaQuestions';
 import { useQuestions } from './assistant-questions';
 import { usePrivateVault } from './PrivateVault';
+import { usePhone } from './usePhone';
 import type { T } from './ui';
 
+/** Rows on a phone before the rest is asked for. */
+const FIRST = 3;
 const NOTIFIED = 'back-on-track:agenda-notified';
 
 /**
@@ -29,6 +33,8 @@ export function DailyAgenda({
   t: T;
 }) {
   const items = dailyAgenda(projects, today);
+  const phone = usePhone();
+  const [all, setAll] = useState(false);
   const questions = useQuestions(usePrivateVault().controller).filter(
     ({ answer }) => answer === null,
   );
@@ -52,7 +58,14 @@ export function DailyAgenda({
       .catch(() => {});
   }, [summary, today, t]);
 
-  if (!items.length && !questions.length) return null;
+  const asking = (
+    <AgendaQuestions projects={projects} today={today} locale={locale} t={t} />
+  );
+  // Stays in place while a task works with the last answer.
+  const [asked, setAsked] = useState(false);
+  if (questions.length && !asked) setAsked(true);
+  if (!items.length && !questions.length && !asked) return null;
+  const shown = phone && !all ? items.slice(0, FIRST) : items;
   const when = (item: AgendaItem) =>
     item.days < 0
       ? t('agendaOverdue').replace('{days}', String(-item.days))
@@ -72,7 +85,7 @@ export function DailyAgenda({
       </h2>
       {items.length > 0 && (
         <ul>
-          {items.map((item) => (
+          {shown.map((item) => (
             <li
               key={`${item.kind}:${item.projectId}:${item.title}:${item.date}`}
               className={item.days < 0 ? 'overdue' : undefined}
@@ -85,22 +98,29 @@ export function DailyAgenda({
                     : item.title}
                 </strong>
                 {item.kind === 'deliverable' && (
-                  <small> · {item.project}</small>
+                  <small>
+                    <span className="daily-agenda-dot"> · </span>
+                    {item.project}
+                  </small>
                 )}
               </span>
             </li>
           ))}
         </ul>
       )}
-      <div className="daily-agenda-links">
-        <a href="#projects">{t('projects')}</a>
-        {questions.length > 0 && (
-          <a href="#assistant">
-            <MessageCircleQuestion size={15} />{' '}
-            {t('agendaQuestions').replace('{count}', String(questions.length))}
-          </a>
-        )}
-      </div>
+      {shown.length < items.length && (
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => setAll(true)}
+        >
+          {t('agendaMore').replace(
+            '{count}',
+            String(items.length - shown.length),
+          )}
+        </button>
+      )}
+      {asking}
     </section>
   );
 }
@@ -117,7 +137,10 @@ export function agendaSummary(
     overdue && t('agendaSummaryOverdue').replace('{count}', String(overdue)),
     soon && t('agendaSummarySoon').replace('{count}', String(soon)),
     openQuestions &&
-      t('agendaQuestions').replace('{count}', String(openQuestions)),
+      t(openQuestions === 1 ? 'agendaQuestion' : 'agendaQuestions').replace(
+        '{count}',
+        String(openQuestions),
+      ),
   ]
     .filter(Boolean)
     .join(' · ');

@@ -33,6 +33,7 @@ import {
   type AccountApproval,
 } from '../../../packages/domain/src/account-access';
 import { ACCESS_CHANGED_EVENT, apiTransport } from './api-transport';
+import { inAndroidApp } from './native-app';
 import { cloud } from './persistence';
 import { Field, Modal, errorText, type T } from './ui';
 import { z } from 'zod';
@@ -312,6 +313,19 @@ export function TourBanner({ t }: { t: T }) {
 }
 
 const RESEND_SECONDS = 60;
+/** The sign-in link in pasted text, or null if it leads anywhere else. */
+export function signInLink(text: string, origin: string, auth: string) {
+  try {
+    const url = new URL(text.trim());
+    return (url.origin === new URL(auth).origin &&
+      url.pathname === '/auth/v1/verify') ||
+      url.origin === origin
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
 /**
  * Email-link sign-in. The same form creates new accounts; the administrator
  * then approves them. There is no login password: content is protected by
@@ -326,6 +340,7 @@ export function SignInForm({
 }) {
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [link, setLink] = useState('');
   const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
@@ -364,7 +379,39 @@ export function SignInForm({
         <div className="sign-in-sent" role="status">
           <Mail size={28} aria-hidden="true" />
           <h3>{t('signInSentTitle')}</h3>
-          <p>{t('signInSentText').replace('{email}', sentTo)}</p>
+          <p>
+            {t(inAndroidApp() ? 'signInSentTextApp' : 'signInSentText').replace(
+              '{email}',
+              sentTo,
+            )}
+          </p>
+          {inAndroidApp() && (
+            <form
+              className="auth-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const address = signInLink(
+                  link,
+                  location.origin,
+                  import.meta.env.VITE_SUPABASE_URL,
+                );
+                if (address) location.assign(address);
+                else setError(t('signInLinkWrong'));
+              }}
+            >
+              <Field label={t('signInLink')}>
+                <input
+                  name="link"
+                  required
+                  autoComplete="off"
+                  value={link}
+                  onChange={(event) => setLink(event.target.value)}
+                  placeholder="https://"
+                />
+              </Field>
+              <button className="primary">{t('signInLinkOpen')}</button>
+            </form>
+          )}
           <div className="button-row">
             <button
               className="secondary"

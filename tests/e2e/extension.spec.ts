@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import { startWorkspaceBackend, fixtureAccount } from './workspace-backend';
 import { digest } from '../../packages/push/src/index';
 import { startIliasBrowserFixture } from './ilias-browser-fixture';
-import { goToCourse, openProgressEditor } from './workspace-browser';
+import {
+  goToCourse,
+  openProgressEditor,
+  showCourseInfo,
+} from './workspace-browser';
 test('popup follows favourite course folders and sessions, recovers sync and activates daily checks', async ({
   browserName,
 }, testInfo) => {
@@ -71,7 +75,8 @@ test('popup follows favourite course folders and sessions, recovers sync and act
           });
       }
       const response = await route.fetch({ url: `${backend.origin}${path}` });
-      if (!response.ok())
+      // The fixture has no assistant; the page asks and is told so.
+      if (!response.ok() && path !== '/api/assistant')
         throw new Error(`Connected backend ${path}: ${await response.text()}`);
       await route.fulfill({ response });
     });
@@ -167,12 +172,11 @@ test('popup follows favourite course folders and sessions, recovers sync and act
     // Focus is a normal incoming-update trigger; no cloud-load action exists.
     await app.bringToFront();
     await app.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await expect(
-      app.getByRole('heading', { name: 'Analysis', level: 3 }),
-    ).toBeVisible();
+    await expect(app.locator('.overview-total')).toBeVisible();
     const rows = await backend.db.query('select * from ilias_documents');
     expect(rows.rows).toHaveLength(2);
     await goToCourse(app, 'Analysis');
+    await showCourseInfo(app);
     await expect(
       app
         .locator('.material-count-grid > div')
@@ -198,6 +202,8 @@ test('popup follows favourite course folders and sessions, recovers sync and act
       )
       .toBe('0.75');
     await app.reload();
+    await showCourseInfo(app);
+    await openProgressEditor(app);
     await expect(
       app.getByRole('spinbutton', { name: 'Gewicht je Element: Vorlesungen' }),
     ).toHaveValue('0.75');
@@ -320,6 +326,7 @@ test('popup follows favourite course folders and sessions, recovers sync and act
     const secondView = await context.newPage();
     await secondView.goto('http://localhost:5173/');
     await goToCourse(secondView, 'Analysis');
+    await showCourseInfo(secondView);
     await openProgressEditor(secondView);
     await expect(
       secondView.getByRole('spinbutton', {
@@ -339,6 +346,8 @@ test('popup follows favourite course folders and sessions, recovers sync and act
       ),
     ).toBeVisible();
     await app.reload();
+    await showCourseInfo(app);
+    await openProgressEditor(app);
     await expect(
       app.getByRole('spinbutton', { name: 'Gewicht je Element: Vorlesungen' }),
     ).toHaveValue('0.95');
@@ -453,15 +462,18 @@ test('popup follows favourite course folders and sessions, recovers sync and act
     await worker.evaluate(() => chrome.storage.local.remove('connectionToken'));
     const setup = await context.newPage();
     await setup.goto(`chrome-extension://${extensionId}/popup.html`);
-    await expect(setup.locator('#settings')).toHaveAttribute('open', '');
+    await expect(setup.locator('#connection-state')).toHaveText('Einrichtung');
+    await expect(setup.locator('#connect')).toBeVisible();
+    await setup.locator('#manual-pair > summary').click();
     await expect(setup.locator('#pair-token')).toBeVisible();
     await expect(setup.locator('#read-dashboard')).toBeEnabled();
     await expect(setup.locator('#read-label')).toHaveText(
       'Erweiterung verbinden',
     );
     await setup.locator('#read-dashboard').click();
-    await expect(setup.locator('#pair-token')).toBeFocused();
-    await expect(setup.locator('#status')).toContainText('Verbindungscode');
+    await expect(setup.locator('#status')).toContainText(
+      'Zuerst oben mit deinem Konto verbinden',
+    );
   } finally {
     unblock?.();
     await context.close();

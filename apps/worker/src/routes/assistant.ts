@@ -24,6 +24,11 @@ import {
   speakAssistant,
   transcribeAssistant,
 } from '../assistant';
+import {
+  EXTERNAL_REQUEST_LIMIT,
+  externalRequestSchema,
+} from '../../../../packages/domain/src/external-agent';
+import { externalStatus, runExternalStep } from '../external';
 import { ApiError } from '../env';
 import {
   jsonBody,
@@ -94,6 +99,22 @@ export const assistantRoutes: Routes<RouteContext> = {
         request.signal,
         agentModelChoices(env),
       ),
+    ),
+  },
+  '/api/assistant/external': {
+    '*': owned(
+      async ({ env }) =>
+        Response.json(await externalStatus(env), {
+          headers: { 'Cache-Control': 'no-store' },
+        }),
+      async ({ env, request }) =>
+        runExternalStep(
+          env,
+          externalRequestSchema.parse(
+            await jsonBody(request, EXTERNAL_REQUEST_LIMIT),
+          ),
+          request.signal,
+        ),
     ),
   },
   '/api/assistant/transcription': {

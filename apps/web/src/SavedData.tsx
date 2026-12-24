@@ -1,3 +1,4 @@
+import { saveFile } from './native-app';
 import { useState } from 'react';
 import { Database, Download } from 'lucide-react';
 import { usePrivateVault } from './PrivateVault';
@@ -29,16 +30,12 @@ export function SavedData({ t }: { t: T }) {
   };
   const download = () => {
     if (!data) return;
-    const url = URL.createObjectURL(
+    void saveFile(
+      'back-on-track-data.json',
       new Blob([JSON.stringify(data.tables, null, 2)], {
         type: 'application/json',
       }),
     );
-    Object.assign(document.createElement('a'), {
-      href: url,
-      download: 'back-on-track-data.json',
-    }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const tables = data
     ? Object.entries(data.tables)

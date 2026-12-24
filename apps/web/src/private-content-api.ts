@@ -37,6 +37,18 @@ import {
   assistantChatSchema,
   keepChats,
 } from '../../../packages/domain/src/assistant-chats';
+import {
+  APPLICATIONS,
+  applicationSchema,
+} from '../../../packages/domain/src/applications';
+import {
+  EXTERNAL,
+  externalChangeSchema,
+  externalChatSchema,
+  externalMemorySchema,
+  externalSettingsSchema,
+  keepExternalChats,
+} from '../../../packages/domain/src/external-agent';
 import { assistantQuestionSchema } from '../../../packages/domain/src/agent-plans';
 import { PrivateContentDatabase } from './private-content-db';
 
@@ -416,6 +428,30 @@ export async function privateContentApi(
       return { ok: true };
     }
   }
+  // Applications the daily checks found, with the user's decision.
+  if (route === '/api/applications') {
+    const applications = database.rows('applications');
+    const valid = () =>
+      applications.flatMap((row) => {
+        const application = applicationSchema.safeParse(row);
+        return application.success ? [application.data] : [];
+      });
+    if (method === 'GET')
+      return {
+        applications: valid().sort((a, b) =>
+          b.foundAt.localeCompare(a.foundAt),
+        ),
+      };
+    if (method === 'PUT') {
+      const incoming = z.array(applicationSchema).min(1).max(50).parse(body);
+      const ids = new Set(incoming.map(({ id }) => id));
+      const kept = [...incoming, ...valid().filter(({ id }) => !ids.has(id))]
+        .sort((a, b) => b.foundAt.localeCompare(a.foundAt))
+        .slice(0, APPLICATIONS.kept);
+      applications.splice(0, applications.length, ...kept);
+      return { ok: true };
+    }
+  }
   // The text each watched page had at its last check, to find what is new.
   if (route === '/api/routines/pages') {
     const pages = database.rows('routine_pages');
@@ -501,6 +537,45 @@ export async function privateContentApi(
       const { id } = z.object({ id: z.string().uuid() }).strict().parse(body);
       const index = chats.findIndex((row) => row.id === id);
       if (index >= 0) chats.splice(index, 1);
+      return { ok: true };
+    }
+  }
+  // The external agent's own storage: nothing else of the account is read
+  // here, and no other route reads it.
+  if (route === '/api/external') {
+    const read = <T>(table: string, schema: z.ZodType<T>) =>
+      database.rows(table).flatMap((row) => {
+        const parsed = schema.safeParse(row);
+        return parsed.success ? [parsed.data] : [];
+      });
+    const chats = () => read('external_chats', externalChatSchema);
+    const memory = () => read('external_memory', externalMemorySchema);
+    if (method === 'GET')
+      return {
+        chats: keepExternalChats(chats()),
+        memory: memory(),
+        settings: read('external_settings', externalSettingsSchema)[0] ?? null,
+      };
+    if (method === 'PUT') {
+      const change = externalChangeSchema.parse(body);
+      const { tables } = database.state;
+      if (change.chat || change.deleteChat) {
+        const id = change.chat?.id ?? change.deleteChat;
+        tables.external_chats = keepExternalChats([
+          ...(change.chat ? [change.chat] : []),
+          ...chats().filter((chat) => chat.id !== id),
+        ]);
+      }
+      if (change.remember || change.forget)
+        tables.external_memory = [
+          ...memory().filter(
+            ({ id }) =>
+              !change.forget?.includes(id) &&
+              !change.remember?.some((entry) => entry.id === id),
+          ),
+          ...(change.remember ?? []),
+        ].slice(-EXTERNAL.memories);
+      if (change.settings) tables.external_settings = [change.settings];
       return { ok: true };
     }
   }

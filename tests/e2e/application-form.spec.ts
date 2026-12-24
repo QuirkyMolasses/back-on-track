@@ -1,0 +1,202 @@
+import { chromium, expect, test } from '@playwright/test';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:https';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const page = (body: string) =>
+  `<!doctype html><title>Acme careers</title><body>${body}</body>`;
+const form = `<h1>Apply as data engineer</h1>
+  <form action="/submitted" method="post">
+    <label>Full name <input name="name" required></label>
+    <label for="mail">E-mail</label><input id="mail" type="email" required>
+    <label>City <input name="city" value="Karlsruhe"></label>
+    <label style="position:absolute;left:-9999px">Leave empty <input name="trap"></label>
+    <label>Start <select name="start"><option value="">Choose</option><option value="n">Now</option><option value="l">Later</option></select></label>
+    <fieldset><legend>Remote?</legend><label><input type="radio" name="remote" value="1"> Yes</label><label><input type="radio" name="remote" value="0"> No</label></fieldset>
+    <label>Motivation <textarea name="why" maxlength="40"></textarea></label>
+    <label>CV <input type="file" name="cv"></label>
+    <label><input type="checkbox" required name="ok"> I accept the privacy policy</label>
+    <button>Send application</button>
+  </form>`;
+
+test('the extension opens an application, fills what it is given and never sends it', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'bot-application-'));
+  await cp(resolve('.test-artifacts/extension'), directory, {
+    recursive: true,
+  });
+  const manifest = JSON.parse(
+    await readFile(join(directory, 'manifest.json'), 'utf8'),
+  );
+  manifest.host_permissions = ['https://*/*', 'http://localhost/*'];
+  await writeFile(join(directory, 'manifest.json'), JSON.stringify(manifest));
+  // A real local HTTPS server; its certificate is trusted only by this test.
+  const [key, cert] = ['key.pem', 'cert.pem'].map((name) =>
+    join(directory, name),
+  ) as [string, string];
+  execFileSync(
+    'openssl',
+    `req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=acme.example.org -keyout ${key} -out ${cert}`.split(
+      ' ',
+    ),
+    { stdio: 'ignore' },
+  );
+  const requests: string[] = [];
+  const pages: Record<string, string> = {
+    '/job/1': page(
+      '<h1>Data engineer</h1><p>Python and SQL.</p><a href="/apply/1">Apply now</a>',
+    ),
+    '/apply/1': page(form),
+    '/login': page(
+      '<form><input type="email" aria-label="E-mail"><input type="password"></form>',
+    ),
+  };
+  const server = createServer(
+    { key: await readFile(key), cert: await readFile(cert) },
+    (request, response) => {
+      requests.push(`${request.method} ${request.url}`);
+      const body = pages[request.url ?? ''];
+      response.writeHead(body ? 200 : 404, {
+        'Content-Type': 'text/html; charset=utf-8',
+      });
+      response.end(body ?? 'missing');
+    },
+  );
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  const context = await chromium.launchPersistentContext(
+    join(directory, 'profile'),
+    {
+      channel: 'chromium',
+      headless: true,
+      ignoreHTTPSErrors: true,
+      args: [
+        '--no-proxy-server',
+        `--host-resolver-rules=MAP acme.example.org:443 127.0.0.1:${port}`,
+        `--disable-extensions-except=${directory}`,
+        `--load-extension=${directory}`,
+      ],
+    },
+  );
+  try {
+    const worker =
+      context.serviceWorkers()[0] ??
+      (await context.waitForEvent('serviceworker'));
+    const id = new URL(worker.url()).hostname;
+    const app = await context.newPage();
+    await app.goto('http://localhost:5173/');
+    const nonce = '00000000-0000-4000-8000-000000000021';
+    const send = (message: object) =>
+      app.evaluate(
+        ([id, message]) =>
+          chrome.runtime.sendMessage(id as string, message as object),
+        [id, { version: 1, nonce, ...message }] as const,
+      );
+
+    const { ok, read, detail } = await send({
+      kind: 'back-on-track/application-read',
+      url: 'https://acme.example.org/job/1',
+    });
+    expect({ ok, detail }).toEqual({ ok: true, detail: undefined });
+    // The "Apply" link of the posting was followed to the form.
+    expect(read).toMatchObject({
+      found: true,
+      frameId: 0,
+      form: { url: 'https://acme.example.org/apply/1', title: 'Acme careers' },
+      manual: ['CV', 'I accept the privacy policy'],
+    });
+    // Neither the prefilled city nor the hidden trap is offered.
+    expect(read.form.fields).toEqual([
+      { id: 0, label: 'Full name', type: 'text', required: true },
+      { id: 1, label: 'E-mail', type: 'email', required: true },
+      {
+        id: 2,
+        label: 'Start',
+        type: 'select',
+        required: false,
+        options: ['Now', 'Later'],
+      },
+      {
+        id: 3,
+        label: 'Remote?',
+        type: 'radio',
+        required: false,
+        options: ['Yes', 'No'],
+      },
+      {
+        id: 4,
+        label: 'Motivation',
+        type: 'textarea',
+        required: false,
+        maxLength: 40,
+      },
+    ]);
+
+    const tab = context
+      .pages()
+      .find((item) => item.url().startsWith('https://acme.example.org'))!;
+    // Typed by the user while the assistant was writing: kept.
+    await tab.getByLabel('Full name').fill('Typed by me');
+    const fill = (tabId: number, values: object[]) =>
+      send({
+        kind: 'back-on-track/application-fill',
+        tabId,
+        frameId: read.frameId,
+        form: nonce,
+        values,
+        notice: 'Please check and send it yourself.',
+      });
+    const filled = await fill(read.tabId, [
+      { id: 0, value: 'Someone else' },
+      { id: 1, value: 'me@example.org' },
+      { id: 2, value: 'Later' },
+      { id: 3, value: 'Yes' },
+      { id: 4, value: 'x'.repeat(41) },
+    ]);
+    expect(filled).toMatchObject({ ok: true, filled: [1, 2, 3] });
+    await expect(tab.getByLabel('Full name')).toHaveValue('Typed by me');
+    await expect(tab.getByLabel('E-mail')).toHaveValue('me@example.org');
+    await expect(tab.getByLabel('Start')).toHaveValue('l');
+    await expect(tab.getByLabel('Yes')).toBeChecked();
+    await expect(tab.getByLabel('Motivation')).toHaveValue('');
+    await expect(
+      tab.getByText('Please check and send it yourself.'),
+    ).toBeVisible();
+    await tab.waitForTimeout(500);
+    expect(requests.filter((request) => request.startsWith('POST'))).toEqual(
+      [],
+    );
+    await tab.screenshot({
+      path: test.info().outputPath('application.png'),
+    });
+
+    // A login is not taken for an application form.
+    const login = await send({
+      kind: 'back-on-track/application-read',
+      url: 'https://acme.example.org/login',
+    });
+    expect(login.read).toMatchObject({ found: false, form: { fields: [] } });
+
+    // Only tabs opened for applications can be filled, and only the
+    // document that was read.
+    const appTab = await worker.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ url: 'http://localhost/*' });
+      return tab!.id!;
+    });
+    expect(await fill(appTab, [{ id: 0, value: 'x' }])).toMatchObject({
+      ok: false,
+    });
+    await tab.reload();
+    expect(
+      await fill(read.tabId, [{ id: 1, value: 'me@example.org' }]),
+    ).toMatchObject({ ok: false });
+  } finally {
+    await context.close();
+    server.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

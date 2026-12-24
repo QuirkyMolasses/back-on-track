@@ -13,3 +13,7 @@ supabase/.temp
 
 .test-artifacts/
 .test-auth/
+
+# Written by scripts/build-android.mjs
+apps/web/public/.well-known/
+apps/web/public/android.json

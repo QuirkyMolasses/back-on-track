@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_link">Bei Back on Track anmelden</string>
+    <string name="offline_title">Keine Verbindung</string>
+    <string name="offline_text">Back on Track braucht zum Öffnen das Internet. Deine gespeicherten Daten sind sicher.</string>
+    <string name="retry">Erneut versuchen</string>
+    <string name="channel_notices">Erinnerungen und Antworten</string>
+    <string name="channel_running">Laufender Timer</string>
+    <string name="not_a_link">In diesem Text steckt kein Anmeldelink für Back on Track.</string>
+    <string name="saved">Gespeichert</string>
+    <string name="save_failed">Die Datei konnte nicht gespeichert werden.</string>
+    <string name="no_app">Keine App auf diesem Handy kann das öffnen.</string>
+    <string name="channel_alarm">Laut: Jemand wartet auf deine Antwort</string>
+    <string name="channel_question">Fragen und Updates</string>
+    <string name="listener">Back on Track: Erinnerungen für Signal</string>
+    <string name="remind_title">%1$s wartet auf deine Antwort</string>
+    <string name="remind_text">Seit %1$s. Die Nachricht ist noch ungelesen.</string>
+    <string name="question_title">Hast du %1$s geantwortet?</string>
+    <string name="question_text">Du hast die Nachricht gelesen; sie kam vor %1$s.</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours">%1$d h</string>
+    <string name="answered">Beantwortet</string>
+    <string name="later">In 15 min erinnern</string>
+    <string name="update_title">Update für Back on Track</string>
+    <string name="update_text">Zum Installieren antippen.</string>
+    <string name="update_failed">Das Update hat nicht geklappt. Bitte später erneut versuchen.</string>
+</resources>

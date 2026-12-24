@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import { chromium, test, expect } from '@playwright/test';
 import { cp, readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -127,9 +128,7 @@ test('file monitor follows external repository folders and exposes their documen
     );
     const app = await context.newPage();
     await app.goto('http://localhost:5173/');
-    await app
-      .getByRole('button', { name: 'Benachrichtigungen', exact: true })
-      .click();
+    await openPage(app, 'Benachrichtigungen');
     await app.locator('.file-check-details > summary').click();
     const rows = app.locator('.scan-inspector tbody');
     await rows.getByRole('button', { name: 'Repository', exact: true }).click();
@@ -157,7 +156,7 @@ test('file monitor follows external repository folders and exposes their documen
 });
 
 test('real alarms monitor files without a popup, survive worker restart, and archive and restore confirmed favourites', async () => {
-  test.setTimeout(150000);
+  test.setTimeout(240000);
   const directory = await mkdtemp(join(tmpdir(), 'bot-alarm-'));
   await cp(resolve('.test-artifacts/extension'), directory, {
     recursive: true,
@@ -283,10 +282,16 @@ test('real alarms monitor files without a popup, survive worker restart, and arc
       (await context.waitForEvent('serviceworker'));
     expect(new URL(worker.url()).hostname).toBe(extensionId);
     const beforeProbe = probes;
-    await worker.evaluate(() =>
-      chrome.alarms.create('ilias-sync', { when: Date.now() + 200 }),
-    );
-    await expect.poll(() => probes).toBeGreaterThan(beforeProbe);
+    // An alarm during the check at the browser's start is ignored, rightly;
+    // so it rings again until one is heard.
+    await expect(async () => {
+      await worker.evaluate(() =>
+        chrome.alarms.create('ilias-sync', { when: Date.now() + 200 }),
+      );
+      await expect
+        .poll(() => probes, { timeout: 3000 })
+        .toBeGreaterThan(beforeProbe);
+    }).toPass({ timeout: 30000 });
     expect(syncs).toBe(1);
     expect(ilias.courseRequests()).toBe(2);
     const popup = await context.newPage();
@@ -307,9 +312,7 @@ test('real alarms monitor files without a popup, survive worker restart, and arc
       { session: fixtureSession(fixtureAccount), extensionId },
     );
     await app.goto('http://localhost:5173/');
-    await app
-      .getByRole('button', { name: 'Benachrichtigungen', exact: true })
-      .click();
+    await openPage(app, 'Benachrichtigungen');
     await expect(
       app.getByRole('button', {
         name: 'Tägliche Dateiprüfung deaktivieren',

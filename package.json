@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite --config apps/web/vite.config.ts",
     "build": "vite build --config apps/web/vite.config.ts && node scripts/build-extension.mjs && node scripts/build-worker.mjs",
+    "build:android": "node scripts/build-android.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
@@ -28,6 +29,7 @@
     "test:advanced": "vitest run tests/workspace-chaos.test.ts tests/automatic-database.test.ts tests/live-contract.test.ts && playwright test --project=chromium --grep \"independent browser|real service worker|active production service\" && playwright test --project=extension --grep \"real alarms\""
   },
   "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
     "@mlc-ai/web-llm": "0.2.86",
     "@supabase/supabase-js": "^2.78.0",
     "fast-xml-parser": "^5.11.2",

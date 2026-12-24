@@ -8,7 +8,8 @@ import { dateSchema, ROUTINE, routineUrlSchema, type Project } from './model';
  */
 export const AGENT_PLANS = {
   deliverables: 30,
-  questions: 3,
+  /** Per reply, so that one broken reply cannot flood the overview. */
+  questions: 30,
   questionChars: 500,
 } as const;
 
@@ -40,13 +41,15 @@ export const projectProposalSchema = z.strictObject({
 });
 export type ProjectProposal = z.infer<typeof projectProposalSchema>;
 
-export const agentQuestionsSchema = z
-  .array(z.string().trim().min(1).max(AGENT_PLANS.questionChars))
-  .max(AGENT_PLANS.questions);
+export const agentQuestionSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(AGENT_PLANS.questionChars);
 
 /** Sent with every agent request, whatever system prompt the user has set. */
 export const AGENT_PLANNING_NOTE =
-  'reference.today is today\'s date. reference.projects lists the user\'s projects with their deliverables, due dates and deadlines; reference.questions lists questions you asked earlier and the user\'s answers. When the user wants to start something new (a goal, application, course, piece of work), offer a project: return "project": {"name": "...", "startDate": "YYYY-MM-DD", "deadline": "YYYY-MM-DD or null", "deliverables": [{"title": "...", "due": "YYYY-MM-DD", "weight": 1}]} with concrete, checkable deliverables and realistic due dates between today and the deadline. If something should happen every day while the project runs, add "routines": [{"title": "...", "urls": ["https://..."], "note": "..."}] (at most 5): with urls (at most 3 public https pages, e.g. job boards or listings) the app reads those pages daily and you will summarize what is new according to "note" (what to look for); without urls it is a daily reminder whose text is "note". Only use addresses you are sure exist or that the user gave. The user reviews it before anything is created. When you need information to answer or plan well, return "questions": ["..."] (at most 3 short questions) instead of guessing; leave questions out when you do not need anything.';
+  'reference.today is today\'s date. reference.projects lists the user\'s projects with their deliverables, due dates and deadlines; reference.questions lists questions you asked earlier and the user\'s answers. When the user wants to start something new (a goal, application, course, piece of work), offer a project: return "project": {"name": "...", "startDate": "YYYY-MM-DD", "deadline": "YYYY-MM-DD or null", "deliverables": [{"title": "...", "due": "YYYY-MM-DD", "weight": 1}]} with concrete, checkable deliverables and realistic due dates between today and the deadline. If something should happen every day while the project runs, add "routines": [{"title": "...", "urls": ["https://..."], "note": "..."}] (at most 5): with urls (at most 3 public https pages, e.g. job boards or listings) the app reads those pages daily and you will summarize what is new according to "note" (what to look for); without urls it is a daily reminder whose text is "note". Choosing the pages is your job: never ask the user which websites, companies or addresses to check. Take them from what the user gave, reference.web and reference.links, or well-known sites whose address you are sure of, and say in the answer which pages you chose so the user can change them. The pages are read without a login, so prefer public listing pages over sites that need an account (such as LinkedIn). Never invent an address; if you have no certain one, use the site\'s public start page or leave the routine out and say so. The user reviews it before anything is created. When you need information to answer or plan well, return "questions": ["..."] (at most 3 short questions, unless the task allows more) instead of guessing, but only about things the user alone knows (goals, preferences, location, dates), never about what you can choose or look up yourself; leave questions out when you do not need anything.';
 
 /** A proposal as a project, ready to be added to the workspace. */
 export function projectFromProposal(

@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import { test, expect } from '@playwright/test';
 import {
   todayInBerlin,
@@ -19,7 +20,7 @@ test('adds colored habit calendars, preserves streaks during vacations and resto
 }, testInfo) => {
   await page.clock.setFixedTime(new Date('2026-11-22T12:00:00Z'));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Gewohnheiten', exact: true }).click();
+  await openPage(page, 'Gewohnheiten');
   await expect(page).toHaveURL(/#habits$/);
   await page
     .getByRole('button', { name: 'Gewohnheit hinzufügen', exact: true })
@@ -189,9 +190,7 @@ test('hides opted-in habits using the overview program, keeps them editable and 
     await expect(page.locator('.overview-total .pace-value')).toHaveClass(
       /negative/,
     );
-    await page
-      .getByRole('button', { name: 'Gewohnheiten', exact: true })
-      .click();
+    await openPage(page, 'Gewohnheiten');
     for (const [name, hide] of [
       ['Read', false],
       ['Yoga', true],
@@ -317,9 +316,7 @@ test('hides opted-in habits using the overview program, keeps them editable and 
           ).rows.length,
       )
       .toBe(1);
-    await page
-      .getByRole('button', { name: 'Gewohnheiten', exact: true })
-      .click();
+    await openPage(page, 'Gewohnheiten');
     await expect(hidden).toHaveCount(0);
     await expect(yoga).toBeVisible();
     await expect(
@@ -351,9 +348,7 @@ test('hides opted-in habits using the overview program, keeps them editable and 
     await page
       .getByRole('spinbutton', { name: 'Puffertage', exact: true })
       .fill('14');
-    await page
-      .getByRole('button', { name: 'Gewohnheiten', exact: true })
-      .click();
+    await openPage(page, 'Gewohnheiten');
     await expect(yoga).toBeVisible();
     await expect(hidden).toHaveCount(0);
     await page.getByRole('button', { name: 'Übersicht', exact: true }).click();
@@ -449,9 +444,7 @@ test('saves habits and vacation ranges to the cloud, retries offline edits and i
       .toBe(3);
     await page.getByRole('button', { name: 'Übersicht', exact: true }).click();
     await expect(page.locator('.overview-habits')).toHaveCount(0);
-    await page
-      .getByRole('button', { name: 'Gewohnheiten', exact: true })
-      .click();
+    await openPage(page, 'Gewohnheiten');
     await page.reload();
     await expect(
       page.getByRole('article', { name: 'Walk', exact: true }),

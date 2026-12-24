@@ -1,3 +1,4 @@
+import { saveFile } from './native-app';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -51,15 +52,10 @@ export function AssistantDocumentCard({
     setTimeout(() => setDone(null), 2000);
   };
   const download = () => {
-    const url = URL.createObjectURL(
+    void saveFile(
+      fileName,
       new Blob([document.markdown], { type: 'text/markdown;charset=utf-8' }),
     );
-    const link = Object.assign(window.document.createElement('a'), {
-      href: url,
-      download: fileName,
-    });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (

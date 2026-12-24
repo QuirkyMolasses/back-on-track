@@ -1,0 +1,89 @@
+package app.backontrack;
+
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+
+/** Run by tests/android-reminder.test.ts. */
+final class ReminderTest {
+    private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
+    private static final long MIN = Reminder.MINUTE;
+
+    private static long at(int day, int hour, int minute) {
+        return ZonedDateTime.of(2026, 12, day, hour, minute, 0, 0, BERLIN)
+                .toInstant().toEpochMilli();
+    }
+
+    private static void same(Object actual, Object expected) {
+        if (!expected.equals(actual))
+            throw new AssertionError("expected " + expected + " but was " + actual);
+    }
+
+    private static Reminder.Action due(Reminder r, long now) {
+        return r.due(now, BERLIN);
+    }
+
+    public static void main(String[] none) {
+        long noon = at(10, 12, 0);
+        Reminder r = new Reminder("Anna");
+
+        // Unread: loud after an hour, repeated three times, then silent.
+        same(r.message(noon), true);
+        same(r.message(noon), false); // Shown again.
+        r.message(noon + 30 * MIN);
+        same(r.wakeUp(BERLIN), noon + 60 * MIN);
+        same(due(r, noon + 59 * MIN), Reminder.Action.NONE);
+        for (int i = 0; i < 4; i++)
+            same(due(r, noon + (60 + 10 * i) * MIN), Reminder.Action.ALARM);
+        same(r.wakeUp(BERLIN), 0L);
+        same(due(r, noon + 300 * MIN), Reminder.Action.NONE);
+
+        // Answered: over, until the next message.
+        r.answered(noon + 301 * MIN);
+        same(r.wakeUp(BERLIN), 0L);
+        long three = at(10, 18, 0);
+        r.message(three);
+
+        // Read: one quiet question at the end of the hour.
+        r.read(three + 5 * MIN);
+        same(due(r, three + 60 * MIN), Reminder.Action.ASK);
+        same(due(r, three + 90 * MIN), Reminder.Action.NONE);
+        r.snooze(three + 90 * MIN);
+        same(due(r, three + 105 * MIN), Reminder.Action.ASK);
+
+        // Read, then a new message: a new hour, loud again.
+        r.message(three + 110 * MIN);
+        same(due(r, three + 169 * MIN), Reminder.Action.NONE);
+        same(due(r, three + 170 * MIN), Reminder.Action.ALARM);
+        // Opened after the alarm: ten minutes to write before the question.
+        r.read(three + 171 * MIN);
+        same(due(r, three + 180 * MIN), Reminder.Action.NONE);
+        same(due(r, three + 181 * MIN), Reminder.Action.ASK);
+
+        // Quiet hours, over midnight and within a day.
+        Reminder night = new Reminder("Ben");
+        night.message(at(10, 22, 30));
+        same(night.wakeUp(BERLIN), at(11, 8, 0));
+        same(due(night, at(10, 23, 30)), Reminder.Action.NONE);
+        same(due(night, at(11, 8, 0)), Reminder.Action.ALARM);
+        Reminder day = new Reminder("Cem");
+        day.quietFrom = 9 * 60;
+        day.quietTo = 14 * 60;
+        day.message(at(10, 10, 0));
+        same(day.wakeUp(BERLIN), at(10, 14, 0));
+        Reminder never = new Reminder("Dana");
+        never.quietFrom = never.quietTo = 0;
+        never.message(at(10, 2, 0));
+        same(due(never, at(10, 3, 0)), Reminder.Action.ALARM);
+
+        // Reading or snoozing without a waiting message does nothing.
+        Reminder idle = new Reminder("Eli");
+        idle.read(noon);
+        idle.snooze(noon);
+        idle.call(noon);
+        same(idle.wakeUp(BERLIN), 0L);
+        same(idle.lastCall, noon);
+
+        same(Reminder.key("\u2068Anna  M\u00fcller\u2069 "), "anna m\u00fcller");
+        System.out.println("ok");
+    }
+}

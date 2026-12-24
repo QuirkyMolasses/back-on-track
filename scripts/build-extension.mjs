@@ -27,7 +27,10 @@ await build({
   bundle: true,
   format: 'iife',
   target: 'chrome120',
-  define: { __APP_ORIGIN__: JSON.stringify(origin) },
+  define: {
+    __APP_ORIGIN__: JSON.stringify(origin),
+    __AUTOMATIC_CHECKS__: String(process.env.BOT_AUTOMATIC_CHECKS === 'on'),
+  },
   minify: true,
 });
 await copyFile('apps/web/public/icons/icon-192.png', `${dir}/icon-192.png`);
@@ -51,7 +54,7 @@ await writeFile(
     {
       manifest_version: 3,
       name: 'Back on Track · KIT ILIAS',
-      version: '1.17.0',
+      version: '1.18.0',
       description:
         'Importiere Lernmaterial aus deiner angemeldeten KIT-ILIAS-Sitzung.',
       permissions: [

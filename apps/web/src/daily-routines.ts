@@ -2,11 +2,14 @@
 // pages, the text is compared with the last check, and the assistant (when it
 // is unlocked) summarizes what is new. Results go to the encrypted vault and
 // appear on the overview.
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { z } from 'zod';
 import type { Project, Routine } from '../../../packages/domain/src/index';
 import {
+  linesWithLinks,
   newPageText,
+  newQuestions,
+  quietRun,
   ROUTINE_RUNS,
   routinePageId,
   routinePageSchema,
@@ -16,88 +19,50 @@ import {
   type RoutineRun,
   type RoutineRunPage,
 } from '../../../packages/domain/src/project-routines';
-import { WEB_LINKS } from '../../../packages/domain/src/web-links';
+import {
+  WEB_LINKS,
+  type PageLink,
+} from '../../../packages/domain/src/web-links';
+import {
+  newApplications,
+  type Application,
+} from '../../../packages/domain/src/applications';
+import { applicationList } from './applications';
+import {
+  questionsForAgent,
+  readQuestions,
+  recordQuestions,
+} from './assistant-questions';
+import { vaultList } from './vault-list';
 import { runAgent } from './assistant-api';
 import type { PrivateVaultController } from './private-vault-controller';
-import { readLinksWithExtension, WebSearchProblem } from './web-search';
+import type { T } from './ui';
+import {
+  pairedExtensionIds,
+  readLinksWithExtension,
+  WebSearchProblem,
+} from './web-search';
 
-const ROUTINES_CHANGED = 'back-on-track:routines-changed';
-const changed = () => window.dispatchEvent(new Event(ROUTINES_CHANGED));
-
-export async function readRoutineRuns(vault: PrivateVaultController) {
-  return z
-    .object({ runs: z.array(routineRunSchema) })
-    .parse(await vault.api('/api/routines/runs', 'GET')).runs;
-}
+const runList = vaultList(
+  '/api/routines/runs',
+  'runs',
+  routineRunSchema,
+  ({ readAt }) => (readAt ? { readAt } : null),
+);
+export const readRoutineRuns = runList.read;
+/** All stored results, kept current when tasks run or are read. */
+export const useRoutineRuns = runList.useList;
 
 /** Marks results as read (or a reminder as done). */
-export async function markRoutineRunsRead(
+export function markRoutineRunsRead(
   vault: PrivateVaultController,
   runs: RoutineRun[],
 ) {
-  if (!runs.length) return;
   const readAt = new Date().toISOString();
-  await vault.api(
-    '/api/routines/runs',
-    'PUT',
+  return runList.save(
+    vault,
     runs.map((run) => ({ ...run, readAt })),
   );
-  changed();
-}
-
-/** All stored results, kept current when tasks run or are read. */
-export function useRoutineRuns(vault: PrivateVaultController | null) {
-  const [runs, setRuns] = useState<RoutineRun[]>([]);
-  useEffect(() => {
-    if (!vault) return;
-    let alive = true;
-    let synced = false;
-    // This device's copy at once, then the synced one.
-    vault
-      .peek('/api/routines/runs')
-      .then((raw) => {
-        if (alive && !synced)
-          setRuns(
-            z.object({ runs: z.array(routineRunSchema) }).parse(raw).runs,
-          );
-      })
-      .catch(() => {});
-    const load = () =>
-      void readRoutineRuns(vault)
-        .then((list) => {
-          synced = true;
-          if (alive) setRuns(list);
-        })
-        .catch(() => {});
-    load();
-    window.addEventListener(ROUTINES_CHANGED, load);
-    return () => {
-      alive = false;
-      window.removeEventListener(ROUTINES_CHANGED, load);
-    };
-  }, [vault]);
-  return runs;
-}
-
-/** Extensions paired with this account (revoked ones left out). */
-export async function pairedExtensionIds(vault: PrivateVaultController) {
-  const integration = z
-    .object({
-      connections: z
-        .array(
-          z.object({
-            extension_id: z.string().nullish(),
-            revoked: z.boolean().nullish(),
-          }),
-        )
-        .catch([]),
-    })
-    .safeParse(await vault.api('/api/integration', 'GET'));
-  return integration.success
-    ? integration.data.connections.flatMap((row) =>
-        row.extension_id && !row.revoked ? [row.extension_id] : [],
-      )
-    : [];
 }
 
 export type RoutineMessages = {
@@ -106,8 +71,147 @@ export type RoutineMessages = {
   failed: string;
   fileSkipped: string;
 };
+export const routineMessages = (t: T): RoutineMessages => ({
+  noExtension: t('routineNoExtension'),
+  noPermission: t('routineNoPermission'),
+  failed: t('routineFailed'),
+  fileSkipped: t('routineFileSkipped'),
+});
 
-/** Runs one daily task now and stores its result. */
+type RoutineLinks = Map<string, PageLink[]>;
+/** Questions of a daily task belong to its project; it takes a chat's place. */
+const questionScope = (project: Project) => `project:${project.id}`;
+
+/** Lets the assistant read the new lines; offers and questions are its own. */
+async function askAssistant(options: {
+  vault: PrivateVaultController;
+  project: Project;
+  routine: Routine;
+  today: string;
+  assistant: { account: string; key: CryptoKey };
+  fresh: RoutineRunPage[];
+  links: RoutineLinks;
+  continued?: boolean;
+  signal: AbortSignal;
+}) {
+  const { vault, project, routine, assistant, links, signal } = options;
+  const earlier = (await readQuestions(vault).catch(() => [])).filter(
+    ({ scope }) => scope === questionScope(project),
+  );
+  const result = await runAgent(
+    assistant.account,
+    assistant.key,
+    routineSummaryTask(project, routine, options.continued),
+    {
+      global: { documents: '', memory: [] },
+      project: { documents: '', memory: [] },
+      links: options.fresh.map((page) => ({
+        title: page.title,
+        url: page.url,
+        text: linesWithLinks(page.newText, links.get(page.url) ?? []).slice(
+          0,
+          WEB_LINKS.pageChars,
+        ),
+      })),
+      today: options.today,
+      ...(earlier.length && { questions: questionsForAgent(earlier) }),
+    },
+    signal,
+  );
+  const offers: Application[] = result.applications.length
+    ? newApplications(
+        result.applications,
+        [...links.values()].flat(),
+        await applicationList.read(vault),
+      ).map((offer) => ({
+        id: crypto.randomUUID(),
+        projectId: project.id,
+        project: project.name.slice(0, 300),
+        ...offer,
+        status: 'found' as const,
+        foundAt: new Date().toISOString(),
+        decidedAt: null,
+      }))
+    : [];
+  return {
+    summary: result.answer.slice(0, 8_000),
+    nothingNew: result.nothingNew,
+    offers,
+    questions: newQuestions(
+      result.questions,
+      earlier.map(({ question }) => question),
+    ),
+  };
+}
+
+/**
+ * The user answered what a daily task asked: it goes on with today's (or its
+ * last) new lines. The result replaces the earlier one on the overview.
+ */
+export async function continueRoutine(options: {
+  vault: PrivateVaultController;
+  project: Project;
+  routine: Routine;
+  today: string;
+  assistant: { account: string; key: CryptoKey };
+  signal: AbortSignal;
+}) {
+  const { vault, project, routine, today, assistant, signal } = options;
+  const last = (await readRoutineRuns(vault))
+    .filter(({ routineId }) => routineId === routine.id)
+    .filter(({ pages }) => pages.some(({ newText }) => newText))
+    .sort((a, b) => b.ranAt.localeCompare(a.ranAt))[0];
+  if (!last) return;
+  const fresh = last.pages.filter((page) => page.newText);
+  // Offers need the items' own links. Where no extension can read the pages
+  // again (on a phone), the result is a summary without offers.
+  const links: RoutineLinks = new Map();
+  try {
+    for (const page of await readLinksWithExtension(
+      await pairedExtensionIds(vault),
+      fresh.map(({ url }) => url),
+      signal,
+      true,
+    ))
+      if ('text' in page) links.set(page.url, page.links ?? []);
+  } catch {
+    signal.throwIfAborted();
+  }
+  const result = await askAssistant({
+    vault,
+    project,
+    routine,
+    today,
+    assistant,
+    fresh,
+    links,
+    signal,
+    continued: true,
+  });
+  await applicationList.save(vault, result.offers);
+  const ranAt = new Date().toISOString();
+  await runList.save(vault, [
+    ...(last.readAt ? [] : [{ ...last, readAt: ranAt }]),
+    {
+      ...last,
+      id: crypto.randomUUID(),
+      summary: result.summary,
+      ranAt,
+      readAt: null,
+    },
+  ]);
+  await recordQuestions(
+    vault,
+    questionScope(project),
+    routine.id,
+    result.questions,
+  );
+}
+
+/**
+ * Runs one daily task now and stores its result. `news` tells whether there
+ * is something for the user on the overview.
+ */
 export async function runRoutine(options: {
   vault: PrivateVaultController;
   project: Project;
@@ -117,10 +221,11 @@ export async function runRoutine(options: {
   assistant: { account: string; key: CryptoKey } | null;
   messages: RoutineMessages;
   signal: AbortSignal;
-}): Promise<RoutineRun> {
+}): Promise<{ run: RoutineRun; news: boolean }> {
   const { vault, project, routine, today, assistant, messages, signal } =
     options;
   const pages: RoutineRunPage[] = [];
+  const links: RoutineLinks = new Map();
   const snapshots: { id: string; text: string; checkedAt: string }[] = [];
   if (routine.urls.length) {
     const stored = new Map(
@@ -132,11 +237,21 @@ export async function runRoutine(options: {
     let results: Awaited<ReturnType<typeof readLinksWithExtension>> = [];
     let problem = '';
     try {
+      const extensions = await pairedExtensionIds(vault);
       results = await readLinksWithExtension(
-        await pairedExtensionIds(vault),
+        extensions,
         routine.urls,
         signal,
-      );
+        true,
+      ).catch((error: unknown) => {
+        // Extensions before 1.18 do not know about links.
+        if (
+          !(error instanceof WebSearchProblem) ||
+          error.reason !== 'extension'
+        )
+          throw error;
+        return readLinksWithExtension(extensions, routine.urls, signal);
+      });
     } catch (error) {
       if (!(error instanceof WebSearchProblem)) throw error;
       problem = (
@@ -166,6 +281,7 @@ export async function runRoutine(options: {
         });
         continue;
       }
+      links.set(url, result.links ?? []);
       const id = routinePageId(routine.id, url);
       const text = result.text.slice(0, ROUTINE_RUNS.pageChars);
       pages.push({
@@ -177,27 +293,22 @@ export async function runRoutine(options: {
     }
   }
   let summary: string | null = null;
+  let nothingNew = false;
+  let offers: Application[] = [];
+  let questions: string[] = [];
   const fresh = pages.filter((page) => page.newText);
   if (assistant && fresh.length)
     try {
-      summary = (
-        await runAgent(
-          assistant.account,
-          assistant.key,
-          routineSummaryTask(project, routine),
-          {
-            global: { documents: '', memory: [] },
-            project: { documents: '', memory: [] },
-            links: fresh.map((page) => ({
-              title: page.title,
-              url: page.url,
-              text: page.newText.slice(0, WEB_LINKS.pageChars),
-            })),
-            today,
-          },
-          signal,
-        )
-      ).answer.slice(0, 8_000);
+      ({ summary, nothingNew, offers, questions } = await askAssistant({
+        vault,
+        project,
+        routine,
+        today,
+        assistant,
+        fresh,
+        links,
+        signal,
+      }));
     } catch {
       // Without a summary the new lines are still shown.
       signal.throwIfAborted();
@@ -215,13 +326,24 @@ export async function runRoutine(options: {
     ranAt: new Date().toISOString(),
     readAt: null,
   };
-  await vault.api('/api/routines/runs', 'PUT', [run]);
+  // A check that found nothing is stored as read: nothing to show or notify.
+  const quiet =
+    quietRun(run) || (nothingNew && !pages.some((page) => page.error));
+  if (quiet) run.readAt = run.ranAt;
+  await applicationList.save(vault, offers);
+  await runList.save(vault, [run]);
+  await recordQuestions(vault, questionScope(project), routine.id, questions);
   // Saved after the result: an interrupted run shows its news again rather
   // than losing them.
   if (snapshots.length)
     await vault.api('/api/routines/pages', 'PUT', snapshots);
-  changed();
-  return run;
+  return {
+    run,
+    news:
+      offers.length > 0 ||
+      questions.length > 0 ||
+      (!quiet && pages.some((page) => page.newText && !page.first)),
+  };
 }
 
 /**
@@ -267,7 +389,7 @@ export function useDailyRoutines(options: {
             messages,
             signal: controller.signal,
           });
-          if (result.pages.some((page) => page.newText && !page.first)) news++;
+          if (result.news) news++;
         } catch {
           // One failing task does not stop the others; it runs again later.
         }

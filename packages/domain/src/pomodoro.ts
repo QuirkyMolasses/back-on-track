@@ -19,6 +19,10 @@ export const PHASE_MINUTES = {
   break: { min: 1, max: 60 },
 } as const;
 const MAX_PHASE_MS = PHASE_MINUTES.study.max * 60_000;
+/** Longer without a sign of life: the device slept, so nobody was timed. */
+export const ASLEEP_MS = 3 * 60_000;
+/** Overtime is recorded in pieces, since one interval has a limited length. */
+const OVERTIME_PIECE_MS = 60 * 60_000;
 export type PhaseLengths = { studyMs: number; breakMs: number };
 const phaseLength = (phase: 'study' | 'break') =>
   z
@@ -50,9 +54,15 @@ export const pomodoroStateSchema = z
     /** Chosen lengths; states saved before the choice use the defaults. */
     studyMs: phaseLength('study').optional(),
     breakMs: phaseLength('break').optional(),
+    /**
+     * Set once the phase is over: the overtime counted before `startedAt`.
+     * The phase stays until the user ends it.
+     */
+    overtimeMs: z.number().int().min(0).optional(),
   })
   .refine(
     (s) =>
+      (s.overtimeMs === undefined || s.remainingMs === 0) &&
       s.remainingMs <= phaseMs(s, s.phase) &&
       (s.status === 'running'
         ? s.startedAt !== null &&
@@ -101,6 +111,8 @@ export type TimerCommand =
   | 'start'
   | 'pause'
   | 'stop'
+  /** Ends this phase, early or in overtime, and starts the next one. */
+  | 'next'
   | { remainingMs: number }
   | { lengths: PhaseLengths };
 
@@ -136,6 +148,16 @@ export function remainingTime(state: PomodoroState, now: number) {
     ? Math.max(0, Math.min(state.remainingMs, state.deadline! - now))
     : state.remainingMs;
 }
+export const inOvertime = (state: PomodoroState) =>
+  state.overtimeMs !== undefined;
+/** How long the phase has been over. */
+export function overtimeTime(state: PomodoroState, now: number) {
+  if (state.overtimeMs === undefined) return 0;
+  return (
+    state.overtimeMs +
+    (state.status === 'running' ? Math.max(0, now - state.startedAt!) : 0)
+  );
+}
 function running(state: PomodoroState, now: number): PomodoroState {
   return {
     ...state,
@@ -145,32 +167,62 @@ function running(state: PomodoroState, now: number): PomodoroState {
     intervalId: crypto.randomUUID(),
   };
 }
+function halted(
+  state: PomodoroState,
+  status: 'paused' | 'waiting',
+  now: number,
+): PomodoroState {
+  return {
+    ...state,
+    status,
+    remainingMs: remainingTime(state, now),
+    ...(inOvertime(state) && { overtimeMs: overtimeTime(state, now) }),
+    startedAt: null,
+    deadline: null,
+    intervalId: null,
+  };
+}
+/**
+ * The timer at `now`. A phase that is over goes on as overtime until the user
+ * ends it. `lastSeen` is when the timer was last known to run: overtime while
+ * the device slept is not counted, and the timer waits.
+ */
 export function samplePomodoro(
   state: PomodoroState,
   now: number,
-  recovered = false,
+  lastSeen = now,
 ) {
-  const end =
-    state.deadline === null
-      ? now
-      : Math.max(state.startedAt!, Math.min(now, state.deadline));
+  if (state.status !== 'running')
+    return { state, interval: null, completed: null as string | null };
+  const asleep = now - lastSeen > ASLEEP_MS;
+  const overtime = inOvertime(state);
+  const end = Math.max(
+    state.startedAt!,
+    overtime ? (asleep ? lastSeen : now) : Math.min(now, state.deadline!),
+  );
   const interval: StudyInterval | null =
-    state.status === 'running' &&
-    state.phase === 'study' &&
-    end > state.startedAt!
+    state.phase === 'study' && end > state.startedAt!
       ? { id: state.intervalId!, start: state.startedAt!, end }
       : null;
-  if (state.status !== 'running' || now < state.deadline!)
-    return { state, interval, completed: null as string | null };
-  const next = freshPomodoro(
-    state.phase === 'study' ? 'break' : 'study',
-    phaseLengths(state),
+  if (overtime) {
+    const counted = { ...state, overtimeMs: overtimeTime(state, end) };
+    return {
+      state: asleep
+        ? halted(state, 'waiting', end)
+        : end - state.startedAt! >= OVERTIME_PIECE_MS
+          ? running(counted, end)
+          : state,
+      interval,
+      completed: null,
+    };
+  }
+  if (now < state.deadline!) return { state, interval, completed: null };
+  const over = running(
+    { ...state, remainingMs: 0, overtimeMs: 0 },
+    state.deadline!,
   );
   return {
-    state:
-      recovered || now - state.deadline! > 5000
-        ? { ...next, status: 'waiting' as const }
-        : running(next, now),
+    state: asleep ? halted(over, 'waiting', state.deadline!) : over,
     interval,
     completed: state.phaseId,
   };
@@ -179,70 +231,75 @@ export function changePomodoro(
   before: PomodoroState,
   command: TimerCommand,
   now: number,
+  lastSeen = now,
 ) {
-  const sampled = samplePomodoro(before, now, true);
+  const sampled = samplePomodoro(before, now, lastSeen);
   let completed = sampled.completed;
   let state = sampled.state;
   const interval = sampled.interval;
   const lengths = phaseLengths(state);
   if (command === 'stop') state = freshPomodoro('study', lengths);
-  else if (command === 'pause')
-    state = {
-      ...state,
-      status: 'paused',
-      remainingMs: remainingTime(state, now),
-      startedAt: null,
-      deadline: null,
-      intervalId: null,
-    };
+  else if (command === 'next')
+    state = running(
+      freshPomodoro(state.phase === 'study' ? 'break' : 'study', lengths),
+      now,
+    );
+  else if (command === 'pause') state = halted(state, 'paused', now);
   else if (command === 'start') {
     if (state.status !== 'running')
       state = running(
-        state.remainingMs ? state : freshPomodoro(state.phase, lengths),
+        state.remainingMs || inOvertime(state)
+          ? state
+          : freshPomodoro(state.phase, lengths),
         now,
       );
   } else if ('lengths' in command) {
     const chosen = phaseLengthsSchema.parse(command.lengths);
-    const full = phaseMs(state, state.phase);
-    const remaining = remainingTime(state, now);
-    const wasRunning = state.status === 'running';
-    // An untouched phase starts over with its new length; one in progress
-    // keeps its time, cut to the new length if that is shorter.
-    const remainingMs =
-      !wasRunning && remaining === full
-        ? phaseMs(chosen, state.phase)
-        : Math.min(remaining, phaseMs(chosen, state.phase));
-    state = {
-      ...state,
-      ...chosen,
-      remainingMs,
-      status: wasRunning ? 'paused' : state.status,
-      startedAt: null,
-      deadline: null,
-      intervalId: null,
-    };
-    if (wasRunning) state = running(state, now);
+    if (inOvertime(state)) state = { ...state, ...chosen };
+    else {
+      const wasRunning = state.status === 'running';
+      const remaining = remainingTime(state, now);
+      // An untouched phase starts over with its new length; one in progress
+      // keeps its time, cut to the new length if that is shorter.
+      const remainingMs =
+        !wasRunning && remaining === phaseMs(state, state.phase)
+          ? phaseMs(chosen, state.phase)
+          : Math.min(remaining, phaseMs(chosen, state.phase));
+      state = {
+        ...halted(
+          state,
+          state.status === 'waiting' ? 'waiting' : 'paused',
+          now,
+        ),
+        ...chosen,
+        remainingMs,
+      };
+      if (wasRunning) state = running(state, now);
+    }
   } else {
     const ms = command.remainingMs;
     if (!Number.isInteger(ms) || ms < 0 || ms > phaseMs(state, state.phase))
       throw new Error('Invalid remaining time');
     const wasRunning = state.status === 'running';
-    state = {
-      ...state,
-      remainingMs: ms,
-      status: 'paused',
-      startedAt: null,
-      deadline: null,
-      intervalId: null,
-    };
-    if (wasRunning) state = running(state, now);
     if (ms === 0) {
-      completed ??= state.phaseId;
-      const next = freshPomodoro(
-        state.phase === 'study' ? 'break' : 'study',
-        lengths,
-      );
-      state = wasRunning ? running(next, now) : { ...next, status: 'waiting' };
+      if (!inOvertime(state)) {
+        completed ??= state.phaseId;
+        state = {
+          ...halted(state, wasRunning ? 'paused' : 'waiting', now),
+          remainingMs: 0,
+          overtimeMs: 0,
+        };
+        if (wasRunning) state = running(state, now);
+      }
+    } else {
+      const { overtimeMs, ...rest } = halted(state, 'paused', now);
+      state = {
+        ...rest,
+        remainingMs: ms,
+        // More time after the end is a new phase end to announce.
+        ...(overtimeMs !== undefined && { phaseId: crypto.randomUUID() }),
+      };
+      if (wasRunning) state = running(state, now);
     }
   }
   return { state, interval, completed };

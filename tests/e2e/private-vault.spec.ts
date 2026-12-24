@@ -1,3 +1,4 @@
+import { openPage } from './navigation';
 import { test, expect } from '@playwright/test';
 import {
   connectBrowser,
@@ -103,7 +104,7 @@ test('encrypts existing history and all new edits, stays unlocked on reload, loc
     await expect(
       page.getByText('In der Cloud gespeichert', { exact: true }).first(),
     ).toBeVisible();
-    await page.getByRole('button', { name: 'Fitness', exact: true }).click();
+    await openPage(page, 'Fitness');
     const minutes = page.getByRole('spinbutton', {
       name: 'Ausdauerminuten heute',
       exact: true,
@@ -186,7 +187,10 @@ test('encrypts existing history and all new edits, stays unlocked on reload, loc
     await expect(minutes).toHaveValue('37.5');
     // Locking forgets the kept key; the password is required again.
     await page.goto('/#settings');
+    // Locking loads the page again by itself; going on before that would abort.
+    const locked = page.waitForEvent('load');
     await page.getByRole('button', { name: 'Lock encrypted content' }).click();
+    await locked;
     await expect(
       page.getByRole('heading', {
         name: 'Unlock encrypted content',

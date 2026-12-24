@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import type { PrivateVaultController } from './private-vault-controller';
 import {
   WEB_SEARCH,
   webSearchResponseSchema,
@@ -76,6 +78,8 @@ export async function readLinksWithExtension(
   extensionIds: string[],
   urls: string[],
   signal: AbortSignal,
+  /** Also return the links of each page (extension 1.18 or newer). */
+  links = false,
 ): Promise<LinkResult[]> {
   if (
     !extensionIds.length ||
@@ -90,6 +94,7 @@ export async function readLinksWithExtension(
       version: 1,
       nonce: crypto.randomUUID(),
       urls,
+      ...(links && { links: true as const }),
     };
     const answer = await Promise.race([
       chrome.runtime.sendMessage(id, request).catch(() => null),
@@ -109,4 +114,32 @@ export async function readLinksWithExtension(
     );
   }
   throw problem;
+}
+
+/**
+ * Extensions paired with this account (revoked ones left out), from this
+ * device's copy: no need to wait for the sync queue.
+ */
+export async function pairedExtensionIds(vault: PrivateVaultController) {
+  const integration = z
+    .object({
+      connections: z
+        .array(
+          z.object({
+            extension_id: z.string().nullish(),
+            revoked: z.boolean().nullish(),
+          }),
+        )
+        .catch([]),
+    })
+    .safeParse(
+      await vault
+        .peek('/api/integration')
+        .catch(() => vault.api('/api/integration', 'GET')),
+    );
+  return integration.success
+    ? integration.data.connections.flatMap((row) =>
+        row.extension_id && !row.revoked ? [row.extension_id] : [],
+      )
+    : [];
 }

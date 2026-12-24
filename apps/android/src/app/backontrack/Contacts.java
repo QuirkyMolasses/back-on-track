@@ -1,0 +1,195 @@
+package app.backontrack;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import java.time.ZoneId;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * The picked people, on this phone only: the alarm has to work while the
+ * encrypted vault is locked. Names and times are kept, never a text.
+ */
+final class Contacts {
+    static final String[] MESSENGERS = {"org.thoughtcrime.securesms", "im.molly.app"};
+    private static final String PEOPLE = "people";
+    private static final int MAX = 50;
+    /** Other names seen since the app started, to pick from; never stored. */
+    private static final Deque<String> seen = new ArrayDeque<>();
+
+    interface Change {
+        void apply(Reminder person);
+    }
+
+    private Contacts() {}
+
+    private static SharedPreferences store(Context context) {
+        return context.getSharedPreferences("contacts", Context.MODE_PRIVATE);
+    }
+
+    private static List<Reminder> read(Context context) {
+        List<Reminder> people = new ArrayList<>();
+        try {
+            JSONArray rows = new JSONArray(store(context).getString(PEOPLE, "[]"));
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                Reminder person = new Reminder(row.getString("name"));
+                settings(person, row);
+                person.lastMessage = row.optLong("lastMessage");
+                person.lastCall = row.optLong("lastCall");
+                person.lastAnswer = row.optLong("lastAnswer");
+                person.since = row.optLong("since");
+                person.next = row.optLong("next");
+                person.alarms = row.optInt("alarms");
+                person.read = row.optBoolean("read");
+                people.add(person);
+            }
+        } catch (JSONException broken) {
+            // Written by this class only.
+        }
+        return people;
+    }
+
+    private static void settings(Reminder person, JSONObject row) {
+        person.minutes = Math.max(1, Math.min(24 * 60, row.optInt("minutes", 60)));
+        person.quietFrom = Math.floorMod(row.optInt("quietFrom", 23 * 60), 24 * 60);
+        person.quietTo = Math.floorMod(row.optInt("quietTo", 8 * 60), 24 * 60);
+    }
+
+    private static JSONArray json(List<Reminder> people) {
+        JSONArray rows = new JSONArray();
+        try {
+            for (Reminder person : people)
+                rows.put(new JSONObject()
+                        .put("name", person.name).put("minutes", person.minutes)
+                        .put("quietFrom", person.quietFrom).put("quietTo", person.quietTo)
+                        .put("lastMessage", person.lastMessage).put("lastCall", person.lastCall)
+                        .put("lastAnswer", person.lastAnswer).put("since", person.since)
+                        .put("next", person.next).put("alarms", person.alarms)
+                        .put("read", person.read));
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+        return rows;
+    }
+
+    /** Saves and sets the alarm for whoever is due first. */
+    private static void write(Context context, List<Reminder> people) {
+        store(context).edit().putString(PEOPLE, json(people).toString()).commit();
+        long first = 0;
+        for (Reminder person : people) {
+            long at = person.wakeUp(ZoneId.systemDefault());
+            if (at > 0 && (first == 0 || at < first)) first = at;
+        }
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        PendingIntent wake = Events.intent(context, Events.WAKE, "");
+        if (first == 0) alarms.cancel(wake);
+        else if (android.os.Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first, wake);
+        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first, wake);
+    }
+
+    /** Changes one person if they are picked; `name` as the messenger shows it. */
+    static synchronized boolean change(Context context, CharSequence name, Change change) {
+        List<Reminder> people = read(context);
+        String key = Reminder.key(name);
+        for (Reminder person : people)
+            if (Reminder.key(person.name).equals(key)) {
+                change.apply(person);
+                // What is shown is out of date once it is answered, the chat
+                // was opened, or a new wait has begun.
+                if (person.since == 0
+                        || (person.read ? person.next > 0 : person.alarms == 0))
+                    Notices.cancelReminder(context, person.name);
+                write(context, people);
+                return true;
+            }
+        return false;
+    }
+
+    static synchronized void saw(CharSequence name) {
+        String text = name == null ? "" : name.toString().replaceAll("[\\p{Cf}\\p{Cc}]", "").trim();
+        if (text.isEmpty()) return;
+        seen.remove(text);
+        seen.addFirst(text);
+        if (seen.size() > 20) seen.removeLast();
+    }
+
+    /** Reminds of everyone who is due, and plans the next time. */
+    static synchronized void remind(Context context) {
+        List<Reminder> people = read(context);
+        long now = System.currentTimeMillis();
+        for (Reminder person : people) {
+            Reminder.Action action = person.due(now, ZoneId.systemDefault());
+            if (action != Reminder.Action.NONE)
+                Notices.remind(context, person.name, action == Reminder.Action.ALARM,
+                        (now - person.since) / Reminder.MINUTE);
+        }
+        write(context, people);
+    }
+
+    /** The page's list of people with their settings; times are kept. */
+    static synchronized void save(Context context, String text) {
+        List<Reminder> before = read(context);
+        List<Reminder> after = new ArrayList<>();
+        try {
+            JSONArray rows = new JSONArray(text);
+            for (int i = 0; i < Math.min(MAX, rows.length()); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                String name = row.getString("name").trim();
+                String key = Reminder.key(name);
+                if (key.isEmpty() || name.length() > 200) continue;
+                Reminder person = new Reminder(name);
+                for (Reminder old : before)
+                    if (Reminder.key(old.name).equals(key)) person = old;
+                int minutes = person.minutes;
+                settings(person, row);
+                // A waiting reminder follows the new time.
+                if (person.since > 0 && person.alarms == 0 && person.next > 0
+                        && person.minutes != minutes)
+                    person.next = person.since + person.minutes * Reminder.MINUTE;
+                boolean twice = false;
+                for (Reminder other : after) twice |= Reminder.key(other.name).equals(key);
+                if (!twice) after.add(person);
+            }
+        } catch (JSONException broken) {
+            return;
+        }
+        for (Reminder old : before)
+            if (!after.contains(old)) Notices.cancelReminder(context, old.name);
+        write(context, after);
+    }
+
+    static synchronized JSONObject state(Context context) {
+        try {
+            boolean installed = false;
+            for (String messenger : MESSENGERS)
+                installed |= context.getPackageManager()
+                        .getLaunchIntentForPackage(messenger) != null;
+            return new JSONObject()
+                    .put("access", SignalListener.allowed(context))
+                    .put("installed", installed)
+                    .put("people", json(read(context)))
+                    .put("seen", new JSONArray(seen));
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    /** Opens the messenger; the app itself if there is none. */
+    static Intent messenger(Context context) {
+        for (String messenger : MESSENGERS) {
+            Intent intent = context.getPackageManager().getLaunchIntentForPackage(messenger);
+            if (intent != null) return intent;
+        }
+        return new Intent(context, MainActivity.class);
+    }
+}

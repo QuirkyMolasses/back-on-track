@@ -5,6 +5,8 @@ import { cloud } from './persistence';
 import { IntegrationPanel } from './IntegrationPanel';
 import { ExtensionPairing } from './ExtensionPairing';
 import { SavedData } from './SavedData';
+import { AndroidApp } from './AndroidApp';
+import { ContactReminders } from './ContactReminders';
 import { RecoveryPanel } from './RecoveryPanel';
 import { PrivateVaultSettings } from './PrivateVault';
 import {
@@ -46,6 +48,8 @@ export function SettingsPage({
         </div>
       </div>
       <ExtensionPairing t={t} signedIn={!!user} />
+      <ContactReminders locale={workspace.preferences.locale} t={t} />
+      <AndroidApp t={t} />
       <section className="panel">
         <h2>{t('theme')}</h2>
         <div className="form-grid">

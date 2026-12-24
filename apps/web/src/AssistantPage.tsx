@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   ArrowUp,
+  Telescope,
   PanelLeftOpen,
   Paperclip,
   X,
@@ -13,7 +22,6 @@ import {
   SquarePen,
   Volume2,
 } from 'lucide-react';
-import { z } from 'zod';
 import {
   askNotificationPermission,
   chatRecord,
@@ -43,19 +51,19 @@ import { recordMicrophone, recordingAsWav } from './assistant-audio';
 import {
   searchWithExtension,
   WebSearchProblem,
-  readLinksWithExtension,
+  pairedExtensionIds,
 } from './web-search';
+import { readPages } from './read-links';
 import {
   searchQueryFrom,
   type WebSource,
 } from '../../../packages/domain/src/web-search';
 import {
   linksInText,
-  WEB_LINKS,
   type LinkedPage,
 } from '../../../packages/domain/src/web-links';
-import { courseFileTypes, extractCourseDocument } from './course-documents';
-import { Markdown } from './Markdown';
+import { courseFileTypes } from './course-documents';
+import { Markdown, StreamingMarkdown } from './Markdown';
 import { ProjectProposalCard, QuestionCard } from './AssistantPlans';
 import {
   answerQuestion,
@@ -100,6 +108,14 @@ import { approvedAgentContext, contextForQuestion } from './course-context';
 import './course-learn.css';
 import './assistant.css';
 
+// Loaded when it is first opened, so the assistant itself starts faster.
+const ExternalAgent = lazy(() =>
+  import('./ExternalAgent').then((module) => ({
+    default: module.ExternalAgent,
+  })),
+);
+const AGENT_CHOICE = 'back-on-track:assistant-agent';
+
 export function AssistantPage({
   account,
   onSettings,
@@ -118,6 +134,13 @@ export function AssistantPage({
   /** Adds a project to the workspace; false if it could not be saved. */
   onCreateProject: (project: Project) => boolean;
 }) {
+  const [external, setExternal] = useState(
+    () => localStorage.getItem(AGENT_CHOICE) === 'external',
+  );
+  const chooseAgent = (choice: boolean) => {
+    localStorage.setItem(AGENT_CHOICE, choice ? 'external' : 'assistant');
+    setExternal(choice);
+  };
   const [selected, setSelected] = useState('personal');
   // Kept here so the dialog stays open when switching scope remounts the turn.
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -164,47 +187,62 @@ export function AssistantPage({
   return (
     <div className="assistant-page">
       <AssistantAccess account={account} onSettings={onSettings} t={t}>
-        {(id, encryptionKey, onLock) => (
-          <div className={`assistant-layout${chatsOpen ? ' chats-open' : ''}`}>
-            {chatsOpen && (
-              <ChatSidebar
+        {(id, encryptionKey, onLock) =>
+          external ? (
+            <Suspense fallback={<p role="status">…</p>}>
+              <ExternalAgent
                 account={id}
-                scope={scope}
-                scopeNames={
-                  new Map(
-                    [...projects, ...courses].map(({ scope, name }) => [
-                      scope,
-                      name,
-                    ]),
-                  )
-                }
-                onScope={setSelected}
-                onClose={() => showChats(false)}
-                t={t}
+                today={today}
+                onAssistant={() => chooseAgent(false)}
                 confirm={confirm}
+                t={t}
               />
-            )}
-            <AssistantTurn
-              key={scope}
-              chatsOpen={chatsOpen}
-              onChatsOpen={() => showChats(true)}
-              scope={scope}
-              scopeName={active?.name ?? t('agentPersonal')}
-              scopeOptions={scopeOptions}
-              onScope={setSelected}
-              settingsOpen={settingsOpen}
-              onSettingsOpen={setSettingsOpen}
-              account={id}
-              encryptionKey={encryptionKey}
-              t={t}
-              onLock={onLock}
-              confirm={confirm}
-              projects={workspace.projects ?? []}
-              today={today}
-              onCreateProject={onCreateProject}
-            />
-          </div>
-        )}
+            </Suspense>
+          ) : (
+            <div
+              className={`assistant-layout${chatsOpen ? ' chats-open' : ''}`}
+            >
+              {chatsOpen && (
+                <ChatSidebar
+                  account={id}
+                  scope={scope}
+                  scopeNames={
+                    new Map(
+                      [...projects, ...courses].map(({ scope, name }) => [
+                        scope,
+                        name,
+                      ]),
+                    )
+                  }
+                  onScope={setSelected}
+                  onClose={() => showChats(false)}
+                  t={t}
+                  confirm={confirm}
+                />
+              )}
+              <AssistantTurn
+                key={scope}
+                chatsOpen={chatsOpen}
+                onChatsOpen={() => showChats(true)}
+                scope={scope}
+                scopeName={active?.name ?? t('agentPersonal')}
+                scopeOptions={scopeOptions}
+                onScope={setSelected}
+                settingsOpen={settingsOpen}
+                onSettingsOpen={setSettingsOpen}
+                onExternal={() => chooseAgent(true)}
+                account={id}
+                encryptionKey={encryptionKey}
+                t={t}
+                onLock={onLock}
+                confirm={confirm}
+                projects={workspace.projects ?? []}
+                today={today}
+                onCreateProject={onCreateProject}
+              />
+            </div>
+          )
+        }
       </AssistantAccess>
     </div>
   );
@@ -231,6 +269,7 @@ function AssistantTurn({
   onScope,
   settingsOpen,
   onSettingsOpen,
+  onExternal,
   account,
   encryptionKey,
   onLock,
@@ -251,6 +290,8 @@ function AssistantTurn({
   onScope: (scope: string) => void;
   settingsOpen: boolean;
   onSettingsOpen: (open: boolean) => void;
+  /** Switches to the external agent. */
+  onExternal: () => void;
   account: string;
   encryptionKey: CryptoKey;
   onLock: () => void;
@@ -418,13 +459,19 @@ function AssistantTurn({
     signal: AbortSignal,
   ): Promise<{ pages: LinkedPage[]; notes: string[] }> {
     if (!urls.length) return { pages: [], notes: [] };
-    let results;
     try {
-      results = await readLinksWithExtension(
+      const { pages, failed } = await readPages(
         await extensionIds(),
         urls,
         signal,
+        t,
       );
+      return {
+        pages,
+        notes: failed.map(({ url, reason }) =>
+          `${t('assistantLinkFailed')} ${url} (${reason})`.slice(0, 1_000),
+        ),
+      };
     } catch (error) {
       if (!(error instanceof WebSearchProblem)) throw error;
       const note =
@@ -437,78 +484,10 @@ function AssistantTurn({
         ) + (error.detail ? ` (${error.detail})` : '');
       return { pages: [], notes: [note.slice(0, 1_000)] };
     }
-    const pages: LinkedPage[] = [];
-    const notes: string[] = [];
-    const failed = (url: string, reason: string) =>
-      notes.push(
-        `${t('assistantLinkFailed')} ${url} (${reason})`.slice(0, 1_000),
-      );
-    for (const result of results) {
-      if ('error' in result) {
-        failed(result.url, result.error);
-        continue;
-      }
-      if ('text' in result) {
-        pages.push(result);
-        continue;
-      }
-      // PDF and Word files are read here, like an uploaded document.
-      const name =
-        decodeURIComponent(
-          new URL(result.url).pathname.split('/').pop() ?? '',
-        ).slice(0, 200) || `link.${result.file.type}`;
-      try {
-        const bytes = Uint8Array.from(atob(result.file.data), (char) =>
-          char.charCodeAt(0),
-        );
-        const file = new File(
-          [bytes],
-          name.toLowerCase().endsWith(`.${result.file.type}`)
-            ? name
-            : `${name}.${result.file.type}`,
-        );
-        const text = await extractCourseDocument(file, signal, t);
-        pages.push({
-          title: name.slice(0, 300),
-          url: result.url,
-          text: text.slice(0, WEB_LINKS.pageChars),
-        });
-      } catch (error) {
-        signal.throwIfAborted();
-        failed(result.url, errorText(error));
-      }
-    }
-    return { pages, notes };
   }
 
   /** The browser extensions paired with this account. */
-  async function extensionIds() {
-    const integration = z
-      .object({
-        connections: z
-          .array(
-            z.object({
-              extension_id: z.string().nullish(),
-              revoked: z.boolean().nullish(),
-            }),
-          )
-          .catch([]),
-      })
-      // The paired extensions from this device's copy: no need to wait for
-      // the sync queue before asking the question.
-      .safeParse(
-        vault
-          ? await vault
-              .peek('/api/integration')
-              .catch(() => vault.api('/api/integration', 'GET'))
-          : null,
-      );
-    return integration.success
-      ? integration.data.connections.flatMap((row) =>
-          row.extension_id && !row.revoked ? [row.extension_id] : [],
-        )
-      : [];
-  }
+  const extensionIds = async () => (vault ? pairedExtensionIds(vault) : []);
 
   function send(voice?: Blob | string, known: AssistantQuestion[] = questions) {
     if (phase !== 'idle' || !ready) return;
@@ -747,9 +726,11 @@ function AssistantTurn({
   const actions = useRef(handlers);
   actions.current = handlers;
   const saving = memory.saving;
-  const thread = useMemo(
+  // The finished turns stay as they are while an answer streams in: only
+  // the new text below them is drawn again.
+  const history = useMemo(
     () => (
-      <div className="course-learn-thread">
+      <>
         {!turns.length && (
           <div className="course-learn-welcome">
             <p className="course-learn-welcome-title">{scopeName}</p>
@@ -838,65 +819,59 @@ function AssistantTurn({
             </div>
           </div>
         ))}
-        {draft && (
-          <div className="assistant-turn">
-            <div className="course-learn-message user">
-              <strong className="sr-only">{t('learnYou')}</strong>
-              <p>{draft.question}</p>
-            </div>
-            {draft.text && (
-              <div className="course-learn-message assistant">
-                <strong className="sr-only">{t('assistantReply')}</strong>
-                <div className="assistant-reply">
-                  <Markdown text={draft.text} />
-                </div>
-              </div>
-            )}
+      </>
+    ),
+    [turns, busy, questions, today, t, scopeName],
+  );
+  const live = (
+    <>
+      {draft && (
+        <div className="assistant-turn">
+          <div className="course-learn-message user">
+            <strong className="sr-only">{t('learnYou')}</strong>
+            <p>{draft.question}</p>
           </div>
-        )}
-        {busy && !draft?.text && (
-          <p className="course-learn-typing" role="status">
-            <span aria-hidden="true" />
-            {t(phaseStatus[phase])}
-          </p>
-        )}
-        <AgentProposals
-          proposals={proposals}
-          t={t}
-          disabled={busy || saving}
-          onSave={(index) => {
-            void actions.current.save(proposals[index]!).then((saved) => {
-              if (saved)
-                updateConversation(key, (current) => ({
-                  proposals: current.proposals.filter(
-                    (_, position) => position !== index,
-                  ),
-                }));
-            });
-          }}
-          onDismiss={(index) =>
+          {draft.text && (
+            <div className="course-learn-message assistant">
+              <strong className="sr-only">{t('assistantReply')}</strong>
+              <div className="assistant-reply">
+                <StreamingMarkdown text={draft.text} />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {busy && !draft?.text && (
+        <p className="course-learn-typing" role="status">
+          <span aria-hidden="true" />
+          {t(phaseStatus[phase])}
+        </p>
+      )}
+    </>
+  );
+  const review = (
+    <AgentProposals
+      proposals={proposals}
+      t={t}
+      disabled={busy || saving}
+      onSave={(index) => {
+        void actions.current.save(proposals[index]!).then((saved) => {
+          if (saved)
             updateConversation(key, (current) => ({
               proposals: current.proposals.filter(
                 (_, position) => position !== index,
               ),
-            }))
-          }
-        />
-      </div>
-    ),
-    [
-      turns,
-      draft,
-      busy,
-      phase,
-      proposals,
-      questions,
-      today,
-      t,
-      scopeName,
-      saving,
-      key,
-    ],
+            }));
+        });
+      }}
+      onDismiss={(index) =>
+        updateConversation(key, (current) => ({
+          proposals: current.proposals.filter(
+            (_, position) => position !== index,
+          ),
+        }))
+      }
+    />
   );
   return (
     <>
@@ -917,6 +892,13 @@ function AssistantTurn({
             {t('assistant')}
             <span>{scopeName}</span>
           </h1>
+          <button
+            type="button"
+            className="secondary agent-switch"
+            onClick={onExternal}
+          >
+            <Telescope size={15} /> {t('externalAgent')}
+          </button>
           {turns.length > 0 && (
             <button
               type="button"
@@ -977,7 +959,11 @@ function AssistantTurn({
           aria-live="polite"
           aria-busy={!!draft?.text}
         >
-          {thread}
+          <div className="course-learn-thread">
+            {history}
+            {live}
+            {review}
+          </div>
         </div>
         <div className="course-learn-bottom">
           {recording !== null && (

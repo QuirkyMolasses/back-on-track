@@ -13,6 +13,7 @@ import {
   scenarioBuffer,
 } from './BufferComparison';
 import { DailyAgenda } from './DailyAgenda';
+import { ApplicationOffers } from './ApplicationOffers';
 import { RoutineResults } from './RoutineResults';
 import { useWorkspaceSnapshot } from './useWorkspace';
 import type { T } from './ui';
@@ -61,14 +62,14 @@ export function Overview({
   const [picking, setPicking] = useState(false);
   const locale = workspace.preferences.locale;
   return (
-    <>
+    <div className="overview">
       <div className="page-heading">
         <div>
           <h1>{t('overviewTitle')}</h1>
         </div>
         <button className="primary" onClick={onNewCourse}>
           <Plus size={17} />
-          {t('newCourse')}
+          <span className="button-label">{t('newCourse')}</span>
         </button>
       </div>
       <DailyAgenda
@@ -77,6 +78,7 @@ export function Overview({
         locale={workspace.preferences.locale}
         t={t}
       />
+      <ApplicationOffers today={today} t={t} />
       <RoutineResults locale={workspace.preferences.locale} t={t} />
       {habits && (
         <OverviewHabits
@@ -193,6 +195,6 @@ export function Overview({
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }
