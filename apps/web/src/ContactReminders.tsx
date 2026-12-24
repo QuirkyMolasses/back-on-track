@@ -6,6 +6,7 @@ import {
   testAlarm,
   type Contact,
 } from './native-app';
+import { ContactStatus } from './ContactStatus';
 import { useContacts } from './useContacts';
 import { Field, type T } from './ui';
 
@@ -20,7 +21,7 @@ const same = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Whom the phone watches in Signal, and when it reminds. Android app only. */
-export function ContactReminders({ t }: { t: T }) {
+export function ContactReminders({ locale, t }: { locale: string; t: T }) {
   const { state, refresh } = useContacts();
   const [name, setName] = useState('');
   if (!state) return null;
@@ -99,6 +100,12 @@ export function ContactReminders({ t }: { t: T }) {
                 <Trash2 size={17} />
               </button>
             </div>
+            <ContactStatus
+              person={person}
+              onAnswered={refresh}
+              locale={locale}
+              t={t}
+            />
             <div className="contact-fields">
               <Field label={t('contactsWait')}>
                 <select

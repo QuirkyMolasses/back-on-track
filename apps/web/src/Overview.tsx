@@ -13,7 +13,6 @@ import {
   scenarioBuffer,
 } from './BufferComparison';
 import { DailyAgenda } from './DailyAgenda';
-import { OverviewContacts } from './OverviewContacts';
 import { ApplicationOffers } from './ApplicationOffers';
 import { RoutineResults } from './RoutineResults';
 import { useWorkspaceSnapshot } from './useWorkspace';
@@ -79,7 +78,6 @@ export function Overview({
         locale={workspace.preferences.locale}
         t={t}
       />
-      <OverviewContacts locale={locale} t={t} />
       <ApplicationOffers today={today} t={t} />
       <RoutineResults locale={workspace.preferences.locale} t={t} />
       {habits && (

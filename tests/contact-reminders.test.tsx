@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { translator } from '../apps/web/src/i18n';
 import { ContactReminders } from '../apps/web/src/ContactReminders';
-import { OverviewContacts } from '../apps/web/src/OverviewContacts';
 import { AndroidApp } from '../apps/web/src/AndroidApp';
 import { ago } from '../apps/web/src/useContacts';
 
@@ -59,8 +58,7 @@ it('shows nothing outside the Android app', () => {
   vi.stubGlobal('BackOnTrackAndroid', undefined);
   const { container } = render(
     <>
-      <ContactReminders t={t} />
-      <OverviewContacts locale="en" t={t} />
+      <ContactReminders locale="en" t={t} />
     </>,
   );
   expect(container).toBeEmptyDOMElement();
@@ -68,7 +66,7 @@ it('shows nothing outside the Android app', () => {
 
 it('adds people once, by name or from recent senders, and changes their times', () => {
   state.seen = ['Tom'];
-  render(<ContactReminders t={t} />);
+  render(<ContactReminders locale="en" t={t} />);
   fireEvent.click(screen.getByRole('button', { name: 'Tom' }));
   expect(screen.queryByRole('button', { name: 'Tom' })).toBeNull();
   fireEvent.change(screen.getByLabelText('Name, exactly as in Signal'), {
@@ -94,29 +92,25 @@ it('adds people once, by name or from recent senders, and changes their times', 
 
 it('explains the missing access and opens the right settings', () => {
   state.access = false;
-  render(<ContactReminders t={t} />);
+  render(<ContactReminders locale="en" t={t} />);
   fireEvent.click(screen.getByRole('button', { name: 'Open access' }));
   fireEvent.click(screen.getByRole('button', { name: 'Open app info' }));
   expect(phone.openSettings.mock.calls).toEqual([['notifications'], ['app']]);
 });
 
-it('lists who waits first and takes an answer', () => {
+it('says when people were last heard from and takes an answer', () => {
   state.people = [
     person('Ben', { lastMessage: now - 3 * 86_400_000 }),
     person('Dana', { lastCall: now - 2 * 3_600_000 }),
     person('Anna', { lastMessage: now - 60_000, since: now - 42 * 60_000 }),
   ];
-  render(<OverviewContacts locale="en" t={t} />);
-  expect(
-    screen.getAllByRole('listitem').map((row) => row.textContent?.trim()),
-  ).toEqual([
-    'AnnaUnread, wrote 42 minutes ago Answered',
-    'DanaCalled 2 hours ago',
-    'BenWrote 3 days ago',
-  ]);
+  render(<ContactReminders locale="en" t={t} />);
+  expect(screen.getByText('Wrote 3 days ago')).toBeInTheDocument();
+  expect(screen.getByText('Called 2 hours ago')).toBeInTheDocument();
+  expect(screen.getByText('Unread, wrote 42 minutes ago')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Answered: Anna' }));
   expect(phone.answered).toHaveBeenCalledWith('Anna');
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Answered/ })).toBeNull();
 });
 
 it('asks once for updates, then the app looks after itself', () => {

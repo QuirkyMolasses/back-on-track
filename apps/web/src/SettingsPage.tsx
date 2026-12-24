@@ -48,7 +48,7 @@ export function SettingsPage({
         </div>
       </div>
       <ExtensionPairing t={t} signedIn={!!user} />
-      <ContactReminders t={t} />
+      <ContactReminders locale={workspace.preferences.locale} t={t} />
       <AndroidApp t={t} />
       <section className="panel">
         <h2>{t('theme')}</h2>
