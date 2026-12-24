@@ -91,7 +91,7 @@ test('a project checks websites daily and leaves the news and reminders on the o
           answer:
             summaries.length === 1
               ? '- Backend intern at Initech'
-              : '- **Data engineer at Acme** (new)',
+              : `- **Data engineer at Acme** (new) https://jobs.example.org/${'x'.repeat(200)}`,
           proposals: [],
         },
       });
@@ -170,6 +170,19 @@ test('a project checks websites daily and leaves the news and reminders on the o
     ).toBeVisible();
     await results.getByText('Show new content').click();
     await expect(results.locator('pre')).toHaveText('Data engineer at Acme');
+    // On a phone it is folded, and a long address does not widen the page.
+    await page.setViewportSize({ width: 360, height: 780 });
+    const answer = results.locator('.markdown');
+    await expect(answer).toBeHidden();
+    await results.locator('.fold > summary').click();
+    await expect(answer).toBeVisible();
+    expect(
+      await page.evaluate(() =>
+        [...document.querySelectorAll('.overview *')]
+          .filter((part) => part.getBoundingClientRect().right > innerWidth + 1)
+          .map((part) => part.outerHTML.slice(0, 80)),
+      ),
+    ).toEqual([]);
     await page.screenshot({
       path: test.info().outputPath('routines.png'),
       fullPage: true,

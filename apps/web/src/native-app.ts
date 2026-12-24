@@ -177,8 +177,44 @@ export function hexColor(css: string) {
     : null;
 }
 
+/** The page's own script; its name changes with every version. */
+const scriptOf = (page: Document) =>
+  page.querySelector('script[type="module"][src]')?.getAttribute('src');
+/**
+ * The app can stay in memory for days. When it comes back, it loads a newer
+ * version of the website, unless something is running or being written.
+ */
+export async function refreshWhenNewer(
+  reload: () => void = () => location.reload(),
+) {
+  const writing = () =>
+    work.size > 0 ||
+    document.querySelector('dialog[open], [role="dialog"]') !== null ||
+    [...document.querySelectorAll('textarea')].some(({ value }) => value) ||
+    // Any text field: signing in, for example, means leaving for the e-mail.
+    document.querySelector(
+      'input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="search"], [type="hidden"])',
+    ) !== null;
+  if (writing()) return;
+  try {
+    const response = await fetch('/', { cache: 'no-store' });
+    if (!response.ok) return;
+    const newest = scriptOf(
+      new DOMParser().parseFromString(await response.text(), 'text/html'),
+    );
+    if (newest && newest !== scriptOf(document) && !writing()) reload();
+  } catch {
+    // Offline: the open version goes on.
+  }
+}
+
 export function setUpNativeApp() {
   if (!bridge()) return;
+  if (import.meta.env.PROD)
+    window.addEventListener(
+      'back-on-track:shown',
+      () => void refreshWhenNewer(),
+    );
   Object.defineProperty(window, 'Notification', {
     configurable: true,
     writable: true,

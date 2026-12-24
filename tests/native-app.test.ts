@@ -105,3 +105,34 @@ it('only follows sign-in links of this app', () => {
   expect(link('javascript:alert(1)')).toBeNull();
   expect(link('')).toBeNull();
 });
+
+it('loads a newer website, but never while something is written or running', async () => {
+  const app = await load();
+  const page = (script: string) =>
+    `<html><head><script type="module" src="${script}"></script></head></html>`;
+  let live = '/assets/old.js';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(page(live))),
+  );
+  document.head.innerHTML = '<script type="module" src="/assets/old.js">';
+  const reload = vi.fn();
+  await app.refreshWhenNewer(reload);
+  expect(reload).not.toHaveBeenCalled();
+
+  live = '/assets/new.js';
+  for (const busy of ['<input type="email">', '<div role="dialog"></div>']) {
+    document.body.innerHTML = busy;
+    await app.refreshWhenNewer(reload);
+  }
+  document.body.innerHTML = '<textarea></textarea>';
+  document.querySelector('textarea')!.value = 'Half a question';
+  await app.refreshWhenNewer(reload);
+  expect(reload).not.toHaveBeenCalled();
+
+  document.body.innerHTML = '<textarea></textarea><input type="checkbox">';
+  await app.refreshWhenNewer(reload);
+  expect(reload).toHaveBeenCalledOnce();
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
+});

@@ -19,6 +19,30 @@ button,
   display: none;
 }
 
+/* A long web address must never make the page wider than the screen: phones
+   then show the whole page too large or cut off. */
+main {
+  overflow-wrap: anywhere;
+}
+main :is(table, h1, h2, h3, button) {
+  overflow-wrap: break-word;
+}
+.main-shell {
+  overflow-x: clip;
+}
+.routine-results > ul,
+.routine-results > ul > li {
+  grid-template-columns: minmax(0, 1fr);
+}
+.routine-results .markdown {
+  max-width: 100%;
+}
+.routine-results .markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 /* Signal people on the overview and in the settings. */
 .overview-contacts ul,
 .contact-reminders > ul {
@@ -190,7 +214,7 @@ button,
   }
 
   .page-heading {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     margin-bottom: 16px;
@@ -290,6 +314,181 @@ button,
   }
 
   /* ---- Overview ---- */
+  .overview {
+    display: flex;
+    flex-direction: column;
+  }
+  .overview > * {
+    min-width: 0;
+  }
+  /* The day and one's own state first, then what others and tasks brought. */
+  .overview > .overview-contacts {
+    order: 1;
+  }
+  .overview > .routine-results {
+    order: 2;
+  }
+  .overview > .empty-state {
+    order: 3;
+  }
+  .overview > .page-heading {
+    margin-bottom: 10px;
+  }
+  .overview > .page-heading h1 {
+    font-size: 24px;
+  }
+  .overview > .page-heading > .primary {
+    width: 44px;
+    padding: 0;
+  }
+  .button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .overview .panel,
+  .overview .overview-habits,
+  .overview .overview-tiles {
+    margin-bottom: 10px;
+  }
+  .overview .panel {
+    padding: 12px 14px;
+  }
+  .overview .overview-contacts,
+  .overview .overview-habits {
+    padding: 4px 14px;
+  }
+  .overview .overview-tiles {
+    gap: 10px;
+  }
+  .overview .overview-tile {
+    gap: 2px;
+    padding: 4px 14px 12px;
+  }
+  .overview .overview-fitness {
+    padding: 4px 14px;
+  }
+  .overview .overview-total .pace-value.large {
+    font-size: 19px;
+  }
+  .overview .overview-fitness .pace-value.large {
+    font-size: 16px;
+    text-align: right;
+  }
+  .overview .overview-contacts li {
+    min-height: 52px;
+    padding: 5px 0;
+  }
+  .overview .overview-contacts ul {
+    margin-top: 0;
+  }
+  /* One round check mark instead of a wide button; its name stays for
+     screen readers. */
+  .overview .overview-habit-list button,
+  .overview .overview-contacts li button {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+    border-radius: 50%;
+  }
+  .overview .overview-contacts li button svg {
+    width: 20px;
+    height: 20px;
+  }
+  .overview .overview-habit-list button:not(:has(svg))::before {
+    width: 20px;
+    height: 20px;
+    background: var(--accent);
+    content: '';
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+  .overview .overview-habit-list button,
+  .overview .overview-contacts li button {
+    gap: 0;
+  }
+  .overview .overview-habit-row {
+    padding: 3px 0;
+  }
+  .overview .routine-results h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .overview .routine-results-head {
+    min-height: 44px;
+  }
+  .overview .routine-results > ul {
+    gap: 0;
+  }
+  .overview .routine-results > ul > li {
+    padding: 0;
+  }
+  .overview .routine-results-head {
+    padding-bottom: 8px;
+  }
+  .overview .routine-results small {
+    font-size: 13px;
+  }
+  .overview .routine-run-head strong {
+    line-height: 1.35;
+  }
+  .overview .daily-agenda-links {
+    margin-top: 2px;
+  }
+  .overview .overview-habits .section-heading {
+    gap: 8px;
+  }
+  .overview .overview-habits .section-heading > :first-child {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .overview .overview-habits .count {
+    display: none;
+  }
+  .overview .overview-habits .section-heading > a {
+    flex: none;
+    width: min-content;
+    overflow-wrap: normal;
+    text-align: right;
+    white-space: normal;
+  }
+  .fold {
+    width: 100%;
+  }
+  .fold > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 52px;
+    padding: 7px 0;
+    color: var(--text);
+    font-size: 15px;
+    list-style: none;
+  }
+  .fold > summary::-webkit-details-marker {
+    display: none;
+  }
+  .fold > summary > svg {
+    color: var(--muted);
+  }
+  .fold[open] > summary > svg {
+    transform: rotate(180deg);
+  }
+  .fold-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    justify-items: start;
+    padding-bottom: 14px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
   .overview-tiles {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
@@ -390,22 +589,30 @@ button,
     gap: 0;
     margin: 0;
   }
-  /* What to do first, when below it. */
+  /* What to do, and below it when and for which project. */
   .daily-agenda li {
-    display: flex;
-    flex-direction: column-reverse;
-    gap: 3px;
-    padding: 11px 0;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 8px;
+    padding: 9px 0;
     border-top: 1px solid var(--border);
     font-size: 15px;
     line-height: 1.35;
   }
-  .daily-agenda li:first-child {
-    border-top: 0;
+  .daily-agenda li > span:last-child {
+    display: contents;
+  }
+  .daily-agenda li strong {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    font-weight: 600;
   }
   .daily-agenda li small {
-    display: block;
-    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .daily-agenda li:first-child {
+    border-top: 0;
   }
   .daily-agenda-links a {
     min-height: 44px;

@@ -6,6 +6,7 @@ import {
   prepareApplication,
   type PreparedApplication,
 } from './applications';
+import { Fold } from './Fold';
 import { usePrivateVault } from './PrivateVault';
 import { errorText, type T } from './ui';
 import { WebSearchProblem } from './web-search';
@@ -107,100 +108,105 @@ export function ApplicationOffers({ today, t }: { today: string; t: T }) {
           const started = application.status === 'filled' || state;
           return (
             <li key={application.id} aria-label={application.title}>
-              <div className="routine-run-head">
-                <strong>{application.title}</strong>
-                <small>
-                  {[application.organization, application.project]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-              </div>
-              {application.reason && <p>{application.reason}</p>}
-              <a href={application.url} target="_blank" rel="noreferrer">
-                {t('applicationView')} <ExternalLink size={13} />
-              </a>
-              {application.status === 'found' && !state && (
-                <p>
-                  <strong>{t('applicationAsk')}</strong>
-                </p>
-              )}
-              {working && (
-                <p role="status" className="subtle">
-                  {t(
-                    state.phase === 'opening'
-                      ? 'applicationOpening'
-                      : 'applicationWriting',
-                  )}
-                </p>
-              )}
-              {state?.phase === 'failed' && (
-                <p role="alert" className="routine-error">
-                  {state.error}
-                </p>
-              )}
-              {state?.phase === 'done' && (
-                <div role="status">
+              <Fold
+                head={
+                  <div className="routine-run-head">
+                    <strong>{application.title}</strong>
+                    <small>
+                      {[application.organization, application.project]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </small>
+                  </div>
+                }
+              >
+                {application.reason && <p>{application.reason}</p>}
+                <a href={application.url} target="_blank" rel="noreferrer">
+                  {t('applicationView')} <ExternalLink size={13} />
+                </a>
+                {application.status === 'found' && !state && (
                   <p>
-                    {!state.result.found
-                      ? t('applicationNoForm')
-                      : !state.result.known
-                        ? t('applicationNothingKnown')
-                        : t('applicationFilled').replace(
-                            '{count}',
-                            String(state.result.filled),
-                          )}
+                    <strong>{t('applicationAsk')}</strong>
                   </p>
-                  {state.result.remark && <p>{state.result.remark}</p>}
-                  {state.result.open.length > 0 && (
-                    <details>
-                      <summary>
-                        {t('applicationOpen').replace(
-                          '{count}',
-                          String(state.result.open.length),
-                        )}
-                      </summary>
-                      <ul>
-                        {state.result.open.map((label, index) => (
-                          <li key={index}>{label}</li>
-                        ))}
-                      </ul>
-                    </details>
+                )}
+                {working && (
+                  <p role="status" className="subtle">
+                    {t(
+                      state.phase === 'opening'
+                        ? 'applicationOpening'
+                        : 'applicationWriting',
+                    )}
+                  </p>
+                )}
+                {state?.phase === 'failed' && (
+                  <p role="alert" className="routine-error">
+                    {state.error}
+                  </p>
+                )}
+                {state?.phase === 'done' && (
+                  <div role="status">
+                    <p>
+                      {!state.result.found
+                        ? t('applicationNoForm')
+                        : !state.result.known
+                          ? t('applicationNothingKnown')
+                          : t('applicationFilled').replace(
+                              '{count}',
+                              String(state.result.filled),
+                            )}
+                    </p>
+                    {state.result.remark && <p>{state.result.remark}</p>}
+                    {state.result.open.length > 0 && (
+                      <details>
+                        <summary>
+                          {t('applicationOpen').replace(
+                            '{count}',
+                            String(state.result.open.length),
+                          )}
+                        </summary>
+                        <ul>
+                          {state.result.open.map((label, index) => (
+                            <li key={index}>{label}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                  </div>
+                )}
+                {application.status === 'filled' && !state && (
+                  <p>{t('applicationWaiting')}</p>
+                )}
+                <div className="button-row">
+                  {application.status === 'filled' && (
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={working}
+                      onClick={() => decide(application, 'sent')}
+                    >
+                      <Check size={15} /> {t('applicationSent')}
+                    </button>
                   )}
-                </div>
-              )}
-              {application.status === 'filled' && !state && (
-                <p>{t('applicationWaiting')}</p>
-              )}
-              <div className="button-row">
-                {application.status === 'filled' && (
                   <button
                     type="button"
-                    className="primary"
-                    disabled={working}
-                    onClick={() => decide(application, 'sent')}
+                    className={
+                      application.status === 'filled' ? 'secondary' : 'primary'
+                    }
+                    disabled={busy}
+                    onClick={() => void prepare(application)}
                   >
-                    <Check size={15} /> {t('applicationSent')}
+                    {t(started ? 'applicationAgain' : 'applicationYes')}
                   </button>
-                )}
-                <button
-                  type="button"
-                  className={
-                    application.status === 'filled' ? 'secondary' : 'primary'
-                  }
-                  disabled={busy}
-                  onClick={() => void prepare(application)}
-                >
-                  {t(started ? 'applicationAgain' : 'applicationYes')}
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={working}
-                  onClick={() => decide(application, 'dismissed')}
-                >
-                  {t('applicationNo')}
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={working}
+                    onClick={() => decide(application, 'dismissed')}
+                  >
+                    {t('applicationNo')}
+                  </button>
+                </div>
+              </Fold>
             </li>
           );
         })}

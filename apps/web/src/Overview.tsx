@@ -63,14 +63,14 @@ export function Overview({
   const [picking, setPicking] = useState(false);
   const locale = workspace.preferences.locale;
   return (
-    <>
+    <div className="overview">
       <div className="page-heading">
         <div>
           <h1>{t('overviewTitle')}</h1>
         </div>
         <button className="primary" onClick={onNewCourse}>
           <Plus size={17} />
-          {t('newCourse')}
+          <span className="button-label">{t('newCourse')}</span>
         </button>
       </div>
       <DailyAgenda
@@ -197,6 +197,6 @@ export function Overview({
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   useRoutineRuns,
 } from './daily-routines';
 import { Markdown } from './Markdown';
+import { Fold } from './Fold';
 import { usePrivateVault } from './PrivateVault';
 import { errorText, type T } from './ui';
 import './assistant.css';
@@ -85,55 +86,67 @@ export function RoutineResults({ locale, t }: { locale: string; t: T }) {
           const fresh = run.pages.filter((page) => page.newText);
           return (
             <li key={run.id} aria-label={`${run.title} · ${run.project}`}>
-              <div className="routine-run-head">
-                <strong>{run.title}</strong>
-                <small>
-                  {run.project} ·{' '}
-                  {new Date(`${run.date}T12:00:00`).toLocaleDateString(locale, {
-                    weekday: 'short',
-                    day: 'numeric',
-                    month: 'short',
-                  })}
-                </small>
-              </div>
-              {reminder ? (
-                run.note && <p>{run.note}</p>
-              ) : run.summary ? (
-                <Markdown text={run.summary} />
-              ) : (
-                <p className="subtle">
-                  {fresh.length ? t('routineNewLines') : t('routineNothingNew')}
-                </p>
-              )}
-              {fresh.length > 0 && (
-                <details>
-                  <summary>{t('routineShowNew')}</summary>
-                  {fresh.map((page) => (
-                    <div key={page.url} className="routine-page">
-                      <a href={page.url} target="_blank" rel="noreferrer">
-                        {page.title || page.url}
-                      </a>
-                      {page.first && <small> · {t('routineFirstCheck')}</small>}
-                      <pre>{page.newText}</pre>
-                    </div>
-                  ))}
-                </details>
-              )}
-              {run.pages
-                .filter((page) => page.error)
-                .map((page) => (
-                  <p key={page.url} className="routine-error">
-                    {page.url}: {page.error}
-                  </p>
-                ))}
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => read([run])}
+              <Fold
+                head={
+                  <div className="routine-run-head">
+                    <strong>{run.title}</strong>
+                    <small>
+                      {run.project} ·{' '}
+                      {new Date(`${run.date}T12:00:00`).toLocaleDateString(
+                        locale,
+                        {
+                          weekday: 'short',
+                          day: 'numeric',
+                          month: 'short',
+                        },
+                      )}
+                    </small>
+                  </div>
+                }
               >
-                <Check size={15} />{' '}
-                {t(reminder ? 'routineDone' : 'routineMarkRead')}
-              </button>
+                {reminder ? (
+                  run.note && <p>{run.note}</p>
+                ) : run.summary ? (
+                  <Markdown text={run.summary} />
+                ) : (
+                  <p className="subtle">
+                    {fresh.length
+                      ? t('routineNewLines')
+                      : t('routineNothingNew')}
+                  </p>
+                )}
+                {fresh.length > 0 && (
+                  <details>
+                    <summary>{t('routineShowNew')}</summary>
+                    {fresh.map((page) => (
+                      <div key={page.url} className="routine-page">
+                        <a href={page.url} target="_blank" rel="noreferrer">
+                          {page.title || page.url}
+                        </a>
+                        {page.first && (
+                          <small> · {t('routineFirstCheck')}</small>
+                        )}
+                        <pre>{page.newText}</pre>
+                      </div>
+                    ))}
+                  </details>
+                )}
+                {run.pages
+                  .filter((page) => page.error)
+                  .map((page) => (
+                    <p key={page.url} className="routine-error">
+                      {page.url}: {page.error}
+                    </p>
+                  ))}
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => read([run])}
+                >
+                  <Check size={15} />{' '}
+                  {t(reminder ? 'routineDone' : 'routineMarkRead')}
+                </button>
+              </Fold>
             </li>
           );
         })}

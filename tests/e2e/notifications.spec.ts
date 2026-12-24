@@ -144,7 +144,8 @@ test('signed-in notification settings, device management and history work withou
       exact: true,
     }),
   ).toBeChecked();
-  expect(status.settings.notifications.enabled).toBe(true);
+  // The box is ticked at once; saving takes a moment longer.
+  await expect.poll(() => status.settings.notifications.enabled).toBe(true);
   await expect(
     page.getByRole('button', {
       name: 'Jetzt auf neue Dateien prüfen',
