@@ -685,6 +685,26 @@ export const de = {
   signInResend: 'Link erneut senden',
   signInResendIn: 'Erneut senden in {seconds} s',
   signInOtherEmail: 'Andere E-Mail-Adresse verwenden',
+  signInSentTextApp:
+    'Wir haben einen Anmeldelink an {email} gesendet. Öffnet er sich nicht in dieser App: in der Mail lange auf den Link drücken, ihn kopieren und hier einfügen (oder an Back on Track teilen). Nicht vorher antippen, er gilt nur einmal.',
+  signInLink: 'Anmeldelink',
+  signInLinkOpen: 'Mit Link anmelden',
+  signInLinkWrong: 'Das ist kein Anmeldelink von Back on Track.',
+  androidTitle: 'Android-App',
+  androidText:
+    'Back on Track als App für dein Android-Handy, auch ohne Google-Dienste (z. B. LineageOS). Der Pomodoro-Timer läuft bei ausgeschaltetem Bildschirm weiter.',
+  androidStepDownload: 'Diese Seite auf dem Handy öffnen und die App laden.',
+  androidStepInstall:
+    'Die Datei öffnen und dem Browser einmal erlauben, Apps zu installieren.',
+  androidStepSignIn:
+    'In der App anmelden und deine Inhalte mit deinem Verschlüsselungspasswort entsperren.',
+  androidDownload: 'App herunterladen',
+  androidCurrent:
+    'Du nutzt die App. Neue Funktionen der Website erscheinen hier von selbst.',
+  androidUpdate:
+    'Eine neue Version der App ist da. Lade sie und installiere sie über die alte; deine Daten bleiben.',
+  androidLimits:
+    'Push-Nachrichten vom Server (z. B. neue ILIAS-Dateien) kommen in der App nicht an. Die Websuche des Assistenten braucht weiter die Browser-Erweiterung am Computer.',
   accessCheckAgain: 'Erneut prüfen',
   accessAdminTitle: 'Kontofreigaben',
   accessAdminHint:
@@ -1554,6 +1574,26 @@ const en: Record<MessageKey, string> = {
   signInResend: 'Resend link',
   signInResendIn: 'Resend in {seconds} s',
   signInOtherEmail: 'Use a different email',
+  signInSentTextApp:
+    'We sent a sign-in link to {email}. If it does not open in this app: press and hold the link in the mail, copy it and paste it here (or share it to Back on Track). Do not tap it first, it works only once.',
+  signInLink: 'Sign-in link',
+  signInLinkOpen: 'Sign in with link',
+  signInLinkWrong: 'This is not a Back on Track sign-in link.',
+  androidTitle: 'Android app',
+  androidText:
+    'Back on Track as an app for your Android phone, also without Google services (e.g. LineageOS). The Pomodoro timer keeps running while the screen is off.',
+  androidStepDownload: 'Open this page on the phone and download the app.',
+  androidStepInstall:
+    'Open the file and allow the browser once to install apps.',
+  androidStepSignIn:
+    'Sign in inside the app and unlock your content with your encryption password.',
+  androidDownload: 'Download the app',
+  androidCurrent:
+    'You are using the app. New features of the website appear here by themselves.',
+  androidUpdate:
+    'A new version of the app is available. Download it and install it over the old one; your data stays.',
+  androidLimits:
+    'Push messages from the server (e.g. new ILIAS files) do not reach the app. The assistant still needs the browser extension on a computer to search the web.',
   accessCheckAgain: 'Check again',
   accessAdminTitle: 'Account approvals',
   accessAdminHint:

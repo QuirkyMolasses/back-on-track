@@ -1,6 +1,7 @@
 import { cloud } from './persistence';
 import { z } from 'zod';
 import { unbase64url } from '../../../packages/push/src/index';
+import { inAndroidApp } from './native-app';
 import { apiTransport, ApiResponseError } from './api-transport';
 import { privateSessionFor, lockPrivateSession } from './private-session';
 export { ApiResponseError };
@@ -72,6 +73,10 @@ export async function enablePush(label: string) {
   if (support.needsHomeScreen)
     throw new Error(
       'iPhone/iPad: In Safari „Teilen → Zum Home-Bildschirm“ wählen und die installierte App öffnen (iOS 16.4 oder neuer).',
+    );
+  if (inAndroidApp())
+    throw new Error(
+      'Die Android-App bekommt keine Push-Nachrichten vom Server. Timer, Antworten und Tagesübersicht meldet sie selbst.',
     );
   if (!support.available)
     throw new Error(

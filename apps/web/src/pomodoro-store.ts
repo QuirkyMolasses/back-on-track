@@ -1,4 +1,5 @@
 import { pageHidden } from './page-visibility';
+import { keepAwake } from './native-app';
 import { readCachedText, writeCachedText } from './private-local-cache';
 import { privateLocalKey } from './private-session';
 import { z } from 'zod';
@@ -323,6 +324,7 @@ export class PomodoroController {
   }
   stop() {
     this.alive = false;
+    keepAwake('pomodoro', null);
     clearInterval(this.timer);
     this.clock?.terminate();
     this.clock = undefined;
@@ -536,6 +538,7 @@ export class PomodoroController {
       this.alive &&
       this.record.localActive &&
       this.record.state.status === 'running';
+    keepAwake('pomodoro', needed ? () => this.phoneNotice() : null);
     if (needed && !this.clock && typeof Worker !== 'undefined') {
       this.clock = new Worker(new URL('./clock-worker.ts', import.meta.url), {
         type: 'module',
@@ -547,6 +550,31 @@ export class PomodoroController {
       this.clock.terminate();
       this.clock = undefined;
     }
+  }
+  /** What the phone shows while the timer runs. */
+  private phoneNotice() {
+    const { state } = this.record;
+    const german = document.documentElement.lang === 'de';
+    const study = state.phase === 'study';
+    const over = state.overtimeMs !== undefined;
+    return {
+      title: german
+        ? study
+          ? 'Lernzeit'
+          : 'Pause'
+        : study
+          ? 'Study time'
+          : 'Break',
+      body: over
+        ? german
+          ? 'Überzeit läuft'
+          : 'Overtime is running'
+        : german
+          ? 'Der Timer läuft'
+          : 'The timer is running',
+      path: '/#pomodoro',
+      time: over ? state.startedAt! - state.overtimeMs! : state.deadline!,
+    };
   }
   /** `minutes` of overtime; 0 announces that the phase is over. */
   private async notify(minutes = 0) {

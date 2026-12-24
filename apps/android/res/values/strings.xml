@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Back on Track</string>
+    <string name="share_link">Sign in to Back on Track</string>
+    <string name="offline_title">No connection</string>
+    <string name="offline_text">Back on Track needs the internet to open. Your saved data is safe.</string>
+    <string name="retry">Try again</string>
+    <string name="channel_notices">Reminders and answers</string>
+    <string name="channel_running">Running timer</string>
+    <string name="not_a_link">This text has no Back on Track sign-in link.</string>
+    <string name="saved">Saved</string>
+    <string name="save_failed">The file could not be saved.</string>
+    <string name="no_app">No app on this phone can open that.</string>
+</resources>

@@ -11,6 +11,7 @@ import {
   type AssistantChat,
 } from '../../../packages/domain/src/assistant-chats';
 import { errorText } from './ui';
+import { answering, keepAwake } from './native-app';
 
 export type Turn = {
   question: string;
@@ -63,6 +64,8 @@ const chats = new Map<string, { key: string; conversation: Conversation }>();
 const shown = new Map<string, string>();
 /** Runs by chat id. */
 const runs = new Map<string, AbortController>();
+/** The Android app stays awake while a question is being answered. */
+const awake = () => keepAwake('answer', runs.size ? answering : null);
 let notices: Notice[] = [];
 let version = 0;
 const listeners = new Set<() => void>();
@@ -279,6 +282,7 @@ export async function runTurn(
   if (runs.has(chatId)) return;
   const controller = new AbortController();
   runs.set(chatId, controller);
+  awake();
   let question = options.question;
   let latest: { question: string; text: string } | null = null;
   let flush: ReturnType<typeof setTimeout> | undefined;
@@ -333,6 +337,7 @@ export async function runTurn(
     // The run is over; a next question in this chat may start right away
     // (its own save follows this one in the vault's queue).
     if (runs.get(chatId) === controller) runs.delete(chatId);
+    awake();
     emit();
     try {
       const current = chat(chatId);
@@ -360,6 +365,7 @@ export async function runTurn(
     // a later question in the same chat is not touched.
     if (runs.get(chatId) === controller) {
       runs.delete(chatId);
+      awake();
       if (!controller.signal.aborted)
         updateChat(chatId, { draft: null, phase: 'idle' });
     }
@@ -374,6 +380,7 @@ export function closeConversations(account: string) {
       runs.delete(chatId);
       chats.delete(chatId);
     }
+  awake();
   for (const key of shown.keys())
     if (key.startsWith(`${account}|`)) shown.delete(key);
   notices = notices.filter(({ key }) => !key.startsWith(`${account}|`));

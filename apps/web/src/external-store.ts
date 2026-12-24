@@ -1,6 +1,7 @@
 // The external agent's chats, memory and settings, and the loop that runs
 // it. Everything belongs to the unlocked vault, not to a page: a research
 // goes on while the user is elsewhere in the app and is saved as it grows.
+import { answering, keepAwake } from './native-app';
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import {
@@ -127,6 +128,8 @@ export class ExternalStore {
   }
   private set(change: Partial<State>) {
     this.state = { ...this.state, ...change };
+    if ('running' in change)
+      keepAwake('external', change.running ? answering : null);
     this.emit();
   }
   private setLive(live: Live) {

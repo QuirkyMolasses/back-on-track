@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.backontrack",
+      "sha256_cert_fingerprints": [
+        "69:52:69:AF:3F:40:28:4A:FD:B4:6A:81:6E:4E:EF:C4:72:37:E2:87:1B:A8:BD:6B:33:00:92:50:1A:35:6F:B3"
+      ]
+    }
+  }
+]
