@@ -687,6 +687,7 @@ test('the assistant works on a goal, learns from feedback and says what it is mi
         web?: unknown[];
         canSearch?: boolean;
         questions?: { question: string; answer: string | null }[];
+        brief?: unknown;
       };
     }[] = [];
     const sessions = [
@@ -695,7 +696,7 @@ test('the assistant works on a goal, learns from feedback and says what it is mi
         answer: 'I drafted your **cover letter**.',
         document: { title: 'Cover letter', markdown: 'Dear Acme team' },
         questions: ['Which start date suits you?'],
-        reflection: { notes: 'They start in March.', next: 'Tailor the CV.' },
+        brief: { known: ['They start in March.'], next: ['Tailor the CV.'] },
         wishes: [
           {
             title: 'Read my calendar',
@@ -706,7 +707,7 @@ test('the assistant works on a goal, learns from feedback and says what it is mi
       },
       {
         answer: 'The letter now says March.',
-        reflection: { notes: 'March is confirmed.', next: 'Tailor the CV.' },
+        brief: { known: ['March is confirmed.'], next: ['Tailor the CV.'] },
         wishes: [{ title: 'read my calendar!' }],
       },
       { answer: 'Your CV is tailored.' },
@@ -770,7 +771,7 @@ test('the assistant works on a goal, learns from feedback and says what it is mi
       results.getByText('cover letter', { exact: true }),
     ).toBeVisible({ timeout: 20000 });
     await expect(results.getByText('Dear Acme team')).toBeVisible();
-    await expect(results.getByText('Tailor the CV.')).toBeVisible();
+    await expect(results.getByText('Next time: Tailor the CV.')).toBeVisible();
     expect(
       await page.evaluate(
         () => (window as unknown as { queries: string[] }).queries,
@@ -823,7 +824,7 @@ test('the assistant works on a goal, learns from feedback and says what it is mi
       answer: 'March',
     });
     expect(second.work).toMatchObject({
-      notes: 'They start in March.',
+      notes: '',
       document: { title: 'Cover letter' },
       wishes: [
         {
@@ -833,9 +834,13 @@ test('the assistant works on a goal, learns from feedback and says what it is mi
         },
       ],
     });
+    expect(second.brief).toMatchObject({
+      known: ['They start in March.'],
+      next: ['Tailor the CV.'],
+    });
     await expect(wishes).toHaveCount(0);
 
-    // Feedback reaches the next session; its notebook survives a poor reply.
+    // Feedback reaches the next session; its brief survives a poor reply.
     await results
       .getByRole('textbox', { name: /^What was good/ })
       .fill('Shorter please');
@@ -851,7 +856,9 @@ test('the assistant works on a goal, learns from feedback and says what it is mi
       text: 'Shorter please',
     });
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
-    await results.getByText('The assistant’s notebook').click();
+    await results
+      .getByText('Its summary for the next message', { exact: true })
+      .click();
     await expect(results.getByText('March is confirmed.')).toBeVisible();
     expect(requests).toHaveLength(5);
   } finally {

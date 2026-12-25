@@ -3,6 +3,7 @@
 // only the account's encryption password unlocks.
 import { z } from 'zod';
 import { agentScopeSchema } from './agent';
+import { briefSchema } from './agent-brief';
 import { agentStepsSchema } from './agent-steps';
 import { agentDocumentSchema } from './agent-document';
 import { AGENT_PLANS, projectProposalSchema } from './agent-plans';
@@ -26,6 +27,8 @@ export const assistantChatTurnSchema = z
     projectStatus: z.enum(['created', 'dismissed']).optional(),
     /** What the assistant did for this answer. */
     steps: agentStepsSchema.optional(),
+    /** The agent's own summary after this answer. */
+    brief: briefSchema.optional(),
     /** Follow-up questions asked with this answer (answers are kept apart). */
     questions: z
       .array(

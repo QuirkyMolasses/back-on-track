@@ -14,6 +14,7 @@ import {
   type ExternalChat,
   type ExternalMemory,
 } from '../../../packages/domain/src/external-agent';
+import { openableDocuments, type Openable } from './agent-desk';
 import { contextForQuestion, documentExcerpts } from './course-context';
 import type { PrivateVaultController } from './private-vault-controller';
 
@@ -27,27 +28,29 @@ export function libraryFor(
   chats: ExternalChat[],
   memory: ExternalMemory[],
   about: string,
-): { library: AgentLibrary; used: string[] } | null {
+): { library: AgentLibrary; used: string[]; things: Openable[] } | null {
   if (!chats.length && !memory.length) return null;
   const newest = [...chats].sort((a, b) =>
     b.updated_at.localeCompare(a.updated_at),
   );
   const parts = newest.flatMap((chat) =>
-    researchParts(chat).map((part) => ({
+    researchParts(chat).map((part, index) => ({
       ...part,
+      id: `research:${chat.id.slice(0, 8)}/${index + 1}`,
       title: researchTitle(chat),
     })),
   );
+  const excerpts = parts.flatMap(({ name, text }, index) =>
+    documentExcerpts(text, index, 'global').map((excerpt) => ({
+      ...excerpt,
+      text: excerpt.text.replace(`[Source ${index}]`, () => `[${name}]`),
+    })),
+  );
   const chosen = contextForQuestion(
-    parts.flatMap(({ name, text }, index) =>
-      documentExcerpts(text, index, 'global').map((excerpt) => ({
-        ...excerpt,
-        text: excerpt.text.replace(`[Source ${index}]`, () => `[${name}]`),
-      })),
-    ),
+    excerpts,
     about,
     new Map(parts.map(({ name }, index) => [index, name])),
-    LIBRARY.excerpts,
+    LIBRARY.start,
   )
     // Chosen by how well they fit, but read in their own order.
     .map((excerpt, index) => ({ excerpt, index }))
@@ -59,9 +62,15 @@ export function libraryFor(
       excerpts: chosen
         .map(({ text }) => text)
         .join('\n\n')
-        .slice(0, LIBRARY.excerpts),
+        .slice(0, LIBRARY.start),
       memory: libraryMemory(memory),
     },
+    things: openableDocuments(
+      excerpts,
+      chosen,
+      new Map(parts.map(({ name }, index) => [index, name])),
+      new Map(),
+    ).map((thing, index) => ({ ...thing, id: parts[index]!.id })),
     used: [...new Set(chosen.map(({ source }) => parts[source]!.title))],
   };
 }

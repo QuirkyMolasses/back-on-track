@@ -3,6 +3,12 @@
 // Each step is one model reply that may contain actions (tags); the browser
 // carries them out and asks again with the results.
 import { z } from 'zod';
+import {
+  BRIEF_FORMAT,
+  briefSchema,
+  readBrief,
+  type Brief,
+} from './agent-brief';
 import { keepNewest } from './assistant-chats';
 
 export const EXTERNAL = {
@@ -76,6 +82,7 @@ You work in steps. Every reply is one step. Text outside of tags is shown to the
 <remove title="1 Introduction"/> delete a section.
 <remember>lasting fact</remember> save to your memory. <forget id="id"/> delete a memory.
 <model id="name"/> use this model from the next step on; <model id="local"/> goes back to the free one.
+<brief>JSON</brief> your brief for yourself, replacing the old one: ${BRIEF_FORMAT}. Write it in the first step, whenever the plan or something important changes, and with <done/>. You remember nothing but what each message contains, so it carries you through: what is known and decided, the next steps, and which information is needed now and at which later point; as ids use section titles, note numbers or addresses. The user does not see it.
 <done/> the whole task is finished. Your text in this reply is the final answer.
 
 There is no limit of steps: go on by yourself until the task is completely finished, never stop to ask whether you should continue. Only <done/> ends the task, so use it as well when you really have to wait for an answer of the user. Put long texts into the document, not into the answer. Write about one or two sections per step. Results of a step come with the next message and are gone after two steps.
@@ -128,6 +135,8 @@ export const externalChatSchema = z.strictObject({
   updated_at: z.iso.datetime(),
   turns: z.array(externalTurnSchema).max(EXTERNAL.turns),
   notes: z.array(z.string().max(EXTERNAL.note)).max(EXTERNAL.notes),
+  /** Its summary for itself, in the format all agents share. */
+  brief: briefSchema.optional(),
   document: z.strictObject({
     title: z.string().max(200),
     sections: z.array(sectionSchema).max(EXTERNAL.sections),
@@ -255,11 +264,12 @@ export type ExternalAction =
   | { type: 'section'; title: string; text: string; after?: string }
   | { type: 'append'; title: string; text: string }
   | { type: 'document' | 'open' | 'remove'; title: string }
+  | { type: 'brief'; brief: Brief }
   | { type: 'forget' | 'model'; id: string }
   | { type: 'done' };
 
 const TAG =
-  /<(search|read|note|section|append|remember|document|open|remove|forget|model|done)\b((?:\s+[\w-]+="[^"]*")*)\s*(\/?)>/g;
+  /<(search|read|note|brief|section|append|remember|document|open|remove|forget|model|done)\b((?:\s+[\w-]+="[^"]*")*)\s*(\/?)>/g;
 const SINGLE = new Set([
   'document',
   'open',
@@ -323,6 +333,19 @@ export function readExternalReply(raw: string) {
     }
     at = end + name.length + 3;
     if (!body) continue;
+    if (name === 'brief') {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(
+          body.replace(/^`{3}(?:json)?\s*/i, '').replace(/\s*`{3}$/, ''),
+        );
+      } catch {
+        // The old one stays.
+      }
+      const brief = readBrief(raw);
+      if (brief) actions.push({ type: 'brief', brief });
+      continue;
+    }
     if (section) {
       if (title)
         actions.push({
@@ -348,13 +371,14 @@ export function applyToChat(
 ): ExternalChat {
   let { title } = chat.document;
   let sections = [...chat.document.sections];
-  let notes = chat.notes;
+  let { notes, brief } = chat;
   const find = (name: string) =>
     sections.findIndex(
       (section) => section.title.toLowerCase() === name.toLowerCase(),
     );
   for (const action of actions) {
-    if (action.type === 'note')
+    if (action.type === 'brief') brief = action.brief;
+    else if (action.type === 'note')
       notes = [...notes, action.text.slice(0, EXTERNAL.note)].slice(
         -EXTERNAL.notes,
       );
@@ -380,7 +404,12 @@ export function applyToChat(
       }
     }
   }
-  return { ...chat, notes, document: { title, sections } };
+  return {
+    ...chat,
+    notes,
+    ...(brief && { brief }),
+    document: { title, sections },
+  };
 }
 
 const cut = (text: string, limit: number) =>
@@ -454,6 +483,7 @@ export function externalPrompt(input: {
     ),
   ];
   const tail = [
+    part('Your brief', chat.brief ? JSON.stringify(chat.brief) : ''),
     part('Task of the user', turn.question),
     part('Done so far for this task', turn.log.slice(-60).join('\n')),
     part(

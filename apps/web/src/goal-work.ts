@@ -24,6 +24,9 @@ import {
   newApplications,
   type Application,
 } from '../../../packages/domain/src/applications';
+import { agentDesk, openableDocuments } from './agent-desk';
+import { rankMemory } from './agent-memory';
+import { approvedAgentContext, startingExcerpts } from './course-context';
 import { workInSteps } from './agent-loop';
 import { readLibrary } from './agent-library';
 import { applicationList, projectContext } from './applications';
@@ -32,7 +35,8 @@ import { readQuestions, recordQuestions } from './assistant-questions';
 import type { PrivateVaultController } from './private-vault-controller';
 import { vaultList } from './vault-list';
 import {
-  pairedExtensionIds,
+  canReadWeb,
+  webReaders,
   readLinksWithExtension,
   WebSearchProblem,
 } from './web-search';
@@ -45,12 +49,11 @@ export const wishList = vaultList(
 );
 
 /**
- * Another device has the extension, so it can search and this one cannot:
+ * Another device can search and this one cannot:
  * sessions that start by themselves are left to that device.
  */
 export const worksBetterElsewhere = async (vault: PrivateVaultController) =>
-  (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) &&
-  (await pairedExtensionIds(vault)).length > 0;
+  !canReadWeb() && (await webReaders(vault)).length > 0;
 
 /** What the assistant is told about its earlier work on this project. */
 export function goalContext(
@@ -83,7 +86,9 @@ export function goalContext(
         done: completedOn !== null,
       })),
     instructions: routine.note,
-    notes: sessions.find(({ goal }) => goal?.notes)?.goal?.notes ?? '',
+    notes: sessions.some(({ goal }) => goal?.brief)
+      ? ''
+      : (sessions.find(({ goal }) => goal?.notes)?.goal?.notes ?? ''),
     history: sessions.slice(0, GOAL.history).map((run) => ({
       date: run.date,
       result: (run.summary ?? '').slice(0, 1_500),
@@ -111,6 +116,15 @@ export function goalContext(
   };
 }
 
+/** The brief of the latest session of this routine that has one. */
+const lastBrief = (project: Project, routine: Routine, runs: RoutineRun[]) =>
+  runs
+    .filter(
+      ({ projectId, routineId, goal }) =>
+        projectId === project.id && routineId === routine.id && goal?.brief,
+    )
+    .sort((a, b) => b.ranAt.localeCompare(a.ranAt))[0]?.goal?.brief;
+
 /** One session; the caller stores the returned run. */
 export async function workOnGoal(options: {
   vault: PrivateVaultController;
@@ -130,7 +144,7 @@ export async function workOnGoal(options: {
   const [wishes, allQuestions, extensions] = await Promise.all([
     wishList.read(vault),
     readQuestions(vault).catch(() => []),
-    pairedExtensionIds(vault).catch(() => []),
+    webReaders(vault).catch(() => []),
   ]);
   const earlier = allQuestions.filter((question) => question.scope === scope);
   const work = goalContext(project, routine, runs, wishes);
@@ -146,21 +160,38 @@ export async function workOnGoal(options: {
     work.history[0]?.next,
     ...work.deliverables.map(({ title }) => title),
   ].join('\n');
-  const [{ context }, research] = await Promise.all([
+  const brief = lastBrief(project, routine, runs);
+  const [{ context: preselected, reach }, research] = await Promise.all([
     projectContext(vault, assistant.account, assistant.key, project.id, about),
     readLibrary(vault, about),
   ]);
   signal.throwIfAborted();
   const steps = stepLog(options.onSteps);
+  const selected = startingExcerpts(
+    reach.excerpts,
+    about,
+    reach.names,
+    reach.limit,
+  );
+  const context = {
+    ...approvedAgentContext(selected, reach.memory),
+    questions: preselected.questions,
+  };
+  const desk = agentDesk({
+    things: [
+      ...openableDocuments(reach.excerpts, selected, reach.names, reach.ids),
+      ...(research?.things ?? []),
+    ],
+    memories: rankMemory(reach.memories, about),
+    otherMemory: [],
+    brief,
+  });
   const remembered =
     context.global.memory.length + context.project.memory.length;
   if (remembered) steps.add('memory', String(remembered));
   if (research?.used.length) steps.add('library', research.used.join(', '));
 
-  const available =
-    typeof chrome !== 'undefined' && Boolean(chrome.runtime?.sendMessage)
-      ? extensions
-      : [];
+  const available = canReadWeb() ? extensions : [];
   const read = async (urls: string[]) => {
     const pages: (LinkedPage & { links?: PageLink[] })[] = [];
     const failed: { url: string; reason: string }[] = [];
@@ -201,6 +232,7 @@ export async function workOnGoal(options: {
       ...work.history.map(({ feedback }) => feedback?.text ?? ''),
     ],
     fallback: project.name,
+    desk,
     steps,
     signal,
     read,
@@ -240,9 +272,10 @@ export async function workOnGoal(options: {
     ranAt: now,
     readAt: null,
     goal: {
-      // Without a usable reflection the notebook stays as it was.
-      notes: result.reflection?.notes || work.notes,
-      next: result.reflection?.next ?? '',
+      // Without a usable brief the last one, or the old notebook, stays.
+      notes: result.brief || brief ? '' : work.notes,
+      next: result.brief?.next[0]?.slice(0, GOAL.next) ?? '',
+      ...((result.brief ?? brief) && { brief: result.brief ?? brief }),
       sources: sources.slice(0, 20),
       ...(result.document && { document: result.document }),
       ...(steps.list().length && { steps: steps.list() }),

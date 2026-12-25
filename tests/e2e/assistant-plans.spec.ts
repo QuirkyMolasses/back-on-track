@@ -288,7 +288,13 @@ test('the assistant decides by itself to search the web', async ({
     });
     const bodies: {
       task: string;
-      context: { canSearch?: boolean; web?: unknown[]; history?: unknown[] };
+      context: {
+        canSearch?: boolean;
+        web?: unknown[];
+        history?: unknown[];
+        brief?: unknown;
+        contents?: unknown[];
+      };
     }[] = [];
     let answer = () => {};
     const answering = new Promise<void>((resolve) => (answer = resolve));
@@ -306,6 +312,10 @@ test('the assistant decides by itself to search the web', async ({
               approach: 'The opening hours are on the library page.',
               answer: 'The library opens at 9:00.',
               proposals: [],
+              brief: {
+                goal: 'Visit the library',
+                next: ['Go there at nine'],
+              },
             }
           : body.task.includes('library')
             ? {
@@ -395,6 +405,21 @@ test('the assistant decides by itself to search the web', async ({
     await page.getByRole('button', { name: /^Say hello/ }).click();
     await page.getByText('What it did (4)').click();
     await expect(page.getByText('Searched: city library')).toBeVisible();
+    // So is its summary: not part of the chat, but there to look at, and
+    // handed back with the next message.
+    await expect(page.getByText('Go there at nine')).toBeHidden();
+    await page.getByText('Its summary for the next message').click();
+    await expect(page.getByText('Go there at nine')).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('brief.png') });
+    expect(bodies[2]!.context.brief).toBeUndefined();
+    expect(bodies[2]!.context.contents).toEqual([]);
+    await question.fill('Thanks');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect.poll(() => bodies.length).toBe(4);
+    expect(bodies[3]!.context.brief).toMatchObject({
+      goal: 'Visit the library',
+      next: ['Go there at nine'],
+    });
   } finally {
     await backend.close();
   }

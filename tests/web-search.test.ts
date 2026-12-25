@@ -303,3 +303,14 @@ describe('app web search', () => {
     expect((problem as WebSearchProblem).reason).toBe('permission');
   });
 });
+
+it('leaves out adverts that are not marked as such', () => {
+  const result = (target: string) =>
+    `<div class="result results_links"><a class="result__a" href="//duckduckgo.com/l/?uddg=${encodeURIComponent(target)}">Title</a></div>`;
+  expect(
+    parseSearchResults(
+      result('https://duckduckgo.com/y.js?ad_domain=shop.example') +
+        result('https://example.org/'),
+    ).map(({ url }) => url),
+  ).toEqual(['https://example.org/']);
+});

@@ -340,6 +340,7 @@ test('keeps course documents encrypted and includes selected sources in summarie
     await expect(page.getByText('Study reply 5 [Source 1]')).toBeVisible();
     // Nothing of the first course: only its own place and the global one.
     expect(requests[4]!.context).toEqual({
+      contents: [],
       project: { documents: '', memory: [] },
       global: { documents: '', memory: [] },
       memoryPlaces: {
@@ -352,7 +353,7 @@ test('keeps course documents encrypted and includes selected sources in summarie
       },
       questions: [],
       today: expect.any(String),
-      searchProblem: expect.stringContaining('no connected browser extension'),
+      searchProblem: expect.stringContaining('cannot search on this device'),
     });
 
     // Full-screen Learn covers the menu; its Back button leaves the course.

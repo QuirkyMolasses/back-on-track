@@ -13,6 +13,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.print.PageRange;
 import android.print.PrintAttributes;
@@ -39,14 +41,27 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Shows the web app and lends it what a WebView lacks, see apps/web/src/native-app.ts. */
 public final class MainActivity extends Activity {
     private static final int PICK = 1, SAVE = 2, MICROPHONE = 3, NOTIFICATIONS = 4;
     private static final Pattern LINK = Pattern.compile("https?://[^\\s<>\"]+");
+    private static final Pattern ID = Pattern.compile("[0-9a-f-]{36}");
+    private static final Pattern CHROME = Pattern.compile("Chrome/[\\d.]+");
+    /** The search engine's host, as SEARCH_ENGINE in web-search.ts. */
+    private static final String SEARCH = "html.duckduckgo.com";
     private static final Uri ORIGIN = Uri.parse(Config.ORIGIN);
 
     /** In front of the user; updates wait for it to go. */
@@ -58,6 +73,9 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> picking;
     private PermissionRequest microphone;
     private byte[] saving;
+    /** What was downloaded for the page, until it fetches it. */
+    private final Map<String, String> results = new ConcurrentHashMap<>();
+    private final ExecutorService loading = Executors.newFixedThreadPool(4);
 
     @Override
     protected void onCreate(Bundle state) {
@@ -185,6 +203,7 @@ public final class MainActivity extends Activity {
         public void onPageStarted(WebView view, String url, Bitmap icon) {
             // The page that asked for it is gone; the new one asks again.
             KeepAliveService.stop(MainActivity.this);
+            results.clear();
         }
 
         @Override
@@ -443,6 +462,48 @@ public final class MainActivity extends Activity {
             WakeLight.test(MainActivity.this);
         }
 
+        /**
+         * Downloads a public page or file; `back-on-track:web-ID` tells the
+         * page to fetch the result with downloaded(ID).
+         */
+        @JavascriptInterface
+        public void download(String id, String url, int timeout) {
+            if (!ID.matcher(id).matches()) return;
+            loading.execute(() -> {
+                JSONObject result = new JSONObject();
+                try {
+                    WebPages.Reply reply = WebPages.download(url,
+                            Math.min(Math.max(timeout, 1_000), 60_000), desktop(),
+                            Locale.getDefault().toLanguageTag() + ",en;q=0.7");
+                    result.put("url", reply.url).put("status", reply.status)
+                            .put("type", reply.type).put("cut", reply.cut)
+                            .put("data", Base64.encodeToString(reply.bytes, Base64.NO_WRAP));
+                } catch (Exception | OutOfMemoryError failure) {
+                    result = failed(failure);
+                }
+                deliver(id, result);
+            });
+        }
+
+        /** Loads a results page of the search engine like a browser tab does. */
+        @JavascriptInterface
+        public void browse(String id, String url) {
+            if (!ID.matcher(id).matches()) return;
+            runOnUiThread(() -> {
+                Uri uri = Uri.parse(url);
+                if (SEARCH.equals(uri.getEncodedAuthority()) && "https".equals(uri.getScheme()))
+                    new Results(id, url);
+                else deliver(id, failed(new IOException("Not the search engine.")));
+            });
+        }
+
+        /** The result, once; empty if there is none. */
+        @JavascriptInterface
+        public String downloaded(String id) {
+            String result = results.remove(id);
+            return result == null ? "" : result;
+        }
+
         /** notifications, app or install: a screen of the phone's settings. */
         @JavascriptInterface
         public void openSettings(String screen) {
@@ -498,6 +559,92 @@ public final class MainActivity extends Activity {
                 root.setBackgroundColor(color);
                 bars(dark);
             });
+        }
+    }
+
+    private static JSONObject failed(Throwable failure) {
+        JSONObject result = new JSONObject();
+        String reason = failure.getMessage();
+        try {
+            result.put("error", reason == null ? failure.getClass().getSimpleName() : reason);
+        } catch (JSONException impossible) {
+            // A text can always be put.
+        }
+        return result;
+    }
+
+    private void deliver(String id, JSONObject result) {
+        results.put(id, result.toString());
+        runOnUiThread(() -> {
+            if (!isDestroyed()) tell("web-" + id);
+        });
+    }
+
+    /** As "desktop site" in browsers, so that every device reads the same page. */
+    private String desktop() {
+        Matcher chrome = CHROME.matcher(WebSettings.getDefaultUserAgent(this));
+        return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                + (chrome.find() ? chrome.group() : "Chrome/140.0.0.0") + " Safari/537.36";
+    }
+
+    /**
+     * A browser for one results page, hidden behind the page of the app. It has
+     * no bridge to the app and stays with the search engine.
+     */
+    private final class Results extends WebViewClient {
+        private final String id;
+        private final WebView view = new WebView(MainActivity.this);
+        private boolean over;
+
+        Results(String id, String url) {
+            this.id = id;
+            WebSettings settings = view.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setAllowFileAccess(false);
+            settings.setAllowContentAccess(false);
+            settings.setUserAgentString(desktop());
+            view.setWebViewClient(this);
+            // It only works as part of the screen; the page in front covers it.
+            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            view.setFocusable(false);
+            root.addView(view, 0, new FrameLayout.LayoutParams(-1, -1));
+            view.loadUrl(url);
+            new Handler(Looper.getMainLooper()).postDelayed(() -> finish(failed(
+                    new IOException("The search page took too long to load."))), 20_000);
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView page, WebResourceRequest request) {
+            return !SEARCH.equals(request.getUrl().getEncodedAuthority());
+        }
+
+        @Override
+        public void onPageFinished(WebView page, String url) {
+            if (over) return;
+            page.evaluateJavascript("document.documentElement.outerHTML", html -> {
+                JSONObject result = new JSONObject();
+                try {
+                    // The answer is a JSON text; an array reads it.
+                    result.put("html", new JSONArray("[" + html + "]").getString(0));
+                } catch (JSONException none) {
+                    result = failed(none);
+                }
+                finish(result);
+            });
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView page, RenderProcessGoneDetail detail) {
+            finish(failed(new IOException("The search page could not be shown.")));
+            return true;
+        }
+
+        private void finish(JSONObject result) {
+            if (over) return;
+            over = true;
+            root.removeView(view);
+            view.destroy();
+            deliver(id, result);
         }
     }
 
@@ -583,6 +730,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         KeepAliveService.stop(this);
+        loading.shutdownNow();
         root.removeView(web);
         web.destroy();
         super.onDestroy();

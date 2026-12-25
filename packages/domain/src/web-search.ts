@@ -114,6 +114,8 @@ export function parseSearchResults(html: string) {
     if (!link) continue;
     const url = resultAddress(decodeEntities(link[1]!));
     if (!url || !readableWebAddress(url)) continue;
+    // Adverts lead through the engine's own counter, also when unmarked.
+    if (/(^|\.)duckduckgo\.com$/.test(new URL(url).hostname)) continue;
     if (results.some((result) => result.url === url)) continue;
     const snippet = block.match(
       /class="[^"]*\bresult__snippet\b[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div|td)>/,

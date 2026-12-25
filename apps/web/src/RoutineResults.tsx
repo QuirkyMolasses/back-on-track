@@ -143,7 +143,11 @@ export function RoutineResults({ locale, t }: { locale: string; t: T }) {
                     <Markdown text={run.goal.notes} />
                   </details>
                 )}
-                <AgentSteps steps={run.goal?.steps} t={t} />
+                <AgentSteps
+                  steps={run.goal?.steps}
+                  brief={run.goal?.brief}
+                  t={t}
+                />
                 {run.goal && (
                   <Feedback
                     title={run.title}

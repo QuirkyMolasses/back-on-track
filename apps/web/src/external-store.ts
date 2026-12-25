@@ -37,7 +37,7 @@ import { readPages } from './read-links';
 import { onVaultContent } from './vault-changes';
 import { errorText, type T } from './ui';
 import {
-  pairedExtensionIds,
+  webReaders,
   searchWithExtension,
   WebSearchProblem,
 } from './web-search';
@@ -463,7 +463,7 @@ export class ExternalStore {
       // From here on the task survives a closed tab.
       checkpoint();
       const [ids] = await Promise.all([
-        pairedExtensionIds(this.vault).catch(() => []),
+        webReaders(this.vault).catch(() => []),
         this.refreshStatus(60_000),
       ]);
       let web = ids.length > 0;

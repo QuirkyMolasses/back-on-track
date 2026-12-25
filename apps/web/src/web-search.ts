@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import { phoneBrowse, phoneDownload, readsTheWeb } from './native-app';
+import {
+  readLinks,
+  searchPages,
+} from '../../../packages/domain/src/web-reader';
 import type { PrivateVaultController } from './private-vault-controller';
 import {
   WEB_SEARCH,
@@ -23,6 +28,37 @@ export class WebSearchProblem extends Error {
   }
 }
 
+/** Stands for the Android app, which reads the web by itself. */
+const THIS_PHONE = 'this-phone';
+/**
+ * Who can read the web on this device: the phone itself, or the browser
+ * extensions paired with this account. Empty when nobody can.
+ */
+export const webReaders = async (vault: PrivateVaultController) =>
+  readsTheWeb() ? [THIS_PHONE] : pairedExtensionIds(vault);
+/** False where neither the phone nor any extension can be asked. */
+export const canReadWeb = () =>
+  readsTheWeb() ||
+  (typeof chrome !== 'undefined' && Boolean(chrome.runtime?.sendMessage));
+
+/** The phone's work, given up when the user stops the answer. */
+const onPhone = <R>(work: Promise<R>, signal: AbortSignal) =>
+  Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      if (signal.aborted) reject(signal.reason);
+      signal.addEventListener('abort', () => reject(signal.reason), {
+        once: true,
+      });
+    }),
+  ]).catch((error: unknown) => {
+    signal.throwIfAborted();
+    throw new WebSearchProblem(
+      'failed',
+      (error instanceof Error ? error.message : 'Unknown error').slice(0, 200),
+    );
+  });
+
 /**
  * Asks the paired browser extension to search the web and read the first
  * pages. Only the question goes to the extension, never memory or
@@ -33,13 +69,15 @@ export async function searchWithExtension(
   question: string,
   signal: AbortSignal,
 ): Promise<WebSource[]> {
+  const query = question.replace(/\s+/g, ' ').trim().slice(0, WEB_SEARCH.query);
+  if (extensionIds.includes(THIS_PHONE))
+    return onPhone(searchPages(query, phoneDownload, phoneBrowse), signal);
   if (
     !extensionIds.length ||
     typeof chrome === 'undefined' ||
     !chrome.runtime?.sendMessage
   )
     throw new WebSearchProblem('extension');
-  const query = question.replace(/\s+/g, ' ').trim().slice(0, WEB_SEARCH.query);
   let problem = new WebSearchProblem('extension');
   for (const id of extensionIds) {
     const request: WebSearchRequest = {
@@ -81,6 +119,8 @@ export async function readLinksWithExtension(
   /** Also return the links of each page (extension 1.18 or newer). */
   links = false,
 ): Promise<LinkResult[]> {
+  if (extensionIds.includes(THIS_PHONE))
+    return onPhone(readLinks(urls, links, phoneDownload), signal);
   if (
     !extensionIds.length ||
     typeof chrome === 'undefined' ||

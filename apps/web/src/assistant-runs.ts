@@ -2,6 +2,7 @@
 // running when the user switches to another page or scope; the finished
 // turn is recorded in the encrypted chat history and, if the user is
 // elsewhere, announced in the app and as a system notification.
+import type { Brief } from '../../../packages/domain/src/agent-brief';
 import {
   stepLog,
   type AgentStep,
@@ -38,6 +39,8 @@ export type Turn = {
     questions?: { id: string; text: string }[];
     /** What the assistant did for this answer. */
     steps?: AgentStep[];
+    /** The agent's own summary after this answer. */
+    brief?: Brief;
   };
 };
 export type RunPhase =
@@ -179,6 +182,7 @@ const recordedTurns = (record: AssistantChat): Turn[] =>
       ...(turn.projectStatus && { projectStatus: turn.projectStatus }),
       ...(turn.questions && { questions: turn.questions }),
       ...(turn.steps && { steps: turn.steps }),
+      ...(turn.brief && { brief: turn.brief }),
     },
   }));
 /** Shows a recorded chat; new questions continue it. */
@@ -262,7 +266,7 @@ export function chatRecord(
     title: chatTitle(current.turns[0]?.question ?? ''),
     created_at: current.createdAt,
     updated_at: current.turns.at(-1)?.at ?? current.createdAt,
-    turns: current.turns.slice(-100).map((turn) => ({
+    turns: current.turns.slice(-100).map((turn, index, kept) => ({
       question: turn.question,
       answer: turn.reply.text.slice(0, ASSISTANT_CHAT_ANSWER),
       sources: turn.reply.sources,
@@ -276,6 +280,9 @@ export function chatRecord(
         questions: turn.reply.questions,
       }),
       ...(turn.reply.steps?.length && { steps: turn.reply.steps }),
+      // Only the last one counts; a few more show how it came about.
+      ...(turn.reply.brief &&
+        index >= kept.length - 5 && { brief: turn.reply.brief }),
     })),
   };
 }
@@ -295,7 +302,11 @@ export type RunResult = {
   document?: AgentDocument;
   project?: ProjectProposal;
   questions?: { id: string; text: string }[];
+  brief?: Brief;
 };
+/** The brief a chat goes on with: the newest one there is. */
+export const latestBrief = (turns: Turn[]) =>
+  [...turns].reverse().find(({ reply }) => reply.brief)?.reply.brief;
 
 /**
  * Answers one question. The run belongs to this module, not to a page, so
@@ -368,6 +379,7 @@ export async function runTurn(
             ...(result.project && { project: result.project }),
             ...(result.questions?.length && { questions: result.questions }),
             ...(steps.list().length && { steps: steps.list() }),
+            ...(result.brief && { brief: result.brief }),
           },
         },
       ],

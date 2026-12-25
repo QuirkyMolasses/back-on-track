@@ -96,6 +96,22 @@ export async function projectContext(
     documentExcerpts(text, index + 1, 'project'),
   );
   return {
+    /** For sessions that can open more than what is preselected. */
+    reach: {
+      excerpts,
+      limit: settings.contextLimit,
+      names: new Map(documents.map(({ name }, index) => [index + 1, name])),
+      ids: new Map(documents.map(({ id }, index) => [index + 1, id])),
+      memories: [
+        ...latestAgentMemory(revisions)
+          .slice(24)
+          .map((entry) => ({ ...entry, place: scope })),
+        ...latestAgentMemory(everywhere)
+          .slice(24)
+          .map((entry) => ({ ...entry, place: 'global' as const })),
+      ],
+      memory,
+    },
     known:
       documents.length > 0 ||
       memory.project.length > 0 ||

@@ -12,6 +12,10 @@ The sign-in link in the e-mail opens in the app when Android has verified the we
 
 `apps/web/src/native-app.ts` gives the page the browser functions a WebView lacks: notifications, saving files and printing. While a Pomodoro phase runs or an answer is being written, a foreground service with a wake lock keeps the page running with the screen off, shown as a permanent notification. Closing the app from the recent apps list ends it.
 
+## Reading the web
+
+The assistant searches and opens pages in the app without the browser extension (since 1.6). `WebPages.java` downloads them without cookies, only over https and only from public addresses, checked by name and by IP address at every redirect. `packages/domain/src/web-reader.ts` turns them into text and search results, the same code as in the extension. When the search engine answers with a check page, an invisible WebView without access to the app loads its results page, as the extension does in a background tab. `webReaders` in `apps/web/src/web-search.ts` picks the phone or the extension; nothing else in the app knows the difference.
+
 ## Updates
 
 Every build writes its number to `/android.json`. The app compares it twice a day and ten minutes after it was used, loads a newer APK and installs it over itself while it is not in use (`Updater.java`). The user allows this once in **Settings → Android app**. Android 12 and newer then install without a question, at most once in 30 seconds; older versions show a notification to confirm. Android checks the signing key. Google Play Protect, on phones that have it, may refuse; such phones need the download.
@@ -43,7 +47,7 @@ Android blocks notification access for apps installed from a file until **App in
 ## Limits
 
 - Web Push goes through Google and does not reach the app. Notifications the page makes itself (timer, answers, daily overview) work.
-- Web search and ILIAS import need the browser extension, which runs on a computer.
+- Filling in application forms and the ILIAS import need the browser extension, which runs on a computer.
 - The app needs a connection to open.
 
 ## Build

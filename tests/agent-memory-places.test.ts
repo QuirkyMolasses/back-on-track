@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { expect, it } from 'vitest';
 import {
-  chooseOtherMemory,
+  rankMemory,
+  startingMemory,
   listAgentMemory,
   moveAgentMemory,
   promoteProjectMemory,
@@ -189,11 +190,11 @@ it('sends what fits the question first and keeps the limit', () => {
     ...{ place, savedAt, text: `Entry ${savedAt} ${'x'.repeat(400)}` },
   }));
   entries[0]!.text = 'The motor is 12 V';
-  const chosen = chooseOtherMemory(entries, 'Which motor do I use?');
+  const chosen = startingMemory(rankMemory(entries, 'Which motor do I use?'));
   expect(chosen[0]!.text).toBe('The motor is 12 V');
   expect(chosen[1]!.text).toContain('Entry 299');
-  expect(chosen.length).toBeLessThan(OTHER_MEMORY.entries);
+  expect(chosen.length).toBeLessThan(OTHER_MEMORY.startEntries);
   expect(
     chosen.reduce((sum, { text }) => sum + text.length, 0),
-  ).toBeLessThanOrEqual(OTHER_MEMORY.chars);
+  ).toBeLessThanOrEqual(OTHER_MEMORY.startChars);
 });

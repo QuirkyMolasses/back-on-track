@@ -414,15 +414,14 @@ export async function undoMemoryMove(
   ]);
 }
 
-/** The entries that fit the question best, newest first among equals. */
-export function chooseOtherMemory(
+/** All of them, those that share the most words with the question first. */
+export function rankMemory(
   entries: (AgentMemory & { place: MemoryPlace })[],
   question: string,
 ): OtherMemory[] {
   const words = [
     ...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)),
   ].slice(0, 100);
-  let room: number = OTHER_MEMORY.chars;
   return entries
     .map((entry) => {
       const text = entry.text.toLowerCase();
@@ -432,9 +431,14 @@ export function chooseOtherMemory(
       };
     })
     .sort((a, b) => b.score - a.score || b.entry.savedAt - a.entry.savedAt)
-    .slice(0, OTHER_MEMORY.entries)
-    .filter(({ entry }) => (room -= entry.text.length) >= 0)
     .map(({ entry: { id, revision, kind, text, place } }) => ({
       ...{ place, id, revision, kind, text },
     }));
+}
+/** The first of them, handed over from the start. */
+export function startingMemory(ranked: OtherMemory[]) {
+  let room: number = OTHER_MEMORY.startChars;
+  return ranked
+    .slice(0, OTHER_MEMORY.startEntries)
+    .filter(({ text }) => (room -= text.length) >= 0);
 }

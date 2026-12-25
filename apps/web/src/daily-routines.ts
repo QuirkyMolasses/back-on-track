@@ -40,7 +40,7 @@ import type { AgentStep } from '../../../packages/domain/src/agent-steps';
 import type { PrivateVaultController } from './private-vault-controller';
 import type { T } from './ui';
 import {
-  pairedExtensionIds,
+  webReaders,
   readLinksWithExtension,
   WebSearchProblem,
 } from './web-search';
@@ -214,7 +214,7 @@ export async function continueRoutine(options: {
   const links: RoutineLinks = new Map();
   try {
     for (const page of await readLinksWithExtension(
-      await pairedExtensionIds(vault),
+      await webReaders(vault),
       fresh.map(({ url }) => url),
       signal,
       true,
@@ -296,7 +296,7 @@ export async function runRoutine(options: {
     let results: Awaited<ReturnType<typeof readLinksWithExtension>> = [];
     let problem = '';
     try {
-      const extensions = await pairedExtensionIds(vault);
+      const extensions = await webReaders(vault);
       results = await readLinksWithExtension(
         extensions,
         routine.urls,

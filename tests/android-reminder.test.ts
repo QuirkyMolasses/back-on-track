@@ -14,15 +14,24 @@ const home = [
 ].find((path) => path && existsSync(join(path, 'bin/javac')));
 
 it.skipIf(!home)(
-  'reminds of messages and lights alarms by the rules (Java)',
+  'reminds, lights alarms and opens only public pages by the rules (Java)',
   () => {
     const out = mkdtempSync(join(tmpdir(), 'back-on-track-reminder-'));
     try {
       execFileSync(join(home!, 'bin/javac'), [
         ...['-d', out, 'apps/android/src/app/backontrack/Reminder.java'],
         'apps/android/src/app/backontrack/Dawn.java',
+        'apps/android/src/app/backontrack/WebPages.java',
         'apps/android/test/ReminderTest.java',
+        'apps/android/test/WebPagesTest.java',
       ]);
+      expect(
+        execFileSync(
+          join(home!, 'bin/java'),
+          ['-cp', out, 'app.backontrack.WebPagesTest'],
+          { encoding: 'utf8' },
+        ).trim(),
+      ).toBe('ok');
       expect(
         execFileSync(
           join(home!, 'bin/java'),

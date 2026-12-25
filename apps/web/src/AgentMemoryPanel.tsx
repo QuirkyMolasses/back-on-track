@@ -8,7 +8,7 @@ import {
 } from '../../../packages/domain/src/agent';
 import {
   approvedAgentMemory,
-  chooseOtherMemory,
+  rankMemory,
   latestAgentMemory,
   listAgentMemory,
   moveAgentMemory,
@@ -169,8 +169,11 @@ export function useAgentMemory(
         global: latest.global.filter(({ id }) => selected.global.includes(id)),
       }),
     elsewhere,
-    /** For the general assistant: everything that is not sent as its own. */
-    others: (question: string) => {
+    /**
+     * Everything this chat may reach that is not sent as its own memory, best
+     * match first; what was unticked stays out.
+     */
+    reachable: (question: string) => {
       const beyond = (kind: Scope, place: MemoryPlace) =>
         latest[kind]
           .filter(
@@ -178,7 +181,7 @@ export function useAgentMemory(
               !selected[kind].includes(id) && !unticked.current.has(id),
           )
           .map((entry) => ({ ...entry, place }));
-      return chooseOtherMemory(
+      return rankMemory(
         [
           ...elsewhere,
           ...beyond('global', 'global'),

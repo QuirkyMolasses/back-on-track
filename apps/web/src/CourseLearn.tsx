@@ -16,6 +16,7 @@ import { AssistantDocumentCard } from './AssistantDocument';
 import {
   chatRecord,
   conversationKey,
+  latestBrief,
   newChat as startChat,
   runTurn,
   showConversation,
@@ -44,7 +45,7 @@ import {
 } from '../../../packages/domain/src/agent';
 import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
 import {
-  contextForQuestion,
+  startingExcerpts,
   packCourseContext,
   approvedAgentContext,
 } from './course-context';
@@ -55,7 +56,8 @@ import {
 import type { Project } from '../../../packages/domain/src/index';
 import { QuestionCard } from './AssistantPlans';
 import { answerQuestion, useQuestions } from './assistant-questions';
-import { answerInChat, gatherForQuestion } from './chat-answer';
+import { openableDocuments } from './agent-desk';
+import { aboutQuestion, answerInChat, gatherForQuestion } from './chat-answer';
 import { errorText, type Confirm, type T } from './ui';
 import './assistant.css';
 import './course-learn.css';
@@ -226,20 +228,24 @@ function LearningWorkspace({
       },
       work: async (signal, progress) => {
         progress.draft(prompt, '');
-        const [approved, { sourceNames, excerpts }, settings, gathered] =
-          await Promise.all([
-            memory.approved(),
-            sources.approved(signal),
-            readAgentSettings(account, encryptionKey),
-            summarize
-              ? null
-              : gatherForQuestion({
-                  ...{ vault, typedBefore, signal, progress, t },
-                  question: prompt,
-                }),
-          ]);
+        const [
+          approved,
+          { sourceNames, sourceIds, excerpts },
+          settings,
+          gathered,
+        ] = await Promise.all([
+          memory.approved(),
+          sources.approved(signal),
+          readAgentSettings(account, encryptionKey),
+          summarize
+            ? null
+            : gatherForQuestion({
+                ...{ vault, typedBefore, signal, progress, t },
+                question: prompt,
+              }),
+        ]);
         if (gathered) {
-          const selected = contextForQuestion(
+          const selected = startingExcerpts(
             excerpts,
             prompt,
             sourceNames,
@@ -265,6 +271,14 @@ function LearningWorkspace({
             },
             questions: known,
             documents: selected.map(({ source }) => source),
+            things: openableDocuments(
+              excerpts,
+              selected,
+              sourceNames,
+              sourceIds,
+            ),
+            memories: memory.reachable(aboutQuestion(prompt, typedBefore)),
+            brief: latestBrief(turns),
           });
         }
         // A summary only needs the documents themselves.
@@ -591,7 +605,11 @@ function LearningWorkspace({
                       </ul>
                     </details>
                   )}
-                  <AgentSteps steps={turn.reply.steps} t={t} />
+                  <AgentSteps
+                    steps={turn.reply.steps}
+                    brief={turn.reply.brief}
+                    t={t}
+                  />
                   {turn.question &&
                     turn.question !== t('learnSummaryPrompt') && (
                       <button

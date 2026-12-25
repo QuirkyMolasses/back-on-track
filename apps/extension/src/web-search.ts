@@ -1,14 +1,10 @@
 import {
-  SEARCH_ENGINE,
-  WEB_SEARCH,
   WEB_SEARCH_ORIGINS,
-  pageText,
-  parseSearchResults,
-  readableWebAddress,
   type WebSearchRequest,
   type WebSearchResponse,
-  type WebSource,
 } from '../../../packages/domain/src/web-search';
+import { searchPages } from '../../../packages/domain/src/web-reader';
+import { download } from './web-links';
 
 class PermissionMissing extends Error {}
 
@@ -49,38 +45,9 @@ export async function webSearchAllowed() {
   return chrome.permissions.contains({ origins: WEB_SEARCH_ORIGINS });
 }
 
-async function searchWeb(query: string): Promise<WebSource[]> {
+async function searchWeb(query: string) {
   if (!(await webSearchAllowed())) throw new PermissionMissing();
-  const search = new URL(SEARCH_ENGINE);
-  search.searchParams.set('q', query);
-  // The quick, invisible request first. The engine sometimes answers it
-  // with a check page instead of results; a real (inactive) tab then loads
-  // the same page the way normal browsing does.
-  let found = await quickListing(search.href).catch(() => []);
-  if (!found.length) found = parseSearchResults(await tabListing(search.href));
-  found = found.slice(0, WEB_SEARCH.results);
-  if (!found.length)
-    throw new Error(
-      'The search engine showed no results (perhaps a check page).',
-    );
-  // The pages are read at the same time; a page that fails keeps the
-  // engine's short summary, so one slow site does not hold up the answer.
-  return Promise.all(
-    found.map(async (result) => {
-      const page = await download(result.url, 10_000).catch(() => null);
-      const read = page ? pageText(page.html) : null;
-      return {
-        title: (read?.title || result.title).slice(0, 300),
-        url: result.url,
-        text: (read?.text || result.snippet).slice(0, WEB_SEARCH.pageChars),
-      };
-    }),
-  );
-}
-
-async function quickListing(url: string) {
-  const listing = await download(url, 15_000);
-  return listing ? parseSearchResults(listing.html) : [];
+  return searchPages(query, download, tabListing);
 }
 
 /** Loads the results page in a background tab and reads its HTML. */
@@ -123,42 +90,3 @@ export function loaded(id: number, timeout: number) {
     );
   });
 }
-
-/** A page's HTML, read up to a size limit; null for anything but a page. */
-async function download(url: string, timeout: number) {
-  if (!readableWebAddress(url)) return null;
-  const response = await fetch(url, {
-    credentials: 'omit',
-    cache: 'no-store',
-    referrerPolicy: 'no-referrer',
-    signal: AbortSignal.timeout(timeout),
-  });
-  const type = response.headers.get('content-type') ?? '';
-  if (
-    !response.ok ||
-    !response.body ||
-    !readableWebAddress(response.url) ||
-    !/text\/html|application\/xhtml|text\/plain/.test(type)
-  ) {
-    await response.body?.cancel();
-    return null;
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let html = '';
-  let bytes = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    bytes += value.byteLength;
-    html += decoder.decode(value, { stream: true });
-    if (bytes > WEB_SEARCH.pageBytes) {
-      await reader.cancel();
-      break;
-    }
-  }
-  return { html: /text\/plain/.test(type) ? escapePlain(html) : html };
-}
-
-const escapePlain = (text: string) =>
-  `<body>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</body>`;

@@ -6,10 +6,13 @@ import {
   chatHistory,
   type AgentContext,
   type AgentScope,
+  type OtherMemory,
 } from '../../../packages/domain/src/agent';
 import { linksInText } from '../../../packages/domain/src/web-links';
 import type { MovedMemory } from './AgentMemoryPanel';
-import { moveAgentMemory } from './agent-memory';
+import type { Brief } from '../../../packages/domain/src/agent-brief';
+import { agentDesk, type Openable } from './agent-desk';
+import { moveAgentMemory, startingMemory } from './agent-memory';
 import { readLibrary } from './agent-library';
 import { runAgent } from './assistant-api';
 import { questionsForAgent, recordQuestions } from './assistant-questions';
@@ -17,12 +20,12 @@ import type { RunProgress, RunResult } from './assistant-runs';
 import type { PrivateVaultController } from './private-vault-controller';
 import { workInSteps } from './agent-loop';
 import { readPages, type ReadPage } from './read-links';
-import { pairedExtensionIds, WebSearchProblem } from './web-search';
+import { webReaders, WebSearchProblem } from './web-search';
 import type { T } from './ui';
 
 /** The browser extensions paired with this account. */
 const extensionIds = async (vault: PrivateVaultController | null) =>
-  vault ? pairedExtensionIds(vault) : [];
+  vault ? webReaders(vault) : [];
 
 /**
  * The pages and files a question links to, opened by the paired browser
@@ -103,6 +106,11 @@ export async function answerInChat(options: {
   /** Earlier questions of the assistant this chat may see. */
   questions: AssistantQuestion[];
   documents: number[];
+  /** Documents and memories within reach (agent-desk.ts). */
+  things: Openable[];
+  memories: OtherMemory[];
+  /** What the agent noted with its last answer in this chat. */
+  brief?: Brief;
   sourceNames: Map<number, string>;
   gathered: Awaited<ReturnType<typeof gatherForQuestion>>;
   signal: AbortSignal;
@@ -114,10 +122,18 @@ export async function answerInChat(options: {
   const { context, sourceNames, signal, progress, t } = options;
   const { ids, linked, research } = options.gathered;
   const { steps } = progress;
+  const otherMemory =
+    scope === 'personal' ? startingMemory(options.memories) : [];
+  const desk = agentDesk({
+    things: [...options.things, ...(research?.things ?? [])],
+    memories: options.memories,
+    otherMemory,
+    brief: options.brief,
+  });
   const remembered =
     context.global.memory.length +
     context.project.memory.length +
-    (context.otherMemory?.length ?? 0);
+    otherMemory.length;
   if (remembered) steps.add('memory', String(remembered));
   const documents = [...new Set(options.documents)].sort((a, b) => a - b);
   if (documents.length)
@@ -129,12 +145,13 @@ export async function answerInChat(options: {
   for (const { title, url } of linked.pages) steps.add('read', title || url);
 
   progress.phase('sending');
-  const history = chatHistory(options.earlier);
+  const history = chatHistory(options.earlier, Boolean(options.brief));
   const { result, web, failure, ...work } = await workInSteps({
     extensions: ids,
     pages: linked.pages,
     typed: [...typedBefore, question],
     fallback: question,
+    desk,
     steps,
     signal,
     read: (urls) => readPages(ids, urls, signal, t, true),
@@ -186,6 +203,7 @@ export async function answerInChat(options: {
     answer: result.answer,
     proposals: result.proposals,
     moves: moved,
+    ...(result.brief && { brief: result.brief }),
     ...(result.document && { document: result.document }),
     ...(result.project && { project: result.project }),
     // Questions are kept with their answers in the encrypted vault.

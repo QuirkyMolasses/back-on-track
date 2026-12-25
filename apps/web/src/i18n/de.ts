@@ -62,7 +62,7 @@ export const de = {
   goalStart: 'Assistent daran arbeiten lassen',
   goalCheckbox: 'Der Assistent arbeitet selbst am Ziel',
   goalHint:
-    'An jedem fälligen Tag recherchiert, entwirft und bereitet er den nächsten nützlichen Schritt vor, mit den Dokumenten und Erinnerungen dieses Projekts und deinen Antworten. Im Web sucht er nur über die Browser-Erweiterung an deinem Computer. Er verschickt nie etwas. Jede Sitzung braucht mehrere Anfragen an den Assistenten.',
+    'An jedem fälligen Tag recherchiert, entwirft und bereitet er den nächsten nützlichen Schritt vor, mit den Dokumenten und Erinnerungen dieses Projekts und deinen Antworten. Im Web sucht er über die Browser-Erweiterung an deinem Computer oder in der Android-App von selbst. Er verschickt nie etwas. Jede Sitzung braucht mehrere Anfragen an den Assistenten.',
   goalWorkNow: 'Jetzt daran arbeiten',
   goalWorking:
     'Der Assistent arbeitet am Ziel. Das kann einige Minuten dauern …',
@@ -89,7 +89,7 @@ export const de = {
     'Bitte einen Titel angeben und höchstens drei öffentliche https://-Adressen, eine pro Zeile.',
   routineUrls: 'Websites (optional, eine pro Zeile, höchstens 3)',
   routineUrlsHint:
-    'Die Browser-Erweiterung liest diese Seiten an den fälligen Tagen ohne deine Cookies und vergleicht sie mit der letzten Prüfung. Ohne Websites ist die Routine eine Erinnerung.',
+    'Die Browser-Erweiterung oder die Android-App liest diese Seiten an den fälligen Tagen ohne deine Cookies und vergleicht sie mit der letzten Prüfung. Ohne Websites ist die Routine eine Erinnerung.',
   routineNote: 'Worauf achten / Erinnerungstext',
   routineNoteHint:
     'Bei Websites: wonach der Assistent in den neuen Inhalten sucht (z. B. „Werkstudentenstellen in Software, Karlsruhe oder remote“). Bei Erinnerungen: der Text, der an den fälligen Tagen erscheint.',
@@ -103,7 +103,7 @@ export const de = {
   routineShowNew: 'Neue Inhalte anzeigen',
   routineFirstCheck: 'erste Prüfung, Seitenanfang',
   routineNoExtension:
-    'Websites werden von der Browser-Erweiterung gelesen; sie ist hier nicht verbunden.',
+    'Websites liest die Browser-Erweiterung oder die aktuelle Android-App; beides gibt es hier nicht.',
   routineNoPermission:
     'Die Browser-Erweiterung darf noch keine Websites lesen („Websuche erlauben“ im Menü der Erweiterung).',
   routineFailed: 'Die Seite konnte nicht gelesen werden.',
@@ -560,6 +560,17 @@ export const de = {
   stepFound: 'Gefunden',
   stepRetry: 'Die Antwort war leer, neue Anfrage',
   stepPart: 'Fertiger Teil',
+  stepOpened: 'Geöffnet',
+  stepTrimmed: 'Zu viel für das Modell, neue Anfrage mit weniger',
+  brief: 'Seine Zusammenfassung für die nächste Nachricht',
+  briefHint:
+    'Der Assistent schreibt sie mit jeder Antwort für sich selbst. Stimmt etwas nicht, sag es ihm im Chat.',
+  briefGoal: 'Ziel',
+  briefKnown: 'Bekannt',
+  briefNext: 'Nächste Schritte',
+  briefNow: 'Jetzt nötig',
+  briefLater: 'Später nötig',
+  briefQuestions: 'Noch offen',
   externalSteps: 'Was er getan hat ({count})',
   externalSources: 'Quellen ({count})',
   externalNotes: 'Notizen ({count})',
@@ -637,13 +648,13 @@ export const de = {
   assistantAttachedRemove: 'Für Fragen nicht mehr verwenden',
   assistantLinkFailed: 'Link nicht gelesen:',
   assistantLinksNoExtension:
-    'Links nicht gelesen: Dafür braucht es die Back-on-Track-Erweiterung in diesem Browser, gekoppelt mit diesem Konto.',
+    'Links nicht gelesen: Dafür braucht es die aktuelle Android-App oder die Back-on-Track-Erweiterung in diesem Browser, gekoppelt mit diesem Konto.',
   assistantLinksNoPermission:
     'Links nicht gelesen: Erlaube den Zugriff im Menü der Erweiterung mit „Websuche erlauben“.',
   assistantLinksFailed:
     'Links nicht gelesen: Die Erweiterung konnte sie nicht öffnen.',
   assistantWebNoExtension:
-    'Ohne Websuche beantwortet: Sie braucht die Back-on-Track-Erweiterung in diesem Browser, gekoppelt mit diesem Konto.',
+    'Ohne Websuche beantwortet: Sie braucht die aktuelle Android-App oder die Back-on-Track-Erweiterung in diesem Browser, gekoppelt mit diesem Konto.',
   assistantWebNoPermission:
     'Ohne Websuche beantwortet: Erlaube sie im Menü der Erweiterung mit „Websuche erlauben“.',
   assistantWebFailed:
@@ -657,9 +668,9 @@ export const de = {
   assistantInfoContext:
     'Dein Browser wählt aus, was dazu passt: deine bestätigten Erinnerungen und die passenden Stellen aus deinen Dokumenten. Mit der Büroklammer hängst du eigene Dateien an (PDF, Word, Text); sie werden in deinem Browser gelesen und verschlüsselt gespeichert.',
   assistantInfoLinks:
-    'Steht ein Link in deiner Frage, öffnet die Browser-Erweiterung ihn ohne deine Cookies und liest die Seite, auch PDF- und Word-Dateien.',
+    'Steht ein Link in deiner Frage, öffnet die Browser-Erweiterung oder die Android-App ihn ohne deine Cookies und liest die Seite, auch PDF- und Word-Dateien.',
   assistantInfoWeb:
-    'Braucht eine Antwort aktuelle oder externe Informationen, entscheidet der Assistent selbst, im Web zu suchen: Die Browser-Erweiterung sucht bei DuckDuckGo und liest die ersten drei Seiten, ohne deine Cookies. Reicht das nicht, sucht er weiter oder öffnet weitere Seiten, bevor er antwortet. In die Suche gelangen nur Wörter, die du im Chat selbst geschrieben hast, nie Erinnerungen oder Dokumente.',
+    'Braucht eine Antwort aktuelle oder externe Informationen, entscheidet der Assistent selbst, im Web zu suchen: Die Browser-Erweiterung oder die Android-App sucht bei DuckDuckGo und liest die ersten drei Seiten, ohne deine Cookies. Reicht das nicht, sucht er weiter oder öffnet weitere Seiten, bevor er antwortet. In die Suche gelangen nur Wörter, die du im Chat selbst geschrieben hast, nie Erinnerungen oder Dokumente.',
   assistantInfoModel:
     'Frage, Erinnerungen, Dokumentstellen und Webseiten gehen an ein Sprachmodell. Es liest alles und schreibt die Antwort.',
   assistantInfoAnswer:
@@ -792,7 +803,7 @@ export const de = {
   androidUpdate:
     'Eine neue Version der App ist da. Lade sie und installiere sie über die alte; deine Daten bleiben.',
   androidLimits:
-    'Push-Nachrichten vom Server (z. B. neue ILIAS-Dateien) kommen in der App nicht an. Die Websuche des Assistenten braucht weiter die Browser-Erweiterung am Computer.',
+    'Push-Nachrichten vom Server (z. B. neue ILIAS-Dateien) kommen in der App nicht an. Das Ausfüllen von Bewerbungen und der ILIAS-Import brauchen die Browser-Erweiterung am Computer.',
   accessCheckAgain: 'Erneut prüfen',
   accessAdminTitle: 'Kontofreigaben',
   accessAdminHint:

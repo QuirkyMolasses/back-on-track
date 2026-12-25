@@ -1,5 +1,13 @@
 import { z } from 'zod';
 import { AGENT_STEPS } from './agent-steps';
+import {
+  BRIEF,
+  briefSchema,
+  CONTENTS,
+  contentsSchema,
+  openedSchema,
+  readBrief,
+} from './agent-brief';
 import { searchQuerySchema, webSourceSchema } from './web-search';
 import { agentDocumentSchema } from './agent-document';
 import { linkedPageSchema, pageLinkSchema, WEB_LINKS } from './web-links';
@@ -9,12 +17,7 @@ import {
   AGENT_PLANS,
   projectProposalSchema,
 } from './agent-plans';
-import {
-  GOAL,
-  goalContextSchema,
-  goalReflectionSchema,
-  offeredWishSchema,
-} from './goal-work';
+import { GOAL, goalContextSchema, offeredWishSchema } from './goal-work';
 import { agentLibrarySchema } from './agent-library';
 import { dateSchema } from './model';
 import {
@@ -99,7 +102,13 @@ const referencedProjectMemory = referencedMemory.extend({
   revision: z.number().int().positive(),
 });
 /** Entries of other places, for the general assistant. */
-export const OTHER_MEMORY = { entries: 150, chars: 40_000 } as const;
+export const OTHER_MEMORY = {
+  entries: 150,
+  chars: 40_000,
+  /** Handed over from the start; the agent opens what else it needs. */
+  startEntries: 40,
+  startChars: 12_000,
+} as const;
 const otherMemorySchema = referencedProjectMemory.extend({
   place: memoryPlaceSchema,
 });
@@ -115,16 +124,32 @@ export const AGENT_LOOP = {
   addresses: 120,
   /** Earlier messages of the chat. */
   turns: 6,
+  /** Further back, shortened, while the chat has no brief yet. */
+  older: 18,
   question: 2_000,
   answer: 2_500,
 } as const;
 
 /** The earlier messages of a chat, as the agent sees them. */
-export const chatHistory = (turns: { question: string; answer: string }[]) =>
-  turns.slice(-AGENT_LOOP.turns).map(({ question, answer }) => ({
+export const chatHistory = (
+  turns: { question: string; answer: string }[],
+  /** The brief holds what matters from further back. */
+  briefed = false,
+) => [
+  ...(briefed
+    ? []
+    : turns
+        .slice(0, -AGENT_LOOP.turns)
+        .slice(-AGENT_LOOP.older)
+        .map(({ question, answer }) => ({
+          question: question.slice(0, 300),
+          answer: answer.slice(0, 600),
+        }))),
+  ...turns.slice(-AGENT_LOOP.turns).map(({ question, answer }) => ({
     question: question.slice(0, AGENT_LOOP.question),
     answer: answer.slice(0, AGENT_LOOP.answer),
-  }));
+  })),
+];
 
 /**
  * Which memory a chat may reach; the only thing that differs between chats.
@@ -177,8 +202,14 @@ export const agentContextSchema = z.strictObject({
         answer: z.string().max(AGENT_LOOP.answer),
       }),
     )
-    .max(AGENT_LOOP.turns)
+    .max(AGENT_LOOP.turns + AGENT_LOOP.older)
     .optional(),
+  /** What the agent noted for itself with its last answer. */
+  brief: briefSchema.optional(),
+  /** What it can open; there whenever it is to write a brief. */
+  contents: contentsSchema.optional(),
+  canOpen: z.literal(true).optional(),
+  opened: openedSchema.optional(),
   /** The app can run a web search if the agent asks for one. */
   canSearch: z.literal(true).optional(),
   /** Why there are no search results, so the agent can say so. */
@@ -317,12 +348,14 @@ export const agentResultSchema = z.object({
   search: searchQuerySchema.optional().catch(undefined),
   /** Pages it asks to open before it answers. */
   read: validItems(z.string().max(2_000), WEB_LINKS.count),
+  /** Entries of reference.contents it asks to open. */
+  open: validItems(z.string().max(BRIEF.id), CONTENTS.open),
+  /** Its own summary for the next message, never shown in the chat. */
+  brief: z.unknown().transform(readBrief).optional(),
   /** Things the user can apply to, found by a daily check. */
   applications: validItems(offeredApplicationSchema, 20),
   /** A daily check found nothing the user is looking for. */
   nothingNew: z.boolean().optional().catch(undefined),
-  /** What the agent learned in a working session, and its next step. */
-  reflection: goalReflectionSchema.optional().catch(undefined),
   /** Abilities the agent is missing. */
   wishes: validItems(offeredWishSchema, GOAL.wishes),
   /** Values for the fields of reference.form. */

@@ -715,3 +715,20 @@ main.assistant-main .page-footer {
 .agent-steps .thought {
   color: var(--text);
 }
+
+.agent-brief {
+  margin-top: 8px;
+}
+.agent-brief dl {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0;
+}
+.agent-brief dt {
+  color: var(--text);
+  font-weight: 600;
+}
+.agent-brief dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}

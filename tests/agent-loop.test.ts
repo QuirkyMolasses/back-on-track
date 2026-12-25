@@ -13,6 +13,7 @@ vi.mock('../apps/web/src/web-search', async (original) => ({
   ...(await original<object>()),
   searchWithExtension: search,
 }));
+import { agentDesk } from '../apps/web/src/agent-desk';
 import { workInSteps } from '../apps/web/src/agent-loop';
 import { WebSearchProblem } from '../apps/web/src/web-search';
 
@@ -26,8 +27,9 @@ const empty = { documents: '', memory: [] };
 
 /** Runs the loop with these replies; the last one is repeated. */
 async function run(
-  replies: { search?: string; read?: string[] }[],
+  replies: { search?: string; read?: string[]; open?: string[] }[],
   extensions = ['extension'],
+  desk = agentDesk({ things: [], memories: [], otherMemory: [] }),
 ) {
   const asked: Asked[] = [];
   const read = vi.fn(async (urls: string[]) => ({
@@ -44,6 +46,7 @@ async function run(
     pages: [],
     typed: ['Find jobs in Berlin'],
     fallback: 'Find jobs in Berlin',
+    desk,
     steps,
     signal: new AbortController().signal,
     read,
@@ -123,7 +126,9 @@ it('ends when it repeats itself, at the limit and without the web', async () => 
   expect(refused.outcome.failure?.reason).toBe('permission');
   const none = await run([{ search: 'jobs' }], []);
   expect(none.asked).toHaveLength(1);
-  expect(none.asked[0]!.searchProblem).toContain('no connected browser');
+  expect(none.asked[0]!.searchProblem).toContain(
+    'cannot search on this device',
+  );
 });
 
 it('keeps what is sent within its limits', async () => {
@@ -143,6 +148,7 @@ it('keeps what is sent within its limits', async () => {
       question: `${index}`,
       answer: 'y'.repeat(9_000),
     })),
+    true,
   );
   expect(history).toHaveLength(AGENT_LOOP.turns);
   expect(history.at(-1)!.question).toBe('19');

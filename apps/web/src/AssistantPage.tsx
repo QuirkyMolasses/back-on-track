@@ -29,6 +29,7 @@ import {
   chatRecord,
   closeConversations,
   conversationKey,
+  latestBrief,
   newChat,
   runTurn,
   clearWantedScope,
@@ -87,7 +88,8 @@ import {
   chatsChanged,
   rememberChatList,
 } from './ChatSidebar';
-import { approvedAgentContext, contextForQuestion } from './course-context';
+import { openableDocuments } from './agent-desk';
+import { approvedAgentContext, startingExcerpts } from './course-context';
 import { AssistantSettings } from './AssistantSettings';
 import {
   AssistantInfo,
@@ -473,6 +475,7 @@ function AssistantTurn({
         name: workspace.name,
       })),
     );
+    const brief = latestBrief(turns);
     const earlier = turns.map(({ question, reply }) => ({
       question: question ?? '',
       answer: reply.text,
@@ -509,33 +512,34 @@ function AssistantTurn({
         progress.draft(question, '');
         // Saving the instructions, gathering memory and documents, opening
         // links and checking for the extension are independent: they run at once.
-        const [, approved, { sourceNames, excerpts }, settings, gathered] =
-          await Promise.all([
-            typedPreprompt.trim()
-              ? saveAssistantPreprompt(account, encryptionKey, typedPreprompt)
-              : undefined,
-            memory.approved(),
-            sources.approved(signal),
-            readAgentSettings(account, encryptionKey),
-            gatherForQuestion({
-              ...{ question, typedBefore, signal, progress, t },
-              vault: recordTo,
-            }),
-          ]);
+        const [
+          ,
+          approved,
+          { sourceNames, sourceIds, excerpts },
+          settings,
+          gathered,
+        ] = await Promise.all([
+          typedPreprompt.trim()
+            ? saveAssistantPreprompt(account, encryptionKey, typedPreprompt)
+            : undefined,
+          memory.approved(),
+          sources.approved(signal),
+          readAgentSettings(account, encryptionKey),
+          gatherForQuestion({
+            ...{ question, typedBefore, signal, progress, t },
+            vault: recordTo,
+          }),
+        ]);
         if (typedPreprompt.trim()) {
           setSavedPreprompt(true);
           setPreprompt('');
         }
-        const selected = contextForQuestion(
+        const selected = startingExcerpts(
           excerpts,
           question,
           sourceNames,
           settings.contextLimit,
         );
-        const otherMemory =
-          scope === 'personal'
-            ? memory.others(aboutQuestion(question, typedBefore))
-            : [];
         return answerInChat({
           ...{ account, encryptionKey, scope, chatId, question, typedBefore },
           earlier,
@@ -544,12 +548,14 @@ function AssistantTurn({
           context: {
             ...approvedAgentContext(selected, approved),
             memoryPlaces,
-            ...(otherMemory.length && { otherMemory }),
             today: askedOn,
             projects: projectsForAgent(knownProjects, askedOn),
           },
           questions: earlierQuestions,
           documents: selected.map(({ source }) => source),
+          things: openableDocuments(excerpts, selected, sourceNames, sourceIds),
+          memories: memory.reachable(aboutQuestion(question, typedBefore)),
+          brief,
         });
       },
     });
@@ -723,7 +729,11 @@ function AssistantTurn({
                   </ul>
                 </details>
               )}
-              <AgentSteps steps={turn.reply.steps} t={t} />
+              <AgentSteps
+                steps={turn.reply.steps}
+                brief={turn.reply.brief}
+                t={t}
+              />
               {turn.reply.audio ? (
                 <SpokenReply audio={turn.reply.audio} t={t} />
               ) : (

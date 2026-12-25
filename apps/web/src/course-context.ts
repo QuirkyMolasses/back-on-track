@@ -65,6 +65,25 @@ export function packCourseContext(
   return batches;
 }
 
+/** Characters preselected by matching words; the agent opens the rest. */
+export const DOCUMENT_START = 24_000;
+/** Everything if it fits, otherwise a small selection to start from. */
+export function startingExcerpts(
+  excerpts: Excerpt[],
+  question: string,
+  sourceNames: Map<number, string>,
+  limit: number,
+) {
+  return packCourseContext(excerpts, limit).length <= 1
+    ? excerpts
+    : contextForQuestion(
+        excerpts,
+        question,
+        sourceNames,
+        Math.min(limit, DOCUMENT_START),
+      );
+}
+
 export function contextForQuestion(
   excerpts: Excerpt[],
   question: string,

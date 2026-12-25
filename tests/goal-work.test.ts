@@ -5,6 +5,7 @@ import {
   goalContextSchema,
   type Wish,
 } from '../packages/domain/src/goal-work';
+import { BRIEF } from '../packages/domain/src/agent-brief';
 import { agentResultSchema } from '../packages/domain/src/agent';
 import { agentStreamEventSchema } from '../packages/domain/src/agent-stream';
 import {
@@ -75,14 +76,14 @@ it('keeps every session, but documents only of the latest', () => {
   expect(kept.at(-1)!.goal).toMatchObject({ notes: 'Notes 1' });
 });
 
-it('accepts long or partly unusable reflections and drops empty wishes', () => {
+it('accepts long or partly unusable briefs and drops empty wishes', () => {
   const reply = {
     ...{ type: 'done', answer: 'Done', proposals: [] },
-    reflection: { notes: 'n'.repeat(9_000), next: 7 },
+    brief: { goal: 'g'.repeat(9_000), known: 7, next: ['CV', 3, ''] },
     wishes: [{ title: 'Read mail' }, { why: 'no title' }, 'text'],
   };
   const result = agentResultSchema.parse(agentStreamEventSchema.parse(reply));
-  expect(result.reflection!.notes).toHaveLength(GOAL.notes);
-  expect(result.reflection!.next).toBe('');
+  expect(result.brief!.goal).toHaveLength(BRIEF.goal);
+  expect(result.brief).toMatchObject({ known: [], next: ['CV'], now: [] });
   expect(result.wishes).toEqual([{ title: 'Read mail', why: '', how: '' }]);
 });

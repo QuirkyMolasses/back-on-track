@@ -16,6 +16,8 @@ export const agentStepSchema = z.strictObject({
     'found',
     'retry',
     'part',
+    'opened',
+    'trimmed',
   ]),
   text: z.string().max(AGENT_STEPS.chars),
 });

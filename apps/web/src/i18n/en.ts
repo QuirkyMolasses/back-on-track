@@ -60,7 +60,7 @@ export const en: Record<MessageKey, string> = {
   goalStart: 'Let the assistant work on it',
   goalCheckbox: 'The assistant works on the goal by itself',
   goalHint:
-    'On each due day it researches, drafts and prepares the next useful step, using this project’s documents, memory and your answers. It searches the web only through the browser extension on your computer. It never sends or submits anything. Each session uses several requests to the assistant.',
+    'On each due day it researches, drafts and prepares the next useful step, using this project’s documents, memory and your answers. It searches the web through the browser extension on your computer or by itself in the Android app. It never sends or submits anything. Each session uses several requests to the assistant.',
   goalWorkNow: 'Work on it now',
   goalWorking:
     'The assistant is working on the goal. This can take a few minutes …',
@@ -87,7 +87,7 @@ export const en: Record<MessageKey, string> = {
     'Give a title and at most three public https:// addresses, one per line.',
   routineUrls: 'Websites (optional, one per line, at most 3)',
   routineUrlsHint:
-    'The browser extension reads these pages on the due days without your cookies and compares them with the last check. Without websites the routine is a reminder.',
+    'The browser extension or the Android app reads these pages on the due days without your cookies and compares them with the last check. Without websites the routine is a reminder.',
   routineNote: 'What to look for / reminder text',
   routineNoteHint:
     'For websites: what the assistant looks for in the new content (e.g. “student software jobs, Karlsruhe or remote”). For reminders: the text shown on the due days.',
@@ -101,7 +101,7 @@ export const en: Record<MessageKey, string> = {
   routineShowNew: 'Show new content',
   routineFirstCheck: 'first check, start of the page',
   routineNoExtension:
-    'Websites are read by the browser extension; it is not connected here.',
+    'Websites are read by the browser extension or the current Android app; neither is available here.',
   routineNoPermission:
     'The browser extension may not read websites yet (“Websuche erlauben” in the extension menu).',
   routineFailed: 'The page could not be read.',
@@ -550,6 +550,17 @@ export const en: Record<MessageKey, string> = {
   stepFound: 'Found',
   stepRetry: 'The reply was empty, asking again',
   stepPart: 'Finished part',
+  stepOpened: 'Opened',
+  stepTrimmed: 'Too much for the model, asking again with less',
+  brief: 'Its summary for the next message',
+  briefHint:
+    'The assistant writes this for itself with every answer. If something in it is wrong, tell it in the chat.',
+  briefGoal: 'Goal',
+  briefKnown: 'Known',
+  briefNext: 'Next steps',
+  briefNow: 'Needed now',
+  briefLater: 'Needed later',
+  briefQuestions: 'Still open',
   externalSteps: 'What it did ({count})',
   externalSources: 'Sources ({count})',
   externalNotes: 'Notes ({count})',
@@ -623,12 +634,12 @@ export const en: Record<MessageKey, string> = {
   assistantAttachedRemove: 'Stop using for questions',
   assistantLinkFailed: 'Link not read:',
   assistantLinksNoExtension:
-    'Links not read: this needs the Back on Track extension in this browser, paired with this account.',
+    'Links not read: this needs the current Android app, or the Back on Track extension in this browser, paired with this account.',
   assistantLinksNoPermission:
     'Links not read: allow access in the extension’s menu with “Websuche erlauben” (allow web search).',
   assistantLinksFailed: 'Links not read: the extension could not open them.',
   assistantWebNoExtension:
-    'Answered without web search: it needs the Back on Track extension in this browser, paired with this account.',
+    'Answered without web search: it needs the current Android app, or the Back on Track extension in this browser, paired with this account.',
   assistantWebNoPermission:
     'Answered without web search: allow it in the extension’s menu with “Websuche erlauben” (allow web search).',
   assistantWebFailed:
@@ -642,9 +653,9 @@ export const en: Record<MessageKey, string> = {
   assistantInfoContext:
     'Your browser picks what fits: your approved memories and the matching parts of your documents. With the paperclip you attach your own files (PDF, Word, text); they are read in your browser and stored encrypted.',
   assistantInfoLinks:
-    'If your question contains a link, the browser extension opens it without your cookies and reads the page, PDF and Word files included.',
+    'If your question contains a link, the browser extension or the Android app opens it without your cookies and reads the page, PDF and Word files included.',
   assistantInfoWeb:
-    'When an answer needs current or outside information, the assistant decides by itself to search the web: the browser extension searches DuckDuckGo and reads the first three pages, without your cookies. If that is not enough, it searches again or opens further pages before it answers. Only words you typed in the chat go into the search, never memories or documents.',
+    'When an answer needs current or outside information, the assistant decides by itself to search the web: the browser extension or the Android app searches DuckDuckGo and reads the first three pages, without your cookies. If that is not enough, it searches again or opens further pages before it answers. Only words you typed in the chat go into the search, never memories or documents.',
   assistantInfoModel:
     'The question, memories, document parts and web pages go to a language model. It reads everything and writes the answer.',
   assistantInfoAnswer:
@@ -775,7 +786,7 @@ export const en: Record<MessageKey, string> = {
   androidUpdate:
     'A new version of the app is available. Download it and install it over the old one; your data stays.',
   androidLimits:
-    'Push messages from the server (e.g. new ILIAS files) do not reach the app. The assistant still needs the browser extension on a computer to search the web.',
+    'Push messages from the server (e.g. new ILIAS files) do not reach the app. Filling in application forms and the ILIAS import need the browser extension on a computer.',
   accessCheckAgain: 'Check again',
   accessAdminTitle: 'Account approvals',
   accessAdminHint:

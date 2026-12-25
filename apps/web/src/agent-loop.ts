@@ -1,6 +1,6 @@
 // The one way the assistant works, in every chat and in goal sessions: it is
-// asked, may search the web or open pages, and is asked again with what was
-// found, until it answers. What differs between chats is only the memory
+// asked, may search the web, open pages or things from its table of contents,
+// and is asked again with what was found, until it answers. What differs between chats is only the memory
 // they may reach (memoryAccess in packages/domain/src/agent.ts).
 import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import {
@@ -17,13 +17,23 @@ import {
   type LinkedPage,
   type PageLink,
 } from '../../../packages/domain/src/web-links';
+import type { AgentDesk } from './agent-desk';
 import { searchWithExtension, WebSearchProblem } from './web-search';
 import type { runAgent } from './assistant-api';
 
 type Reply = Awaited<ReturnType<typeof runAgent>>;
 type Found = Pick<
   AgentContext,
-  'web' | 'links' | 'addresses' | 'canSearch' | 'searchProblem'
+  | 'web'
+  | 'links'
+  | 'addresses'
+  | 'canSearch'
+  | 'searchProblem'
+  | 'canOpen'
+  | 'contents'
+  | 'opened'
+  | 'otherMemory'
+  | 'brief'
 >;
 type Pages = {
   pages: (LinkedPage & { links?: PageLink[] })[];
@@ -33,7 +43,7 @@ type Pages = {
 /** Told to the model, so it does not claim to have no search at all. */
 const PROBLEMS = {
   extension:
-    'This device has no connected browser extension, so the app cannot search here. In the browser with the Back on Track extension it can.',
+    'The app cannot search on this device: it has no connected browser extension and is not the current Android app. With either of them it can.',
   permission:
     'The browser extension is not allowed to read websites yet; the user can allow it in the extension.',
   failed: 'The web could not be read this time.',
@@ -58,13 +68,15 @@ export async function workInSteps(options: {
   typed: string[];
   /** Searched when none of the agent's words are the user's. */
   fallback: string;
+  /** What this chat may open besides the web. */
+  desk: AgentDesk;
   steps: StepLog;
   signal: AbortSignal;
   read: (urls: string[]) => Promise<Pages>;
   phase?: (phase: 'searching' | 'reading' | 'sending') => void;
   ask: (found: Found) => Promise<Reply>;
 }) {
-  const { extensions, typed, steps, signal, phase } = options;
+  const { extensions, typed, desk, steps, signal, phase } = options;
   const web: WebSource[] = [];
   const links = [...options.pages];
   const searched: string[] = [];
@@ -72,6 +84,8 @@ export async function workInSteps(options: {
   let failure: WebSearchProblem | null = null;
   let problem = extensions.length ? '' : PROBLEMS.extension;
   let able = extensions.length > 0;
+  let opens = true;
+  if (desk.prepared.length) steps.add('opened', desk.prepared.join(', '));
   /** Only addresses from the user or from pages: none the agent made up. */
   const addresses = () => {
     const known = new Map<string, string>();
@@ -97,7 +111,10 @@ export async function workInSteps(options: {
     const shownWeb = newest(web, AGENT_LOOP.pages).slice(-AGENT_LOOP.web);
     const list = [...addresses()].slice(0, AGENT_LOOP.addresses);
     const canGoOn = able && round < AGENT_LOOP.rounds;
+    const canOpen = opens && round < AGENT_LOOP.rounds && desk.available();
     const result = await options.ask({
+      ...desk.context(),
+      ...(canOpen && { canOpen: true as const }),
       ...(shownWeb.length && { web: shownWeb }),
       ...(shownLinks.length && {
         links: shownLinks.map(({ title, url, text }) => ({ title, url, text })),
@@ -111,13 +128,21 @@ export async function workInSteps(options: {
     });
     signal.throwIfAborted();
     const wanted = (result.read ?? []).filter((url) => addresses().has(url));
-    if (!canGoOn || (!result.search && !result.read?.length))
+    const online = canGoOn && (result.search || result.read?.length);
+    if (!online && !(canOpen && result.open?.length))
       return {
         result,
         web,
         links,
         failure: failure as WebSearchProblem | null,
       };
+    if (canOpen && result.open?.length) {
+      const found = desk.open(result.open);
+      if (found.length) steps.add('opened', found.join(', '));
+      // Nothing there that it does not have already.
+      else opens = false;
+    }
+    if (!online) continue;
     problem = '';
     let progressed = false;
     if (result.search) {

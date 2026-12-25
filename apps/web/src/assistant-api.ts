@@ -11,6 +11,7 @@ import {
   type ExternalRequest,
 } from '../../../packages/domain/src/external-agent';
 import type { StepLog } from '../../../packages/domain/src/agent-steps';
+import { CONTEXT_BUDGET, fitContext } from './context-budget';
 import { accountAccessToken } from './api-transport';
 import {
   AGENT_STREAM_TYPE,
@@ -203,11 +204,14 @@ export async function withoutEmptyReplies<T>(
     }
 }
 
+/** Characters of context the model has taken so far. */
+let budget: number = CONTEXT_BUDGET.start;
+
 export async function runAgent(
   account: string,
   key: CryptoKey,
   task: string,
-  context: AgentContext,
+  wanted: AgentContext,
   signal: AbortSignal,
   /** Called once the encrypted request is recorded and leaves the browser. */
   onSending?: () => void,
@@ -222,6 +226,7 @@ export async function runAgent(
     readPrepromptForSend(account, key),
     readAgentSettings(account, key),
   ]);
+  let context = fitContext(wanted, budget);
   const ask = async (maxTokens: number) => {
     signal.throwIfAborted();
     const response = await sendRecordedRequest(
@@ -250,12 +255,25 @@ export async function runAgent(
         : await readReply(response),
     );
   };
-  const result = await withoutEmptyReplies(
-    ask,
-    settings.maxTokens,
-    signal,
-    () => steps?.add('retry'),
-  );
+  let result;
+  for (;;)
+    try {
+      result = await withoutEmptyReplies(ask, settings.maxTokens, signal, () =>
+        steps?.add('retry'),
+      );
+      break;
+    } catch (error) {
+      signal.throwIfAborted();
+      // The model holds less than expected: leave out more, also next time.
+      if (
+        !(error instanceof Error && /too long for the/.test(error.message)) ||
+        budget <= CONTEXT_BUDGET.least
+      )
+        throw error;
+      budget = Math.max(CONTEXT_BUDGET.least, budget / 2);
+      context = fitContext(wanted, budget);
+      steps?.add('trimmed');
+    }
   if (result.approach) steps?.thought(result.approach);
   return {
     answer: result.answer,
@@ -272,7 +290,8 @@ export async function runAgent(
     read: result.read,
     applications: result.applications ?? [],
     nothingNew: result.nothingNew ?? false,
-    reflection: result.reflection,
+    open: result.open,
+    brief: result.brief,
     wishes: result.wishes ?? [],
     fields: result.fields ?? [],
   };

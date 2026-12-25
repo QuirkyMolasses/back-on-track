@@ -4,6 +4,7 @@
 // rest of the code already uses in browsers. In a browser nothing changes.
 import { z } from 'zod';
 import type { StudySource } from '../../../packages/domain/src/study-signal';
+import type { Download } from '../../../packages/domain/src/web-reader';
 import androidVersion from '../../android/version.json';
 
 type Bridge = {
@@ -32,6 +33,10 @@ type Bridge = {
   light?(): string;
   saveLight?(settings: string): void;
   testLight?(): void;
+  // Since version 7:
+  download?(id: string, url: string, timeout: number): void;
+  browse?(id: string, url: string): void;
+  downloaded?(id: string): string;
 };
 export type PhoneScreen = 'notifications' | 'app' | 'install';
 const bridge = () =>
@@ -118,6 +123,61 @@ export function wakeLight(): WakeLight | null {
 export const saveWakeLight = ({ on, seconds, from, to }: WakeLight) =>
   bridge()?.saveLight?.(JSON.stringify({ on, seconds, from, to }));
 export const testWakeLight = () => bridge()?.testLight?.();
+
+/** The phone can read the web itself, without the browser extension. */
+export const readsTheWeb = () => bridge()?.download !== undefined;
+
+/** Starts work on the phone and waits for its result. */
+function fromPhone(start: (app: Bridge, id: string) => void, timeout: number) {
+  return new Promise<unknown>((resolve, reject) => {
+    const app = bridge()!;
+    const id = crypto.randomUUID();
+    const event = `back-on-track:web-${id}`;
+    const timer = setTimeout(() => {
+      window.removeEventListener(event, ready);
+      reject(new Error('The phone did not answer.'));
+    }, timeout + 10_000);
+    const ready = () => {
+      clearTimeout(timer);
+      try {
+        resolve(JSON.parse(app.downloaded!(id)));
+      } catch (error) {
+        reject(error as Error);
+      }
+    };
+    window.addEventListener(event, ready, { once: true });
+    start(app, id);
+  });
+}
+const failedSchema = z.object({ error: z.string() });
+const downloadedSchema = z.object({
+  url: z.string(),
+  status: z.number(),
+  type: z.string(),
+  cut: z.boolean(),
+  data: z.string(),
+});
+/** A public page or file, downloaded by the phone without cookies. */
+export const phoneDownload: Download = async (url, timeout) => {
+  const result = await fromPhone(
+    (app, id) => app.download!(id, url, timeout),
+    timeout,
+  );
+  const failed = failedSchema.safeParse(result);
+  if (failed.success) throw new Error(failed.data.error);
+  const { data, ...reply } = downloadedSchema.parse(result);
+  return {
+    ...reply,
+    bytes: Uint8Array.from(atob(data), (char) => char.charCodeAt(0)),
+  };
+};
+/** The HTML of a results page, loaded like in a browser tab. */
+export async function phoneBrowse(url: string) {
+  const result = await fromPhone((app, id) => app.browse!(id, url), 20_000);
+  const failed = failedSchema.safeParse(result);
+  if (failed.success) throw new Error(failed.data.error);
+  return z.object({ html: z.string() }).parse(result).html;
+}
 
 function show(title: string, options: NotificationOptions = {}) {
   const url = (options.data as { url?: unknown } | undefined)?.url;
