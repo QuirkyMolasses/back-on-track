@@ -1,7 +1,12 @@
-import { pageHidden } from './page-visibility';
-import { keepAwake } from './native-app';
+import { pageHidden } from './page-sync';
+import {
+  canFollowStudyTime,
+  followStudyTime,
+  holdMessages,
+  keepAwake,
+} from './native-app';
 import { readCachedText, writeCachedText } from './private-local-cache';
-import { privateLocalKey } from './private-session';
+import { privateLocalKey, privateSessionFor } from './private-session';
 import { z } from 'zod';
 import {
   freshPomodoro,
@@ -170,6 +175,8 @@ export function recordLocalCompletedWork(before: Workspace, after: Workspace) {
   localStorage.setItem(key, JSON.stringify(record));
 }
 
+const studySourceSchema = z.object({ reader: z.string(), key: z.string() });
+
 const NOTICE_TAG = 'pomodoro';
 
 export class PomodoroController {
@@ -188,8 +195,16 @@ export class PomodoroController {
   private timer?: ReturnType<typeof setInterval>;
   private lastSync = 0;
   private clock?: Worker;
+  /** The record is not only what this device remembers from last time. */
+  private current: boolean;
+  /** The end of study time as phones can read it on the server. */
+  private shared?: number;
+  private sharing = false;
+  private shareAfter = 0;
+  private followed = false;
   constructor(readonly account?: string) {
     this.key = timerStorageKey(account);
+    this.current = !account;
     const storedDevice = localStorage.getItem('bot:pomodoro-device');
     this.deviceId = z.string().uuid().safeParse(storedDevice).success
       ? storedDevice!
@@ -325,6 +340,8 @@ export class PomodoroController {
   stop() {
     this.alive = false;
     keepAwake('pomodoro', null);
+    // A timer on another device goes on.
+    if (this.current && this.record.localActive) holdMessages(0, false);
     clearInterval(this.timer);
     this.clock?.terminate();
     this.clock = undefined;
@@ -433,6 +450,7 @@ export class PomodoroController {
         }
         if (r.state.phaseId !== ended) void this.clearNotice();
         r.localActive = true;
+        this.current = true;
         changed(r);
         r.takeover = takeover && !this.offline;
         r.leader = this.tabId;
@@ -539,6 +557,18 @@ export class PomodoroController {
       this.record.localActive &&
       this.record.state.status === 'running';
     keepAwake('pomodoro', needed ? () => this.phoneNotice() : null);
+    if (!this.alive || !this.current) return;
+    const { state, localActive } = this.record;
+    const until =
+      state.status === 'running' &&
+      state.phase === 'study' &&
+      state.overtimeMs === undefined
+        ? state.deadline!
+        : 0;
+    // Study time on another device counts too.
+    holdMessages(until, localActive);
+    if (localActive && this.record.leader === this.tabId)
+      void this.shareStudyTime(until);
     if (needed && !this.clock && typeof Worker !== 'undefined') {
       this.clock = new Worker(new URL('./clock-worker.ts', import.meta.url), {
         type: 'module',
@@ -549,6 +579,40 @@ export class PomodoroController {
     } else if (!needed && this.clock) {
       this.clock.terminate();
       this.clock = undefined;
+    }
+  }
+  /** Tells the account's phones, encrypted, how long to hold back messages. */
+  private async shareStudyTime(until: number) {
+    if (
+      !this.account ||
+      !privateSessionFor(this.account) ||
+      this.sharing ||
+      until === this.shared ||
+      Date.now() < this.shareAfter
+    )
+      return;
+    this.sharing = true;
+    try {
+      await apiRequest('/api/study-time', 'PUT', { until }, this.account);
+      this.shared = until;
+    } catch {
+      this.shareAfter = Date.now() + 15_000;
+    } finally {
+      this.sharing = false;
+    }
+  }
+  private async followOtherDevices(account: string) {
+    if (this.followed || !canFollowStudyTime() || !privateSessionFor(account))
+      return;
+    this.followed = true;
+    try {
+      followStudyTime(
+        studySourceSchema.parse(
+          await apiRequest('/api/study-time', 'GET', undefined, account),
+        ),
+      );
+    } catch {
+      this.followed = false; // With the next synchronization.
     }
   }
   /** What the phone shows while the timer runs. */
@@ -761,6 +825,8 @@ export class PomodoroController {
           await this.save(current);
         });
       }
+      this.current = true;
+      void this.followOtherDevices(account);
       if (!this.error.startsWith('audio-')) this.error = '';
       this.emit();
     } catch (error) {

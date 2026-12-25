@@ -1,4 +1,4 @@
-import { pageHidden } from './page-visibility';
+import { checkRegularly, locked } from './page-sync';
 import { useEffect, useRef, useState } from 'react';
 import {
   fitnessResponseSchema,
@@ -35,9 +35,7 @@ export function useFitness(account?: string) {
     Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   );
   const lock = <T>(action: () => Promise<T>) =>
-    navigator.locks
-      ? navigator.locks.request(`bot:fitness:${key}:store`, action)
-      : action();
+    locked(`bot:fitness:${key}:store`, action);
   const persist = async (next: FitnessReplica) => {
     await writeFitnessReplica(key, next);
     if (alive.current) setReplica(next);
@@ -112,11 +110,9 @@ export function useFitness(account?: string) {
         if (alive.current) setLoading(false);
       }
     };
-    const task = Promise.resolve().then(async () => {
-      if (navigator.locks)
-        await navigator.locks.request(`bot:fitness:${key}:sync`, run);
-      else await run();
-    });
+    const task = Promise.resolve().then(() =>
+      locked(`bot:fitness:${key}:sync`, run),
+    );
     flight.current = task;
     try {
       await task;
@@ -197,18 +193,14 @@ export function useFitness(account?: string) {
             if (alive.current) setError(errorText(e));
           });
     };
-    window.addEventListener('focus', retry);
-    window.addEventListener('online', retry);
     window.addEventListener('storage', storage);
-    const timer = setInterval(() => {
-      setClock(Date.now());
-      if (!pageHidden()) void refresh();
-    }, 30000);
+    const stop = checkRegularly(retry);
+    // The day can change without any answer from the server.
+    const timer = setInterval(() => setClock(Date.now()), 30000);
     return () => {
       alive.current = false;
       clearInterval(timer);
-      window.removeEventListener('focus', retry);
-      window.removeEventListener('online', retry);
+      stop();
       window.removeEventListener('storage', storage);
     };
   }, [key, account]); // eslint-disable-line react-hooks/exhaustive-deps

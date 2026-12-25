@@ -1,0 +1,86 @@
+/* Statistics and their charts. */
+.statistics-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin: 24px 0;
+}
+.statistics-filters .field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.statistics-filters select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.statistics-chart {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  touch-action: pan-y;
+}
+.statistics-chart text {
+  fill: var(--muted);
+  font-size: 14px;
+}
+.statistics-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.statistics-gridline {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.statistics-zero {
+  stroke: var(--muted);
+  stroke-dasharray: 4 4;
+}
+.statistics-point {
+  fill: currentColor;
+}
+.statistics-day-picker input {
+  width: 100%;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.statistics-selection,
+.statistics-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.statistics-table caption {
+  color: var(--muted);
+  text-align: left;
+  padding: 12px 0;
+}
+.statistics-table th[scope='row'] {
+  font-weight: 400;
+}
+.statistics-table small {
+  display: block;
+  margin-top: 5px;
+  font-weight: 400;
+}
+.statistics-history-note {
+  line-height: 1.7;
+}
+@media (max-width: 520px) {
+  .statistics-chart text {
+    font-size: 24px;
+  }
+}
+.track-deadline-input input {
+  min-width: 0;
+  width: 100%;
+}
+.track-deadline-input small {
+  font-size: 14px;
+  line-height: 1.5;
+}

@@ -1,0 +1,136 @@
+// What the settings say about data security. Every statement describes
+// something the code does; docs/security.md names the place for each. Change
+// both together with the code.
+type Section = { title: string; points: string[] };
+
+export const dataSecurityTexts: Record<
+  'de' | 'en',
+  { sections: Section[]; advice: Section }
+> = {
+  de: {
+    sections: [
+      {
+        title: 'Verschlüsselung deiner Inhalte',
+        points: [
+          'Kurse, Projekte, Gewohnheiten, Lernzeiten, Fitness, Dokumente, Chats und Ergebnisse der täglichen Aufgaben werden in deinem Browser verschlüsselt, bevor sie gespeichert werden (AES-256-GCM). Der Server bekommt nur den verschlüsselten Text.',
+          'Der Schlüssel ist mit deinem Verschlüsselungspasswort geschützt (PBKDF2, 600.000 Runden). Das Passwort verlässt dein Gerät nie. Deshalb kann es auch niemand zurücksetzen, auch die Administration nicht.',
+          'Veränderte oder fremde Daten werden beim Entschlüsseln erkannt und abgelehnt.',
+        ],
+      },
+      {
+        title: 'Was der Server trotzdem sieht',
+        points: [
+          'Deine E-Mail-Adresse, ob dein Konto freigegeben ist, wann und wie viel gespeichert wird und welche Erweiterungen und Geräte verbunden sind.',
+          'Bei der täglichen Erinnerung: die Uhrzeit und die Zeitzone, aber nicht ihren Inhalt. Die Benachrichtigung sagt nur, dass dein Überblick bereit ist.',
+          'Fehlerprotokolle enthalten die Adresse der Funktion und die Art des Fehlers, keine Inhalte.',
+        ],
+      },
+      {
+        title: 'Assistent und externer Agent',
+        points: [
+          'Eine KI kann nur lesen, was sie unverschlüsselt bekommt. Deine Frage, die dafür ausgewählten Projektdaten, Dokumente und gemerkten Angaben, gelesene Webseiten und Formulare sowie Aufnahmen gehen deshalb über unseren Server an den KI-Dienst. Unser Server speichert sie nicht.',
+          'Jede Text-Anfrage bittet den Dienst ausdrücklich, nichts zu speichern. Ob er sich daran hält, können wir nicht prüfen.',
+          'Tägliche Aufgaben mit Webseiten fragen den Assistenten von selbst, wenn es dort etwas Neues gibt.',
+          'Der externe Agent kann, wenn du es erlaubst, Modelle anderer Firmen benutzen. Er bekommt nichts aus deinen Kursen und Projekten, nur seine eigenen Chats und Notizen.',
+        ],
+      },
+      {
+        title: 'Browser-Erweiterung',
+        points: [
+          'Sie bekommt nie dein Passwort oder deinen Hauptschlüssel. Importe schickt sie verschlüsselt; öffnen kann sie nur diese App.',
+          'Sucht der Assistent im Web, gehen nur Wörter an DuckDuckGo, die du selbst im Chat geschrieben hast. Der externe Agent formuliert seine Suchen selbst. Webseiten werden ohne deine Logins gelesen.',
+          'Bewerbungsformulare füllt sie in deinem eigenen Browser aus, nur nach deinem Ja. Abschicken musst du immer selbst.',
+          'Verbindungen gelten 90 Tage und lassen sich jederzeit widerrufen.',
+        ],
+      },
+      {
+        title: 'Android-App',
+        points: [
+          'Namen und Zeiten aus Signal bleiben auf dem Telefon. Den Text der Nachrichten liest die App nicht aus.',
+          'Damit das Telefon beim Lernen an einem anderen Gerät still bleibt, liegt das Ende der Lernzeit verschlüsselt auf dem Server. Lesen können es nur deine Geräte.',
+          'Die App ist von Android-Backups ausgeschlossen, und Android nimmt nur Updates mit unserer Signatur an.',
+        ],
+      },
+      {
+        title: 'Zugang und Schutz der Website',
+        points: [
+          'Anmeldung per E-Mail-Link, jedes neue Konto muss freigegeben werden, und jedes Konto kann nur seine eigenen Daten abrufen.',
+          'Alle Verbindungen laufen über HTTPS. Die Seite darf nur mit ihrem eigenen Server und ihrer eigenen Datenbank sprechen und lädt keine fremden Skripte.',
+          'Keine Werbung, keine Analyse-Dienste, kein Tracking.',
+        ],
+      },
+    ],
+    advice: {
+      title: 'Was du selbst tun kannst, und wo die Grenzen sind',
+      points: [
+        'Bewahre dein Verschlüsselungspasswort in einem Passwort-Manager auf. Ohne das Passwort sind deine Inhalte verloren.',
+        'Solange dein Gerät entsperrt bleibt, kann jede Person deine Inhalte lesen, die dieses Browser-Profil benutzt. Sperre sie auf fremden Geräten unter „Content encryption“ oder melde dich ab.',
+        'Schadsoftware auf deinem Gerät oder eine manipulierte Browser-Erweiterung können entsperrte Inhalte mitlesen.',
+        'Die Verschlüsselung ist automatisch getestet, aber noch nicht von unabhängigen Fachleuten geprüft.',
+      ],
+    },
+  },
+  en: {
+    sections: [
+      {
+        title: 'Encryption of your content',
+        points: [
+          'Courses, projects, habits, study times, fitness, documents, chats and results of daily tasks are encrypted in your browser before they are stored (AES-256-GCM). The server only receives the encrypted text.',
+          'The key is protected with your encryption password (PBKDF2, 600,000 rounds). The password never leaves your device. That is why nobody can reset it, not even the administrator.',
+          'Changed or foreign data is noticed while decrypting and refused.',
+        ],
+      },
+      {
+        title: 'What the server still sees',
+        points: [
+          'Your email address, whether your account is approved, when and how much is stored, and which extensions and devices are connected.',
+          'For the daily reminder: the time and the time zone, but not its content. The notification only says that your check-in is ready.',
+          'Error logs contain the address of the function and the kind of error, no content.',
+        ],
+      },
+      {
+        title: 'Assistant and external agent',
+        points: [
+          'An AI can only read what it receives unencrypted. Your question, the project data, documents and memories chosen for it, web pages and forms it reads, and recordings therefore go through our server to the AI service. Our server does not store them.',
+          'Every text request explicitly asks the service not to store anything. We cannot check whether it complies.',
+          'Daily tasks with websites ask the assistant by themselves when there is something new.',
+          'If you allow it, the external agent can use models of other companies. It receives nothing from your courses and projects, only its own chats and notes.',
+        ],
+      },
+      {
+        title: 'Browser extension',
+        points: [
+          'It never receives your password or your main key. It sends imports encrypted; only this app can open them.',
+          'When the assistant searches the web, only words you wrote in the chat yourself go to DuckDuckGo. The external agent words its searches itself. Web pages are read without your logins.',
+          'It fills in application forms in your own browser, only after your yes. You always have to submit them yourself.',
+          'Connections last 90 days and can be revoked at any time.',
+        ],
+      },
+      {
+        title: 'Android app',
+        points: [
+          'Names and times from Signal stay on the phone. The app does not read the text of messages.',
+          'To keep the phone quiet while you study on another device, the end of the study time is stored on the server, encrypted. Only your devices can read it.',
+          'The app is excluded from Android backups, and Android only accepts updates with our signature.',
+        ],
+      },
+      {
+        title: 'Access and protection of the website',
+        points: [
+          'Sign-in by email link, every new account has to be approved, and every account can only fetch its own data.',
+          'All connections use HTTPS. The page may only talk to its own server and its own database and loads no foreign scripts.',
+          'No advertising, no analytics services, no tracking.',
+        ],
+      },
+    ],
+    advice: {
+      title: 'What you can do yourself, and where the limits are',
+      points: [
+        'Keep your encryption password in a password manager. Without the password your content is lost.',
+        'While your device stays unlocked, anyone who uses this browser profile can read your content. On other people’s devices, lock it under “Content encryption” or sign out.',
+        'Malware on your device or a manipulated browser extension can read unlocked content.',
+        'The encryption is tested automatically, but independent experts have not reviewed it yet.',
+      ],
+    },
+  },
+};

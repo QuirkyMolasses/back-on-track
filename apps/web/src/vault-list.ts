@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import type { PrivateVaultController } from './private-vault-controller';
+import { followVault } from './vault-changes';
 
 export function vaultList<T extends { id: string }>(
   path: string,
@@ -148,34 +149,20 @@ export function vaultList<T extends { id: string }>(
           setRows([]);
           return;
         }
-        let alive = true;
-        let synced = false;
-        // This device's copy at once, then the synced one.
-        vault
-          .peek(path)
-          .then((raw) => {
-            if (!alive || synced) return;
-            const stored = parse(raw);
-            resume(vault, stored);
-            setRows(stored);
-          })
-          .catch(() => {});
-        const load = () =>
-          void vault
-            .api(path, 'GET')
-            .then((raw) => {
-              synced = true;
-              if (alive) setRows(parse(raw));
-            })
-            .catch(() => {});
-        load();
+        const { load, stop } = followVault(vault, path, (raw, from) => {
+          const stored = parse(raw);
+          if (from === 'copy') resume(vault, stored);
+          // Everything changed here is stored, so the vault is right.
+          if (from === 'news' && !saving.has(vault)) local.delete(vault);
+          setRows(stored);
+        });
         const changed = (message: Event) => {
           redraw((count) => count + 1);
           if ((message as CustomEvent<boolean>).detail) load();
         };
         window.addEventListener(event, changed);
         return () => {
-          alive = false;
+          stop();
           window.removeEventListener(event, changed);
         };
       }, [vault]);

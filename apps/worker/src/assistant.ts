@@ -26,7 +26,7 @@ import {
   type AgentStreamEvent,
 } from '../../../packages/domain/src/agent-stream';
 import { type CourseLearningRequest } from '../../../packages/domain/src/course-learning';
-import { ApiError, type Env } from './env';
+import { ApiError, loggable, type Env } from './env';
 
 function assistantConnection(
   baseUrl: string | undefined,
@@ -238,7 +238,7 @@ export async function requestProvider(
     // Log the transport failure (never the key) so operators can diagnose it.
     console.error(
       `Assistant provider ${new URL(provider.url).host}/${path} unreachable:`,
-      error instanceof Error ? `${error.name}: ${error.message}` : error,
+      loggable(error),
     );
     if (waiting.signal.aborted)
       throw new ApiError(
@@ -348,10 +348,7 @@ async function replyText(upstream: Upstream) {
 /** An error while reading a started reply, as the user should see it. */
 function interrupted(error: unknown) {
   if (error instanceof ApiError) return error;
-  console.error(
-    'Assistant reply failed:',
-    error instanceof Error ? `${error.name}: ${error.message}` : error,
-  );
+  console.error('Assistant reply failed:', loggable(error));
   return new ApiError(
     502,
     error instanceof Error && error.name === 'TimeoutError'

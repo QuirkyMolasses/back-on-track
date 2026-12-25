@@ -34,8 +34,10 @@ import {
 } from '../../worker/src/file-checks';
 import { ApiError } from '../../worker/src/env';
 import {
+  ASSISTANT_CHAT_TURNS,
   assistantChatSchema,
   keepChats,
+  mergeTurns,
 } from '../../../packages/domain/src/assistant-chats';
 import {
   APPLICATIONS,
@@ -86,12 +88,15 @@ export async function privateContentApi(
       ['push_subscriptions', data.devices],
     ] as const) {
       const old = database.rows(table);
-      database.state.tables[table] = rows.map((r) => ({
-        ...old.find((v) => v.id === r.id),
-        ...r,
-        user_id: owner,
-        label: old.find((v) => v.id === r.id)?.label ?? r.label,
-      }));
+      database.replace(
+        table,
+        rows.map((r) => ({
+          ...old.find((v) => v.id === r.id),
+          ...r,
+          user_id: owner,
+          label: old.find((v) => v.id === r.id)?.label ?? r.label,
+        })),
+      );
     }
     if (data.alias) {
       const alias = data.alias,
@@ -140,17 +145,14 @@ export async function privateContentApi(
         operation.method !== 'POST'
       )
         throw new Error('Unsupported encrypted import');
-      const candidate = new PrivateContentDatabase(
-        owner,
-        structuredClone(database.state),
-      );
+      const candidate = PrivateContentDatabase.from(owner, database.state);
       await privateContentApi(
         candidate,
         operation.path,
         operation.method,
         operation.body,
       );
-      database.state.tables = candidate.state.tables;
+      database.adopt(candidate);
     } catch (e) {
       database.put('_rejected_imports', {
         id: item.id,
@@ -521,6 +523,18 @@ export async function privateContentApi(
       };
     if (method === 'PUT') {
       const chat = assistantChatSchema.parse(body);
+      const before = assistantChatSchema.safeParse(
+        chats.find((row) => row.id === chat.id),
+      );
+      if (before.success) {
+        chat.turns = mergeTurns(
+          before.data.turns,
+          chat.turns,
+          ASSISTANT_CHAT_TURNS,
+        );
+        if (before.data.updated_at > chat.updated_at)
+          chat.updated_at = before.data.updated_at;
+      }
       const kept = keepChats([
         chat,
         ...chats.flatMap((row) => {
@@ -558,24 +572,37 @@ export async function privateContentApi(
       };
     if (method === 'PUT') {
       const change = externalChangeSchema.parse(body);
-      const { tables } = database.state;
       if (change.chat || change.deleteChat) {
         const id = change.chat?.id ?? change.deleteChat;
-        tables.external_chats = keepExternalChats([
-          ...(change.chat ? [change.chat] : []),
-          ...chats().filter((chat) => chat.id !== id),
-        ]);
+        const before = chats().find((chat) => chat.id === change.chat?.id);
+        if (change.chat && before)
+          change.chat.turns = mergeTurns(
+            before.turns,
+            change.chat.turns,
+            EXTERNAL.turns,
+          );
+        database.replace(
+          'external_chats',
+          keepExternalChats([
+            ...(change.chat ? [change.chat] : []),
+            ...chats().filter((chat) => chat.id !== id),
+          ]),
+        );
       }
       if (change.remember || change.forget)
-        tables.external_memory = [
-          ...memory().filter(
-            ({ id }) =>
-              !change.forget?.includes(id) &&
-              !change.remember?.some((entry) => entry.id === id),
-          ),
-          ...(change.remember ?? []),
-        ].slice(-EXTERNAL.memories);
-      if (change.settings) tables.external_settings = [change.settings];
+        database.replace(
+          'external_memory',
+          [
+            ...memory().filter(
+              ({ id }) =>
+                !change.forget?.includes(id) &&
+                !change.remember?.some((entry) => entry.id === id),
+            ),
+            ...(change.remember ?? []),
+          ].slice(-EXTERNAL.memories),
+        );
+      if (change.settings)
+        database.replace('external_settings', [change.settings]);
       return { ok: true };
     }
   }

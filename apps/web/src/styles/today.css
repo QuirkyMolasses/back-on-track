@@ -1,0 +1,340 @@
+/* Overview tiles, agenda, saved data, daily tasks. */
+/* Overview: courses and fitness as matching summary tiles. */
+.overview-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+.overview-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 20px 25px;
+  background: var(--surface);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+}
+.overview-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.overview-tile h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.overview-tile h2 a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+.overview-tile h2 a:hover {
+  color: var(--accent);
+}
+.overview-tile > .subtle {
+  margin: 0;
+  font-size: 14px;
+}
+.overview-tile .overview-incomplete {
+  display: block;
+  margin-top: 4px;
+}
+.overview-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  font-size: 14px;
+}
+.overview-tile .overview-buffer {
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.overview-tile-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.overview-tile-menu[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.overview-course-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.overview-course-links a {
+  display: inline-block;
+  padding: 5px 11px;
+  color: var(--text);
+  font-size: 14px;
+  text-decoration: none;
+  background: var(--hover);
+  border-radius: 999px;
+}
+.overview-course-links a:hover {
+  color: var(--accent);
+}
+.exam-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  font-size: 14px;
+}
+.statistics-toggle {
+  margin-top: 28px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.statistics-toggle h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+.statistics-toggle h2 button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.statistics-chevron {
+  transition: transform 0.15s;
+}
+.statistics-toggle button[aria-expanded='true'] .statistics-chevron {
+  transform: rotate(180deg);
+}
+.sidebar-bottom .pomodoro-mini {
+  padding: 0 4px;
+}
+.sync-status {
+  font-size: 14px;
+}
+.extension-pairing h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pomodoro-clock.overtime input.pomodoro-countdown,
+.pomodoro-mini.overtime a {
+  color: var(--red);
+}
+.pomodoro-lengths-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: center;
+  margin: 18px 0 6px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.pomodoro-lengths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.pomodoro-lengths .field {
+  width: 160px;
+}
+
+.project-due {
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.project-due.overdue {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.daily-agenda h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.daily-agenda ul {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.daily-agenda li {
+  display: grid;
+  grid-template-columns: 9.5em 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+.daily-agenda-when {
+  color: var(--muted);
+  font-size: 14px;
+}
+.daily-agenda li.overdue .daily-agenda-when {
+  color: var(--red);
+  font-weight: 600;
+}
+.daily-agenda small {
+  color: var(--muted);
+}
+
+.daily-reminder h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.daily-reminder-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 20px;
+}
+.daily-reminder-fields .field {
+  width: 140px;
+}
+
+.saved-data h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.saved-data-tables {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.saved-data summary {
+  cursor: pointer;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 14px;
+}
+.saved-data-json {
+  max-height: 420px;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-size: 14px;
+  background: var(--hover);
+  border-radius: 12px;
+}
+
+.routine-results-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.routine-results h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.routine-results > ul {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.routine-results > ul > li {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.routine-run-head {
+  display: grid;
+  gap: 2px;
+}
+.routine-run-head small,
+.routine-page small {
+  color: var(--muted);
+}
+.routine-page pre {
+  max-height: 260px;
+  margin: 6px 0 10px;
+  padding: 8px 10px;
+  overflow: auto;
+  font-size: 14px;
+  white-space: pre-wrap;
+  background: var(--hover);
+  border-radius: 12px;
+}
+.routine-error {
+  color: var(--red);
+  font-size: 14px;
+}
+
+.project-routines {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.project-routines-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.project-routines h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+}
+.project-routines ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.project-routines li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.project-routines li.paused {
+  opacity: 0.6;
+}
+.project-routines small {
+  color: var(--muted);
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin {
+  animation: spin 1s linear infinite;
+}

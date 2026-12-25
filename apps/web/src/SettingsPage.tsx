@@ -7,6 +7,7 @@ import { ExtensionPairing } from './ExtensionPairing';
 import { SavedData } from './SavedData';
 import { AndroidApp } from './AndroidApp';
 import { ContactReminders } from './ContactReminders';
+import { DataSecurity } from './DataSecurity';
 import { RecoveryPanel } from './RecoveryPanel';
 import { PrivateVaultSettings } from './PrivateVault';
 import {
@@ -128,6 +129,11 @@ export function SettingsPage({
       </section>
       {user && admin && <AccountApprovals account={user.id} t={t} />}
       {user && <PrivateVaultSettings />}
+      <DataSecurity
+        email={user?.email ?? tour?.email ?? null}
+        locale={workspace.preferences.locale}
+        t={t}
+      />
       {user && (
         <details
           className="panel ilias-settings"

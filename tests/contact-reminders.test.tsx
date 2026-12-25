@@ -5,6 +5,7 @@ import '@testing-library/jest-dom/vitest';
 import { translator } from '../apps/web/src/i18n';
 import { ContactReminders } from '../apps/web/src/ContactReminders';
 import { AndroidApp } from '../apps/web/src/AndroidApp';
+import android from '../apps/android/version.json';
 import { ago } from '../apps/web/src/useContacts';
 
 const t = translator('en');
@@ -28,7 +29,7 @@ let state: {
   seen: string[];
 };
 const phone = {
-  version: () => 2,
+  version: () => android.code,
   contacts: () => JSON.stringify(state),
   saveContacts: vi.fn((text: string) => {
     state.people = (JSON.parse(text) as { name: string }[]).map((row) =>
@@ -88,6 +89,25 @@ it('adds people once, by name or from recent senders, and changes their times', 
   });
   fireEvent.click(screen.getByRole('button', { name: 'Delete: Tom' }));
   expect(state.people).toEqual([]);
+});
+
+it('sets for how many seconds the alarm rings, if the app can', () => {
+  state.people = [person('Tom', { seconds: 30 })];
+  const { unmount } = render(<ContactReminders locale="en" t={t} />);
+  const field = screen.getByLabelText('Alarm rings (seconds)');
+  fireEvent.change(field, { target: { value: '45' } });
+  expect(state.people[0]).toMatchObject({ seconds: 45, minutes: 60 });
+  // Half-typed or impossible numbers are not sent and do not stay.
+  for (const value of ['', '0', '601', '1.5']) {
+    fireEvent.change(field, { target: { value } });
+    expect(state.people[0]).toMatchObject({ seconds: 45 });
+  }
+  fireEvent.blur(field);
+  expect(field).toHaveValue(45);
+  unmount();
+  state.people = [person('Tom')];
+  render(<ContactReminders locale="en" t={t} />);
+  expect(screen.queryByLabelText('Alarm rings (seconds)')).toBeNull();
 });
 
 it('explains the missing access and opens the right settings', () => {

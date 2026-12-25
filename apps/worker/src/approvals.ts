@@ -16,6 +16,11 @@ export const approvalsEnabled = (env: Env) => adminEmail(env) !== null;
 // so a rejection takes effect within that time.
 const approvedUntil = new Map<string, number>();
 
+/** The account is gone; nothing remembered may let it in. */
+export const forgetAccess = (userId: string) => {
+  approvedUntil.delete(userId);
+};
+
 export async function accountAccess(
   db: Admin,
   env: Env,

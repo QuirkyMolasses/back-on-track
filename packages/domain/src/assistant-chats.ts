@@ -54,6 +54,23 @@ export function chatTitle(question: string) {
 }
 
 /**
+ * A chat can be continued on two devices. Turns are told apart by their time;
+ * of the same turn the version in `own` counts.
+ */
+export function mergeTurns<T extends { at: string }>(
+  stored: T[],
+  own: T[],
+  limit: number,
+): T[] {
+  const known = new Set(own.map(({ at }) => at));
+  const missing = stored.filter(({ at }) => !known.has(at));
+  if (!missing.length) return own;
+  return [...missing, ...own]
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .slice(-limit);
+}
+
+/**
  * Newest first, at most `limit` chats and `budget` characters of JSON; the
  * least recently used chats are dropped first.
  */

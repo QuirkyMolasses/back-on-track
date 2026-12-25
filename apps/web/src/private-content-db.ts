@@ -40,17 +40,97 @@ const compareValues = (a: unknown, b: unknown) =>
 const epoch = (v: unknown) =>
   typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v) : null;
 
+// Rows that are only added or replaced as a whole, never changed inside.
+const wholeRows = new Set([
+  'pace_history',
+  'workspace_requests',
+  '_private_commands',
+  '_inbox_receipts',
+  '_rejected_imports',
+]);
+
+/** The same stored content? A missing value and `undefined` are the same. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b))
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((value, index) => same(value, b[index]))
+    );
+  const left = a as Row,
+    right = b as Row;
+  return (
+    Object.keys(left).every((key) => same(left[key], right[key])) &&
+    Object.keys(right).every(
+      (key) => right[key] === undefined || left[key] !== undefined,
+    )
+  );
+}
+const NONE: Row[] = [];
+/** Tables nobody touched are the very same objects, so this is quick. */
+export const sameDatabase = (a: PrivateDatabase, b: PrivateDatabase) =>
+  [...new Set([...Object.keys(a.tables), ...Object.keys(b.tables)])].every(
+    (table) => same(a.tables[table] ?? NONE, b.tables[table] ?? NONE),
+  );
+
+// A table is only written while a command works on its own copy; afterwards
+// it never changes, so its text can be kept.
+const tableTexts = new WeakMap<Row[], string>();
+/** JSON.stringify(database), but only changed tables are written anew. */
+export function databaseText({ version, tables }: PrivateDatabase) {
+  const parts = Object.entries(tables).map(([name, rows]) => {
+    let text = tableTexts.get(rows);
+    if (text === undefined) tableTexts.set(rows, (text = JSON.stringify(rows)));
+    return `${JSON.stringify(name)}:${text}`;
+  });
+  return `{"version":${version},"tables":{${parts.join(',')}}}`;
+}
+
 /** The account's decrypted working database. Its only persistence is the encrypted vault. */
 export class PrivateContentDatabase {
   readonly state: PrivateDatabase;
+  /** Tables that still belong to the database this one was made from. */
+  private borrowed = new Set<string>();
   constructor(
     readonly owner: string,
     value: unknown,
   ) {
     this.state = privateDatabaseSchema.parse(value);
   }
+  /**
+   * A working copy of already checked content. Accounts can hold many
+   * megabytes, so a table is only copied once it is used; `base` itself
+   * never changes.
+   */
+  static from(owner: string, base: PrivateDatabase) {
+    const copy = new PrivateContentDatabase(owner, { version: 1, tables: {} });
+    Object.assign(copy.state.tables, base.tables);
+    copy.borrowed = new Set(Object.keys(base.tables));
+    return copy;
+  }
+  /** Only for looking: the rows may belong to another database. */
+  peekRows(table: string): readonly Readonly<Row>[] {
+    return this.state.tables[table] ?? NONE;
+  }
+  /** Puts a whole table in place of the present one. */
+  replace(table: string, rows: Row[]) {
+    this.borrowed.delete(table);
+    this.state.tables[table] = rows;
+  }
+  /** Takes over what a copy of this database has become. */
+  adopt(copy: PrivateContentDatabase) {
+    for (const [table, rows] of Object.entries(copy.state.tables))
+      if (rows !== this.state.tables[table]) this.replace(table, rows);
+  }
   rows(table: string) {
-    return (this.state.tables[table] ??= []);
+    const rows = (this.state.tables[table] ??= []);
+    if (!this.borrowed.delete(table)) return rows;
+    return (this.state.tables[table] = wholeRows.has(table)
+      ? rows.map((row) => ({ ...row }))
+      : structuredClone(rows));
   }
   one(table: string, extra: Row = {}) {
     let row = this.rows(table)[0];
@@ -70,7 +150,10 @@ export class PrivateContentDatabase {
     return old ?? full;
   }
   remove(table: string, match: (r: Row) => boolean) {
-    this.state.tables[table] = this.rows(table).filter((r) => !match(r));
+    this.replace(
+      table,
+      this.rows(table).filter((r) => !match(r)),
+    );
   }
   from(table: string) {
     return new PrivateQuery(this, table);
@@ -336,7 +419,7 @@ export class PrivateContentDatabase {
     const existing = this.rows('habits');
     this.one('habit_accounts').revision = snapshot.revision;
     this.one('habit_accounts').exam_program = snapshot.program ?? null;
-    this.state.tables.habits = snapshot.habits.map((h) => ({
+    const habits = snapshot.habits.map((h) => ({
       ...existing.find((r) => r.id === h.id),
       user_id: this.owner,
       id: h.id,
@@ -348,17 +431,24 @@ export class PrivateContentDatabase {
       auto_frozen_days: h.autoFrozenDays ?? [],
       freeze_checked_through: h.freezeCheckedThrough ?? null,
     }));
-    this.state.tables.habit_completions = snapshot.habits.flatMap((h) =>
-      h.completedDays.map((day) => ({
+    this.replace('habits', habits);
+    this.replace(
+      'habit_completions',
+      snapshot.habits.flatMap((h) =>
+        h.completedDays.map((day) => ({
+          user_id: this.owner,
+          habit_id: h.id,
+          day,
+        })),
+      ),
+    );
+    this.replace(
+      'habit_vacations',
+      snapshot.vacationDays.map((day) => ({
         user_id: this.owner,
-        habit_id: h.id,
         day,
       })),
     );
-    this.state.tables.habit_vacations = snapshot.vacationDays.map((day) => ({
-      user_id: this.owner,
-      day,
-    }));
   }
   timer() {
     const a = this.one('pomodoro_accounts', {

@@ -67,6 +67,7 @@ export async function startWorkspaceBackend(options?: {
     '202612210001_approved_accounts_only.sql',
     '202612220001_pomodoro_lengths.sql',
     '202612220002_daily_reminders.sql',
+    '202612250001_study_signals.sql',
   ])
     await db.exec(await readFile(`supabase/migrations/${name}`, 'utf8'));
   const pending = new Set<Promise<unknown>>();
@@ -110,6 +111,14 @@ export async function startWorkspaceBackend(options?: {
               { message: 'Unknown test identity' },
               { status: 401 },
             );
+      } else if (
+        req.method === 'DELETE' &&
+        url.pathname.startsWith('/__supabase/auth/v1/admin/users/')
+      ) {
+        await db.query('delete from auth.users where id=$1', [
+          url.pathname.split('/').at(-1),
+        ]);
+        response = Response.json({});
       } else if (url.pathname.startsWith('/__supabase/rest/v1/')) {
         const target = url.pathname.slice('/__supabase/rest/v1/'.length);
         const body: Record<string, unknown> = text ? JSON.parse(text) : {};

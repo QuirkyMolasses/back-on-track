@@ -1,3 +1,4 @@
+import { onVaultContent } from '../apps/web/src/vault-changes';
 import 'fake-indexeddb/auto';
 import { readFile } from 'node:fs/promises';
 import { beforeAll, afterAll, it, expect, vi } from 'vitest';
@@ -368,6 +369,65 @@ it('keeps a recorded assistant chat and lists it again on another device', async
     chats: [chat],
   });
   other.lock();
+});
+it('shows on an open device what another one saves, and merges a chat continued on both', async () => {
+  const latestVault = async () =>
+    vaultSnapshotSchema.parse(
+      (
+        await (
+          await fetch(backend.origin + '/api/private-vault', {
+            headers: { Authorization: 'Bearer fixture-user' },
+          })
+        ).json()
+      ).vault,
+    );
+  const computer = controller();
+  await computer.unlock(password, await latestVault());
+  const phone = controller();
+  await phone.unlock(password, await latestVault());
+  const turn = (question: string, minute: number) => ({
+    question,
+    answer: 'Answer',
+    sources: [],
+    at: `2026-12-24T10:0${minute}:00.000Z`,
+  });
+  const chat = (...turns: ReturnType<typeof turn>[]) => ({
+    id: '00000000-0000-4000-8000-00000000cafe',
+    scope: 'personal',
+    title: 'Shared',
+    created_at: '2026-12-24T10:00:00.000Z',
+    updated_at: turns.at(-1)!.at,
+    turns,
+  });
+  const seen: string[][] = [];
+  const stop = onVaultContent(phone, () => {
+    void phone.peek('/api/assistant/chats').then((raw) => {
+      const { chats } = raw as { chats: ReturnType<typeof chat>[] };
+      const shared = chats.find(({ title }) => title === 'Shared');
+      seen.push(shared!.turns.map(({ question }) => question));
+    });
+  });
+  await computer.api(
+    '/api/assistant/chats',
+    'PUT',
+    chat(turn('First', 1), turn('Computer', 2)),
+  );
+  expect(seen).toEqual([]);
+  // The regular check every 30 seconds; nothing asks for the chats.
+  await phone.api('/api/workspace', 'GET');
+  await vi.waitFor(() => expect(seen.at(-1)).toEqual(['First', 'Computer']));
+  // The phone still had the chat open as it was before.
+  await phone.api(
+    '/api/assistant/chats',
+    'PUT',
+    chat(turn('First', 1), turn('Phone', 3)),
+  );
+  await vi.waitFor(() =>
+    expect(seen.at(-1)).toEqual(['First', 'Computer', 'Phone']),
+  );
+  stop();
+  phone.lock();
+  computer.lock();
 });
 it('denies legacy APIs, direct client writes and cross-account vault access after activation', async () => {
   const send = async (path: string, token = 'fixture-user') =>

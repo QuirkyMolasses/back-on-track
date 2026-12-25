@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { followStudyTime } from './native-app';
 import type { User } from '@supabase/supabase-js';
 import {
   Bell,
@@ -105,6 +106,7 @@ export function App() {
     const { data } = cloud.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') {
         forgetApprovals();
+        followStudyTime(null);
         void forgetAllDeviceKeys().catch(() => {});
       }
       setUser(session?.user ?? null);

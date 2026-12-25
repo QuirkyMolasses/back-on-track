@@ -1,0 +1,137 @@
+/* Colours, type and the plain elements. */
+:root {
+  --study: #95571f;
+  --font: 'Nunito Variable', Nunito, 'Segoe UI', sans-serif;
+  font-family: var(--font);
+  color: #3b332c;
+  background: #faf6ef;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  /* Paper and linen, with the sage green of the logo. */
+  --bg: #faf6ef;
+  --surface: #fffdf9;
+  --sidebar: #f5efe5;
+  --text: #3b332c;
+  --muted: #746759;
+  --border: #ebe2d5;
+  --accent: #3b6f57;
+  --soft: #e6eee1;
+  --hover: #f3ece1;
+  --red: #ac4f3c;
+  --button: #f1e9dc;
+  --shadow: 0 1px 2px #5a432a0a, 0 6px 20px #5a432a0d;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+:root[data-theme='dark'] {
+  --study: #e6b67c;
+  color-scheme: dark;
+  --bg: #1b1815;
+  --surface: #25211d;
+  --sidebar: #201c19;
+  --text: #f0e8dd;
+  --muted: #b5a798;
+  --border: #39322c;
+  --accent: #a5cdb0;
+  --soft: #313a31;
+  --hover: #2f2a25;
+  --red: #ee9f8b;
+  --button: #342e28;
+  --shadow: none;
+  color: var(--text);
+  background: var(--bg);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+button {
+  color: inherit;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #9dbfa6;
+  outline-offset: 3px;
+}
+a {
+  color: var(--accent);
+}
+button {
+  border: 0;
+}
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+h1 {
+  font-size: clamp(30px, 3.4vw, 43px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.6px;
+  margin-bottom: 12px;
+}
+h2 {
+  font-size: 18px;
+  letter-spacing: -0.1px;
+  font-weight: 700;
+  margin-bottom: 18px;
+}
+h3 {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+p {
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+small {
+  font-size: 14px;
+}
+svg {
+  flex-shrink: 0;
+  stroke-width: 1.7;
+}
+button {
+  transition:
+    background 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.14s var(--ease-out);
+}
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}

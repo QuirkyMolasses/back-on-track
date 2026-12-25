@@ -3,6 +3,7 @@
 // background. The app lends these to the page; here they take the shape the
 // rest of the code already uses in browsers. In a browser nothing changes.
 import { z } from 'zod';
+import type { StudySource } from '../../../packages/domain/src/study-signal';
 import androidVersion from '../../android/version.json';
 
 type Bridge = {
@@ -24,6 +25,9 @@ type Bridge = {
   openSettings?(screen: PhoneScreen): void;
   updatesAllowed?(): boolean;
   update?(): void;
+  // Since version 4:
+  studying?(until: number, own: boolean): void;
+  studySource?(reader: string, key: string): void;
 };
 export type PhoneScreen = 'notifications' | 'app' | 'install';
 const bridge = () =>
@@ -48,6 +52,8 @@ const contactSchema = z.object({
   name: z.string(),
   /** How long a message may wait before the phone reminds. */
   minutes: z.number(),
+  /** How long the alarm rings; apps before version 3 do not know it. */
+  seconds: z.number().optional(),
   /** Minutes of the day; equal values mean no quiet hours. */
   quietFrom: z.number(),
   quietTo: z.number(),
@@ -75,7 +81,10 @@ export function contacts(): Contacts | null {
   return parsed.success ? parsed.data : null;
 }
 export const saveContacts = (
-  people: Pick<Contact, 'name' | 'minutes' | 'quietFrom' | 'quietTo'>[],
+  people: Pick<
+    Contact,
+    'name' | 'minutes' | 'seconds' | 'quietFrom' | 'quietTo'
+  >[],
 ) => bridge()?.saveContacts?.(JSON.stringify(people));
 export const markAnswered = (name: string) => bridge()?.answered?.(name);
 export const testAlarm = (name: string) => bridge()?.testAlarm?.(name);
@@ -157,6 +166,22 @@ export function keepAwake(
     app.keepAlive(first.title, first.body, first.path, first.time ?? 0);
   else app.rest();
 }
+let toldStudy = '';
+/**
+ * Until then the phone holds back "… wrote to you"; 0 when no study time runs.
+ * It ends the wait by itself, even if the page is gone by then. `own`: the
+ * timer runs in this app, not on another device.
+ */
+export function holdMessages(until: number, own: boolean) {
+  const text = `${until} ${own}`;
+  if (text === toldStudy) return;
+  toldStudy = text;
+  bridge()?.studying?.(until, own);
+}
+/** Lets the phone ask for the study time of other devices; null after signing out. */
+export const followStudyTime = (source: StudySource | null) =>
+  bridge()?.studySource?.(source?.reader ?? '', source?.key ?? '');
+export const canFollowStudyTime = () => bridge()?.studySource !== undefined;
 export const answering = (): Work => ({
   title: 'Back on Track',
   body:
@@ -215,6 +240,11 @@ export function setUpNativeApp() {
       'back-on-track:shown',
       () => void refreshWhenNewer(),
     );
+  // Coming back to the app does not always give the page the focus, which is
+  // what makes it ask for news; without it that takes up to half a minute.
+  window.addEventListener('back-on-track:shown', () =>
+    window.dispatchEvent(new Event('focus')),
+  );
   Object.defineProperty(window, 'Notification', {
     configurable: true,
     writable: true,

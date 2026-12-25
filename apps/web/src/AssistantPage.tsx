@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   askNotificationPermission,
+  adoptTurns,
   chatRecord,
   closeConversations,
   conversationKey,
@@ -36,13 +37,11 @@ import {
   useConversation,
 } from './assistant-runs';
 import { usePrivateVault } from './PrivateVault';
+import { onVaultContent } from './vault-changes';
+import { z } from 'zod';
+import { assistantChatSchema } from '../../../packages/domain/src/assistant-chats';
+import { ASSISTANT_TEXT_LIMIT } from '../../../packages/domain/src/assistant';
 import {
-  ASSISTANT_PREPROMPT_LIMIT,
-  ASSISTANT_TEXT_LIMIT,
-} from '../../../packages/domain/src/assistant';
-import {
-  assistantModels,
-  type AssistantModels,
   runAgent,
   synthesizeAssistantReply,
   transcribeAssistantRecording,
@@ -81,23 +80,17 @@ import { AssistantDocumentCard } from './AssistantDocument';
 import {
   readAgentSettings,
   hasAssistantPreprompt,
-  readPrepromptForSend,
   saveAssistantPreprompt,
 } from './assistant-store';
 import { errorText, Field, Modal, type Confirm, type T } from './ui';
-import { AgentRequestSettings, LastAgentRequest } from './AgentRequestSettings';
 import { AssistantAccess } from './AssistantAccess';
-import {
-  AgentMemoryPanel,
-  AgentProposals,
-  useAgentMemory,
-} from './AgentMemoryPanel';
+import { AgentProposals, useAgentMemory } from './AgentMemoryPanel';
 import {
   agentScopeSchema,
   type AgentScope,
 } from '../../../packages/domain/src/agent';
 import type { Project, Workspace } from '../../../packages/domain/src/index';
-import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
+import { useAgentDocuments } from './AgentDocuments';
 import {
   ChatSidebar,
   chatListOpenByDefault,
@@ -105,6 +98,13 @@ import {
   rememberChatList,
 } from './ChatSidebar';
 import { approvedAgentContext, contextForQuestion } from './course-context';
+import { AssistantSettings } from './AssistantSettings';
+import {
+  AssistantInfo,
+  isWebNote,
+  SourceLabel,
+  SpokenReply,
+} from './AssistantReplyParts';
 import './course-learn.css';
 import './assistant.css';
 
@@ -307,6 +307,22 @@ function AssistantTurn({
   const vault = usePrivateVault().controller;
   const [infoOpen, setInfoOpen] = useState(false);
   // Answers finishing in this conversation need no notice while it is shown.
+  // The open chat goes on where another device left it.
+  useEffect(() => {
+    if (!vault) return;
+    const read = () =>
+      void vault
+        .peek('/api/assistant/chats')
+        .then((raw) =>
+          z
+            .object({ chats: z.array(assistantChatSchema) })
+            .parse(raw)
+            .chats.forEach(adoptTurns),
+        )
+        .catch(() => {});
+    read();
+    return onVaultContent(vault, read);
+  }, [vault]);
   useEffect(() => {
     showConversation(key);
     return () => showConversation(null);
@@ -1171,226 +1187,5 @@ function AssistantTurn({
         </Modal>
       )}
     </>
-  );
-}
-
-function AssistantSettings({
-  account,
-  encryptionKey,
-  scope,
-  scopeOptions,
-  onScope,
-  preprompt,
-  onPreprompt,
-  savedPreprompt,
-  onSavePreprompt,
-  sources,
-  memory,
-  busy,
-  confirm,
-  t,
-}: {
-  account: string;
-  encryptionKey: CryptoKey;
-  scope: AgentScope;
-  scopeOptions: ReactNode;
-  onScope: (scope: string) => void;
-  preprompt: string;
-  onPreprompt: (value: string) => void;
-  savedPreprompt: boolean;
-  onSavePreprompt: (value: string) => void;
-  sources: ReturnType<typeof useAgentDocuments>;
-  memory: ReturnType<typeof useAgentMemory>;
-  busy: boolean;
-  confirm: Confirm;
-  t: T;
-}) {
-  const [current, setCurrent] = useState<string | null>(null);
-  const [models, setModels] = useState<AssistantModels | null>(null);
-  useEffect(() => {
-    let active = true;
-    void readPrepromptForSend(account, encryptionKey)
-      .then((value) => {
-        if (active) setCurrent(value);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [account, encryptionKey, savedPreprompt]);
-  useEffect(() => {
-    const controller = new AbortController();
-    void assistantModels(account, controller.signal)
-      .then(setModels)
-      .catch(() => {});
-    return () => controller.abort();
-  }, [account]);
-  return (
-    <div className="assistant-settings">
-      <p className="subtle">{t('assistantSettingsHint')}</p>
-      <section>
-        <h3>{t('assistantScopeSection')}</h3>
-        <Field label={t('agentActiveProject')}>
-          <select
-            value={scope}
-            disabled={busy}
-            onChange={(event) => onScope(event.target.value)}
-          >
-            {scopeOptions}
-          </select>
-        </Field>
-      </section>
-      <section>
-        <h3>{t('assistantInstructionsSection')}</h3>
-        <p className="assistant-settings-label">
-          {t('assistantCurrentPreprompt')}
-        </p>
-        <p className="assistant-settings-value">
-          {current?.trim() ? current : t('assistantNoPreprompt')}
-        </p>
-        <form
-          className="assistant-preprompt"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (preprompt.trim()) onSavePreprompt(preprompt);
-          }}
-        >
-          <Field label={t('assistantPreprompt')}>
-            <textarea
-              aria-describedby="assistant-preprompt-hint"
-              rows={3}
-              maxLength={ASSISTANT_PREPROMPT_LIMIT}
-              value={preprompt}
-              onChange={(event) => onPreprompt(event.target.value)}
-              disabled={busy}
-            />
-          </Field>
-          <p id="assistant-preprompt-hint" className="subtle">
-            {t(
-              savedPreprompt
-                ? 'assistantPrepromptSaved'
-                : 'assistantPrepromptHint',
-            )}
-          </p>
-          <div className="assistant-actions">
-            <button
-              type="submit"
-              className="secondary"
-              disabled={busy || !preprompt.trim()}
-            >
-              {t('assistantSavePreprompt')}
-            </button>
-            {savedPreprompt && (
-              <button
-                type="button"
-                className="text-button"
-                disabled={busy}
-                onClick={() => onSavePreprompt('')}
-              >
-                {t('assistantRemovePreprompt')}
-              </button>
-            )}
-          </div>
-        </form>
-      </section>
-      <section>
-        <h3>{t('assistantRequestSection')}</h3>
-        <AgentRequestSettings
-          account={account}
-          encryptionKey={encryptionKey}
-          models={models}
-          busy={busy}
-          t={t}
-        />
-      </section>
-      <section>
-        <h3>{t('assistantFixedSection')}</h3>
-        <dl className="assistant-settings-list">
-          <dt>{t('assistantChatModel')}</dt>
-          <dd>{models?.chat ?? t('assistantModelUnknown')}</dd>
-          <dt>{t('assistantProviderStorage')}</dt>
-          <dd>{t('assistantProviderStorageOff')}</dd>
-          <dt>{t('assistantTimeout')}</dt>
-          <dd>{t('assistantTimeoutValue')}</dd>
-          <dt>{t('assistantHistory')}</dt>
-          <dd>{t('assistantHistoryValue')}</dd>
-        </dl>
-      </section>
-      <section>
-        <h3>{t('assistantLastRequest')}</h3>
-        <LastAgentRequest
-          account={account}
-          encryptionKey={encryptionKey}
-          models={models}
-          t={t}
-        />
-      </section>
-      <section>
-        <h3>{t('assistantKnowledgeSection')}</h3>
-        <p className="subtle">{t('assistantMemoryMode')}</p>
-        <AgentDocuments sources={sources} disabled={busy} t={t} />
-        <AgentMemoryPanel memory={memory} confirm={confirm} busy={busy} t={t} />
-      </section>
-    </div>
-  );
-}
-
-function SpokenReply({ audio, t }: { audio: Blob; t: T }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    const source = URL.createObjectURL(audio);
-    setUrl(source);
-    return () => URL.revokeObjectURL(source);
-  }, [audio]);
-  return (
-    <div className="assistant-playback">
-      <small>{t('assistantVoiceDisclosure')}</small>
-      {url && (
-        <audio controls src={url} aria-label={t('assistantVoiceDisclosure')} />
-      )}
-    </div>
-  );
-}
-
-/**
- * A note that a question was answered without the web. It is kept with the
- * sources so the saved chat remembers it, but shown on its own.
- */
-const isWebNote = (source: string) =>
-  /^(Answered without web search|Ohne Websuche beantwortet|Links? (not read|nicht gelesen)):/.test(
-    source,
-  );
-
-function SourceLabel({ source }: { source: string }) {
-  const page = source.match(/^(.*) — (https:\/\/\S+)$/);
-  if (!page) return <>{source}</>;
-  return (
-    <a href={page[2]} target="_blank" rel="noopener noreferrer">
-      {page[1] || page[2]}
-    </a>
-  );
-}
-
-/** How the assistant is built, in a few plain sentences. */
-function AssistantInfo({ t }: { t: T }) {
-  const steps = [
-    'assistantInfoAsk',
-    'assistantInfoContext',
-    'assistantInfoLinks',
-    'assistantInfoWeb',
-    'assistantInfoModel',
-    'assistantInfoAnswer',
-    'assistantInfoPlans',
-  ] as const;
-  return (
-    <div className="assistant-info">
-      <p>{t('assistantInfoIntro')}</p>
-      <ol>
-        {steps.map((step) => (
-          <li key={step}>{t(step)}</li>
-        ))}
-      </ol>
-      <p className="hint">{t('assistantInfoPrivacy')}</p>
-    </div>
   );
 }

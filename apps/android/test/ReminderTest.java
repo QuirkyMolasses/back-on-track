@@ -83,6 +83,25 @@ final class ReminderTest {
         same(idle.wakeUp(BERLIN), 0L);
         same(idle.lastCall, noon);
 
+        // Announced at once, or when study time and quiet hours are over.
+        Reminder news = new Reminder("Fay");
+        same(news.announceAt(noon, 0, BERLIN), 0L);
+        news.message(noon);
+        same(news.announceAt(noon, 0, BERLIN), noon);
+        same(news.announceAt(noon, noon + 25 * MIN, BERLIN), noon + 25 * MIN);
+        same(news.announceAt(noon + 26 * MIN, noon + 25 * MIN, BERLIN), noon + 26 * MIN);
+        same(news.announceAt(at(10, 22, 50), at(10, 23, 15), BERLIN), at(11, 8, 0));
+        // Read, answered or already ringing: nothing left to announce.
+        news.read(noon + MIN);
+        same(news.announceAt(noon + MIN, 0, BERLIN), 0L);
+        news.message(noon + 2 * MIN);
+        same(news.unheard, true);
+        news.answered(noon + 3 * MIN);
+        same(news.unheard, false);
+        news.message(noon + 4 * MIN);
+        same(due(news, noon + 64 * MIN), Reminder.Action.ALARM);
+        same(news.unheard, false);
+
         same(Reminder.key("\u2068Anna  M\u00fcller\u2069 "), "anna m\u00fcller");
         System.out.println("ok");
     }

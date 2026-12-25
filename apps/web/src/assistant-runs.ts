@@ -7,7 +7,9 @@ import type { AgentMemoryProposal } from '../../../packages/domain/src/agent';
 import type { AgentDocument } from '../../../packages/domain/src/agent-document';
 import type { ProjectProposal } from '../../../packages/domain/src/agent-plans';
 import {
+  ASSISTANT_CHAT_TURNS,
   chatTitle,
+  mergeTurns,
   type AssistantChat,
 } from '../../../packages/domain/src/assistant-chats';
 import { errorText } from './ui';
@@ -149,6 +151,20 @@ export function newChat(key: string) {
 export function showChat(key: string, chatId: string) {
   if (chats.get(chatId)?.key === key) show(key, chatId);
 }
+const recordedTurns = (record: AssistantChat): Turn[] =>
+  record.turns.map((turn) => ({
+    question: turn.question,
+    at: turn.at,
+    reply: {
+      text: turn.answer,
+      audio: null,
+      sources: turn.sources,
+      ...(turn.document && { document: turn.document }),
+      ...(turn.project && { project: turn.project }),
+      ...(turn.projectStatus && { projectStatus: turn.projectStatus }),
+      ...(turn.questions && { questions: turn.questions }),
+    },
+  }));
 /** Shows a recorded chat; new questions continue it. */
 export function openChat(key: string, record: AssistantChat) {
   // A chat being answered right now is shown as it is, not as recorded.
@@ -159,22 +175,22 @@ export function openChat(key: string, record: AssistantChat) {
       ...fresh(),
       chatId: record.id,
       createdAt: record.created_at,
-      turns: record.turns.map((turn) => ({
-        question: turn.question,
-        at: turn.at,
-        reply: {
-          text: turn.answer,
-          audio: null,
-          sources: turn.sources,
-          ...(turn.document && { document: turn.document }),
-          ...(turn.project && { project: turn.project }),
-          ...(turn.projectStatus && { projectStatus: turn.projectStatus }),
-          ...(turn.questions && { questions: turn.questions }),
-        },
-      })),
+      turns: recordedTurns(record),
     },
   });
   show(key, record.id);
+}
+
+/** Adds turns another device recorded to a chat open here. */
+export function adoptTurns(record: AssistantChat) {
+  const open = chat(record.id);
+  if (!open) return;
+  const turns = mergeTurns(
+    recordedTurns(record),
+    open.turns,
+    ASSISTANT_CHAT_TURNS,
+  );
+  if (turns !== open.turns) updateChat(record.id, { turns });
 }
 
 export type RunningChat = {

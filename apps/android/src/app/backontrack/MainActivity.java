@@ -409,9 +409,21 @@ public final class MainActivity extends Activity {
             Contacts.change(MainActivity.this, name, person -> person.answered(now));
         }
 
+        /** The end of the running study time; 0 when none runs. */
+        @JavascriptInterface
+        public void studying(double until, boolean own) {
+            Contacts.study(MainActivity.this, (long) until, own);
+        }
+
+        /** How to ask for the study time of other devices; empty after signing out. */
+        @JavascriptInterface
+        public void studySource(String reader, String key) {
+            StudyTime.source(MainActivity.this, reader, key);
+        }
+
         @JavascriptInterface
         public void testAlarm(String name) {
-            Notices.remind(MainActivity.this, name, true, 60);
+            Contacts.test(MainActivity.this, name);
         }
 
         /** notifications, app or install: a screen of the phone's settings. */

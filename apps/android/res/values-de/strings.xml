@@ -11,8 +11,12 @@
     <string name="save_failed">Die Datei konnte nicht gespeichert werden.</string>
     <string name="no_app">Keine App auf diesem Handy kann das öffnen.</string>
     <string name="channel_alarm">Laut: Jemand wartet auf deine Antwort</string>
+    <string name="channel_rang">Beendete Alarme</string>
     <string name="channel_question">Fragen und Updates</string>
     <string name="listener">Back on Track: Erinnerungen für Signal</string>
+    <string name="channel_messages">Nachrichten deiner Personen</string>
+    <string name="message_title">%1$s hat dir geschrieben</string>
+    <string name="message_text">Tippen, um Signal zu öffnen.</string>
     <string name="remind_title">%1$s wartet auf deine Antwort</string>
     <string name="remind_text">Seit %1$s. Die Nachricht ist noch ungelesen.</string>
     <string name="question_title">Hast du %1$s geantwortet?</string>

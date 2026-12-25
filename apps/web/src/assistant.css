@@ -118,20 +118,13 @@
 .assistant-password {
   max-width: 420px;
 }
-.assistant-panel-heading,
 .assistant-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
 }
-.assistant-panel-heading {
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-.assistant-panel-heading h2 {
-  margin: 0;
-}
+
 .assistant-preprompt {
   border-bottom: 1px solid var(--border);
   margin-bottom: 20px;

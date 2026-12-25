@@ -1,0 +1,153 @@
+/* Timer and productivity. */
+.pomodoro-clock {
+  text-align: center;
+  padding: 38px 24px;
+}
+.pomodoro-clock-label {
+  display: block;
+}
+.pomodoro-clock input.pomodoro-countdown {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin: 14px auto;
+  font-size: clamp(52px, 12vw, 92px);
+  line-height: 1.2;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  padding: 0;
+}
+.pomodoro-buttons {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.pomodoro-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.pomodoro-totals strong {
+  font-size: clamp(24px, 5vw, 36px);
+  font-variant-numeric: tabular-nums;
+}
+.pomodoro-sound-controls {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.pomodoro-sound-controls .field {
+  min-width: 140px;
+}
+.pomodoro-sound-controls input[type='range'] {
+  padding: 0;
+  accent-color: var(--accent);
+}
+.pomodoro-mini {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.pomodoro-mini a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+.ilias-settings > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.ilias-settings .panel {
+  border: 0;
+  padding: 16px 0;
+  box-shadow: none;
+  margin-bottom: 0;
+}
+.statistics-study-line {
+  fill: none;
+  stroke: var(--study);
+  stroke-width: 2.5;
+  stroke-dasharray: 7 3;
+}
+.statistics-study-point,
+.study-scatter-point {
+  fill: var(--study);
+}
+.statistics-legend {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.statistics-legend span::before {
+  content: '';
+  display: inline-block;
+  width: 20px;
+  height: 3px;
+  background: var(--accent);
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.statistics-legend .study-key::before {
+  background: var(--study);
+}
+.productivity-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 18px;
+}
+.productivity-summary dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+.productivity-summary dd {
+  margin: 8px 0 0;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.productivity-summary small {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+}
+.study-scatter {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.study-scatter text {
+  fill: var(--muted);
+  font-size: 14px;
+}
+.study-scatter-point:focus {
+  outline: 2px solid var(--accent);
+}
+.statistics-table:has(th:nth-child(5)) {
+  min-width: 700px;
+}
+@media (max-width: 520px) {
+  .pomodoro-totals {
+    gap: 12px;
+  }
+  .pomodoro-totals .panel {
+    padding: 18px;
+  }
+  .pomodoro-totals h2 {
+    font-size: 15px;
+  }
+  .pomodoro-mini {
+    font-size: 12px;
+    gap: 2px;
+  }
+  .pomodoro-mini svg {
+    display: none;
+  }
+  .study-scatter text {
+    font-size: 22px;
+  }
+}

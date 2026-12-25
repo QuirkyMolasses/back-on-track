@@ -15,7 +15,7 @@ import {
 } from './persistence';
 import { readCachedText, writeCachedText } from './private-local-cache';
 import { privateLocalKey } from './private-session';
-import { pageHidden } from './page-visibility';
+import { checkRegularly } from './page-sync';
 import { apiRequest } from './push';
 import {
   acknowledge,
@@ -351,11 +351,7 @@ export function useWorkspace(account: string | undefined) {
       if (ready.current) void refresh();
       else void start();
     };
-    const interval = setInterval(() => {
-      if (!pageHidden()) retry();
-    }, 30000);
-    window.addEventListener('online', retry);
-    window.addEventListener('focus', retry);
+    const stop = checkRegularly(retry);
     const openChannel = () =>
       cloud
         ?.channel(`workspace:${account}`)
@@ -387,10 +383,8 @@ export function useWorkspace(account: string | undefined) {
       clearTimeout(settle);
       active.current = false;
       release();
-      clearInterval(interval);
+      stop();
       clearTimeout(timer.current);
-      window.removeEventListener('online', retry);
-      window.removeEventListener('focus', retry);
       if (channel) void cloud?.removeChannel(channel);
     };
   }, [account]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -21,15 +21,19 @@ const stored = {
 };
 function setup() {
   const changes: Record<string, unknown>[] = [];
+  let content = stored;
   const vault = {
     account: 'account',
     unlocked: true,
+    revision: 1,
     listeners: new Set<() => void>(),
-    peek: async (path: string) =>
-      path === '/api/external' ? stored : { connections: [] },
+    peek: async (path: string): Promise<unknown> =>
+      path === '/api/external' ? content : { connections: [] },
     api: async (_: string, method: string, body: Record<string, unknown>) => {
-      if (method === 'GET') return stored;
+      if (method === 'GET') return content;
       changes.push(body);
+      const added = (body.remember ?? []) as typeof stored.memory;
+      content = { ...content, memory: [...content.memory, ...added] };
     },
   };
   return {
@@ -118,4 +122,53 @@ it('keeps a deleted chat deleted and forgets everything when locked', async () =
   await store.send('Second', '2026-12-23', t);
   expect(store.state).toMatchObject({ loaded: false, chats: [], memory: [] });
   expect(changes.some((change) => change.chat)).toBe(false);
+});
+
+it('shows a chat another device continued while the page stays open', async () => {
+  const { store, vault } = setup();
+  await store.load();
+  const chat = {
+    ...store.state.current,
+    title: 'Elsewhere',
+    updated_at: '2099-01-01T00:00:00.000Z',
+  };
+  vault.peek = async () => ({ ...stored, chats: [chat] });
+  vault.revision++;
+  for (const listener of vault.listeners) listener();
+  await vi.waitFor(() => expect(store.state.chats).toEqual([chat]));
+  expect(store.state.current).toEqual(chat);
+});
+
+it('keeps what it just learned when the vault changes before that is stored', async () => {
+  vi.mocked(externalStatus).mockRejectedValue(new Error('offline'));
+  const { store, vault } = setup();
+  await store.load();
+  const put = vault.api;
+  let stores = () => {};
+  const slow = new Promise<void>((resolve) => (stores = resolve));
+  vault.api = async (path, method, body) => {
+    if (method === 'PUT' && body.remember) await slow;
+    return put(path, method, body);
+  };
+  const texts = () => store.state.memory.map(({ text }) => text);
+  const requests: ExternalRequest[] = [];
+  vi.mocked(runExternalStep).mockImplementation(async (_, request) => {
+    if (requests.push(request) === 1)
+      return {
+        text: '<remember>New fact</remember><note>n</note>',
+        cut: false,
+        usage: null,
+      };
+    // Another change arrives while the new fact is still on its way.
+    vault.revision++;
+    for (const listener of vault.listeners) listener();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(texts()).toEqual(['Known before', 'New fact']);
+    stores();
+    return { text: 'Done<done/>', cut: false, usage: null };
+  });
+  await store.send('Question', '2026-12-23', t);
+  expect(store.state.error).toBe('');
+  expect(requests).toHaveLength(2);
+  await vi.waitFor(() => expect(texts()).toEqual(['Known before', 'New fact']));
 });

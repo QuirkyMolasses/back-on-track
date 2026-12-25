@@ -34,6 +34,7 @@ import {
 import { systemNotification } from './assistant-runs';
 import type { PrivateVaultController } from './private-vault-controller';
 import { readPages } from './read-links';
+import { onVaultContent } from './vault-changes';
 import { errorText, type T } from './ui';
 import {
   pairedExtensionIds,
@@ -104,6 +105,8 @@ export class ExternalStore {
   private statusAt = 0;
   /** Counts local changes, so an older read never undoes one. */
   private edits = { memory: 0, settings: 0 };
+  /** Changes on their way into the vault; a read may not know them yet. */
+  private pending = { memory: 0, settings: 0 };
   private deleted = new Set<string>();
   private unsaved = new Set<string>();
 
@@ -116,6 +119,8 @@ export class ExternalStore {
       this.state = fresh();
       this.setLive(null);
     });
+    // What another device saved appears without opening the page again.
+    onVaultContent(vault, () => this.follow());
   }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -149,9 +154,26 @@ export class ExternalStore {
     }, 120);
   }
 
-  async load() {
+  /** Shows what this device's copy says now. */
+  private follow() {
+    if (!this.state.loaded) return;
+    const show = this.reader();
+    this.vault
+      .peek(PATH)
+      .then((raw) => {
+        if (this.state.loaded) show(raw);
+      })
+      .catch(() => {});
+  }
+
+  /** Shows what a read that begins now returns. */
+  private reader() {
     const before = { ...this.edits };
-    const show = (raw: unknown) => {
+    const complete = {
+      memory: !this.pending.memory,
+      settings: !this.pending.settings,
+    };
+    return (raw: unknown) => {
       const stored = storedSchema.parse(raw);
       // What changed here since the read began is newer than the read.
       const local = new Map(this.state.chats.map((chat) => [chat.id, chat]));
@@ -168,15 +190,27 @@ export class ExternalStore {
           !chats.some(({ id }) => id === chat.id)
         )
           chats.unshift(chat);
+      const { current, running } = this.state;
+      const newer = chats.find(
+        ({ id, updated_at }) =>
+          id === current.id && updated_at > current.updated_at,
+      );
       this.set({
         loaded: true,
         chats,
-        ...(this.edits.memory === before.memory && { memory: stored.memory }),
-        ...(this.edits.settings === before.settings && {
-          settings: stored.settings ?? DEFAULT_EXTERNAL_SETTINGS,
-        }),
+        ...(newer && running !== current.id && { current: newer }),
+        ...(complete.memory &&
+          this.edits.memory === before.memory && { memory: stored.memory }),
+        ...(complete.settings &&
+          this.edits.settings === before.settings && {
+            settings: stored.settings ?? DEFAULT_EXTERNAL_SETTINGS,
+          }),
       });
     };
+  }
+
+  async load() {
+    const show = this.reader();
     let synced = false;
     const copy = this.vault
       .peek(PATH)
@@ -193,13 +227,25 @@ export class ExternalStore {
       if (!this.state.loaded) this.set({ error: errorText(error) });
     }
   }
-  private store(change: ExternalChange) {
-    if (change.remember || change.forget) this.edits.memory++;
-    if (change.settings) this.edits.settings++;
+  private async store(change: ExternalChange) {
+    const parts = [
+      ...(change.remember || change.forget ? (['memory'] as const) : []),
+      ...(change.settings ? (['settings'] as const) : []),
+    ];
+    for (const part of parts) {
+      this.edits[part]++;
+      this.pending[part]++;
+    }
     if (change.deleteChat) this.deleted.add(change.deleteChat);
-    return this.vault.api(PATH, 'PUT', change).catch((error: unknown) => {
+    try {
+      await this.vault.api(PATH, 'PUT', change);
+    } catch (error) {
       if (this.vault.unlocked) this.set({ error: errorText(error) });
-    });
+    } finally {
+      for (const part of parts) this.pending[part]--;
+      // Reads were skipped meanwhile; they may have brought other news.
+      if (parts.length) this.follow();
+    }
   }
 
   /** Credit and models; asked again only after `age` milliseconds. */

@@ -10,6 +10,7 @@
 //      approvals are on, every account must use client-side encryption.
 import { z } from 'zod';
 import { digest } from '../../../packages/push/src/index';
+import { deleteAccount } from './account';
 import {
   accountAccess,
   approvalsEnabled,
@@ -22,6 +23,7 @@ import {
   adminClient,
   ApiError,
   ensure,
+  loggable,
   type Admin,
   type Context,
   type Env,
@@ -30,6 +32,7 @@ import { pollFeeds } from './feeds';
 import {
   handle,
   jsonBody,
+  ok,
   pushConfigured,
   type RouteContext,
   type Routes,
@@ -40,6 +43,7 @@ import { assistantRoutes } from './routes/assistant';
 import { dispatchDailyReminders } from './reminders';
 import { contentRoutes } from './routes/content';
 import { connectionRoutes, integrationRoutes } from './routes/integration';
+import { readStudySignal, studyReader } from './study-signal';
 import { deviceRoutes, notificationRoutes } from './routes/notifications';
 import { privateRoutes, vaultRoutes } from './routes/private-vault';
 
@@ -120,7 +124,20 @@ async function api(
       feedConfigured: Boolean(env.SOURCE_ENCRYPTION_KEY),
     });
   const db = adminClient(env);
+  // A phone asks for its account's encrypted study time; good for nothing else.
+  const reader = studyReader(request);
+  if (reader) {
+    if (path !== '/api/study-time' || request.method !== 'GET')
+      throw new ApiError(403, 'This token only reads the study time.');
+    return Response.json(await readStudySignal(db, reader));
+  }
   const { userId, extension, email } = await identity(request, env, db);
+  // Open to accounts waiting for approval too: it is their data as well.
+  if (path === '/api/account' && request.method === 'DELETE') {
+    if (extension) throw new ApiError(403, 'Sign in on the website for this.');
+    await deleteAccount(db, { userId, email }, await jsonBody(request, 1_000));
+    return ok();
+  }
   // Admin approval gates every account API; /api/access reports the status.
   const access = await accountAccess(db, env, userId, email);
   if (path === '/api/access' && request.method === 'GET')
@@ -220,7 +237,7 @@ export default {
       if (status >= 500)
         console.error(
           `${request.method} ${new URL(request.url).pathname} -> ${status}:`,
-          e instanceof Error ? `${e.name}: ${e.message}` : e,
+          loggable(e),
         );
       response = Response.json(
         {
@@ -244,10 +261,7 @@ export default {
         await pollFeeds(env);
         await dispatchPush(env);
         await dispatchDailyReminders(env, adminClient(env)).catch((error) =>
-          console.warn(
-            'Daily reminders failed:',
-            error instanceof Error ? error.message : 'unknown',
-          ),
+          console.warn('Daily reminders failed:', loggable(error)),
         );
       })(),
     );

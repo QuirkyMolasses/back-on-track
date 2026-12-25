@@ -20,6 +20,34 @@ const minutesOf = (text: string) => {
 const same = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
+const LONGEST = 600;
+/** Every usable number is saved at once; others are dropped on leaving. */
+function Seconds({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (seconds: number) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={1}
+      max={LONGEST}
+      value={text ?? value}
+      onChange={(event) => {
+        setText(event.target.value);
+        const seconds = Number(event.target.value);
+        if (Number.isInteger(seconds) && seconds >= 1 && seconds <= LONGEST)
+          onChange(seconds);
+      }}
+      onBlur={() => setText(null)}
+    />
+  );
+}
+
 /** Whom the phone watches in Signal, and when it reminds. Android app only. */
 export function ContactReminders({ locale, t }: { locale: string; t: T }) {
   const { state, refresh } = useContacts();
@@ -123,6 +151,14 @@ export function ContactReminders({ locale, t }: { locale: string; t: T }) {
                     ))}
                 </select>
               </Field>
+              {person.seconds !== undefined && (
+                <Field label={t('contactsRings')}>
+                  <Seconds
+                    value={person.seconds}
+                    onChange={(seconds) => change(person, { seconds })}
+                  />
+                </Field>
+              )}
               <Field label={t('contactsQuietFrom')}>
                 <input
                   type="time"

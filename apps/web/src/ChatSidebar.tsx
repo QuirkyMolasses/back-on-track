@@ -16,6 +16,7 @@ import {
   useRunningChats,
 } from './assistant-runs';
 import { usePrivateVault } from './PrivateVault';
+import { followVault } from './vault-changes';
 import { errorText, type Confirm, type T } from './ui';
 
 /** Sent when a chat was saved or deleted, so the list reads it again. */
@@ -60,46 +61,30 @@ export function ChatSidebar({
   const running = useRunningChats(account);
   const [chats, setChats] = useState<AssistantChat[] | null>(null);
   const [error, setError] = useState('');
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    const reload = () => setVersion((v) => v + 1);
-    window.addEventListener(CHATS_CHANGED, reload);
-    return () => window.removeEventListener(CHATS_CHANGED, reload);
-  }, []);
   useEffect(() => {
     if (!vault) {
       setError(t('assistantHistoryLocked'));
       return;
     }
-    let alive = true;
-    let synced = false;
-    const show = (raw: unknown) =>
-      setChats(
-        z.object({ chats: z.array(assistantChatSchema) }).parse(raw).chats,
-      );
-    // This device's copy first, so the list appears at once…
-    vault
-      .peek('/api/assistant/chats')
-      .then((raw) => {
-        if (alive && !synced) show(raw);
-      })
-      .catch(() => {});
-    // …then the synced list, with chats from other devices.
-    vault
-      .api('/api/assistant/chats', 'GET')
-      .then((raw) => {
-        if (!alive) return;
-        synced = true;
-        setError('');
-        show(raw);
-      })
-      .catch((failure: unknown) => {
-        if (alive) setError(errorText(failure));
-      });
+    // This device's copy first, so the list appears at once, then the synced
+    // list with the chats of other devices.
+    const { reload, stop } = followVault(
+      vault,
+      '/api/assistant/chats',
+      (raw, from) => {
+        setChats(
+          z.object({ chats: z.array(assistantChatSchema) }).parse(raw).chats,
+        );
+        if (from === 'server') setError('');
+      },
+      (failure) => setError(errorText(failure)),
+    );
+    window.addEventListener(CHATS_CHANGED, reload);
     return () => {
-      alive = false;
+      stop();
+      window.removeEventListener(CHATS_CHANGED, reload);
     };
-  }, [vault, version, t]);
+  }, [vault, t]);
 
   // A chat of a removed workspace opens in the personal one.
   const home = (chat: AssistantChat) =>

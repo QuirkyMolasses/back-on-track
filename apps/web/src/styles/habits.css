@@ -1,0 +1,279 @@
+/* Habit cards and calendars. */
+.habits-toolbar {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.habits-today-summary {
+  color: var(--muted);
+  font-size: 14px;
+}
+.habits-toolbar > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.habits-toolbar .is-expanded,
+.habit-expand .is-expanded {
+  transform: rotate(180deg);
+}
+.habits-month-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.habits-month-nav h3 {
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+}
+.habits-month-nav h3 button {
+  font: inherit;
+  color: var(--text);
+}
+.habits-toolbar > small {
+  margin-left: auto;
+}
+.habits-layout {
+  display: grid;
+  gap: 20px;
+}
+.habit-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+.habit-card {
+  padding: 18px;
+  margin: 0;
+  min-width: 0;
+}
+.habits-hidden > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 14px;
+}
+.habits-hidden > p {
+  margin: 12px 0 18px;
+}
+.habit-card-heading {
+  margin-bottom: 18px;
+}
+.habit-card-heading h2 {
+  font-size: 18px;
+  line-height: 1.4;
+  margin: 0;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.habit-expand {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+}
+.habit-expand svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.habit-card-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.habit-current-streak {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.habit-current-streak strong {
+  color: var(--text);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.habit-details {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.habit-details[hidden],
+.habit-vacation[hidden] {
+  display: none;
+}
+.habit-details-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+.habit-details-footer .row-actions {
+  gap: 10px;
+  font-size: 13px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.habit-today {
+  max-width: 60%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 14px;
+}
+.habit-today.is-done {
+  background: var(--habit-color);
+  color: white;
+  border-color: var(--habit-color);
+}
+.habit-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.habit-weekday {
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 8px 0;
+}
+.habit-calendar button.habit-day {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0;
+  font-size: 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--hover);
+  font-variant-numeric: tabular-nums;
+}
+.habit-calendar button.habit-day:hover:not(:disabled) {
+  border-color: var(--habit-color, var(--accent));
+}
+.habit-calendar button.habit-day.is-done {
+  color: white;
+  background: var(--habit-color, var(--accent));
+}
+.habit-calendar button.habit-day.is-today {
+  outline: 2px solid var(--habit-color, var(--accent));
+  outline-offset: 1px;
+}
+.habit-calendar button.habit-day.is-future:not(.is-vacation) {
+  opacity: 0.45;
+}
+.habit-calendar button.habit-day.is-vacation {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--soft),
+    var(--soft) 5px,
+    var(--hover) 5px,
+    var(--hover) 10px
+  );
+  color: var(--accent);
+  border-color: var(--border);
+  opacity: 1;
+}
+.habit-calendar button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.habit-total {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0;
+  line-height: 1.7;
+}
+.habit-total strong {
+  color: var(--text);
+}
+.habits-empty {
+  grid-column: 1/-1;
+  text-align: center;
+  padding: 48px 26px;
+}
+.habit-vacation {
+  max-width: 360px;
+  width: 100%;
+  margin: 0;
+  padding: 22px 20px;
+}
+.habit-vacation h2 {
+  font-size: 18px;
+}
+.habit-vacation p {
+  font-size: 14px;
+  line-height: 1.7;
+}
+.habit-vacation-range {
+  border-top: 1px solid var(--border);
+  margin-top: 20px;
+  padding-top: 18px;
+}
+.habit-vacation-range summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.habit-vacation-range fieldset {
+  border: 0;
+  padding: 14px 0 0;
+  margin: 0;
+  min-width: 0;
+}
+.habit-vacation-range .field {
+  margin-bottom: 12px;
+}
+.habit-vacation-range input {
+  min-width: 0;
+  width: 100%;
+}
+@media (max-width: 520px) {
+  .habits-toolbar {
+    gap: 10px;
+  }
+  .habits-toolbar > small {
+    width: 100%;
+    margin: 0;
+  }
+  .habit-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .habit-card,
+  .habit-vacation {
+    padding: 18px 16px;
+  }
+  .habit-calendar button.habit-day {
+    min-height: 36px;
+  }
+  .sidebar nav {
+    gap: 2px;
+  }
+  .nav-item {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+}

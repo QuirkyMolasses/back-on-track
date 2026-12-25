@@ -8,6 +8,7 @@ import {
   recordLocalCompletedWork,
 } from '../apps/web/src/pomodoro-store';
 import { apiRequest } from '../apps/web/src/push';
+import * as session from '../apps/web/src/private-session';
 import {
   changePomodoro,
   freshPomodoro,
@@ -274,4 +275,79 @@ it('does not let a stale server response restart a timer that has already been p
   vi.setSystemTime(base + 60_000);
   await c.tick();
   expect(total(c)).toBe(0);
+});
+
+it('tells the phone until when messages wait: only while study time runs', async () => {
+  const studying = vi.fn();
+  vi.stubGlobal('BackOnTrackAndroid', {
+    studying,
+    keepAlive: vi.fn(),
+    rest: vi.fn(),
+  });
+  const timer = controller();
+  const told = async () => {
+    await timer.tick();
+    return studying.mock.lastCall?.[0] as number;
+  };
+  await timer.act('start');
+  const end = timer.record.state.deadline!;
+  expect(await told()).toBe(end);
+  await told();
+  expect(studying.mock.calls.filter(([until]) => until === end)).toHaveLength(
+    1,
+  );
+  await timer.act('pause');
+  expect(await told()).toBe(0);
+  await timer.act('start');
+  expect(await told()).toBe(timer.record.state.deadline);
+  expect(studying).toHaveBeenLastCalledWith(expect.any(Number), true);
+  // Overtime and the break let messages through.
+  for (let now = base; now <= end + 1000; now += 60_000) {
+    vi.setSystemTime(now);
+    await timer.tick();
+  }
+  vi.setSystemTime(end + 1000);
+  expect(await told()).toBe(0);
+  await timer.act('next');
+  expect(timer.record.state.phase).toBe('break');
+  expect(await told()).toBe(0);
+});
+
+it('shares the end of study time, encrypted accounts only, and once per change', async () => {
+  const account = crypto.randomUUID();
+  const sent: unknown[] = [];
+  let fail = true;
+  vi.mocked(apiRequest).mockImplementation(async (path, method, body) => {
+    if (path !== '/api/study-time') throw new Error('offline');
+    if (fail) {
+      fail = false;
+      throw new Error('offline');
+    }
+    sent.push([method, body]);
+    return { ok: true };
+  });
+  const timer = controller(account);
+  await timer.act('start');
+  await timer.tick();
+  expect(sent).toEqual([]);
+
+  const open = vi
+    .spyOn(session, 'privateSessionFor')
+    .mockReturnValue(async () => ({}));
+  const until = timer.record.state.deadline;
+  await timer.tick(); // Fails; tried again later, not every second.
+  await timer.tick();
+  expect(sent).toEqual([]);
+  vi.setSystemTime(base + 16_000);
+  await timer.tick();
+  await timer.tick();
+  expect(sent).toEqual([['PUT', { until }]]);
+  await timer.act('pause');
+  await timer.tick();
+  await timer.tick();
+  expect(sent).toEqual([
+    ['PUT', { until }],
+    ['PUT', { until: 0 }],
+  ]);
+  open.mockRestore();
 });
