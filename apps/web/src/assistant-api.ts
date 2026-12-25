@@ -10,11 +10,16 @@ import {
   readStreamLine,
   type ExternalRequest,
 } from '../../../packages/domain/src/external-agent';
+import {
+  readAgentReply,
+  wholeReply,
+} from '../../../packages/domain/src/agent-reply';
 import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import { CONTEXT_BUDGET, fitContext } from './context-budget';
 import { accountAccessToken } from './api-transport';
 import {
   AGENT_STREAM_TYPE,
+  answerPreview,
   EMPTY_REPLY,
   agentStreamEventSchema,
 } from '../../../packages/domain/src/agent-stream';
@@ -24,6 +29,7 @@ import {
   memoryMoves,
   projectProposals,
   type AgentContext,
+  type AgentRequest,
 } from '../../../packages/domain/src/agent';
 import {
   readAgentSettings,
@@ -177,6 +183,7 @@ export async function withoutEmptyReplies<T>(
 ): Promise<T> {
   let room = Math.max(configured, roomNeeded);
   let empty: Error | null = null;
+  let brokeOff = false;
   for (let attempt = 1; ; attempt++)
     try {
       const result = await ask(room);
@@ -185,6 +192,12 @@ export async function withoutEmptyReplies<T>(
     } catch (error) {
       signal.throwIfAborted();
       const message = error instanceof Error ? error.message : '';
+      // A connection that broke off once usually holds the next time.
+      if (message === EMPTY_REPLY.INTERRUPTED && !brokeOff) {
+        brokeOff = true;
+        onRetry?.();
+        continue;
+      }
       const noRoom = message === EMPTY_REPLY.NO_ROOM;
       if (!noRoom && message !== EMPTY_REPLY.EMPTY) {
         // More room did not fit the model: the first reason is the useful one.
@@ -242,7 +255,11 @@ export async function runAgent(
         store: false,
         max_tokens: maxTokens,
         ...(settings.model && { model: settings.model }),
-        ...(onText && settings.stream && { stream: true as const }),
+        ...(onText &&
+          settings.stream && {
+            stream: true as const,
+            raw: true as const,
+          }),
         ...(steps && { steps: true as const }),
       },
       signal,
@@ -252,7 +269,17 @@ export async function runAgent(
       response.ok &&
         response.headers.get('content-type')?.includes(AGENT_STREAM_TYPE)
         ? await readAgentStream(response, onText, steps)
-        : await readReply(response),
+        : response.ok &&
+            response.body &&
+            response.headers.get('content-type')?.includes('text/event-stream')
+          ? await readModelStream(
+              response.body,
+              { context, ...(steps && { steps: true as const }) },
+              signal,
+              onText,
+              steps,
+            )
+          : await readReply(response),
     );
   };
   let result;
@@ -295,7 +322,65 @@ export async function runAgent(
     emails: result.emails ?? [],
     wishes: result.wishes ?? [],
     fields: result.fields ?? [],
+    files: result.files ?? [],
   };
+}
+
+/** Reads the model's own stream, reporting the visible answer as it grows. */
+export async function readModelStream(
+  body: ReadableStream<Uint8Array>,
+  request: Pick<AgentRequest, 'context' | 'steps'>,
+  signal: AbortSignal,
+  onText?: (text: string) => void,
+  steps?: StepLog,
+) {
+  let raw = '';
+  let shown = '';
+  let finish: string | null = null;
+  let ended = false;
+  let problem = '';
+  let previewed = 0;
+  const preview = () => {
+    if (!shown) steps?.thought(answerPreview(raw, 'approach'));
+    const text = answerPreview(raw).slice(0, 24_000);
+    if (text !== shown) onText?.((shown = text));
+  };
+  try {
+    for await (const line of streamLines(body)) {
+      if (/^data:\s*\[DONE\]/.test(line)) ended = true;
+      const piece = readStreamLine(line);
+      if (!piece) continue;
+      if (piece.error) {
+        problem = piece.error;
+        break;
+      }
+      finish = piece.finish ?? finish;
+      if (!piece.text) continue;
+      raw += piece.text;
+      if (raw.length > 200_000)
+        throw new Error('The assistant reply was too long.');
+      // The preview reads the whole reply again, so not for every word.
+      if (Date.now() - previewed < 100) continue;
+      previewed = Date.now();
+      preview();
+    }
+  } catch (error) {
+    signal.throwIfAborted();
+    if (raw.length > 200_000) throw error;
+    problem = errorText(error);
+  }
+  signal.throwIfAborted();
+  if (/budget/i.test(problem))
+    throw new Error('The credit for external models is used up or not set up.');
+  if ((problem || (!finish && !ended)) && !wholeReply(raw))
+    throw new Error(EMPTY_REPLY.INTERRUPTED);
+  preview();
+  const result = readAgentReply(raw, request);
+  if (!result)
+    throw new Error(
+      finish === 'length' ? EMPTY_REPLY.NO_ROOM : EMPTY_REPLY.EMPTY,
+    );
+  return result;
 }
 
 /** Reads a streamed reply, reporting the visible answer as it grows. */

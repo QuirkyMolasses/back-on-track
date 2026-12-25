@@ -21,6 +21,13 @@ import type { AgentDesk } from './agent-desk';
 import { searchWithExtension, WebSearchProblem } from './web-search';
 import type { runAgent } from './assistant-api';
 
+/** What the user adds to a question while it is being answered. */
+export type Additions = {
+  /** Everything added so far; it counts as read from now on. */
+  take: () => string[];
+  /** Ends the adding; false if something has not been read yet. */
+  close: () => boolean;
+};
 type Reply = Awaited<ReturnType<typeof runAgent>>;
 type Found = Pick<
   AgentContext,
@@ -34,6 +41,8 @@ type Found = Pick<
   | 'opened'
   | 'otherMemory'
   | 'brief'
+  | 'added'
+  | 'unsent'
 >;
 type Pages = {
   pages: (LinkedPage & { links?: PageLink[] })[];
@@ -66,6 +75,7 @@ export async function workInSteps(options: {
   pages: (LinkedPage & { links?: PageLink[] })[];
   /** What the user wrote; only these words reach the search engine. */
   typed: string[];
+  additions?: Additions;
   /** Searched when none of the agent's words are the user's. */
   fallback: string;
   /** What this chat may open besides the web. */
@@ -76,7 +86,10 @@ export async function workInSteps(options: {
   phase?: (phase: 'searching' | 'reading' | 'sending') => void;
   ask: (found: Found) => Promise<Reply>;
 }) {
-  const { extensions, typed, desk, steps, signal, phase } = options;
+  const { extensions, desk, steps, signal, phase } = options;
+  let added: string[] = [];
+  let unsent = '';
+  let typed = options.typed;
   const web: WebSource[] = [];
   const links = [...options.pages];
   const searched: string[] = [];
@@ -85,6 +98,9 @@ export async function workInSteps(options: {
   let problem = extensions.length ? '' : PROBLEMS.extension;
   let able = extensions.length > 0;
   let opens = true;
+  /** Nothing new came of the last reply. */
+  let stuck = false;
+  let limit: number = AGENT_LOOP.rounds;
   if (desk.prepared.length) steps.add('opened', desk.prepared.join(', '));
   /** Only addresses from the user or from pages: none the agent made up. */
   const addresses = () => {
@@ -107,13 +123,24 @@ export async function workInSteps(options: {
     if (error.reason !== 'failed') able = false;
   };
   for (let round = 1; ; round++) {
+    const now = options.additions?.take() ?? [];
+    if (now.length > added.length) {
+      added = now;
+      typed = [...options.typed, ...added];
+      // Like a new question, it may need searches and pages of its own.
+      stuck = false;
+      opens = true;
+      limit = round - 1 + AGENT_LOOP.rounds;
+    }
     const shownLinks = newest(links, AGENT_LOOP.pages).slice(-AGENT_LOOP.links);
     const shownWeb = newest(web, AGENT_LOOP.pages).slice(-AGENT_LOOP.web);
     const list = [...addresses()].slice(0, AGENT_LOOP.addresses);
-    const canGoOn = able && round < AGENT_LOOP.rounds;
-    const canOpen = opens && round < AGENT_LOOP.rounds && desk.available();
+    const canGoOn = able && !stuck && round < limit;
+    const canOpen = opens && round < limit && desk.available();
     const result = await options.ask({
       ...desk.context(),
+      ...(added.length && { added }),
+      ...(unsent && { unsent }),
       ...(canOpen && { canOpen: true as const }),
       ...(shownWeb.length && { web: shownWeb }),
       ...(shownLinks.length && {
@@ -129,13 +156,21 @@ export async function workInSteps(options: {
     signal.throwIfAborted();
     const wanted = (result.read ?? []).filter((url) => addresses().has(url));
     const online = canGoOn && (result.search || result.read?.length);
-    if (!online && !(canOpen && result.open?.length))
+    if (!online && !(canOpen && result.open?.length)) {
+      // Something was added while this answer was written: once more.
+      if (options.additions && !options.additions.close()) {
+        unsent = result.answer.slice(0, 24_000);
+        phase?.('sending');
+        continue;
+      }
       return {
         result,
         web,
         links,
         failure: failure as WebSearchProblem | null,
+        added,
       };
+    }
     if (canOpen && result.open?.length) {
       const found = desk.open(result.open);
       if (found.length) steps.add('opened', found.join(', '));
@@ -196,7 +231,7 @@ export async function workInSteps(options: {
       problem ||=
         'These addresses were already read or are not in reference.addresses.';
     // Nothing new came of it: the next reply has to be the answer.
-    if (!progressed) able = false;
+    if (!progressed) stuck = true;
     phase?.('sending');
   }
 }

@@ -9,17 +9,18 @@ import { AGENT_DOCUMENT_NOTE } from '../../../packages/domain/src/agent-document
 import { AGENT_PLANNING_NOTE } from '../../../packages/domain/src/agent-plans';
 import { AGENT_LIBRARY_NOTE } from '../../../packages/domain/src/agent-library';
 import { AGENT_WORK_NOTE } from '../../../packages/domain/src/goal-work';
-import { AGENT_FORM_NOTE } from '../../../packages/domain/src/applications';
+import {
+  AGENT_APPLY_NOTE,
+  AGENT_FORM_NOTE,
+} from '../../../packages/domain/src/applications';
 import { AGENT_RESEARCH_NOTE } from '../../../packages/domain/src/web-search';
 import {
   AGENT_WEB_NOTE,
+  AGENT_ADDED_NOTE,
   AGENT_HISTORY_NOTE,
   AGENT_LINKS_NOTE,
   AGENT_NO_RESULTS_NOTE,
-  agentResultSchema,
-  memoryMoves,
   AGENT_MEMORY_NOTE,
-  projectProposals,
   type AgentRequest,
 } from '../../../packages/domain/src/agent';
 import {
@@ -31,6 +32,7 @@ import {
   type AssistantSpeechRequest,
   type AssistantTranscriptionRequest,
 } from '../../../packages/domain/src/assistant';
+import { readAgentReply } from '../../../packages/domain/src/agent-reply';
 import { vaultDecode } from '../../../packages/domain/src/vault-crypto';
 import {
   AGENT_STREAM_TYPE,
@@ -486,8 +488,10 @@ export async function runAssistantAgent(
             ...(body.context.searchProblem && {
               noResults: AGENT_NO_RESULTS_NOTE,
             }),
+            ...(body.context.added?.length && { added: AGENT_ADDED_NOTE }),
             ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
             ...(body.context.form && { form: AGENT_FORM_NOTE }),
+            ...(body.context.canApply && { applying: AGENT_APPLY_NOTE }),
             ...(body.context.library && { library: AGENT_LIBRARY_NOTE }),
             ...(body.context.mail && { mail: AGENT_MAIL_NOTE }),
             ...(body.context.contents && { brief: AGENT_BRIEF_NOTE }),
@@ -509,6 +513,18 @@ export async function runAssistantAgent(
     return Response.json(
       agentResult(await replyText(upstream), body, upstream),
     );
+  if (body.raw) {
+    // Passed on unread: decoding a long answer here took more computing time
+    // than a request may use, and the reply broke off.
+    upstream.done();
+    return new Response(upstream.reply.body, {
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+  // Tabs opened before the browser could decode it.
   return streamAgentReply(upstream, body);
 }
 
@@ -516,61 +532,14 @@ export async function runAssistantAgent(
 function agentResult(raw: string, body: AgentRequest, upstream: Upstream) {
   const text = raw.trim();
   if (!text) throw emptyReply(upstream);
-  let value: unknown;
+  let result;
   try {
-    value = JSON.parse(
-      text.replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''),
-    );
-  } catch {
-    // A reply that was cut off is unfinished JSON: only its answer is shown.
-    const answer = answerPreview(text).trim();
-    if (!answer) throw emptyReply(upstream);
-    return { answer: answer.slice(0, 24_000), proposals: [] };
+    result = readAgentReply(text, body);
+  } catch (error) {
+    throw new ApiError(502, (error as Error).message);
   }
-  const result = agentResultSchema.safeParse(value);
-  if (!result.success)
-    throw new ApiError(502, 'The assistant returned an invalid answer.');
-  return {
-    answer: result.data.answer,
-    ...(body.steps &&
-      result.data.approach && { approach: result.data.approach }),
-    proposals: [
-      ...projectProposals(result.data.proposals, body.context.project.memory, {
-        global: body.context.global.memory,
-        places: body.context.memoryPlaces,
-        others: body.context.otherMemory,
-      }),
-      ...memoryMoves(result.data.proposals, body.context).map(
-        ({ action, id, revision, to }) => ({ action, id, revision, to }),
-      ),
-    ],
-    ...(result.data.document && { document: result.data.document }),
-    ...(result.data.project && { project: result.data.project }),
-    ...(result.data.questions?.length && {
-      questions: result.data.questions,
-    }),
-    ...(body.context.canSearch && {
-      ...(result.data.search && { search: result.data.search }),
-      ...(result.data.read?.length && { read: result.data.read }),
-    }),
-    ...(body.context.mail &&
-      result.data.emails?.length && { emails: result.data.emails }),
-    ...(body.context.canOpen &&
-      result.data.open?.length && { open: result.data.open }),
-    ...(body.context.contents &&
-      result.data.brief && { brief: result.data.brief }),
-    ...(body.context.work && {
-      ...(result.data.wishes?.length && { wishes: result.data.wishes }),
-    }),
-    ...((body.context.links?.length || body.context.work) && {
-      ...(result.data.applications?.length && {
-        applications: result.data.applications,
-      }),
-      ...(result.data.nothingNew && { nothingNew: true }),
-    }),
-    ...(body.context.form &&
-      result.data.fields && { fields: result.data.fields }),
-  };
+  if (!result) throw emptyReply(upstream);
+  return result;
 }
 
 const streamChunkSchema = z.object({

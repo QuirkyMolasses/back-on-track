@@ -261,3 +261,199 @@ test('the external agent goes on by itself until it is finished, and the assista
     await backend.close();
   }
 });
+
+test('messages sent while an answer is coming change it, in both agents', async ({
+  context,
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    const asked: { context: { added?: string[]; unsent?: string } }[] = [];
+    let release = () => {};
+    const held = () =>
+      new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: { available: true } });
+      const count = asked.push(route.request().postDataJSON());
+      if (count !== 2) await held();
+      return route.fulfill({
+        json: { answer: `Answer ${count}.`, proposals: [] },
+      });
+    });
+    const prompts: string[] = [];
+    await page.route('**/api/assistant/external', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({
+          json: { local: 'local', models: [], credit: null },
+        });
+      const count = prompts.push(route.request().postDataJSON().prompt);
+      if (count === 1) await held();
+      const event = {
+        choices: [
+          {
+            delta: { content: `Report ${count}.<done/>` },
+            finish_reason: 'stop',
+          },
+        ],
+      };
+      return route.fulfill({
+        contentType: 'text/event-stream',
+        body: `data: ${JSON.stringify(event)}\n\n`,
+      });
+    });
+    await openAssistant(page);
+    const input = page.getByLabel('Your question');
+    const log = page.getByRole('log');
+    const waiting = log.getByText('It reads this at its next step.');
+    const add = page.getByRole('button', { name: 'Send while it works' });
+
+    await input.fill('Plan my week');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect.poll(() => asked.length).toBe(1);
+    await input.fill('Keep Friday free');
+    await add.click();
+    await expect(log.getByText('Keep Friday free')).toBeVisible();
+    await expect(waiting).toBeVisible();
+    await expect(input).toHaveValue('');
+    await page.screenshot({ path: testInfo.outputPath('added.png') });
+    release();
+    await expect(log).toContainText('Answer 2.');
+    await expect(log).not.toContainText('Answer 1.');
+    expect(asked[1]!.context).toMatchObject({
+      added: ['Keep Friday free'],
+      unsent: 'Answer 1.',
+    });
+
+    // Stop hands everything back.
+    await input.fill('Third');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect.poll(() => asked.length).toBe(3);
+    await page.getByRole('button', { name: 'Stop generating' }).click();
+    await expect(input).toHaveValue('Third');
+    release();
+
+    await page.getByRole('button', { name: 'External agent' }).click();
+    await input.fill('Write a report');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect.poll(() => prompts.length).toBe(1);
+    await input.fill('Only about Europe');
+    await add.click();
+    await expect(waiting).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('added-external.png') });
+    release();
+    await expect(log).toContainText('Report 2.');
+    await expect(log).toContainText('Only about Europe');
+    expect(prompts[1]).toContain('New from the user');
+  } finally {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await backend.close();
+  }
+});
+
+test('enlarging the preprompt does not close the settings', async ({
+  context,
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Phones have no handle to drag.');
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    await page.route('**/api/assistant', (route) =>
+      route.fulfill({ json: { available: true } }),
+    );
+    await openAssistant(page);
+    await page.getByRole('button', { name: 'Assistant settings' }).click();
+    const dialog = page.getByRole('dialog');
+    const field = dialog.locator('textarea').first();
+    await field.scrollIntoViewIfNeeded();
+    const before = (await field.boundingBox())!;
+    const frame = (await dialog.boundingBox())!;
+    const corner = {
+      x: before.x + before.width - 4,
+      y: before.y + before.height - 4,
+    };
+    await page.mouse.move(corner.x, corner.y);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + 20, corner.y + 60, { steps: 5 });
+    await page.mouse.move(frame.x + frame.width + 60, corner.y + 90, {
+      steps: 5,
+    });
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+    expect((await field.boundingBox())!.height).toBeGreaterThan(before.height);
+    // Selecting text may end beside the dialog as well.
+    await field.fill('Answer briefly');
+    await field.hover();
+    await page.mouse.down();
+    await page.mouse.move(frame.x - 40, corner.y, { steps: 5 });
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+    // A click beside it still closes it.
+    await page.mouse.click(frame.x - 40, corner.y);
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await backend.close();
+  }
+});
+
+test('a whole mail can be sent, is still known afterwards, and is never cut off', async ({
+  context,
+  page,
+}) => {
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    const asked: {
+      task: string;
+      context: { history?: { question: string }[] };
+    }[] = [];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: { available: true } });
+      const count = asked.push(route.request().postDataJSON());
+      return route.fulfill({
+        json: { answer: `Answer ${count}.`, proposals: [] },
+      });
+    });
+    await openAssistant(page);
+    const input = page.getByLabel('Your question');
+    const send = page.getByRole('button', { name: 'Send question' });
+    const mail = `${'Dear Kim, a line of the mail.\n'.repeat(450)}Yours, Sam`;
+    expect(mail.length).toBeGreaterThan(13_000);
+    await input.fill(mail);
+    await send.click();
+    await expect(page.getByText('Answer 1.')).toBeVisible();
+    expect(asked[0]!.task).toBe(mail);
+    await input.fill('Write a reply');
+    await send.click();
+    await expect(page.getByText('Answer 2.')).toBeVisible();
+    expect(asked[1]!.context.history![0]!.question).toBe(mail);
+
+    await input.fill('x'.repeat(20_001));
+    await expect(page.getByRole('alert')).toContainText('20,001 characters');
+    await expect(send).toBeDisabled();
+    await expect(input).toHaveValue('x'.repeat(20_001));
+    await input.fill('x'.repeat(20_000));
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(send).toBeEnabled();
+  } finally {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await backend.close();
+  }
+});

@@ -13,6 +13,7 @@ import type { MovedMemory } from './AgentMemoryPanel';
 import type { Brief } from '../../../packages/domain/src/agent-brief';
 import { agentDesk, type Openable } from './agent-desk';
 import { moveAgentMemory, startingMemory } from './agent-memory';
+import { recordApplications } from './applications';
 import { readLibrary } from './agent-library';
 import { runAgent } from './assistant-api';
 import { questionsForAgent, recordQuestions } from './assistant-questions';
@@ -82,6 +83,8 @@ export async function gatherForQuestion(options: {
   t: T;
 }) {
   const { vault, question, typedBefore, signal, progress, t } = options;
+  // From now on the user can add to the question.
+  progress.additions.open();
   const urls = linksInText(question);
   if (urls.length) progress.phase('reading');
   const [ids, linked, research, mail] = await Promise.all([
@@ -111,6 +114,8 @@ export async function answerInChat(options: {
   /** Earlier questions of the assistant this chat may see. */
   questions: AssistantQuestion[];
   documents: number[];
+  /** Projects an application can belong to. */
+  projects: { id: string; name: string }[];
   /** Documents and memories within reach (agent-desk.ts). */
   things: Openable[];
   memories: OtherMemory[];
@@ -156,6 +161,7 @@ export async function answerInChat(options: {
     pages: linked.pages,
     typed: [...typedBefore, question],
     fallback: question,
+    additions: progress.additions,
     desk,
     steps,
     signal,
@@ -175,6 +181,7 @@ export async function answerInChat(options: {
           ...(history.length && { history }),
           ...(research && { library: research.library }),
           ...(mail && { mail }),
+          ...(vault && options.projects.length && { canApply: true as const }),
           questions: questionsForAgent(options.questions),
         },
         signal,
@@ -204,6 +211,23 @@ export async function answerInChat(options: {
     );
   }
   signal.throwIfAborted();
+  // Prepared in the background; the overview asks before anything is sent.
+  if (vault && result.applications.length)
+    await recordApplications(
+      vault,
+      result.applications,
+      [
+        ...[question, ...typedBefore, ...work.added]
+          .flatMap((text) => linksInText(text))
+          .map((url) => ({ text: '', url })),
+        ...web.map(({ title, url }) => ({ text: title, url })),
+        ...work.links.flatMap(({ title, url, links = [] }) => [
+          { text: title, url },
+          ...links,
+        ]),
+      ],
+      options.projects,
+    );
   // They wait for the user below the chat and on the overview.
   if (vault)
     await recordMails(
@@ -211,7 +235,7 @@ export async function answerInChat(options: {
       result.emails,
       { scope, chatId: options.chatId, place: options.place },
       {
-        typed: [...typedBefore, question],
+        typed: [...typedBefore, question, ...work.added],
         pages: [...web, ...work.links],
       },
     );

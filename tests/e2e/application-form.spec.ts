@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 const page = (body: string) =>
   `<!doctype html><title>Acme careers</title><body>${body}</body>`;
 const form = `<h1>Apply as data engineer</h1>
-  <form action="/submitted" method="post">
+  <form action="/submitted" method="post" enctype="multipart/form-data">
     <label>Full name <input name="name" required></label>
     <label for="mail">E-mail</label><input id="mail" type="email" required>
     <label>City <input name="city" value="Karlsruhe"></label>
@@ -20,10 +20,10 @@ const form = `<h1>Apply as data engineer</h1>
     <label>Motivation <textarea name="why" maxlength="40"></textarea></label>
     <label>CV <input type="file" name="cv"></label>
     <label><input type="checkbox" required name="ok"> I accept the privacy policy</label>
-    <button>Send application</button>
+    <button type="button">Save draft</button><button>Send application</button>
   </form>`;
 
-test('the extension opens an application, fills what it is given and never sends it', async () => {
+test('the extension opens an application, fills what it is given and sends it only when told', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'bot-application-'));
   await cp(resolve('.test-artifacts/extension'), directory, {
     recursive: true,
@@ -45,11 +45,16 @@ test('the extension opens an application, fills what it is given and never sends
     { stdio: 'ignore' },
   );
   const requests: string[] = [];
+  const bodies: Promise<string>[] = [];
   const pages: Record<string, string> = {
     '/job/1': page(
       '<h1>Data engineer</h1><p>Python and SQL.</p><a href="/apply/1">Apply now</a>',
     ),
     '/apply/1': page(form),
+    '/submitted': page('<h1>Thank you for your application!</h1>'),
+    '/steps': page(
+      '<form><label>Name <input required></label><label>E-mail <input type="email"></label><label>City <input></label><button type="submit">Next</button></form>',
+    ),
     '/login': page(
       '<form><input type="email" aria-label="E-mail"><input type="password"></form>',
     ),
@@ -58,6 +63,14 @@ test('the extension opens an application, fills what it is given and never sends
     { key: await readFile(key), cert: await readFile(cert) },
     (request, response) => {
       requests.push(`${request.method} ${request.url}`);
+      if (request.method === 'POST')
+        bodies.push(
+          (async () => {
+            const parts: Buffer[] = [];
+            for await (const part of request) parts.push(part as Buffer);
+            return Buffer.concat(parts).toString('latin1');
+          })(),
+        );
       const body = pages[request.url ?? ''];
       response.writeHead(body ? 200 : 404, {
         'Content-Type': 'text/html; charset=utf-8',
@@ -108,7 +121,11 @@ test('the extension opens an application, fills what it is given and never sends
       frameId: 0,
       form: { url: 'https://acme.example.org/apply/1', title: 'Acme careers' },
       manual: ['CV', 'I accept the privacy policy'],
+      files: [{ id: 0, label: 'CV', accept: '', required: false }],
+      consents: [{ id: 0, label: 'I accept the privacy policy' }],
     });
+    // What the job is about comes from the posting, not from the form's page.
+    expect(read.posting).toContain('Python and SQL.');
     // Neither the prefilled city nor the hidden trap is offered.
     expect(read.form.fields).toEqual([
       { id: 0, label: 'Full name', type: 'text', required: true },
@@ -174,6 +191,65 @@ test('the extension opens an application, fills what it is given and never sends
       path: test.info().outputPath('application.png'),
     });
 
+    // Documents are attached; the tab stays where it is when asked to.
+    const attach = () =>
+      send({
+        kind: 'back-on-track/application-fill',
+        tabId: read.tabId,
+        frameId: read.frameId,
+        form: nonce,
+        values: [],
+        notice: 'Ready',
+        quiet: true,
+        files: [
+          {
+            id: 0,
+            name: 'CV Acme.pdf',
+            type: 'application/pdf',
+            data: Buffer.from('%PDF ÿþ').toString('base64url'),
+          },
+        ],
+      });
+    expect(await attach()).toMatchObject({ ok: true, attached: [0] });
+    // A file that is already there is not replaced.
+    expect(await attach()).toMatchObject({ ok: true, attached: [] });
+    const submit = (tabId: number, form: string, consents: number[]) =>
+      send({
+        kind: 'back-on-track/application-submit',
+        ...{ tabId, frameId: 0, form, consents },
+      });
+    // Without the user's consent nothing is sent.
+    expect(await submit(read.tabId, nonce, [])).toMatchObject({
+      submitted: 'missing',
+      missing: ['I accept the privacy policy'],
+    });
+    expect(bodies).toHaveLength(0);
+    expect(await submit(read.tabId, nonce, [0])).toMatchObject({
+      submitted: 'sent',
+    });
+    expect(bodies).toHaveLength(1);
+    const body = await bodies[0]!;
+    expect(body).toContain('filename="CV Acme.pdf"');
+    expect(body).toContain('Typed by me');
+    // The same yes never sends a second one.
+    expect(await submit(read.tabId, nonce, [0])).toMatchObject({ ok: false });
+    expect(bodies).toHaveLength(1);
+
+    // A form with more pages is not sent halfway.
+    const steps = await send({
+      kind: 'back-on-track/application-read',
+      url: 'https://acme.example.org/steps',
+    });
+    expect(steps.read.found).toBe(true);
+    await send({
+      kind: 'back-on-track/application-fill',
+      ...{ tabId: steps.read.tabId, frameId: 0, form: nonce, notice: '' },
+      values: [{ id: 0, value: 'Kim' }],
+    });
+    expect(await submit(steps.read.tabId, nonce, [])).toMatchObject({
+      submitted: 'steps',
+    });
+
     // A login is not taken for an application form.
     const login = await send({
       kind: 'back-on-track/application-read',
@@ -190,6 +266,7 @@ test('the extension opens an application, fills what it is given and never sends
     expect(await fill(appTab, [{ id: 0, value: 'x' }])).toMatchObject({
       ok: false,
     });
+    expect(await submit(appTab, nonce, [])).toMatchObject({ ok: false });
     await tab.reload();
     expect(
       await fill(read.tabId, [{ id: 1, value: 'me@example.org' }]),

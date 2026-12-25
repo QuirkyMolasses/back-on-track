@@ -15,6 +15,8 @@ export const EMPTY_REPLY = {
   NO_ROOM:
     'The assistant used up its reply length before it wrote an answer. Ask for less at once, or raise the reply length in the assistant settings.',
   EMPTY: 'The assistant returned an empty reply. Please try again.',
+  /** It broke off; asked again once. */
+  INTERRUPTED: 'The assistant reply was interrupted.',
 } as const;
 
 export const agentStreamEventSchema = z.discriminatedUnion('type', [
@@ -39,6 +41,7 @@ export const agentStreamEventSchema = z.discriminatedUnion('type', [
     emails: z.unknown().optional(),
     wishes: z.unknown().optional(),
     fields: z.unknown().optional(),
+    files: z.unknown().optional(),
   }),
   z.object({ type: z.literal('error'), error: z.string() }),
 ]);

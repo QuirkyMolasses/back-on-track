@@ -24,6 +24,7 @@ import {
   type ExternalStatus,
   type ExternalTurn,
 } from '../../../packages/domain/src/external-agent';
+import { withAdded } from '../../../packages/domain/src/agent';
 import { chatTitle } from '../../../packages/domain/src/assistant-chats';
 import { linksInText } from '../../../packages/domain/src/web-links';
 import {
@@ -60,6 +61,8 @@ type State = {
   status: ExternalStatus | null;
   /** The chat being worked on. */
   running: string | null;
+  /** The user added something the agent has not been given yet. */
+  unread: boolean;
   error: string;
 };
 /** Changes many times a second, so it is kept apart from the rest. */
@@ -92,6 +95,7 @@ const fresh = (): State => ({
   current: emptyChat(),
   status: null,
   running: null,
+  unread: false,
   error: '',
 });
 
@@ -102,6 +106,8 @@ export class ExternalStore {
   watched = false;
   private listeners = new Set<() => void>();
   private controller: AbortController | null = null;
+  /** Adds to the task being worked on; false if it does not fit. */
+  private adding: ((text: string) => boolean) | null = null;
   private flushing: ReturnType<typeof setTimeout> | undefined;
   private statusAt = 0;
   /** Counts local changes, so an older read never undoes one. */
@@ -405,6 +411,21 @@ export class ExternalStore {
     this.resume(today, t);
   }
 
+  /**
+   * Adds a message to the task of the chat on screen while it is being
+   * worked on. The agent gets it with its next step.
+   */
+  add(text: string): 'added' | 'closed' | 'full' {
+    const message = text.trim();
+    if (
+      !this.adding ||
+      !message ||
+      this.state.running !== this.state.current.id
+    )
+      return 'closed';
+    return this.adding(message) ? 'added' : 'full';
+  }
+
   /** Works on the last turn of a chat until it is finished. */
   private async run(
     begun: ExternalChat,
@@ -451,7 +472,23 @@ export class ExternalStore {
       checkpoint();
     };
     document.addEventListener('visibilitychange', hidden);
-    this.set({ running: chat.id, error: '' });
+    /** Added in this run, and how many of them the agent was given. */
+    const added: string[] = [];
+    let read = 0;
+    const adding = (text: string) => {
+      const question = withAdded(chat.turns.at(-1)!.question, [text]);
+      if (question.length > EXTERNAL.question) return false;
+      // Part of the task from now on, so it also survives a closed tab.
+      turn({ question });
+      added.push(text);
+      this.set({ unread: true });
+      this.show(chat);
+      savedAt = 0;
+      checkpoint();
+      return true;
+    };
+    this.adding = adding;
+    this.set({ running: chat.id, unread: false, error: '' });
     this.unsaved.add(chat.id);
     this.show(chat, true);
     this.mark(chat.id, true);
@@ -477,7 +514,7 @@ export class ExternalStore {
           ]
         : [];
       /** Pages of this run that name an address, for its emails. */
-      const read: { url: string; text: string }[] = [];
+      const mailPages: { url: string; text: string }[] = [];
       let retries = 0;
       let stalled = 0;
       /** Told that only <done/> ends the task. */
@@ -491,6 +528,14 @@ export class ExternalStore {
       for (let step = 1; step <= EXTERNAL.steps; step++) {
         signal.throwIfAborted();
         const { settings, status, memory } = this.state;
+        const given = added.length;
+        const news = added.slice(read);
+        if (news.length) {
+          for (const url of news.flatMap(addresses)) seen.add(url);
+          stalled = 0;
+          reminded = false;
+          this.set({ unread: false });
+        }
         const spent = chat.turns.at(-1)!.cost;
         const credit = status?.credit;
         // No credit report means no known limit; the service decides then.
@@ -524,6 +569,7 @@ export class ExternalStore {
             stalled,
             today,
             results,
+            added: news,
             mail,
           });
         const system = `${settings.preprompt ?? EXTERNAL_PREPROMPT}\n\n${EXTERNAL_PROTOCOL}`;
@@ -624,6 +670,7 @@ export class ExternalStore {
         }
         retries = 0;
         shortened = false;
+        read = given;
         const before = chat;
         chat = applyToChat(chat, actions);
         const used = model ?? status?.local ?? 'local';
@@ -648,7 +695,7 @@ export class ExternalStore {
           .join('\n')
           .matchAll(/<page url="([^"]*)">([\s\S]*?)<\/page>/g))
           if (/@|[[({]\s*(?:at|ät)\s*[\])}]/i.test(text!))
-            read.push({ url: url!, text: text! });
+            mailPages.push({ url: url!, text: text! });
         log(...work.log);
         const known = new Set(chat.sources.map(({ url }) => url));
         if (work.sources.some(({ url }) => !known.has(url))) {
@@ -670,7 +717,7 @@ export class ExternalStore {
             { scope: 'external', chatId: chat.id, place: t('externalAgent') },
             {
               typed: chat.turns.map(({ question }) => question),
-              pages: read,
+              pages: mailPages,
             },
           );
           log(`${t('mailTitle')}: ${offers.map(({ to }) => to).join(', ')}`);
@@ -696,12 +743,18 @@ export class ExternalStore {
             'Your last reply was cut off. Everything before the cut was kept; continue exactly there.',
           );
         results = [...results.slice(-1), work.results.join('\n\n')];
-        const finished =
+        const ending: boolean =
           !reply.cut &&
           (actions.some(({ type }) => type === 'done') ||
             (!actions.length && reminded));
+        // The user added something while the last reply was written.
+        const finished = ending && added.length === read;
+        if (ending && !finished)
+          results.push(
+            `The task is not finished: the user added something while you wrote your last reply. Work it in, then give the complete final answer again. Your final answer was:\n${text}`,
+          );
         // Models announce their next step and forget to take it.
-        reminded = !reply.cut && !actions.length;
+        reminded = !reply.cut && !actions.length && !ending;
         if (reminded)
           results.push(
             'Your last reply had no tag, so nothing happened. If anything is left to do, do it now with tags. If the task is finished, or you must wait for the user, reply only with <done/>; your last text is then the final answer.',
@@ -723,6 +776,7 @@ export class ExternalStore {
       if (!signal.aborted) failure = errorText(error);
     } finally {
       document.removeEventListener('visibilitychange', hidden);
+      if (this.adding === adding) this.adding = null;
     }
     // Locked meanwhile: everything was already cleared.
     if (this.controller !== controller) return;
@@ -731,7 +785,11 @@ export class ExternalStore {
     turn({});
     this.setLive(null);
     this.show(chat);
-    this.set({ running: null, ...(failure && { error: failure }) });
+    this.set({
+      running: null,
+      unread: false,
+      ...(failure && { error: failure }),
+    });
     if (this.state.chats.some(({ id }) => id === chat.id)) {
       await saving;
       await this.store({ chat });

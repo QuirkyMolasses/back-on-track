@@ -78,6 +78,8 @@ const equal = (a: unknown, b: unknown) =>
 // A fresh random IV per encryption: the same IV and data is the same seal.
 const sameCiphertext = (a: Ciphertext, b: Ciphertext) =>
   a.version === b.version && a.iv === b.iv && a.data === b.data;
+/** Reads that never change anything, so several can share one sync. */
+const PLAIN_READ = /^\/api\/(assistant|routines|applications|external)\b/;
 // Saving study time is safe to repeat and answers with the whole study
 // history. A receipt of every checkpoint (one each 15 seconds) once made up
 // nearly all of the account's stored data.
@@ -121,6 +123,8 @@ export class PrivateVaultController {
     state: PrivateDatabase;
   } | null = null;
   private serial: Promise<unknown> = Promise.resolve();
+  /** A read that waits for its turn; later ones are answered with it. */
+  private nextRead: Promise<unknown> | null = null;
   private destroyed = false;
   private readonly extensionSession = crypto.randomUUID();
   private sentGrants = new Map<
@@ -744,7 +748,13 @@ export class PrivateVaultController {
     if (path === '/api/study-time') return this.studyTime(method, body);
     // Reminder time only, no content: kept readable on the server.
     if (path === '/api/reminders') return this.request(path, method, body);
+    const plain = method === 'GET' && PLAIN_READ.test(path);
+    // Each sync asks the server twice. A page opens many lists at once, and
+    // a question then waited for all of them, one after the other.
+    if (plain && this.nextRead)
+      return this.nextRead.catch(() => {}).then(() => this.peek(path));
     const job = async () => {
+      if (plain) this.nextRead = null;
       if (this.destroyed || !this.key || !this.base || !this.snapshot)
         throw new Error('Unlock encrypted content first');
       const shared = await readCachedVault(this.account);
@@ -827,7 +837,10 @@ export class PrivateVaultController {
         throw e;
       }
     };
-    return this.inTurn(job);
+    const result = this.inTurn(job);
+    // What is read after a change has to include it.
+    this.nextRead = plain ? result : null;
+    return result;
   }
   /** PUT seals the end of the study time for phones; GET tells a phone how to read it. */
   private async studyTime(method: string, body?: unknown) {

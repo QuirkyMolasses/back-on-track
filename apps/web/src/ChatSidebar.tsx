@@ -42,7 +42,7 @@ export const rememberChatList = (open: boolean) =>
   localStorage.setItem(CHATS_OPEN, String(open));
 
 /** The recorded chats, kept current; also those open here. */
-function useSavedChats(t: T) {
+export function useSavedChats(t: T) {
   const vault = usePrivateVault().controller;
   const [chats, setChats] = useState<AssistantChat[] | null>(null);
   const [error, setError] = useState('');

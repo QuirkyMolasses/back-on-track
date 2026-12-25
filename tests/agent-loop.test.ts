@@ -145,13 +145,15 @@ it('keeps what is sent within its limits', async () => {
   expect(asked.at(-1)!.web!.at(-1)!.title).toBe(`p${count - 1}`);
   const history = chatHistory(
     Array.from({ length: 20 }, (_, index) => ({
-      question: `${index}`,
+      question: `${index}`.padEnd(20_000, ' mail'),
       answer: 'y'.repeat(9_000),
     })),
     true,
   );
   expect(history).toHaveLength(AGENT_LOOP.turns);
-  expect(history.at(-1)!.question).toBe('19');
+  // A long mail is passed on whole.
+  expect(history.at(-1)!.question).toMatch(/^19 mail/);
+  expect(history.at(-1)!.question).toHaveLength(20_000);
   agentContextSchema.parse({ global: empty, project: empty, history });
 });
 
@@ -166,4 +168,55 @@ it('differs between chats only in the memory they reach', () => {
   expect(ids(project)).toEqual(['global', project]);
   expect(memoryAccess(project, 'Global', all).default).toBe(project);
   expect(ids(course)).toEqual(['global', course]);
+});
+
+it('gives the agent what the user adds, also while the answer is written', async () => {
+  search.mockResolvedValue([page('jobs')]);
+  const added: string[] = [];
+  let read = 0;
+  let closed = false;
+  const asked: Asked[] = [];
+  const replies = [
+    { search: 'jobs berlin' },
+    { answer: 'Jobs in Berlin' },
+    { search: 'jobs hamburg' },
+    { answer: 'Jobs in Hamburg' },
+  ];
+  const outcome = await workInSteps({
+    extensions: ['extension'],
+    pages: [],
+    typed: ['Find jobs in Berlin'],
+    fallback: 'Find jobs in Berlin',
+    additions: {
+      take: () => {
+        read = added.length;
+        return [...added];
+      },
+      close: () => (closed = added.length === read),
+    },
+    desk: agentDesk({ things: [], memories: [], otherMemory: [] }),
+    steps: stepLog(),
+    signal: new AbortController().signal,
+    read: async () => ({ pages: [], failed: [] }),
+    ask: async (found) => {
+      agentContextSchema.parse({ global: empty, project: empty, ...found });
+      asked.push(found);
+      if (asked.length === 1) added.push('Only part-time');
+      if (asked.length === 2) added.push('Hamburg instead');
+      return replies[asked.length - 1] as never;
+    },
+  });
+  expect(asked.map(({ added }) => added)).toEqual([
+    undefined,
+    ['Only part-time'],
+    ['Only part-time', 'Hamburg instead'],
+    ['Only part-time', 'Hamburg instead'],
+  ]);
+  // What was found stays, and the finished answer is not lost.
+  expect(asked[2]).toMatchObject({ unsent: 'Jobs in Berlin' });
+  expect(asked[2]!.web).toHaveLength(1);
+  // Added words are the user's own and may be searched.
+  expect(search.mock.calls[1]![1]).toBe('jobs hamburg');
+  expect(outcome.result).toMatchObject({ answer: 'Jobs in Hamburg' });
+  expect(closed).toBe(true);
 });

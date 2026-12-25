@@ -192,7 +192,7 @@ test('a project checks websites daily and leaves the news and reminders on the o
   }
 });
 
-test('a found job is offered on the overview, filled in after a yes and sent by the user', async ({
+test('a found job is prepared with an adapted CV after one yes and sent after a second', async ({
   context,
   page,
 }) => {
@@ -233,7 +233,9 @@ test('a found job is offered on the overview, filled in after a yes and sent by 
     await page.addInitScript(() => {
       Object.assign(window, {
         jobBoard: 'Jobs\nBackend intern at Initech\nAbout us',
+        reads: 0,
         fills: [],
+        submits: [],
         chrome: {
           runtime: {
             sendMessage: async (
@@ -246,7 +248,8 @@ test('a found job is offered on the overview, filled in after a yes and sent by 
               },
             ) => {
               const reply = { version: 1, nonce: request.nonce, ok: true };
-              if (request.kind === 'back-on-track/application-read')
+              if (request.kind === 'back-on-track/application-read') {
+                (window as unknown as { reads: number }).reads++;
                 return {
                   ...reply,
                   read: {
@@ -273,11 +276,24 @@ test('a found job is offered on the overview, filled in after a yes and sent by 
                       ],
                     },
                     manual: ['CV'],
+                    files: [
+                      { id: 0, label: 'CV', accept: '.pdf', required: true },
+                      { id: 1, label: 'Other', accept: '', required: false },
+                    ],
+                    consents: [{ id: 0, label: 'Privacy policy' }],
+                    posting: 'Backend intern. We use Rust.',
                   },
                 };
+              }
               if (request.kind === 'back-on-track/application-fill') {
                 (window as unknown as { fills: unknown[] }).fills.push(request);
-                return { ...reply, filled: [0] };
+                return { ...reply, filled: [0], attached: [0, 1] };
+              }
+              if (request.kind === 'back-on-track/application-submit') {
+                (window as unknown as { submits: unknown[] }).submits.push(
+                  request,
+                );
+                return { ...reply, submitted: 'sent' };
               }
               if (request.kind !== 'back-on-track/read-links') return null;
               return {
@@ -305,7 +321,10 @@ test('a found job is offered on the overview, filled in after a yes and sent by 
       task: string;
       context: {
         links?: { text: string }[];
-        form?: { fields: unknown[] };
+        form?: {
+          fields: unknown[];
+          available: { id: string; name: string }[];
+        };
         project: { documents: string };
       };
     }[] = [];
@@ -325,26 +344,48 @@ test('a found job is offered on the overview, filled in after a yes and sent by 
                 { id: 0, value: 'Kim Example' },
                 { id: 42, value: 'no such field' },
               ],
+              // The CV is put in its place even if the model forgets it.
+              files: [
+                {
+                  id: 1,
+                  document: body.context.form.available.find(
+                    ({ name }) => name === 'cv.txt',
+                  )!.id,
+                },
+              ],
             }
-          : asked.length === 1
+          : body.task.includes('CV adapted to this posting')
             ? {
-                answer: 'Nothing else is new.',
+                answer: 'Adapted.',
                 proposals: [],
-                nothingNew: true,
-                applications: [
-                  {
-                    title: 'Backend intern',
-                    organization: 'Initech',
-                    url: 'https://jobs.example.org/job/1',
-                    reason: 'A student software job.',
-                  },
-                  {
-                    title: 'Invented job',
-                    url: 'https://jobs.example.org/job/2',
-                  },
-                ],
+                document: {
+                  title: 'CV Kim Example',
+                  markdown: '# Kim Example\n\n## Skills\n\n- Rust',
+                },
               }
-            : { answer: 'Nothing relevant.', proposals: [], nothingNew: true },
+            : asked.length === 1
+              ? {
+                  answer: 'Nothing else is new.',
+                  proposals: [],
+                  nothingNew: true,
+                  applications: [
+                    {
+                      title: 'Backend intern',
+                      organization: 'Initech',
+                      url: 'https://jobs.example.org/job/1',
+                      reason: 'A student software job.',
+                    },
+                    {
+                      title: 'Invented job',
+                      url: 'https://jobs.example.org/job/2',
+                    },
+                  ],
+                }
+              : {
+                  answer: 'Nothing relevant.',
+                  proposals: [],
+                  nothingNew: true,
+                },
       });
     });
 
@@ -389,42 +430,75 @@ test('a found job is offered on the overview, filled in after a yes and sent by 
     await expect(page.getByText('cv.txt').first()).toBeVisible();
 
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
-    const offers = page.getByRole('region', { name: 'Applications found' });
+    const offers = page.getByRole('region', { name: 'Applications' });
     const job = offers.getByRole('listitem', { name: 'Backend intern' });
+    // It asks first: no page is opened and nothing is written before the yes.
     await expect(
-      job.getByText('Should I fill in the application for you?'),
+      job.getByText('Shall I prepare this application?'),
     ).toBeVisible({ timeout: 20000 });
+    await page.waitForTimeout(2_000);
+    expect(asked).toHaveLength(1);
+    expect(
+      await page.evaluate(() => (window as unknown as { reads: number }).reads),
+    ).toBe(0);
+    await job.getByRole('button', { name: 'Yes, prepare it' }).click();
+    await expect(
+      job.getByText('Everything is prepared. Shall I send this application?'),
+    ).toBeVisible({ timeout: 30000 });
     await expect(offers.getByText('Invented job')).toHaveCount(0);
     expect(asked[0]!.context.links![0]!.text).toContain(
       'Backend intern at Initech <https://jobs.example.org/job/1>',
     );
     // Nothing else was relevant, so there is no result to read.
     await expect(page.getByRole('region', { name: 'Routines' })).toHaveCount(0);
-    const fills = () =>
-      page.evaluate(
-        () =>
-          (window as unknown as { fills: { tabId: number; values: unknown }[] })
-            .fills,
-      );
-    expect(await fills()).toEqual([]);
-
-    await job.getByRole('button', { name: 'Yes, fill it in' }).click();
-    await expect(job.getByText('Fields filled in: 1.')).toBeVisible({
-      timeout: 20000,
-    });
-    expect(asked[1]!.context.project.documents).toContain('Kim Example');
-    expect(asked[1]!.context.form!.fields).toHaveLength(2);
-    expect(await fills()).toMatchObject([
-      { tabId: 7, values: [{ id: 0, value: 'Kim Example' }] },
+    const cv = asked.find(({ task }) => task.includes('CV adapted'))!;
+    expect(cv.context.links![0]!.text).toContain('We use Rust.');
+    expect(cv.context.project.documents).toContain('Kim Example');
+    const filling = asked.find(({ context }) => context.form)!;
+    expect(filling.context.form!.available).toMatchObject([
+      { id: 'cv', name: 'CV Initech' },
+      { name: 'cv.txt' },
     ]);
-    await job.getByText('Still open: 2').click();
+    type Sent = {
+      tabId: number;
+      quiet?: boolean;
+      consents: number[];
+      values: unknown;
+      files: { id: number; name: string; type: string; data: string }[];
+    };
+    const sent = (list: 'fills' | 'submits') =>
+      page.evaluate(
+        (name) => (window as unknown as Record<string, Sent[]>)[name]!,
+        list,
+      );
+    const [fill] = await sent('fills');
+    expect(fill).toMatchObject({
+      ...{ tabId: 7, quiet: true, values: [{ id: 0, value: 'Kim Example' }] },
+      files: [
+        { id: 0, name: 'CV Initech.pdf', type: 'application/pdf' },
+        { id: 1, name: 'cv.txt', type: 'text/plain' },
+      ],
+    });
+    const decoded = (index: number) =>
+      Buffer.from(fill!.files[index]!.data, 'base64url').toString('latin1');
+    expect(decoded(0)).toMatch(/^%PDF-/);
+    // The other document is the very file that was added.
+    expect(decoded(1)).toBe('My name is Kim Example.');
+    expect(await sent('submits')).toEqual([]);
+    await expect(
+      job.getByRole('region', { name: 'CV Kim Example' }),
+    ).toContainText('Rust');
+    await job.getByText('Still open: 1').click();
     await expect(job.getByText('Salary', { exact: true })).toBeVisible();
     await page.screenshot({
       path: test.info().outputPath('offer.png'),
       fullPage: true,
     });
-    await job.getByRole('button', { name: 'I have sent it' }).click();
-    await expect(offers).toHaveCount(0, { timeout: 500 });
+    await job.getByLabel('Privacy policy').check();
+    await job.getByRole('button', { name: 'Yes, apply' }).click();
+    await expect(offers).toHaveCount(0);
+    expect(await sent('submits')).toMatchObject([{ tabId: 7, consents: [0] }]);
+    const before = asked.length;
 
     // Later checks: a change that is not relevant, then no change at all.
     await page.evaluate(() => {
@@ -439,7 +513,7 @@ test('a found job is offered on the overview, filled in after a yes and sent by 
         page.getByText('Checked – nothing new for you.'),
       ).toBeVisible();
     }
-    expect(asked).toHaveLength(3);
+    expect(asked).toHaveLength(before + 1);
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Routines' })).toHaveCount(0);
     await expect(offers).toHaveCount(0);

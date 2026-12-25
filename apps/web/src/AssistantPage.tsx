@@ -31,7 +31,9 @@ import {
   conversationKey,
   latestBrief,
   newChat,
+  addToTurn,
   runTurn,
+  stopTurn,
   clearWantedScope,
   showConversation,
   wantedScope,
@@ -44,7 +46,7 @@ import { usePrivateVault } from './PrivateVault';
 import { onVaultContent } from './vault-changes';
 import { z } from 'zod';
 import { assistantChatSchema } from '../../../packages/domain/src/assistant-chats';
-import { ASSISTANT_TEXT_LIMIT } from '../../../packages/domain/src/assistant';
+import { QUESTION_LIMIT } from '../../../packages/domain/src/agent';
 import {
   synthesizeAssistantReply,
   transcribeAssistantRecording,
@@ -52,6 +54,12 @@ import {
 import { aboutQuestion, answerInChat, gatherForQuestion } from './chat-answer';
 import { recordMicrophone, recordingAsWav } from './assistant-audio';
 import { courseFileTypes } from './course-documents';
+import {
+  AddedMessages,
+  backToComposer,
+  TooLong,
+  tooLong,
+} from './AddedMessages';
 import { AgentSteps } from './AgentSteps';
 import { Markdown, StreamingMarkdown } from './Markdown';
 import { ProjectProposalCard, QuestionCard } from './AssistantPlans';
@@ -366,7 +374,7 @@ function AssistantTurn({
     if (clip) setRecording(clip);
     // A transcript goes back to its own editor, typed text to the composer.
     else if (question && spoken) setRecording(question);
-    else if (question) setText(question);
+    else if (question) setText(backToComposer(question));
   }, [chat.failed, key]);
   const stop = useRef<(() => void) | null>(null);
   const lifetime = useRef<AbortSignal>(null);
@@ -394,7 +402,7 @@ function AssistantTurn({
   useEffect(() => {
     const element = log.current;
     if (element && following.current) element.scrollTop = element.scrollHeight;
-  }, [turns, phase, proposals, draft, chat.steps]);
+  }, [turns, phase, proposals, draft, chat.steps, chat.added]);
   useEffect(() => {
     if (!text && input.current) input.current.style.height = '';
   }, [text]);
@@ -554,6 +562,9 @@ function AssistantTurn({
             projects: projectsForAgent(knownProjects, askedOn),
           },
           questions: earlierQuestions,
+          projects: knownProjects.filter(
+            ({ id }) => scope === 'personal' || scope === `project:${id}`,
+          ),
           documents: selected.map(({ source }) => source),
           things: openableDocuments(excerpts, selected, sourceNames, sourceIds),
           memories: memory.reachable(aboutQuestion(question, typedBefore)),
@@ -561,6 +572,19 @@ function AssistantTurn({
         });
       },
     });
+  }
+
+  /** Sends a question, or adds to the one being answered. */
+  function submit() {
+    if (tooLong(text)) return;
+    if (chat.phase === 'idle') return send();
+    if (!chat.canAdd || !text.trim()) return;
+    const outcome = addToTurn(key, text);
+    if (outcome === 'added') {
+      following.current = true;
+      setText('');
+    }
+    setError(outcome === 'full' ? t('addedFull') : '');
   }
 
   /** Changes a finished turn and saves the chat again. */
@@ -589,21 +613,23 @@ function AssistantTurn({
   }
 
   /** Saves the answer to a follow-up question and continues the chat. */
-  async function reply(id: string, answer: string) {
+  function reply(id: string, answer: string) {
     const stored = questions.find((question) => question.id === id);
     if (!vault || !stored) return;
-    let answered: AssistantQuestion;
-    try {
-      answered = await answerQuestion(vault, stored, answer);
-    } catch (failure) {
-      setError(errorText(failure));
+    const { answered, saved } = answerQuestion(vault, stored, answer);
+    saved.catch((failure: unknown) => setError(errorText(failure)));
+    const message = t('assistantAnswerSent')
+      .replace('{question}', () => stored.question)
+      .replace('{answer}', () => answer)
+      .slice(0, QUESTION_LIMIT);
+    // While another answer is coming it is added to that one. If that is no
+    // longer possible, the assistant gets it with the next message.
+    if (chat.phase !== 'idle') {
+      addToTurn(key, message);
       return;
     }
     send(
-      t('assistantAnswerSent')
-        .replace('{question}', () => stored.question)
-        .replace('{answer}', () => answer)
-        .slice(0, ASSISTANT_TEXT_LIMIT),
+      message,
       // The list updates a moment later; send the answer already.
       questions.map((question) => (question.id === id ? answered : question)),
     );
@@ -705,9 +731,9 @@ function AssistantTurn({
                   key={question.id}
                   text={question.text}
                   stored={questions.find(({ id }) => id === question.id)}
-                  disabled={busy}
+                  disabled={localPhase !== 'idle'}
                   onAnswer={(answer) =>
-                    void actions.current.reply(question.id, answer)
+                    actions.current.reply(question.id, answer)
                   }
                   t={t}
                 />
@@ -766,7 +792,7 @@ function AssistantTurn({
         ))}
       </>
     ),
-    [turns, busy, questions, today, t, scopeName],
+    [turns, busy, localPhase, questions, today, t, scopeName],
   );
   const live = (
     <>
@@ -783,6 +809,7 @@ function AssistantTurn({
             <strong className="sr-only">{t('learnYou')}</strong>
             <p>{draft.question}</p>
           </div>
+          <AddedMessages added={chat.added} read={chat.addedRead} t={t} />
           <AgentSteps live steps={chat.steps} t={t} />
           {draft.text && (
             <div className="course-learn-message assistant">
@@ -1030,11 +1057,12 @@ function AssistantTurn({
               event.target.value = '';
             }}
           />
+          <TooLong text={text} t={t} />
           <form
             className="course-learn-composer"
             onSubmit={(event) => {
               event.preventDefault();
-              void send();
+              submit();
             }}
           >
             <label className="course-learn-input">
@@ -1043,7 +1071,6 @@ function AssistantTurn({
                 ref={input}
                 rows={1}
                 placeholder={t('assistantEmpty')}
-                maxLength={ASSISTANT_TEXT_LIMIT}
                 value={text}
                 onChange={(event) => {
                   setText(event.target.value);
@@ -1061,7 +1088,6 @@ function AssistantTurn({
                     event.currentTarget.form?.requestSubmit();
                   }
                 }}
-                // Typing goes on while an answer is coming; sending waits.
               />
             </label>
             <button
@@ -1099,12 +1125,28 @@ function AssistantTurn({
                 </button>
               )
             )}
+            {draft && chat.phase !== 'idle' && (
+              <button
+                type="button"
+                className="course-learn-send"
+                aria-label={t('learnStop')}
+                title={t('learnStop')}
+                onClick={() => {
+                  const asked = stopTurn(key);
+                  if (asked) setText(backToComposer(asked));
+                }}
+              >
+                <Square size={14} fill="currentColor" />
+              </button>
+            )}
             <button
               type="submit"
               className="course-learn-send"
-              disabled={busy || !text.trim() || !ready}
-              aria-label={t('assistantSend')}
-              title={t('assistantSend')}
+              disabled={
+                !text.trim() || tooLong(text) || (busy ? !chat.canAdd : !ready)
+              }
+              aria-label={t(chat.canAdd ? 'addedSend' : 'assistantSend')}
+              title={t(chat.canAdd ? 'addedSend' : 'assistantSend')}
             >
               <ArrowUp size={18} />
             </button>

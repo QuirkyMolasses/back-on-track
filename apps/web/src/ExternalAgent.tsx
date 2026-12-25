@@ -1,5 +1,6 @@
 // The external agent's screen. Its state lives in external-store.ts, so work
 // goes on when this page is closed.
+import { AddedWaiting } from './AddedMessages';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Mails } from './Mails';
 import { BriefView } from './AgentSteps';
@@ -91,6 +92,7 @@ function ExternalScreen({
   const log = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const working = running === current.id;
+  const [full, setFull] = useState(false);
 
   useEffect(() => {
     store.watched = true;
@@ -286,6 +288,7 @@ function ExternalScreen({
                 t={t}
               />
             ))}
+            {working && state.unread && <AddedWaiting t={t} />}
             {working && <LiveStep store={store} t={t} />}
             {document_ && <AssistantDocumentCard document={document_} t={t} />}
             {!working && (
@@ -352,6 +355,11 @@ function ExternalScreen({
               {state.error}
             </p>
           )}
+          {full && working && (
+            <p className="alert error course-learn-error" role="alert">
+              {t('addedFull')}
+            </p>
+          )}
           {running && !working && (
             <p className="course-learn-hint" role="status">
               {t('externalBusy')}
@@ -359,7 +367,14 @@ function ExternalScreen({
           )}
           <Composer
             running={running !== null}
+            canAdd={working}
             onSend={send}
+            onAdd={(text) => {
+              following.current = true;
+              const outcome = store.add(text);
+              setFull(outcome === 'full');
+              return outcome === 'added';
+            }}
             onStop={() => store.stop()}
             t={t}
           />
@@ -501,12 +516,18 @@ function LiveStep({ store, t }: { store: ExternalStore; t: T }) {
 /** Keeps its own text, so typing never draws the conversation again. */
 function Composer({
   running,
+  canAdd,
   onSend,
+  onAdd,
   onStop,
   t,
 }: {
   running: boolean;
+  /** The chat on screen is the one being worked on. */
+  canAdd: boolean;
   onSend: (question: string) => void;
+  /** Adds to the running task; false if it was not taken. */
+  onAdd: (text: string) => boolean;
   onStop: () => void;
   t: T;
 }) {
@@ -517,8 +538,9 @@ function Composer({
       className="course-learn-composer"
       onSubmit={(event) => {
         event.preventDefault();
-        if (running || !text.trim()) return;
-        onSend(text);
+        if (!text.trim() || (running && !canAdd)) return;
+        if (!running) onSend(text);
+        else if (!onAdd(text)) return;
         setText('');
         if (input.current) input.current.style.height = 'auto';
       }}
@@ -549,7 +571,7 @@ function Composer({
           }}
         />
       </label>
-      {running ? (
+      {running && (
         <button
           type="button"
           className="course-learn-send"
@@ -559,13 +581,14 @@ function Composer({
         >
           <Square size={14} fill="currentColor" />
         </button>
-      ) : (
+      )}
+      {(!running || canAdd) && (
         <button
           type="submit"
           className="course-learn-send"
           disabled={!text.trim()}
-          aria-label={t('assistantSend')}
-          title={t('assistantSend')}
+          aria-label={t(running ? 'addedSend' : 'assistantSend')}
+          title={t(running ? 'addedSend' : 'assistantSend')}
         >
           <ArrowUp size={18} />
         </button>

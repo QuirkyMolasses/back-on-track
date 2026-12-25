@@ -15,7 +15,7 @@ export type AgentDocument = z.infer<typeof agentDocumentSchema>;
 
 /** Sent with every agent request, whatever system prompt the user has set. */
 export const AGENT_DOCUMENT_NOTE =
-  'When the task asks you to write, draft or create a document, file, summary sheet, notes, plan, letter or similar, also return "document": {"title": "short title", "markdown": "the complete document in Markdown"} next to answer and proposals. Then keep answer to one or two sentences about the document. Use headings, lists and tables where they help. Leave document out for ordinary questions.';
+  'When the task asks you to write, draft or create a document, file, summary sheet, notes, plan, letter or similar, also return "document": {"title": "short title", "markdown": "the complete document in Markdown"} next to answer and proposals. Then keep answer to one or two sentences about the document. Use headings, lists and tables where they help. Leave document out for ordinary questions. The app shows the document as a card with buttons to download it as PDF or Markdown, copy it, print it and add it to the documents of the project, and lists it permanently under Documents as "Written by the assistant". So never say that a document cannot be downloaded or exists only in the chat.';
 
 /** A safe file name for a document: its title, without path characters. */
 export function documentFileName(title: string, extension = 'md') {

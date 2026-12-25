@@ -1,4 +1,5 @@
 import {
+  type MouseEvent,
   useEffect,
   useId,
   useRef,
@@ -45,6 +46,19 @@ export function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const headingId = useId();
+  // Only a press that begins and ends beside the dialog closes it. Dragging
+  // a text field larger, or selecting text, may well end out there.
+  const pressedOutside = useRef(false);
+  const outside = (e: MouseEvent<HTMLDialogElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    return (
+      e.target === e.currentTarget &&
+      (e.clientX < box.left ||
+        e.clientX > box.right ||
+        e.clientY < box.top ||
+        e.clientY > box.bottom)
+    );
+  };
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -55,8 +69,12 @@ export function Modal({
       ref={ref}
       aria-labelledby={headingId}
       onCancel={onClose}
+      onPointerDown={(e) => {
+        pressedOutside.current = outside(e);
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (pressedOutside.current && outside(e)) onClose();
+        pressedOutside.current = false;
       }}
     >
       <div className="modal-heading">

@@ -10,6 +10,7 @@ import {
 } from './assistant-store';
 import { courseFileTypes, extractCourseDocument } from './course-documents';
 import { documentExcerpts } from './course-context';
+import { WrittenDocuments } from './WrittenDocuments';
 import { errorText, type Confirm, type T } from './ui';
 
 type ScopedDocument = CourseDocument & { scope: 'project' | 'global' };
@@ -98,6 +99,7 @@ export function useAgentDocuments(
             file.name,
             text,
             signal,
+            file,
           );
           signal.throwIfAborted();
           sourceNumbers.current.set(saved.id, sourceNumbers.current.size + 1);
@@ -167,6 +169,7 @@ export function useAgentDocuments(
     busy,
     documents,
     error,
+    scope,
     ready: !!documents,
     remove,
     retry: () => {
@@ -276,6 +279,11 @@ export function AgentDocuments({
           </ul>
         </div>
       ))}
+      <WrittenDocuments
+        scope={sources.scope}
+        onSave={(file) => upload([file], 'project')}
+        t={t}
+      />
       <p>{t('learnFileFormats')}</p>
       {documents?.length === 0 && <p>{t('learnNoDocuments')}</p>}
       {busy && (

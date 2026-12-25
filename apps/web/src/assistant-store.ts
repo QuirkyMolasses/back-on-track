@@ -18,6 +18,7 @@ import {
   decryptVault,
   encryptVault,
   unlockVaultKey,
+  vaultEncode,
   linkVaultKey,
   openLinkedVaultKey,
 } from '../../../packages/domain/src/vault-crypto';
@@ -28,7 +29,11 @@ type CourseDocumentRecord = {
   course: string;
   metadata: Ciphertext;
   text: Ciphertext;
+  /** The file itself, to attach it; documents added before have none. */
+  file?: Ciphertext;
 };
+/** Larger files are only read, not kept. */
+const KEPT_FILE = 5 * 1024 * 1024;
 
 let opened: Promise<IDBDatabase> | undefined;
 function database() {
@@ -355,6 +360,7 @@ export async function saveCourseDocument(
   name: string,
   text: string,
   signal: AbortSignal,
+  original?: Blob,
 ): Promise<CourseDocument> {
   const id = crypto.randomUUID();
   const scope = documentScope(account, course, id);
@@ -368,12 +374,47 @@ export async function saveCourseDocument(
       addedAt: document.addedAt,
     }),
     text: await encryptVault(key, scope, 1, text),
+    ...(original &&
+      original.size <= KEPT_FILE && {
+        file: await encryptVault(key, `${scope}/file`, 1, {
+          type: original.type,
+          data: vaultEncode(new Uint8Array(await original.arrayBuffer())),
+        }),
+      }),
   };
   signal.throwIfAborted();
   await writeRecord('course-documents', (store) =>
     store.add(record, [account, course, id]),
   );
   return document;
+}
+
+/** The file as it was added (base64url), or null if only its text is kept. */
+export async function readCourseFile(
+  account: string,
+  course: string,
+  key: CryptoKey,
+  id: string,
+) {
+  const db = await database();
+  const record = await new Promise<CourseDocumentRecord | undefined>(
+    (resolve, reject) => {
+      const request = db
+        .transaction('course-documents')
+        .objectStore('course-documents')
+        .get([account, course, id]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    },
+  );
+  if (!record?.file) return null;
+  const file = (await decryptVault(
+    key,
+    `${documentScope(account, course, id)}/file`,
+    1,
+    record.file,
+  )) as { type: string; data: string };
+  return { type: file.type, data: file.data };
 }
 
 export async function removeCourseDocument(

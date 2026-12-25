@@ -10,7 +10,7 @@ import {
   Square,
   SquarePen,
 } from 'lucide-react';
-import { ASSISTANT_TEXT_LIMIT } from '../../../packages/domain/src/assistant';
+import { QUESTION_LIMIT } from '../../../packages/domain/src/agent';
 import { AssistantAccess } from './AssistantAccess';
 import { AssistantDocumentCard } from './AssistantDocument';
 import {
@@ -18,6 +18,7 @@ import {
   conversationKey,
   latestBrief,
   newChat as startChat,
+  addToTurn,
   runTurn,
   showConversation,
   stopTurn,
@@ -26,6 +27,12 @@ import {
 } from './assistant-runs';
 import { isWebNote, SourceLabel } from './AssistantReplyParts';
 import { chatsChanged, WorkspaceChats } from './ChatSidebar';
+import {
+  AddedMessages,
+  backToComposer,
+  TooLong,
+  tooLong,
+} from './AddedMessages';
 import { AgentSteps } from './AgentSteps';
 import { Markdown, StreamingMarkdown } from './Markdown';
 import { usePrivateVault } from './PrivateVault';
@@ -183,12 +190,13 @@ function LearningWorkspace({
     if (!chat.failed) return;
     const { question } = chat.failed;
     updateConversation(key, { failed: null });
-    if (question && question !== t('learnSummaryPrompt')) setQuestion(question);
+    if (question && question !== t('learnSummaryPrompt'))
+      setQuestion(backToComposer(question));
   }, [chat.failed, key, t]);
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [turns, busy, draft, chat.steps]);
+  }, [turns, busy, draft, chat.steps, chat.added]);
 
   useEffect(() => {
     if (!question && input.current) input.current.style.height = '';
@@ -272,6 +280,14 @@ function LearningWorkspace({
               }),
             },
             questions: known,
+            projects: scope.startsWith('project:')
+              ? [
+                  {
+                    id: scope.slice('project:'.length),
+                    name: title ?? chatLabel,
+                  },
+                ]
+              : [],
             documents: selected.map(({ source }) => source),
             things: openableDocuments(
               excerpts,
@@ -341,22 +357,35 @@ function LearningWorkspace({
     });
   }
 
+  /** Sends a question, or adds to the one being answered. */
+  function submit() {
+    if (tooLong(question)) return;
+    if (!sending) return send();
+    if (!chat.canAdd || !question.trim()) return;
+    const outcome = addToTurn(key, question);
+    if (outcome === 'added') setQuestion('');
+    setProblem(outcome === 'full' ? t('addedFull') : '');
+  }
+
   /** Saves the answer to a question of the assistant and goes on with it. */
-  async function reply(stored: AssistantQuestion, answer: string) {
+  function reply(stored: AssistantQuestion, answer: string) {
     if (!vault) return;
-    try {
-      const answered = await answerQuestion(vault, stored, answer);
-      send(
-        false,
-        t('assistantAnswerSent')
-          .replace('{question}', () => stored.question)
-          .replace('{answer}', () => answer)
-          .slice(0, ASSISTANT_TEXT_LIMIT),
-        questions.map((other) => (other.id === stored.id ? answered : other)),
-      );
-    } catch (failure) {
-      setProblem(errorText(failure));
+    const { answered, saved } = answerQuestion(vault, stored, answer);
+    saved.catch((failure: unknown) => setProblem(errorText(failure)));
+    const message = t('assistantAnswerSent')
+      .replace('{question}', () => stored.question)
+      .replace('{answer}', () => answer)
+      .slice(0, QUESTION_LIMIT);
+    // Added to an answer that is coming, or known with the next message.
+    if (sending) {
+      addToTurn(key, message);
+      return;
     }
+    send(
+      false,
+      message,
+      questions.map((other) => (other.id === stored.id ? answered : other)),
+    );
   }
 
   const dropProposal = (index: number) =>
@@ -369,7 +398,7 @@ function LearningWorkspace({
       className="course-learn-composer"
       onSubmit={(event) => {
         event.preventDefault();
-        send();
+        submit();
       }}
     >
       <label className="course-learn-input">
@@ -378,8 +407,7 @@ function LearningWorkspace({
           ref={input}
           rows={1}
           placeholder={questionHint}
-          maxLength={ASSISTANT_TEXT_LIMIT}
-          disabled={busy}
+          disabled={busy && !sending}
           value={question}
           onChange={(event) => {
             setQuestion(event.target.value);
@@ -399,7 +427,7 @@ function LearningWorkspace({
           }}
         />
       </label>
-      {sending ? (
+      {sending && (
         <button
           type="button"
           className="course-learn-send"
@@ -407,23 +435,24 @@ function LearningWorkspace({
           title={t('learnStop')}
           onClick={() => {
             const asked = stopTurn(key);
-            if (asked && asked !== t('learnSummaryPrompt')) setQuestion(asked);
+            if (asked && asked !== t('learnSummaryPrompt'))
+              setQuestion(backToComposer(asked));
           }}
         >
           <Square size={14} fill="currentColor" />
         </button>
-      ) : (
+      )}
+      {(!sending || chat.canAdd) && (
         <button
           className="course-learn-send"
           type="submit"
-          aria-label={t('assistantSend')}
-          title={t('assistantSend')}
+          aria-label={t(sending ? 'addedSend' : 'assistantSend')}
+          title={t(sending ? 'addedSend' : 'assistantSend')}
           disabled={
-            !sources.ready ||
-            busy ||
-            !memory.ready ||
-            memory.saving ||
-            !question.trim()
+            !question.trim() ||
+            tooLong(question) ||
+            (!sending &&
+              (!sources.ready || busy || !memory.ready || memory.saving))
           }
         >
           <ArrowUp size={18} />
@@ -570,6 +599,7 @@ function LearningWorkspace({
                   {turn.reply.document && (
                     <AssistantDocumentCard
                       document={turn.reply.document}
+                      onSave={(file) => sources.upload([file], 'project')}
                       t={t}
                     />
                   )}
@@ -580,10 +610,8 @@ function LearningWorkspace({
                         key={asked.id}
                         text={asked.text}
                         stored={stored}
-                        disabled={busy}
-                        onAnswer={(answer) =>
-                          stored && void reply(stored, answer)
-                        }
+                        disabled={busy && !sending}
+                        onAnswer={(answer) => stored && reply(stored, answer)}
                         t={t}
                       />
                     );
@@ -634,6 +662,7 @@ function LearningWorkspace({
                   <strong className="sr-only">{t('learnYou')}</strong>
                   <p>{draft.question}</p>
                 </div>
+                <AddedMessages added={chat.added} read={chat.addedRead} t={t} />
                 <AgentSteps live steps={chat.steps} t={t} />
                 {draft.text && (
                   <div className="course-learn-message assistant">
@@ -700,6 +729,7 @@ function LearningWorkspace({
               {problem || error}
             </p>
           )}
+          <TooLong text={question} t={t} />
           {composer}
           <p className="course-learn-hint">{t('learnPrivacy')}</p>
         </div>
