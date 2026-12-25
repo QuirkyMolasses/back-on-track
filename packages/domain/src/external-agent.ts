@@ -221,7 +221,12 @@ const streamChunkSchema = z.object({
   choices: z
     .array(
       z.object({
-        delta: z.object({ content: z.string().nullish() }).nullish(),
+        delta: z
+          .object({
+            content: z.string().nullish(),
+            refusal: z.string().nullish(),
+          })
+          .nullish(),
         /** A provider that does not stream sends the whole message. */
         message: z.object({ content: z.string().nullish() }).nullish(),
         finish_reason: z.string().nullish(),
@@ -259,7 +264,11 @@ export function readStreamLine(line: string) {
   const { choices, usage, error } = parsed.data;
   const choice = choices[0];
   return {
-    text: choice?.delta?.content ?? choice?.message?.content ?? '',
+    text:
+      choice?.delta?.content ??
+      choice?.delta?.refusal ??
+      choice?.message?.content ??
+      '',
     finish: choice?.finish_reason ?? null,
     usage: usage ?? null,
     error: error ? error.message || 'unknown' : null,
@@ -445,6 +454,8 @@ export function externalPrompt(input: {
   today: string;
   /** Results of the last two steps, newest last. */
   results: string[];
+  /** What the user added since the last step; the task has it too. */
+  added?: string[];
   mail?: AgentMail | null;
 }): string {
   const { chat, memory, models, model, status, step, results } = input;
@@ -503,6 +514,10 @@ export function externalPrompt(input: {
       input.mail?.messages.length ? JSON.stringify(input.mail.messages) : '',
     ),
     part('Task of the user', turn.question),
+    part(
+      'New from the user, just added to the task (follow it now, even where it changes your plan or what you wrote; keep what still fits and update your brief)',
+      (input.added ?? []).join('\n\n'),
+    ),
     part('Done so far for this task', turn.log.slice(-60).join('\n')),
     part(
       'State',

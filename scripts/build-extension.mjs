@@ -54,7 +54,7 @@ await writeFile(
     {
       manifest_version: 3,
       name: 'Back on Track · KIT ILIAS',
-      version: '1.18.0',
+      version: '1.19.0',
       description:
         'Importiere Lernmaterial aus deiner angemeldeten KIT-ILIAS-Sitzung.',
       permissions: [

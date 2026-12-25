@@ -110,31 +110,51 @@ export const de = {
   routineFileSkipped: 'Dateien werden bei Routinen nicht gelesen.',
   routineNotify: 'Routinen: {count} mit neuen Inhalten.',
   routineCheckedNothing: 'Geprüft – nichts Neues für dich.',
-  applicationTitle: 'Gefundene Bewerbungen',
-  applicationAsk: 'Soll ich die Bewerbung für dich ausfüllen?',
-  applicationYes: 'Ja, ausfüllen',
-  applicationNo: 'Nein, danke',
-  applicationAgain: 'Erneut ausfüllen',
-  applicationSent: 'Ich habe sie abgeschickt',
   applicationView: 'Ausschreibung ansehen',
-  applicationOpening: 'Die Bewerbungsseite wird in einem neuen Tab geöffnet …',
-  applicationWriting: 'Der Assistent beantwortet die Fragen des Formulars …',
-  applicationFilled:
-    'Ausgefüllte Felder: {count}. Bitte prüfe das Formular im geöffneten Tab und schicke es selbst ab.',
-  applicationNothingKnown:
-    'Das Formular ist offen, aber über dich ist hier noch nichts bekannt. Füge im Assistenten beim Projekt deinen Lebenslauf hinzu und klicke auf „Erneut ausfüllen“.',
-  applicationNoForm:
-    'Auf der Seite ist noch kein Bewerbungsformular zu sehen. Melde dich dort an oder öffne das Formular und klicke dann hier auf „Erneut ausfüllen“.',
-  applicationWaiting: 'Ausgefüllt, aber noch nicht als abgeschickt markiert.',
   applicationOpen: 'Noch offen: {count}',
-  applicationNotice:
-    'Back on Track hat die grün umrandeten Felder ausgefüllt. Bitte alles prüfen, ergänzen und selbst abschicken.',
-  applicationNoFormNotice:
-    'Hier ist noch kein Bewerbungsformular zu sehen. Bitte anmelden oder das Formular öffnen und dann in Back on Track auf „Erneut ausfüllen“ klicken.',
   applicationLocked: 'Bitte zuerst den Assistenten entsperren.',
+  applicationTitle: 'Bewerbungen',
+  applicationAsk: 'Alles ist vorbereitet. Soll ich diese Bewerbung abschicken?',
+  applicationYes: 'Ja, bewerben',
+  applicationNo: 'Nein, danke',
+  applicationAgain: 'Neu vorbereiten',
+  applicationPrepare: 'Ja, vorbereiten',
+  applicationShow: 'Formular zeigen',
+  applicationSent: 'Ist abgeschickt',
+  applicationQueued: 'Wartet, bis sie an der Reihe ist …',
+  applicationOpening:
+    'Die Bewerbungsseite wird in einem Tab im Hintergrund geöffnet …',
+  applicationDocuments: 'Dein Lebenslauf wird an diese Stelle angepasst …',
+  applicationWriting:
+    'Das Formular wird ausgefüllt, die Unterlagen werden angehängt …',
+  applicationStart:
+    'Soll ich diese Bewerbung vorbereiten? Ich würde die Seite öffnen, deinen Lebenslauf anpassen, das Formular ausfüllen und die Unterlagen anhängen. Abgeschickt wird dabei noch nichts.',
+  applicationAttached: 'Angehängt:',
+  applicationFilled: 'Ausgefüllt: {count}',
+  applicationConsents:
+    'Das Formular verlangt auch deine Zustimmung. Hake an, womit du einverstanden bist:',
+  applicationMissing: 'Nicht abgeschickt. Im Formular fehlt noch:',
+  applicationSteps:
+    'Nicht abgeschickt: Hier gibt es noch keinen Knopf zum Absenden, wahrscheinlich hat das Formular weitere Seiten. Der Tab ist offen; geh dort weiter und klicke dann für die nächste Seite auf „Neu vorbereiten“.',
+  applicationUnsure:
+    'Ich habe auf Absenden gedrückt, aber die Seite hat es nicht eindeutig bestätigt. Bitte sieh im geöffneten Tab nach.',
+  applicationSending: 'Die Bewerbung wird abgeschickt …',
+  applicationReadyNotice:
+    'Eine Bewerbung ist vorbereitet. Soll ich sie abschicken?',
+  applicationCvName: 'Lebenslauf',
+  applicationLetterName: 'Anschreiben',
+  applicationNoForm:
+    'Die Seite zeigt noch kein Bewerbungsformular. Melde dich dort an oder öffne das Formular („Formular zeigen“) und klicke dann auf „Neu vorbereiten“.',
+  applicationNothingKnown:
+    'Das Formular ist offen, aber hier ist noch nichts über dich bekannt. Füge deinen Lebenslauf im Assistenten zu diesem Projekt hinzu und klicke dann auf „Neu vorbereiten“.',
+  applicationNotice:
+    'Back on Track hat ausgefüllt, was grün umrandet ist. Es wurde nichts abgeschickt: Sag in der App „Ja, bewerben“ oder prüfe es hier und schicke es selbst ab.',
+  applicationNoFormNotice:
+    'Hier gibt es noch kein Bewerbungsformular. Melde dich an oder öffne das Formular und klicke dann in Back on Track auf „Neu vorbereiten“.',
   applicationNoExtension:
-    'Formulare füllt die Browser-Erweiterung aus (ab Version 1.18). Bitte installieren, neu laden oder verbinden.',
-  applicationFailed: 'Das Formular konnte nicht ausgefüllt werden.',
+    'Bewerbungen bereitet die Browser-Erweiterung vor (ab Version 1.19). Bitte installieren, neu laden oder verbinden.',
+  applicationFailed:
+    'Die Bewerbung konnte nicht vorbereitet oder abgeschickt werden.',
   savedDataTitle: 'Deine gespeicherten Daten',
   savedDataHint:
     'Alles, was dein Konto speichert, genau in der gespeicherten Form: zuerst entschlüsselt (nur hier im Browser), dann so, wie der Server es aufbewahrt.',
@@ -165,6 +185,7 @@ export const de = {
   agendaQuestion: '1 offene Frage an dich',
   agendaQuestions: '{count} offene Fragen an dich',
   agendaQuestionChat: 'Aus einem Chat',
+  agendaAnswerSaving: 'Deine Antwort wird gespeichert …',
   agendaQuestionDismiss: 'Überspringen',
   agendaQuestionSkipped:
     'Übersprungen. Bitte selbst entscheiden und nicht noch einmal fragen.',
@@ -523,6 +544,12 @@ export const de = {
   assistantSavingPreprompt: 'Anweisungen werden verschlüsselt gespeichert …',
   assistantMessage: 'Deine Frage',
   assistantSend: 'Frage senden',
+  addedWaiting: 'Das liest er beim nächsten Schritt.',
+  addedSend: 'Senden, während er arbeitet',
+  messageTooLong:
+    'Dieser Text hat {count} Zeichen; eine Nachricht kann {limit} haben. Kürze ihn, schicke ihn in Teilen oder hänge ihn als Datei an.',
+  addedFull:
+    'Mehr passt nicht in diese Frage. Warte auf die Antwort oder halte sie an.',
   assistantRecord: 'Aufnehmen',
   externalAgent: 'Externer Agent',
   externalToAssistant: 'Zum Assistenten',
@@ -558,7 +585,7 @@ export const de = {
   stepDocuments: 'Dokumente genutzt',
   stepLibrary: 'In den Recherchen des externen Agenten nachgesehen',
   stepFound: 'Gefunden',
-  stepRetry: 'Die Antwort war leer, neue Anfrage',
+  stepRetry: 'Es kam keine vollständige Antwort, neuer Versuch',
   stepPart: 'Fertiger Teil',
   stepOpened: 'Geöffnet',
   stepTrimmed: 'Zu viel für das Modell, neue Anfrage mit weniger',
@@ -699,9 +726,12 @@ export const de = {
     'Die Erweiterung antwortet nicht. Lade sie unter chrome://extensions neu und klicke in ihrem Menü erneut auf „Verbinden“.',
   assistantSearching: 'Suche im Web …',
   assistantReadingLinks: 'Öffne Links …',
+  writtenDocuments: 'Vom Assistenten geschrieben',
+  assistantDocumentPdf: 'Als PDF herunterladen',
+  assistantDocumentPdfFailed: 'Das PDF konnte nicht erstellt werden.',
   assistantDocumentDownload: 'Als Markdown-Datei (.md) herunterladen',
   assistantDocumentCopy: 'Markdown kopieren',
-  assistantDocumentPrint: 'Drucken oder als PDF speichern',
+  assistantDocumentPrint: 'Drucken',
   assistantDocumentSave: 'Zu den Dokumenten dieses Bereichs hinzufügen',
   assistantAttach: 'Datei anhängen (PDF, DOCX, TXT, MD, CSV)',
   assistantAttached: 'Dokumente, die der Assistent liest',

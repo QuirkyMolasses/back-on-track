@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { emptyWorkspace } from '../../packages/domain/src/index';
 import { connectBrowser, seedWorkspace } from './workspace-browser';
@@ -178,6 +179,34 @@ test('an encrypted account keeps answered chats in its history', async ({
     await expect(
       page.getByRole('region', { name: 'Eigen notes' }),
     ).toBeVisible();
+
+    // From any chat it can still be found, downloaded and kept.
+    await chats.getByRole('button', { name: 'New chat' }).click();
+    await expect(page.getByRole('region', { name: 'Eigen notes' })).toHaveCount(
+      0,
+    );
+    await page
+      .getByRole('button', { name: 'Assistant settings', exact: true })
+      .click();
+    await page.getByRole('button', { name: /^Eigen notes/ }).click();
+    const again = page.getByRole('region', { name: 'Eigen notes' });
+    const pdf = page.waitForEvent('download');
+    await again.getByRole('button', { name: 'Download as PDF' }).click();
+    const file = await pdf;
+    expect(file.suggestedFilename()).toBe('Eigen notes.pdf');
+    expect((await readFile(await file.path())).toString('latin1')).toMatch(
+      /^%PDF-/,
+    );
+    await page.screenshot({ path: test.info().outputPath('written.png') });
+    await again
+      .getByRole('button', { name: 'Add to this workspace’s documents' })
+      .click();
+    await expect(
+      page.getByRole('checkbox', {
+        name: 'Eigen notes.md',
+        includeHidden: true,
+      }),
+    ).toBeChecked();
   } finally {
     await backend.close();
   }

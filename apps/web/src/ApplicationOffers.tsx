@@ -1,41 +1,46 @@
 import { useState } from 'react';
-import { Briefcase, Check, ExternalLink } from 'lucide-react';
-import type { Application } from '../../../packages/domain/src/applications';
+import { Briefcase, Check, ExternalLink, Loader2, Send } from 'lucide-react';
+import type {
+  Application,
+  ApplicationDraft,
+} from '../../../packages/domain/src/applications';
+import {
+  applicationProblem,
+  prepare,
+  usePreparing,
+} from './application-runner';
 import {
   applicationList,
-  prepareApplication,
-  type PreparedApplication,
+  draftList,
+  sendApplication,
+  showApplication,
 } from './applications';
+import { AssistantDocumentCard } from './AssistantDocument';
 import { Fold } from './Fold';
 import { usePrivateVault } from './PrivateVault';
 import { errorText, type T } from './ui';
-import { WebSearchProblem } from './web-search';
-
-type Work =
-  | { phase: 'opening' | 'writing' }
-  | { phase: 'done'; result: PreparedApplication }
-  | { phase: 'failed'; error: string };
 
 /**
- * What the daily checks found to apply to: the user says yes or no to each.
- * After a yes the form is filled in the user's browser; sending it stays
- * with the user.
+ * Applications the assistant has found. One yes of the user starts preparing,
+ * a second one, after looking at what was written, sends it.
  */
 export function ApplicationOffers({ today, t }: { today: string; t: T }) {
   const vault = usePrivateVault();
   const controller = vault.controller;
   const applications = applicationList.useList(controller);
-  const [work, setWork] = useState<Record<string, Work>>({});
-  const [tabs, setTabs] = useState<Record<string, number>>({});
+  const drafts = draftList.useList(controller);
+  const preparing = usePreparing();
+  const [sending, setSending] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [agreed, setAgreed] = useState<Record<string, number[]>>({});
   const [error, setError] = useState('');
   const open = applications.filter(
     ({ status }) => status === 'found' || status === 'filled',
   );
   if (!controller || !open.length) return null;
-  // One form at a time: each one brings its tab to the front.
-  const busy = Object.values(work).some(
-    ({ phase }) => phase === 'opening' || phase === 'writing',
-  );
+  const failed = (failure: unknown) => setError(errorText(failure));
+  const note = (id: string, text: string) =>
+    setNotes((current) => ({ ...current, [id]: text }));
 
   const decide = (application: Application, status: Application['status']) => {
     setError('');
@@ -43,49 +48,42 @@ export function ApplicationOffers({ today, t }: { today: string; t: T }) {
       .save(controller, [
         { ...application, status, decidedAt: new Date().toISOString() },
       ])
-      .catch((failure: unknown) => setError(errorText(failure)));
+      .catch(failed);
   };
 
-  async function prepare(application: Application) {
-    if (!controller || busy) return;
-    const step = (next: Work) =>
-      setWork((current) => ({ ...current, [application.id]: next }));
-    if (!vault.assistantKey) {
-      step({ phase: 'failed', error: t('applicationLocked') });
-      return;
-    }
-    step({ phase: 'opening' });
+  const start = (application: Application) => {
+    note(application.id, '');
+    setAgreed((current) => ({ ...current, [application.id]: [] }));
+    if (!vault.assistantKey) note(application.id, t('applicationLocked'));
+    else
+      prepare({
+        ...{ vault: controller, key: vault.assistantKey, application },
+        ...{ today, t },
+      });
+  };
+
+  async function send(application: Application, draft: ApplicationDraft) {
+    if (!controller || sending) return;
+    const { id } = application;
+    setSending(id);
+    note(id, '');
     try {
-      const result = await prepareApplication({
-        vault: controller,
-        key: vault.assistantKey,
-        application,
-        tabId: tabs[application.id],
-        today,
-        notices: {
-          filled: t('applicationNotice'),
-          noForm: t('applicationNoFormNotice'),
-        },
-        onPhase: (phase) => step({ phase }),
-      });
-      setTabs((current) => ({ ...current, [application.id]: result.tabId }));
-      step({ phase: 'done', result });
-      if (result.found && application.status === 'found')
-        decide(application, 'filled');
+      const { submitted, missing } = await sendApplication(
+        controller,
+        draft,
+        agreed[id] ?? [],
+      );
+      if (submitted === 'missing')
+        note(id, `${t('applicationMissing')} ${missing.join(', ')}`);
+      else if (submitted === 'steps') note(id, t('applicationSteps'));
+      else {
+        await draftList.save(controller, [{ ...draft, submitted: true }]);
+        if (submitted === 'sent') decide(application, 'sent');
+      }
     } catch (failure) {
-      step({
-        phase: 'failed',
-        error:
-          failure instanceof WebSearchProblem
-            ? t(
-                failure.reason === 'extension'
-                  ? 'applicationNoExtension'
-                  : failure.reason === 'permission'
-                    ? 'routineNoPermission'
-                    : 'applicationFailed',
-              ) + (failure.detail ? ` (${failure.detail})` : '')
-            : errorText(failure),
-      });
+      note(id, applicationProblem(failure, t));
+    } finally {
+      setSending(null);
     }
   }
 
@@ -102,12 +100,14 @@ export function ApplicationOffers({ today, t }: { today: string; t: T }) {
       {error && <p className="routine-error">{error}</p>}
       <ul>
         {open.map((application) => {
-          const state = work[application.id];
-          const working =
-            state?.phase === 'opening' || state?.phase === 'writing';
-          const started = application.status === 'filled' || state;
+          const { id } = application;
+          const state = preparing[id];
+          const working = state !== undefined && state.phase !== 'failed';
+          const draft = drafts.find((item) => item.id === id);
+          const ready = Boolean(draft?.found && draft.known) && !working;
+          const boxes = agreed[id] ?? [];
           return (
-            <li key={application.id} aria-label={application.title}>
+            <li key={id} aria-label={application.title}>
               <Fold
                 head={
                   <div className="routine-run-head">
@@ -124,17 +124,17 @@ export function ApplicationOffers({ today, t }: { today: string; t: T }) {
                 <a href={application.url} target="_blank" rel="noreferrer">
                   {t('applicationView')} <ExternalLink size={13} />
                 </a>
-                {application.status === 'found' && !state && (
-                  <p>
-                    <strong>{t('applicationAsk')}</strong>
-                  </p>
-                )}
                 {working && (
                   <p role="status" className="subtle">
+                    <Loader2 size={13} className="spin" />{' '}
                     {t(
-                      state.phase === 'opening'
-                        ? 'applicationOpening'
-                        : 'applicationWriting',
+                      state.phase === 'queued'
+                        ? 'applicationQueued'
+                        : state.phase === 'opening'
+                          ? 'applicationOpening'
+                          : state.phase === 'documents'
+                            ? 'applicationDocuments'
+                            : 'applicationWriting',
                     )}
                   </p>
                 )}
@@ -143,64 +143,165 @@ export function ApplicationOffers({ today, t }: { today: string; t: T }) {
                     {state.error}
                   </p>
                 )}
-                {state?.phase === 'done' && (
-                  <div role="status">
-                    <p>
-                      {!state.result.found
-                        ? t('applicationNoForm')
-                        : !state.result.known
-                          ? t('applicationNothingKnown')
-                          : t('applicationFilled').replace(
-                              '{count}',
-                              String(state.result.filled),
-                            )}
-                    </p>
-                    {state.result.remark && <p>{state.result.remark}</p>}
-                    {state.result.open.length > 0 && (
+                {!draft && !state && (
+                  <p>
+                    <strong>{t('applicationStart')}</strong>
+                  </p>
+                )}
+                {draft && !working && (
+                  <div>
+                    {!draft.found ? (
+                      <p>{t('applicationNoForm')}</p>
+                    ) : !draft.known ? (
+                      <p>{t('applicationNothingKnown')}</p>
+                    ) : null}
+                    {draft.remark && <p>{draft.remark}</p>}
+                    {draft.documents.map((document, index) => (
+                      <AssistantDocumentCard
+                        key={index}
+                        document={document}
+                        t={t}
+                      />
+                    ))}
+                    {draft.attached.length > 0 && (
+                      <p>
+                        {t('applicationAttached')} {draft.attached.join(', ')}
+                      </p>
+                    )}
+                    {draft.filled.length > 0 && (
+                      <details>
+                        <summary>
+                          {t('applicationFilled').replace(
+                            '{count}',
+                            String(draft.filled.length),
+                          )}
+                        </summary>
+                        <dl className="application-values">
+                          {draft.filled.map(({ label, value }, index) => (
+                            <div key={index}>
+                              <dt>{label}</dt>
+                              <dd>{value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </details>
+                    )}
+                    {draft.open.length > 0 && (
                       <details>
                         <summary>
                           {t('applicationOpen').replace(
                             '{count}',
-                            String(state.result.open.length),
+                            String(draft.open.length),
                           )}
                         </summary>
                         <ul>
-                          {state.result.open.map((label, index) => (
+                          {draft.open.map((label, index) => (
                             <li key={index}>{label}</li>
                           ))}
                         </ul>
                       </details>
                     )}
+                    {ready && !draft.submitted && (
+                      <>
+                        {draft.consents.length > 0 && (
+                          <fieldset className="application-consents">
+                            <legend>{t('applicationConsents')}</legend>
+                            {draft.consents.map((consent) => (
+                              <label key={consent.id}>
+                                <input
+                                  type="checkbox"
+                                  checked={boxes.includes(consent.id)}
+                                  onChange={(event) =>
+                                    setAgreed((current) => ({
+                                      ...current,
+                                      [id]: event.target.checked
+                                        ? [...boxes, consent.id]
+                                        : boxes.filter(
+                                            (box) => box !== consent.id,
+                                          ),
+                                    }))
+                                  }
+                                />{' '}
+                                {consent.label}
+                              </label>
+                            ))}
+                          </fieldset>
+                        )}
+                        <p>
+                          <strong>{t('applicationAsk')}</strong>
+                        </p>
+                      </>
+                    )}
+                    {draft.submitted && <p>{t('applicationUnsure')}</p>}
                   </div>
                 )}
-                {application.status === 'filled' && !state && (
-                  <p>{t('applicationWaiting')}</p>
+                {notes[id] && (
+                  <p role="alert" className="routine-error">
+                    {notes[id]}
+                  </p>
+                )}
+                {sending === id && (
+                  <p role="status" className="subtle">
+                    {t('applicationSending')}
+                  </p>
                 )}
                 <div className="button-row">
-                  {application.status === 'filled' && (
+                  {ready && draft && !draft.submitted && (
                     <button
                       type="button"
                       className="primary"
-                      disabled={working}
+                      disabled={sending !== null}
+                      onClick={() => void send(application, draft)}
+                    >
+                      <Send size={15} /> {t('applicationYes')}
+                    </button>
+                  )}
+                  {application.status === 'filled' && (
+                    <button
+                      type="button"
+                      className={draft?.submitted ? 'primary' : 'secondary'}
+                      disabled={working || sending === id}
                       onClick={() => decide(application, 'sent')}
                     >
                       <Check size={15} /> {t('applicationSent')}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className={
-                      application.status === 'filled' ? 'secondary' : 'primary'
-                    }
-                    disabled={busy}
-                    onClick={() => void prepare(application)}
-                  >
-                    {t(started ? 'applicationAgain' : 'applicationYes')}
-                  </button>
+                  {draft && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={working || sending !== null}
+                      onClick={() =>
+                        void showApplication(
+                          controller,
+                          draft,
+                          t(
+                            draft.found
+                              ? 'applicationNotice'
+                              : 'applicationNoFormNotice',
+                          ),
+                        ).catch((failure: unknown) =>
+                          note(id, applicationProblem(failure, t)),
+                        )
+                      }
+                    >
+                      {t('applicationShow')}
+                    </button>
+                  )}
+                  {!draft?.submitted && (
+                    <button
+                      type="button"
+                      className={draft?.found ? 'secondary' : 'primary'}
+                      disabled={working || sending !== null}
+                      onClick={() => start(application)}
+                    >
+                      {t(draft ? 'applicationAgain' : 'applicationPrepare')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="secondary"
-                    disabled={working}
+                    disabled={sending === id}
                     onClick={() => decide(application, 'dismissed')}
                   >
                     {t('applicationNo')}

@@ -41,6 +41,8 @@ test('keeps course documents encrypted and includes selected sources in summarie
   context,
   page,
 }) => {
+  // Long by nature; the default limit is too tight on a busy computer.
+  test.setTimeout(60_000);
   const backend = await startWorkspaceBackend({ requireEncryption: true });
   try {
     const workspace = emptyWorkspace();

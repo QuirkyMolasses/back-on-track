@@ -40,7 +40,7 @@ export const dataSecurityTexts: Record<
         points: [
           'Sie bekommt nie dein Passwort oder deinen Hauptschlüssel. Importe schickt sie verschlüsselt; öffnen kann sie nur diese App.',
           'Sucht der Assistent im Web, gehen nur Wörter an DuckDuckGo, die du selbst im Chat geschrieben hast. Der externe Agent formuliert seine Suchen selbst. Webseiten werden ohne deine Logins gelesen.',
-          'Bewerbungsformulare füllt sie in deinem eigenen Browser aus, nur nach deinem Ja. Abschicken musst du immer selbst.',
+          'Bewerbungen bereitet er in deinem eigenen Browser vor, nur nach deinem Ja: Er füllt das Formular aus und hängt deinen Lebenslauf an. Eine Website kann lesen, was in ihrem Formular steht, und manche laden eine Datei hoch, sobald sie ausgewählt ist. Abgeschickt wird die Bewerbung erst, wenn du auf „Ja, bewerben“ klickst.',
           'Verbindungen gelten 90 Tage und lassen sich jederzeit widerrufen.',
         ],
       },
@@ -104,7 +104,7 @@ export const dataSecurityTexts: Record<
         points: [
           'It never receives your password or your main key. It sends imports encrypted; only this app can open them.',
           'When the assistant searches the web, only words you wrote in the chat yourself go to DuckDuckGo. The external agent words its searches itself. Web pages are read without your logins.',
-          'It fills in application forms in your own browser, only after your yes. You always have to submit them yourself.',
+          'It prepares applications in your own browser, only after your yes: it fills in the form and attaches your CV. A website can read what is in its form, and some upload a file as soon as it is chosen. The application is sent only when you click “Yes, apply”.',
           'Connections last 90 days and can be revoked at any time.',
         ],
       },

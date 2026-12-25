@@ -182,11 +182,21 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
       .click();
     await page.setViewportSize({ width: 360, height: 780 });
     await agenda.getByLabel('Answer: When can you start?').fill('In March');
+    // A slow server must not hold the page back.
+    let arrived = () => {};
+    const slow = new Promise<void>((resolve) => (arrived = resolve));
+    await page.route(/\/api\/private-/, async (route) => {
+      await slow;
+      await route.fallback();
+    });
     await page.screenshot({ path: test.info().outputPath('questions.png') });
     await agenda.getByRole('button', { name: 'Answer', exact: true }).click();
     await expect(
       agenda.getByRole('button', { name: /open question/ }),
     ).toHaveCount(0);
+    await expect(agenda.getByText('Saving your answer …')).toBeVisible();
+    arrived();
+    await expect(agenda.getByText('Saving your answer …')).toHaveCount(0);
     await page.setViewportSize({ width: 1280, height: 720 });
 
     // The daily push only knows the time.

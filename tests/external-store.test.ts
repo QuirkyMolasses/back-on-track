@@ -264,3 +264,43 @@ it('leaves out results that are too long for the model instead of ending', async
   expect(store.state.error).toBe('');
   expect(store.state.current.turns[0]).toMatchObject({ done: true });
 });
+
+it('takes what the user adds while it works and does not end before', async () => {
+  vi.mocked(externalStatus).mockRejectedValue(new Error('offline'));
+  const { store, changes } = setup();
+  const prompts: string[] = [];
+  const texts = [
+    '<note>First finding</note>',
+    'Final without tables<done/>',
+    'Final with tables<done/>',
+  ];
+  vi.mocked(runExternalStep).mockImplementation(async (_, { prompt }) => {
+    prompts.push(prompt);
+    if (prompts.length === 1)
+      expect(store.add('Focus on Europe')).toBe('added');
+    if (prompts.length === 2) {
+      expect(store.state.unread).toBe(false);
+      expect(store.add('x'.repeat(20_000))).toBe('full');
+      expect(store.add('Use tables')).toBe('added');
+    }
+    return { text: texts[prompts.length - 1]!, cut: false, usage: null };
+  });
+  await store.send('Task', '2026-12-23', t);
+  expect(prompts).toHaveLength(3);
+  expect(prompts[0]).not.toContain('New from the user');
+  expect(prompts[1]).toMatch(/New from the user[^\n]*\nFocus on Europe/);
+  expect(prompts[1]).toContain('First finding');
+  expect(prompts[2]).toMatch(/New from the user[^\n]*\nUse tables/);
+  expect(prompts[2]).toContain('Final without tables');
+  expect(store.state.chats[0]!.turns).toMatchObject([
+    {
+      question: 'Task\n\nFocus on Europe\n\nUse tables',
+      answer: 'Final with tables',
+      done: true,
+    },
+  ]);
+  expect(changes.at(-1)).toMatchObject({
+    chat: { turns: [{ question: 'Task\n\nFocus on Europe\n\nUse tables' }] },
+  });
+  expect(store.add('Too late')).toBe('closed');
+});

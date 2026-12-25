@@ -20,6 +20,8 @@ import {
   mergeTurns,
   type AssistantChat,
 } from '../../../packages/domain/src/assistant-chats';
+import { QUESTION_LIMIT, withAdded } from '../../../packages/domain/src/agent';
+import type { Additions } from './agent-loop';
 import { errorText } from './ui';
 import { answering, keepAwake } from './native-app';
 
@@ -51,6 +53,12 @@ export type Conversation = {
   turns: Turn[];
   /** The question being answered and the reply so far, while it streams. */
   draft: { question: string; text: string } | null;
+  /** What the user added while the question is being answered. */
+  added: string[];
+  /** How many of them the assistant has been given. */
+  addedRead: number;
+  /** Something can be added now. */
+  canAdd: boolean;
   /** What the assistant has done so far for the running question. */
   steps: AgentStep[];
   phase: RunPhase;
@@ -99,12 +107,14 @@ const subscribe = (listener: () => void) => {
 export const conversationKey = (account: string, scope: string) =>
   `${account}|${scope}`;
 
+const nothingAdded = { added: [], addedRead: 0, canAdd: false };
 function fresh(): Conversation {
   return {
     chatId: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
     turns: [],
     draft: null,
+    ...nothingAdded,
     steps: [],
     phase: 'idle',
     error: '',
@@ -292,6 +302,7 @@ export type RunProgress = {
   draft: (question: string, text: string) => void;
   /** What is done for the answer, shown at once and kept with it. */
   steps: StepLog;
+  additions: Additions & { open: () => void };
 };
 export type RunResult = {
   question: string;
@@ -307,6 +318,23 @@ export type RunResult = {
 /** The brief a chat goes on with: the newest one there is. */
 export const latestBrief = (turns: Turn[]) =>
   [...turns].reverse().find(({ reply }) => reply.brief)?.reply.brief;
+
+/**
+ * Adds a message to the question being answered. The assistant gets it with
+ * its next step; an answer it is just writing is written once more.
+ */
+export function addToTurn(
+  key: string,
+  text: string,
+): 'added' | 'closed' | 'full' {
+  const { chatId, canAdd, draft, added } = conversation(key);
+  const message = text.trim();
+  if (!canAdd || !draft || !message) return 'closed';
+  const next = [...added, message];
+  if (withAdded(draft.question, next).length > QUESTION_LIMIT) return 'full';
+  updateChat(chatId, { added: next });
+  return 'added';
+}
 
 /**
  * Answers one question. The run belongs to this module, not to a page, so
@@ -338,14 +366,33 @@ export async function runTurn(
     error: '',
     failed: null,
     draft: question === null ? null : { question, text: '' },
+    ...nothingAdded,
     steps: [],
   });
   const steps = stepLog((list) => {
     if (!controller.signal.aborted && runs.get(chatId) === controller)
       updateChat(chatId, { steps: list });
   });
+  const active = () => !controller.signal.aborted;
   const progress: RunProgress = {
     steps,
+    additions: {
+      open: () => {
+        if (active()) updateChat(chatId, { canAdd: true });
+      },
+      take: () => {
+        const added = (active() && chat(chatId)?.added) || [];
+        if (added.length) updateChat(chatId, { addedRead: added.length });
+        return added;
+      },
+      close: () => {
+        const current = chat(chatId);
+        if (!active() || !current) return true;
+        if (current.added.length > current.addedRead) return false;
+        updateChat(chatId, { canAdd: false });
+        return true;
+      },
+    },
     phase: (phase) => {
       if (!controller.signal.aborted) updateChat(chatId, { phase });
     },
@@ -369,7 +416,8 @@ export async function runTurn(
       turns: [
         ...current.turns,
         {
-          question: result.question,
+          // Kept as one text: every reader of the chat sees all of it.
+          question: withAdded(result.question, current.added),
           at: new Date().toISOString(),
           reply: {
             text: result.answer,
@@ -388,6 +436,7 @@ export async function runTurn(
       // The answer is complete: the next question may be asked while the
       // chat is still being saved.
       draft: null,
+      ...nothingAdded,
       steps: [],
       phase: 'idle',
     }));
@@ -410,7 +459,11 @@ export async function runTurn(
     updateChat(chatId, {
       error: errorText(failure),
       failed: {
-        question,
+        // What was added comes back with it.
+        question:
+          question === null
+            ? null
+            : withAdded(question, chat(chatId)?.added ?? []),
         recording: question === null ? options.recording : null,
         spoken: options.recording !== null,
       },
@@ -424,19 +477,29 @@ export async function runTurn(
       runs.delete(chatId);
       awake();
       if (!controller.signal.aborted)
-        updateChat(chatId, { draft: null, steps: [], phase: 'idle' });
+        updateChat(chatId, {
+          draft: null,
+          ...nothingAdded,
+          steps: [],
+          phase: 'idle',
+        });
     }
   }
 }
 
-/** Stops the answer of the chat on screen; returns the question asked. */
+/** Stops the answer of the chat on screen; returns what was asked. */
 export function stopTurn(key: string) {
-  const { chatId, draft } = conversation(key);
+  const { chatId, draft, added } = conversation(key);
   runs.get(chatId)?.abort();
   runs.delete(chatId);
   awake();
-  updateChat(chatId, { draft: null, steps: [], phase: 'idle' });
-  return draft?.question ?? null;
+  updateChat(chatId, {
+    draft: null,
+    ...nothingAdded,
+    steps: [],
+    phase: 'idle',
+  });
+  return draft && withAdded(draft.question, added);
 }
 
 /** Stops every run of an account and forgets its conversations (on lock). */

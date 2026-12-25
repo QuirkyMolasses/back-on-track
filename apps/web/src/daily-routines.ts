@@ -45,7 +45,7 @@ import {
   WebSearchProblem,
 } from './web-search';
 
-const runList = vaultList(
+export const runList = vaultList(
   '/api/routines/runs',
   'runs',
   routineRunSchema,

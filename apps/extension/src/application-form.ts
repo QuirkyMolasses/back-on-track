@@ -3,6 +3,7 @@ import {
   type ApplicationRequest,
   type ApplicationResponse,
   type FormField,
+  type FormFile,
   type FormValue,
 } from '../../../packages/domain/src/applications';
 import {
@@ -24,9 +25,9 @@ async function remember(id: number) {
 }
 
 /**
- * Opens an application page in the user's browser and fills its form. The
- * form is never submitted: there is no code here that does so, and the user
- * checks and sends it.
+ * Opens an application page in the user's browser, fills its form and attaches
+ * documents. It is submitted only by a request of its own, which the app
+ * makes after the user's yes.
  */
 export async function answerApplication(
   request: ApplicationRequest,
@@ -45,7 +46,9 @@ export async function answerApplication(
             request.tabId,
           ),
         }
-      : { ...reply, ok: true, filled: await fillApplication(request) };
+      : request.kind === 'back-on-track/application-fill'
+        ? { ...reply, ok: true, ...(await fillApplication(request)) }
+        : { ...reply, ok: true, ...(await submitApplication(request)) };
   } catch (error) {
     return {
       ...reply,
@@ -70,6 +73,8 @@ async function readApplication(url: string, form: string, known?: number) {
   }
   const id = tab.id!;
   let found = await collect(id, form, known === undefined ? 5 : 1);
+  // The form's own page often no longer says what the job is about.
+  const posting = found.posting;
   if (!found.isForm && found.applyUrl && readableWebAddress(found.applyUrl)) {
     // A job description: its "Apply" link leads to the form.
     await chrome.tabs.update(id, { url: found.applyUrl });
@@ -88,6 +93,9 @@ async function readApplication(url: string, form: string, known?: number) {
       fields: found.isForm ? found.fields : [],
     },
     manual: found.isForm ? found.manual : [],
+    files: found.isForm ? found.files : [],
+    consents: found.isForm ? found.consents : [],
+    posting,
   };
 }
 
@@ -111,7 +119,13 @@ async function collect(id: number, form: string, attempts: number) {
       chrome.scripting.executeScript({
         target: { tabId: id, allFrames },
         func: readForm,
-        args: [form, APPLICATIONS.fields, APPLICATIONS.options],
+        args: [
+          form,
+          APPLICATIONS.fields,
+          APPLICATIONS.options,
+          APPLICATIONS.files,
+          APPLICATIONS.posting,
+        ],
       });
     const frames = (await inject(true).catch(() => inject(false))).flatMap(
       ({ frameId, result }) =>
@@ -125,7 +139,13 @@ async function collect(id: number, form: string, attempts: number) {
       .filter(({ isForm }) => isForm)
       .sort((a, b) => b.fields.length - a.fields.length)[0];
     // The description is on the page around an embedded form.
-    if (best) return { ...best, title: top.title, text: top.text };
+    if (best)
+      return {
+        ...best,
+        title: top.title,
+        text: top.text,
+        posting: top.posting,
+      };
     if (attempt >= attempts || top.applyUrl) return top;
     await new Promise((resolve) => setTimeout(resolve, 1_000));
   }
@@ -140,6 +160,7 @@ async function fillApplication(
   if (!(await ownTabs()).includes(request.tabId))
     throw new Error('This tab was not opened for an application.');
   let filled: number[] = [];
+  let attached: number[] = [];
   if (request.values.length) {
     const [frame] = await chrome.scripting.executeScript({
       target: { tabId: request.tabId, frameIds: [request.frameId] },
@@ -150,6 +171,16 @@ async function fillApplication(
       throw new Error('The page changed while the answers were written.');
     filled = frame.result;
   }
+  if (request.files?.length) {
+    const [frame] = await chrome.scripting.executeScript({
+      target: { tabId: request.tabId, frameIds: [request.frameId] },
+      func: attachFiles,
+      args: [request.form, request.files],
+    });
+    if (!frame?.result)
+      throw new Error('The page changed while the documents were attached.');
+    attached = frame.result;
+  }
   await chrome.scripting
     .executeScript({
       target: { tabId: request.tabId },
@@ -157,12 +188,53 @@ async function fillApplication(
       args: [request.notice],
     })
     .catch(() => {});
-  const tab = await chrome.tabs.update(request.tabId, { active: true });
+  if (!request.quiet) await bringToFront(request.tabId);
+  return { filled, attached };
+}
+
+async function bringToFront(id: number) {
+  const tab = await chrome.tabs.update(id, { active: true });
   if (tab?.windowId !== undefined)
     await chrome.windows
       ?.update(tab.windowId, { focused: true })
       .catch(() => {});
-  return filled;
+}
+
+/** Presses the send button once and looks whether the page confirms it. */
+async function submitApplication(
+  request: Extract<
+    ApplicationRequest,
+    { kind: 'back-on-track/application-submit' }
+  >,
+): Promise<Pick<ApplicationResponse, 'submitted' | 'missing'>> {
+  const { tabId, frameId, form, consents } = request;
+  if (!(await ownTabs()).includes(tabId))
+    throw new Error('This tab was not opened for an application.');
+  const target = { tabId, frameIds: [frameId] };
+  const [frame] = await chrome.scripting.executeScript({
+    target,
+    func: submitForm,
+    args: [form, consents],
+  });
+  const pressed = frame?.result;
+  if (!pressed) throw new Error('The page changed since it was filled in.');
+  if (pressed.state !== 'pressed') {
+    await bringToFront(tabId);
+    return { submitted: pressed.state, missing: pressed.missing };
+  }
+  for (let attempt = 0; attempt < 10; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    const frames = await chrome.scripting
+      .executeScript({
+        target: { tabId, allFrames: true },
+        func: confirmed,
+        args: [form],
+      })
+      .catch(() => []);
+    if (frames.some(({ result }) => result)) return { submitted: 'sent' };
+  }
+  await bringToFront(tabId);
+  return { submitted: 'unsure' };
 }
 
 // The functions below run inside the page and must not use anything outside
@@ -170,7 +242,13 @@ async function fillApplication(
 // form can only be filled in the very document it was read from.
 
 /** Lists the empty, visible fields of this document. */
-export function readForm(form: string, maxFields: number, maxOptions: number) {
+export function readForm(
+  form: string,
+  maxFields: number,
+  maxOptions: number,
+  maxFiles = 10,
+  maxPosting = 20_000,
+) {
   type Input = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
   const clean = (text: string | null | undefined, limit: number) =>
     (text ?? '').replace(/\s+/g, ' ').trim().slice(0, limit);
@@ -213,6 +291,8 @@ export function readForm(form: string, maxFields: number, maxOptions: number) {
   const fields: FormField[] = [];
   const targets: (Input | HTMLInputElement[])[] = [];
   const manual: string[] = [];
+  const files: { input: HTMLInputElement; field: FormFile }[] = [];
+  const consents: { input: HTMLInputElement; label: string }[] = [];
   const groups = new Set<string>();
   let signs = 0;
   let password = false;
@@ -267,11 +347,27 @@ export function readForm(form: string, maxFields: number, maxOptions: number) {
     if (type === 'file') {
       signs++;
       seen++;
-      if (!input.files?.length) manual.push(labelOf(input));
+      if (!input.files?.length) {
+        manual.push(labelOf(input));
+        if (files.length < maxFiles)
+          files.push({
+            input,
+            field: {
+              id: files.length,
+              label: labelOf(input),
+              accept: clean(input.accept, 300),
+              required,
+            },
+          });
+      }
     } else if (type === 'password') {
       if (visible(input)) password = true;
     } else if (type === 'checkbox') {
-      if (required && !input.checked) manual.push(labelOf(input));
+      if (required && !input.checked) {
+        manual.push(labelOf(input));
+        if (consents.length < 40)
+          consents.push({ input, label: labelOf(input) });
+      }
     } else if (type === 'radio') {
       if (!input.name || groups.has(input.name)) continue;
       groups.add(input.name);
@@ -324,6 +420,9 @@ export function readForm(form: string, maxFields: number, maxOptions: number) {
   (globalThis as { backOnTrackForm?: unknown }).backOnTrackForm = {
     form,
     targets,
+    files: files.map(({ input }) => input),
+    consents: consents.map(({ input }) => input),
+    before: document.body?.innerText ?? '',
   };
   const apply = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')]
     .filter(
@@ -339,6 +438,9 @@ export function readForm(form: string, maxFields: number, maxOptions: number) {
     url: location.href.slice(0, 2_000),
     title: clean(document.title, 300),
     text: (document.body?.innerText ?? '').slice(0, 6_000),
+    posting: (document.body?.innerText ?? '').slice(0, maxPosting),
+    files: files.map(({ field }) => field),
+    consents: consents.map(({ label }, id) => ({ id, label })),
     fields,
     manual: manual.filter(Boolean).slice(0, 40),
     // Search boxes, newsletters and logins are not application forms.
@@ -412,6 +514,133 @@ export function fillForm(form: string, values: FormValue[]): number[] | null {
     filled.push(id);
   }
   return filled;
+}
+
+/** Puts documents into the file fields read before. */
+export function attachFiles(
+  form: string,
+  files: { id: number; name: string; type: string; data: string }[],
+): number[] | null {
+  const read = (
+    globalThis as {
+      backOnTrackForm?: { form: string; files: HTMLInputElement[] };
+    }
+  ).backOnTrackForm;
+  if (read?.form !== form) return null;
+  const attached: number[] = [];
+  for (const { id, name, type, data } of files) {
+    const input = read.files[id];
+    // Never replaces what the user chose in the meantime.
+    if (!input?.isConnected || input.disabled || input.files?.length) continue;
+    const text = atob(data.replace(/-/g, '+').replace(/_/g, '/'));
+    const transfer = new DataTransfer();
+    transfer.items.add(
+      new File([Uint8Array.from(text, (char) => char.charCodeAt(0))], name, {
+        type,
+      }),
+    );
+    input.files = transfer.files;
+    if (!input.files?.length) continue;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    const shown = input.labels?.[0] ?? input;
+    shown.style.outline = '2px solid #4f8a5b';
+    attached.push(id);
+  }
+  return attached;
+}
+
+/** Ticks the agreed boxes and presses the form's send button. */
+export function submitForm(form: string, agreed: number[]) {
+  type Read = {
+    form: string;
+    targets: (HTMLElement | HTMLInputElement[])[];
+    files: HTMLInputElement[];
+    consents: HTMLInputElement[];
+    pressed?: boolean;
+  };
+  const read = (globalThis as { backOnTrackForm?: Read }).backOnTrackForm;
+  if (read?.form !== form) return null;
+  // One yes sends one application.
+  if (read.pressed) return null;
+  const clean = (text: string | null | undefined) =>
+    (text ?? '').replace(/\s+/g, ' ').trim();
+  for (const id of agreed) {
+    const box = read.consents[id];
+    if (box?.isConnected && !box.checked) box.click();
+  }
+  const inputs = [...read.targets.flat(), ...read.files, ...read.consents];
+  const owner = inputs
+    .map((input) => (input as HTMLInputElement).form)
+    .find((item) => item?.isConnected);
+  const scope: ParentNode = owner ?? document;
+  const missing = [
+    ...scope.querySelectorAll<HTMLInputElement>(
+      'input:invalid,select:invalid,textarea:invalid',
+    ),
+  ].map((input) =>
+    clean(
+      input.labels?.[0]?.textContent ||
+        input.getAttribute('aria-label') ||
+        input.placeholder ||
+        input.name,
+    ).slice(0, 300),
+  );
+  if (missing.length)
+    return {
+      state: 'missing' as const,
+      missing: [...new Set(missing)].slice(0, 40),
+    };
+  const buttons = [
+    ...scope.querySelectorAll<HTMLElement>(
+      'button,input[type=submit],[role="button"]',
+    ),
+  ].flatMap((element) => {
+    const box = element.getBoundingClientRect();
+    const label = clean(
+      element.textContent ||
+        (element as HTMLInputElement).value ||
+        element.getAttribute('aria-label'),
+    );
+    if (
+      box.width < 2 ||
+      box.height < 2 ||
+      getComputedStyle(element).visibility === 'hidden' ||
+      (element as HTMLButtonElement).disabled ||
+      element.getAttribute('aria-disabled') === 'true' ||
+      // Signing in elsewhere, drafts and uploads are something else.
+      /linkedin|xing|indeed|google|facebook|draft|entwurf|save|speicher|cancel|abbrechen|back\b|zurück|upload|hochladen|log ?in|sign ?in|anmelden|register|registrier|search|suche|newsletter|subscribe|abonnier/i.test(
+        label,
+      ) ||
+      !/submit|send|apply|absenden|abschicken|senden|bewerb|einreichen/i.test(
+        label,
+      )
+    )
+      return [];
+    return [
+      { element, sends: (element as HTMLButtonElement).type === 'submit' },
+    ];
+  });
+  const button = buttons.find(({ sends }) => sends) ?? buttons[0];
+  // "Next" leads to another page of the form: nothing to send yet.
+  if (!button) return { state: 'steps' as const, missing: [] };
+  read.pressed = true;
+  button.element.click();
+  return { state: 'pressed' as const, missing: [] };
+}
+
+/** Whether the page says that the application arrived. */
+export function confirmed(form: string) {
+  const read = (
+    globalThis as { backOnTrackForm?: { form: string; before: string } }
+  ).backOnTrackForm;
+  const thanks =
+    /thank you for (applying|your (application|interest|submission))|application (has been |was |is )?(successfully )?(sent|submitted|received)|(successfully|erfolgreich) (applied|submitted|beworben|übermittelt|gesendet|abgeschickt|versendet|eingereicht)|(danke|vielen dank|dank) für (deine|ihre|die|dein|ihr) (bewerbung|interesse)|bewerbung (ist |wurde |haben wir )?(erfolgreich )?(eingegangen|übermittelt|gesendet|abgeschickt|versendet|erhalten|eingereicht)/i;
+  const text = document.body?.innerText ?? '';
+  // What the page already said before the button does not count.
+  return (
+    thanks.test(text) && !(read?.form === form && thanks.test(read.before))
+  );
 }
 
 /** A note at the top of the page, closed with a click. */

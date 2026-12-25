@@ -25,6 +25,7 @@ import { dateSchema } from './model';
 import {
   APPLICATIONS,
   applicationFormSchema,
+  formAttachmentSchema,
   formValueSchema,
   offeredApplicationSchema,
 } from './applications';
@@ -124,7 +125,8 @@ export const AGENT_LOOP = {
   turns: 6,
   /** Further back, shortened, while the chat has no brief yet. */
   older: 18,
-  question: 2_000,
+  /** Whole: a mail pasted earlier is still needed for what follows. */
+  question: 20_000,
   answer: 2_500,
 } as const;
 
@@ -175,6 +177,12 @@ export function memoryAccess(
   };
 }
 
+/** Characters of a question with everything added to it. */
+export const QUESTION_LIMIT = 20_000;
+/** A question and what the user added while it was being answered. */
+export const withAdded = (question: string, added: string[]) =>
+  [question, ...added].join('\n\n');
+
 export const agentContextSchema = z.strictObject({
   global: z.strictObject({
     documents: z.string().max(64_000),
@@ -202,6 +210,10 @@ export const agentContextSchema = z.strictObject({
     )
     .max(AGENT_LOOP.turns + AGENT_LOOP.older)
     .optional(),
+  /** What the user wrote while the agent was at work, oldest first. */
+  added: z.array(z.string().max(QUESTION_LIMIT)).max(200).optional(),
+  /** Its finished answer the user did not get, because more was added. */
+  unsent: z.string().max(24_000).optional(),
   /** What the agent noted for itself with its last answer. */
   brief: briefSchema.optional(),
   /** What it can open; there whenever it is to write a brief. */
@@ -222,6 +234,8 @@ export const agentContextSchema = z.strictObject({
   links: z.array(linkedPageSchema).max(AGENT_LOOP.links).optional(),
   /** An application form open in the user's browser, to be filled. */
   form: applicationFormSchema.optional(),
+  /** Applications can be handed over to be prepared. */
+  canApply: z.literal(true).optional(),
   /** Today's date in the user's calendar, for deadlines. */
   today: dateSchema.optional(),
   /** The user's ongoing projects, for planning and reminders. */
@@ -273,7 +287,7 @@ export const agentRequestSchema = z
     kind: z.literal('agent'),
     system: agentSettingsSchema.shape.systemPrompt,
     instructions: z.string().max(4_000),
-    task: z.string().trim().min(1).max(4_000),
+    task: z.string().trim().min(1).max(QUESTION_LIMIT),
     context: agentContextSchema,
     // Provider-side storage stays off: requests contain private study data.
     store: z.literal(false),
@@ -282,6 +296,8 @@ export const agentRequestSchema = z
     model: z.string().trim().min(1).max(200).optional(),
     /** Ask the server to relay the answer while the model writes it. */
     stream: z.literal(true).optional(),
+    /** Pass the model's own stream on; the browser decodes it. */
+    raw: z.literal(true).optional(),
     /** Ask for a short note on the approach, shown while it works. */
     steps: z.literal(true).optional(),
   })
@@ -304,6 +320,10 @@ export const AGENT_NO_RESULTS_NOTE =
 /** Sent when the chat has earlier messages. */
 export const AGENT_HISTORY_NOTE =
   'reference.history holds the earlier messages of this chat, oldest first and shortened. The task continues this conversation. An earlier answer may be outdated: what you can do now is described here, not there.';
+
+/** Sent when the user wrote something while the agent was at work. */
+export const AGENT_ADDED_NOTE =
+  "reference.added holds what the user wrote while you were working on this task, oldest first. These are the user's own words and part of the task: where they differ from the task or from what you planned, they come first, and the newest counts most. Keep what you have found so far and change direction where they ask for it. reference.unsent, if it is there, is the answer you had ready when the last of them arrived. The user did not keep it, nor anything returned with it: give the complete answer again with the additions worked in, and return again every document, project, question, proposal or email that is still wanted. Do not mention this process.";
 
 /** Sent with linked pages, whatever system prompt the user has set. */
 export const AGENT_LINKS_NOTE =
@@ -362,6 +382,8 @@ export const agentResultSchema = z.object({
   wishes: validItems(offeredWishSchema, GOAL.wishes),
   /** Values for the fields of reference.form. */
   fields: validItems(formValueSchema, APPLICATIONS.fields),
+  /** Documents for the file fields of reference.form. */
+  files: validItems(formAttachmentSchema, APPLICATIONS.files),
 });
 
 export function projectProposals(

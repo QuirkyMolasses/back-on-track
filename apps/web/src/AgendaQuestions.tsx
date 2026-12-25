@@ -37,13 +37,18 @@ export function AgendaQuestions({
 }) {
   const { controller, assistantKey } = usePrivateVault();
   const all = useQuestions(controller);
-  const questions = all.filter(({ answer }) => answer === null);
+  /** Skipped here; the vault deletes them a moment later. */
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const questions = all.filter(
+    ({ id, answer }) => answer === null && !skipped.includes(id),
+  );
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(0);
   const [error, setError] = useState('');
   const [work, setWork] = useState<Record<string, Work>>({});
   const jobs = Object.entries(work);
-  if (!controller || (!questions.length && !jobs.length)) return null;
+  if (!controller || (!questions.length && !jobs.length && !saving && !error))
+    return null;
 
   /** The daily task that asked, if it was one; see recordQuestions there. */
   const origin = (question: AssistantQuestion) => {
@@ -79,25 +84,39 @@ export function AgendaQuestions({
     run();
   };
 
-  const settle = async (question: AssistantQuestion, answer: string | null) => {
-    setBusy(true);
-    setError('');
-    try {
-      const { routine } = origin(question);
-      if (answer !== null) await answerQuestion(controller, question, answer);
-      // A daily task would ask a deleted question again tomorrow.
-      else if (routine)
-        await answerQuestion(controller, question, t('agendaQuestionSkipped'));
-      else await deleteQuestion(controller, question.id);
-      const waiting = questions.some(
-        ({ id, chatId }) => id !== question.id && chatId === question.chatId,
-      );
-      if (!waiting) goOn(question);
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy(false);
+  // Saving takes seconds; the next question can be answered meanwhile.
+  const settle = (question: AssistantQuestion, answer: string | null) => {
+    const { routine } = origin(question);
+    const waiting = questions.some(
+      ({ id, chatId }) => id !== question.id && chatId === question.chatId,
+    );
+    let saved: Promise<void>;
+    if (answer !== null)
+      saved = answerQuestion(controller, question, answer).saved;
+    // A daily task would ask a deleted question again tomorrow.
+    else if (routine)
+      saved = answerQuestion(
+        controller,
+        question,
+        t('agendaQuestionSkipped'),
+      ).saved;
+    else {
+      setSkipped((ids) => [...ids, question.id]);
+      saved = deleteQuestion(controller, question.id);
     }
+    setError('');
+    setSaving((count) => count + 1);
+    saved
+      .then(
+        () => {
+          if (!waiting) goOn(question);
+        },
+        (failure: unknown) => {
+          setSkipped((ids) => ids.filter((id) => id !== question.id));
+          setError(errorText(failure));
+        },
+      )
+      .finally(() => setSaving((count) => count - 1));
   };
 
   return (
@@ -114,6 +133,11 @@ export function AgendaQuestions({
             ? t('agendaQuestion')
             : t('agendaQuestions').replace('{count}', String(questions.length))}
         </button>
+      )}
+      {saving > 0 && (
+        <p role="status" className="agenda-work">
+          {t('agendaAnswerSaving')}
+        </p>
       )}
       {error && (
         <p role="alert" className="negative">
@@ -141,16 +165,15 @@ export function AgendaQuestions({
                 <QuestionCard
                   text={question.question}
                   stored={question}
-                  disabled={busy}
-                  onAnswer={(answer) => void settle(question, answer)}
+                  disabled={false}
+                  onAnswer={(answer) => settle(question, answer)}
                   t={t}
                 />
                 <button
                   type="button"
                   className="text-button"
-                  disabled={busy}
                   aria-label={`${t('agendaQuestionDismiss')}: ${question.question}`}
-                  onClick={() => void settle(question, null)}
+                  onClick={() => settle(question, null)}
                 >
                   {t('agendaQuestionDismiss')}
                 </button>

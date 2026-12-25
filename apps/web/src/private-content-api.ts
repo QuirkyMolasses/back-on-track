@@ -48,6 +48,7 @@ import {
 } from '../../../packages/domain/src/mail';
 import {
   APPLICATIONS,
+  applicationDraftSchema,
   applicationSchema,
 } from '../../../packages/domain/src/applications';
 import {
@@ -494,6 +495,30 @@ export async function privateContentApi(
       return { ok: true };
     }
   }
+  // What was prepared for them; kept apart, so the list keeps its format.
+  if (route === '/api/applications/drafts') {
+    const read = () =>
+      database.peekRows('application_drafts').flatMap((row) => {
+        const draft = applicationDraftSchema.safeParse(row);
+        return draft.success ? [draft.data] : [];
+      });
+    if (method === 'GET') return { drafts: read() };
+    if (method === 'PUT') {
+      const incoming = z
+        .array(applicationDraftSchema)
+        .min(1)
+        .max(50)
+        .parse(body);
+      const ids = new Set(incoming.map(({ id }) => id));
+      database.replace(
+        'application_drafts',
+        [...incoming, ...read().filter(({ id }) => !ids.has(id))]
+          .sort((a, b) => b.preparedAt.localeCompare(a.preparedAt))
+          .slice(0, 50),
+      );
+      return { ok: true };
+    }
+  }
   // Applications the daily checks found, with the user's decision.
   if (route === '/api/applications') {
     const applications = database.rows('applications');
@@ -557,7 +582,7 @@ export async function privateContentApi(
       const incoming = z
         .array(assistantQuestionSchema)
         .min(1)
-        .max(10)
+        .max(50)
         .parse(body);
       const ids = new Set(incoming.map(({ id }) => id));
       const kept = [...incoming, ...valid().filter(({ id }) => !ids.has(id))]

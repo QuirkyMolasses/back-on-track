@@ -373,3 +373,25 @@ it('tells the model why there are no search results', async () => {
   expect(sent[1]).toContain('Never claim that you have no search tool');
   expect(sent[1]).toContain('It found no pages.');
 });
+
+it('passes the stream of the model on unread when the browser decodes it', async () => {
+  const account = crypto.randomUUID();
+  const parts = ['{"answer": "Lo', 'ng"}'];
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) =>
+      new URL(new Request(input, init).url).hostname === 'auth.example'
+        ? Response.json({ id: account })
+        : sse(parts),
+  );
+  const body = (await request(true).json()) as object;
+  const response = await worker.fetch(
+    new Request(request(true), {
+      body: JSON.stringify({ ...body, raw: true }),
+    }),
+    env(account),
+    { waitUntil: vi.fn() },
+  );
+  expect(response.headers.get('content-type')).toBe('text/event-stream');
+  expect(await response.text()).toBe(await sse(parts).text());
+});

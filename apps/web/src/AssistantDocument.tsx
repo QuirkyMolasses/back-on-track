@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Download,
+  FileDown,
   FileText,
   FolderPlus,
   Printer,
@@ -32,6 +33,7 @@ export function AssistantDocumentCard({
 }) {
   const [open, setOpen] = useState(true);
   const [done, setDone] = useState<'copied' | 'saved' | null>(null);
+  const [failed, setFailed] = useState(false);
   const [printing, setPrinting] = useState(false);
   const fileName = documentFileName(document.title);
 
@@ -58,6 +60,22 @@ export function AssistantDocumentCard({
     );
   };
 
+  const downloadPdf = async () => {
+    setFailed(false);
+    try {
+      const { documentPdf } = await import('./document-pdf');
+      const bytes = await documentPdf(document);
+      await saveFile(
+        documentFileName(document.title, 'pdf'),
+        new Blob([bytes as Uint8Array<ArrayBuffer>], {
+          type: 'application/pdf',
+        }),
+      );
+    } catch {
+      setFailed(true);
+    }
+  };
+
   return (
     <section className="assistant-document" aria-label={document.title}>
       <header>
@@ -72,6 +90,15 @@ export function AssistantDocumentCard({
           <small>{fileName}</small>
         </button>
         <div className="assistant-document-actions">
+          <button
+            type="button"
+            className="course-learn-icon"
+            onClick={() => void downloadPdf()}
+            aria-label={t('assistantDocumentPdf')}
+            title={t('assistantDocumentPdf')}
+          >
+            <FileDown size={16} />
+          </button>
           <button
             type="button"
             className="course-learn-icon"
@@ -127,6 +154,11 @@ export function AssistantDocumentCard({
           )}
         </div>
       </header>
+      {failed && (
+        <p className="alert error" role="alert">
+          {t('assistantDocumentPdfFailed')}
+        </p>
+      )}
       {open && (
         <div className="assistant-document-body">
           <Markdown text={document.markdown} />

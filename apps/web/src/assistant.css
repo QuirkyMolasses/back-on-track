@@ -755,3 +755,52 @@ main.assistant-main .page-footer {
   padding-left: 12px;
   border-left: 2px solid var(--border);
 }
+
+/* Prepared applications. */
+.application-values {
+  margin: 8px 0;
+}
+.application-values dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.application-values dd {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.application-consents {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+}
+.application-consents label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.application-consents input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+.written-documents button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+.written-documents span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.written-documents svg,
+.written-documents small {
+  flex: none;
+}

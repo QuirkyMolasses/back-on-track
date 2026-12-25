@@ -804,6 +804,54 @@ it('ships an exact, guarded SQL Editor bundle that can be safely replayed withou
   );
 });
 
+it('answers reads that wait together with one sync, and never without an earlier change', async () => {
+  const device = controller();
+  const { remote } = await device.load();
+  await device.unlock(password, remote!);
+  const original = globalThis.fetch;
+  let syncs = 0;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes('/api/private-vault?known=')) syncs++;
+    return original(input, init);
+  });
+  try {
+    const question = {
+      ...{ id: crypto.randomUUID(), scope: 'personal' },
+      chatId: crypto.randomUUID(),
+      ...{ question: 'When?', askedAt: new Date().toISOString() },
+      ...{ answer: null, answeredAt: null },
+    };
+    const path = '/api/assistant/questions';
+    const list = (raw: unknown) =>
+      (raw as { questions: { id: string }[] }).questions.map(({ id }) => id);
+    const before = [
+      device.api(path, 'GET'),
+      device.api('/api/applications', 'GET'),
+      device.api('/api/external', 'GET'),
+    ];
+    const saved = device.api(path, 'PUT', [question]);
+    const after = [
+      device.api('/api/routines/runs', 'GET'),
+      device.api(path, 'GET'),
+    ];
+    expect(list(await before[0])).not.toContain(question.id);
+    expect(await before[1]).toHaveProperty('applications');
+    expect(await before[2]).toHaveProperty('memory');
+    await saved;
+    expect(list(await after[1])).toContain(question.id);
+    // One for the reads before, one for the change, one for the reads after.
+    expect(syncs).toBe(3);
+    // The next read asks the server again.
+    await device.api(path, 'GET');
+    expect(syncs).toBe(4);
+  } finally {
+    vi.stubGlobal('fetch', original);
+  }
+  device.lock();
+  await expect(device.api('/api/assistant/questions', 'GET')).rejects.toThrow(
+    'Unlock',
+  );
+});
 it('changes the password on the persisted account without modifying recorded content', async () => {
   const session = controller();
   await session.unlock(password, (await session.load()).remote!);
