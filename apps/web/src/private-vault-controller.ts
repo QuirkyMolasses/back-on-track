@@ -1,3 +1,4 @@
+import { locked } from './page-sync';
 import { z } from 'zod';
 import {
   vaultSnapshotSchema,
@@ -21,8 +22,16 @@ import {
   changeVaultPassword,
   vaultEncode,
 } from '../../../packages/domain/src/vault-crypto';
+import {
+  sealStudyEnd,
+  studySource,
+} from '../../../packages/domain/src/study-signal';
 import { apiTransport, ApiResponseError } from './api-transport';
-import { PrivateContentDatabase } from './private-content-db';
+import {
+  databaseText,
+  PrivateContentDatabase,
+  sameDatabase,
+} from './private-content-db';
 import { privateContentApi } from './private-content-api';
 import { readCachedVault, writeCachedVault } from './private-vault-store';
 import {
@@ -66,22 +75,36 @@ const journalSchema = z.object({
 type Journal = z.infer<typeof journalSchema>;
 const equal = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
-// A command's result is compared with the decrypted base it started from.
-// The base is never changed in place (commands run on a copy), so its text
-// form is kept and not serialized again for every read and save.
-const serializedBases = new WeakMap<object, string>();
 // A fresh random IV per encryption: the same IV and data is the same seal.
 const sameCiphertext = (a: Ciphertext, b: Ciphertext) =>
   a.version === b.version && a.iv === b.iv && a.data === b.data;
-const sameAsBase = (state: PrivateDatabase, base: PrivateDatabase) => {
-  let text = serializedBases.get(base);
-  if (text === undefined) {
-    text = JSON.stringify(base);
-    serializedBases.set(base, text);
-  }
-  return JSON.stringify(state) === text;
-};
-const makeExtensionCacheKey = () =>
+// Saving study time is safe to repeat and answers with the whole study
+// history. A receipt of every checkpoint (one each 15 seconds) once made up
+// nearly all of the account's stored data.
+const REPEATABLE = new Set(['/api/pomodoro/intervals']);
+const RECEIPTS = 2000;
+/** Short answers are kept as they are; anything longer only as "done". */
+const shortAnswer = (response: unknown) =>
+  !response ||
+  typeof response !== 'object' ||
+  Object.values(response).every((value) => !value || typeof value !== 'object');
+/** Receipts only keep a repeated command from being carried out twice. */
+function tidyReceipts(database: PrivateContentDatabase) {
+  const receipts = database.peekRows('_private_commands');
+  if (
+    receipts.length > RECEIPTS ||
+    receipts.some((row) => !shortAnswer(row.response))
+  )
+    database.replace(
+      '_private_commands',
+      receipts
+        .slice(-RECEIPTS)
+        .map((row) =>
+          shortAnswer(row.response) ? row : { ...row, response: { ok: true } },
+        ),
+    );
+}
+const makeSecret = () =>
   vaultEncode(crypto.getRandomValues(new Uint8Array(32)));
 export class PrivateVaultController {
   private key: CryptoKey | null = null;
@@ -109,6 +132,10 @@ export class PrivateVaultController {
   pending = 0;
   listeners = new Set<() => void>();
   constructor(readonly account: string) {}
+  /** Another number means other stored content; 0 while locked. */
+  get revision() {
+    return this.key ? (this.snapshot?.revision ?? 0) : 0;
+  }
   /**
    * Answers a read from the decrypted copy on this device right away, with
    * this device's unsent changes applied, without waiting for the sync queue
@@ -142,7 +169,13 @@ export class PrivateVaultController {
     tables._inbox_crypto = (tables._inbox_crypto ?? []).map((row) => ({
       ...row,
       ...('privateKey' in row && { privateKey: '(hidden)' }),
+      ...('studySecret' in row && { studySecret: '(hidden)' }),
     }));
+    if (tables.assistant_mailbox)
+      tables.assistant_mailbox = tables.assistant_mailbox.map((row) => ({
+        ...row,
+        password: '(hidden)',
+      }));
     return {
       tables,
       server: {
@@ -264,6 +297,7 @@ export class PrivateVaultController {
       state,
       chunkKey,
       new Set(this.chunks?.ids ?? []),
+      databaseText(state),
     );
     this.lastSealed = {
       manifest: sealed.manifest,
@@ -344,12 +378,7 @@ export class PrivateVaultController {
       );
       this.changed();
     };
-    if (navigator.locks)
-      await navigator.locks.request(
-        `bot:private-vault:${this.account}`,
-        finish,
-      );
-    else await finish();
+    await this.exclusive(finish);
   }
   async create(password: string, signal?: AbortSignal) {
     signal?.throwIfAborted();
@@ -372,7 +401,7 @@ export class PrivateVaultController {
     legacy.database.tables._inbox_crypto = [
       {
         privateKey: inboxKeys.privateKey,
-        extensionCacheKey: makeExtensionCacheKey(),
+        extensionCacheKey: makeSecret(),
       },
     ];
     const payload = await encryptVault(
@@ -468,19 +497,26 @@ export class PrivateVaultController {
     });
   }
   private async run(command: Command, base: PrivateDatabase) {
-    const database = new PrivateContentDatabase(
-      this.account,
-      structuredClone(base),
-    );
-    const previous = (database.state.tables._private_commands ?? []).find(
-      (r) => r.id === command.id,
-    );
-    if (previous) return { state: database.state, response: previous.response };
+    const database = PrivateContentDatabase.from(this.account, base);
+    const previous = database
+      .peekRows('_private_commands')
+      .find((r) => r.id === command.id);
+    if (previous)
+      return {
+        state: database.state,
+        response: structuredClone(previous.response),
+      };
     let response: unknown;
     if (command.path === '/_private/extension-cache-key') {
       const inbox = database.rows('_inbox_crypto')[0];
       if (!inbox) throw new Error('The encrypted inbox is unavailable.');
       inbox.extensionCacheKey ??= extensionCacheKeySchema.parse(command.body);
+      response = { ok: true };
+    } else if (command.path === '/_private/study-secret') {
+      const inbox = database.rows('_inbox_crypto')[0];
+      if (!inbox) throw new Error('The encrypted inbox is unavailable.');
+      // Whichever device asked first; the others take over its secret.
+      inbox.studySecret ??= extensionCacheKeySchema.parse(command.body);
       response = { ok: true };
     } else {
       response = await privateContentApi(
@@ -490,16 +526,15 @@ export class PrivateVaultController {
         command.body,
       );
     }
-    if (
-      command.method !== 'GET' &&
-      !sameAsBase(database.state, base) &&
-      !(
-        command.body &&
-        typeof command.body === 'object' &&
-        'requestId' in command.body
+    if (command.method !== 'GET' && !sameDatabase(database.state, base)) {
+      const { body } = command;
+      if (
+        !REPEATABLE.has(command.path) &&
+        !(body && typeof body === 'object' && 'requestId' in body)
       )
-    )
-      database.put('_private_commands', { id: command.id, response });
+        database.put('_private_commands', { id: command.id, response });
+      tidyReceipts(database);
+    }
     return { state: database.state, response };
   }
   private async updateRemote() {
@@ -615,7 +650,7 @@ export class PrivateVaultController {
         }
         throw e;
       }
-      if (sameAsBase(applied.state, this.base)) {
+      if (sameDatabase(applied.state, this.base)) {
         this.journal.commands.shift();
         this.journal.request = null;
         if (command.id === targetId) response = applied.response;
@@ -706,6 +741,7 @@ export class PrivateVaultController {
     }
     if (path === '/api/devices' || path === '/api/integration/connections')
       return this.infrastructure(path, method, body);
+    if (path === '/api/study-time') return this.studyTime(method, body);
     // Reminder time only, no content: kept readable on the server.
     if (path === '/api/reminders') return this.request(path, method, body);
     const job = async () => {
@@ -748,7 +784,7 @@ export class PrivateVaultController {
           body: metadata,
         };
         const updated = await this.run(command, this.base);
-        if (!sameAsBase(updated.state, this.base))
+        if (!sameDatabase(updated.state, this.base))
           this.journal.commands.push(command);
       }
       const existing = this.journal.commands.find(
@@ -791,10 +827,31 @@ export class PrivateVaultController {
         throw e;
       }
     };
-    const run = () =>
-      navigator.locks
-        ? navigator.locks.request(`bot:private-vault:${this.account}`, job)
-        : job();
+    return this.inTurn(job);
+  }
+  /** PUT seals the end of the study time for phones; GET tells a phone how to read it. */
+  private async studyTime(method: string, body?: unknown) {
+    const secret = () => this.base?.tables._inbox_crypto?.[0]?.studySecret;
+    if (!secret())
+      await this.api('/_private/study-secret', 'POST', makeSecret());
+    const source = await studySource(extensionCacheKeySchema.parse(secret()));
+    if (method === 'GET') return source;
+    const { until } = z
+      .object({ until: z.number().int().min(0) })
+      .strict()
+      .parse(body);
+    return this.request('/api/study-time', 'PUT', {
+      reader: source.reader,
+      content: await sealStudyEnd(source, until),
+    });
+  }
+  /** No other tab of this browser changes the vault meanwhile. */
+  private exclusive<T>(job: () => Promise<T>) {
+    return locked(`bot:private-vault:${this.account}`, job);
+  }
+  /** After everything already asked of this vault, failed or not. */
+  private inTurn<T>(job: () => Promise<T>): Promise<T> {
+    const run = () => this.exclusive(job);
     const result = this.serial.then(run, run);
     this.serial = result.catch(() => {});
     return result;
@@ -817,7 +874,7 @@ export class PrivateVaultController {
         id: crypto.randomUUID(),
         path: '/_private/extension-cache-key',
         method: 'POST',
-        body: makeExtensionCacheKey(),
+        body: makeSecret(),
       };
       this.journal.commands.push(command);
       await this.checkpoint();
@@ -939,14 +996,7 @@ export class PrivateVaultController {
       await this.checkpoint();
       this.changed();
     };
-    const locked = async () => {
-      if (navigator.locks)
-        await navigator.locks.request(`bot:private-vault:${this.account}`, run);
-      else await run();
-    };
-    const result = this.serial.then(locked, locked);
-    this.serial = result.catch(() => {});
-    await result;
+    await this.inTurn(run);
   }
   /** Encrypted recovery copy: cached snapshot, journal and its ciphertext chunks. */
   async recoveryCopy() {

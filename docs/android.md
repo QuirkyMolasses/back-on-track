@@ -12,6 +12,10 @@ The sign-in link in the e-mail opens in the app when Android has verified the we
 
 `apps/web/src/native-app.ts` gives the page the browser functions a WebView lacks: notifications, saving files and printing. While a Pomodoro phase runs or an answer is being written, a foreground service with a wake lock keeps the page running with the screen off, shown as a permanent notification. Closing the app from the recent apps list ends it.
 
+## Reading the web
+
+The assistant searches and opens pages in the app without the browser extension (since 1.6). `WebPages.java` downloads them without cookies, only over https and only from public addresses, checked by name and by IP address at every redirect. `packages/domain/src/web-reader.ts` turns them into text and search results, the same code as in the extension. When the search engine answers with a check page, an invisible WebView without access to the app loads its results page, as the extension does in a background tab. `webReaders` in `apps/web/src/web-search.ts` picks the phone or the extension; nothing else in the app knows the difference.
+
 ## Updates
 
 Every build writes its number to `/android.json`. The app compares it twice a day and ten minutes after it was used, loads a newer APK and installs it over itself while it is not in use (`Updater.java`). The user allows this once in **Settings → Android app**. Android 12 and newer then install without a question, at most once in 30 seconds; older versions show a notification to confirm. Android checks the signing key. Google Play Protect, on phones that have it, may refuse; such phones need the download.
@@ -20,19 +24,30 @@ Every build writes its number to `/android.json`. The app compares it twice a da
 
 `SignalListener` reads the notifications of Signal (and Molly): name, time, and whether it is a message or a call. It never reads the text. Only people picked in **Settings → Reminders for Signal** are kept, in the app's own storage, not in the vault: the alarm has to work while the vault is locked. `Reminder.java` holds the rules, tested by `apps/android/test/ReminderTest.java`.
 
+- A new message is announced at once ("… wrote to you"), with the phone's notification sound at alarm volume, so it is heard on a muted phone. While Pomodoro study time runs, the announcement waits until the time is up, paused or stopped; overtime no longer holds it back. The page tells the phone when study time ends (`studying`), so the phone keeps to it even if the page is gone. For a timer on another device, that device stores the end on the server, encrypted (`packages/domain/src/study-signal.ts`, table `study_signals`); `StudyTime.java` fetches it when a message arrives, also while the app is closed, and again every five minutes while a message waits, so a pause elsewhere shows with a delay of up to five, on a sleeping phone about ten minutes. Without a connection the last known end counts. A device that is closed while its timer runs holds messages until the phase would have ended. The phone learns the key the first time the app is opened and unlocked. Quiet hours hold announcements back too. Alarms are not held back by study time.
 - A message waits an hour (adjustable per person); further messages do not restart it.
-- Still unread: an alarm with the alarm sound and a strong vibration, repeated three times every ten minutes.
+- Still unread: an alarm with the alarm sound and a strong vibration, repeated three times every ten minutes. It rings for 30 seconds (1 to 600, adjustable per person) or until the notification is opened, swiped away or answered with a button; afterwards the notification stays without a sound.
 - Read (Signal took its notification away): one quiet question. Swiping a notification away does not count as reading.
 - **Answered** ends it, as does an answer typed into the notification. The app cannot see answers written in Signal.
 - Quiet hours (23:00–08:00 at first) move a reminder to their end.
 - Groups, muted chats and messages that arrive in an open chat are not seen.
+
+## Light with morning alarms
+
+**Settings → Light with your alarm** (off at first) turns on the flashlight when an alarm rings and brightens it to full within 30 seconds to 15 minutes. `WakeLight.java` asks Android for the next alarm (`getNextAlarmClock`), which works for every clock app that shows its alarm in the status bar and needs no permission. Android announces every change, so each alarm and each snooze is planned after the one before it. Only alarms within the chosen times (04:00–12:00 at first) get the light. The settings stay on the phone; the rules are in `Dawn.java`.
+
+- Dimming needs Android 13 and a flashlight with levels. Others turn on at full brightness; the settings say so.
+- The light goes off five seconds after the alarm falls silent, by its notification, by the flashlight tile, or ten minutes after full brightness. Another app cannot see that an alarm was stopped, only that no alarm sound plays any more; an alarm that only vibrates therefore needs the notification or the time limit.
+- While an app uses the camera, the flashlight is not available.
+
+## Restricted settings
 
 Android blocks notification access for apps installed from a file until **App info → ⋮ → Allow restricted settings**.
 
 ## Limits
 
 - Web Push goes through Google and does not reach the app. Notifications the page makes itself (timer, answers, daily overview) work.
-- Web search and ILIAS import need the browser extension, which runs on a computer.
+- Filling in application forms and the ILIAS import need the browser extension, which runs on a computer.
 - The app needs a connection to open.
 
 ## Build

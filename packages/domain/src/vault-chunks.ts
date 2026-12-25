@@ -123,11 +123,10 @@ export async function sealVaultChunks(
   value: unknown,
   chunkKey: string,
   known: ReadonlySet<string>,
+  /** The JSON text of `value`, if the caller has it already. */
+  text = JSON.stringify(value),
 ) {
-  const pieces = await splitVaultContent(
-    encoder.encode(JSON.stringify(value)),
-    chunkKey,
-  );
+  const pieces = await splitVaultContent(encoder.encode(text), chunkKey);
   const ids = await Promise.all(
     pieces.map((piece) => chunkId(chunkKey, piece)),
   );

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { followStudyTime } from './native-app';
 import type { User } from '@supabase/supabase-js';
 import {
   Bell,
@@ -31,6 +32,8 @@ import { translator } from './i18n';
 import { Overview } from './Overview';
 import { ProjectsPage } from './ProjectsPage';
 import { DailyReminderSettings } from './DailyReminderSettings';
+import { ExternalAgentRunner } from './ExternalAgent';
+import { MailRunner } from './Mails';
 import { DailyRoutineRunner } from './RoutineResults';
 import { StatisticsPage, StatisticsToggle } from './StatisticsPage';
 import { useFitness } from './useFitness';
@@ -105,6 +108,7 @@ export function App() {
     const { data } = cloud.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') {
         forgetApprovals();
+        followStudyTime(null);
         void forgetAllDeviceKeys().catch(() => {});
       }
       setUser(session?.user ?? null);
@@ -485,6 +489,12 @@ function WorkspaceApp({
               today={today}
               t={t}
             />
+            <MailRunner
+              projects={workspace.projects ?? []}
+              today={today}
+              t={t}
+            />
+            <ExternalAgentRunner today={today} t={t} />
             <TourBanner t={t} />
             {pendingRequests > 0 && page !== 'settings' && (
               <div className="alert" role="status">

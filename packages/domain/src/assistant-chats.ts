@@ -3,6 +3,8 @@
 // only the account's encryption password unlocks.
 import { z } from 'zod';
 import { agentScopeSchema } from './agent';
+import { briefSchema } from './agent-brief';
+import { agentStepsSchema } from './agent-steps';
 import { agentDocumentSchema } from './agent-document';
 import { AGENT_PLANS, projectProposalSchema } from './agent-plans';
 
@@ -10,17 +12,23 @@ import { AGENT_PLANS, projectProposalSchema } from './agent-plans';
 export const ASSISTANT_CHAT_BUDGET = 3_000_000;
 export const ASSISTANT_CHAT_LIMIT = 200;
 export const ASSISTANT_CHAT_TURNS = 100;
+export const ASSISTANT_CHAT_ANSWER = 200_000;
 
 export const assistantChatTurnSchema = z
   .object({
     question: z.string().max(20_000),
-    answer: z.string().max(24_000),
+    /** Summaries of many documents join several replies. */
+    answer: z.string().max(ASSISTANT_CHAT_ANSWER),
     sources: z.array(z.string().max(1_000)).max(100),
     at: z.string().datetime(),
     document: agentDocumentSchema.optional(),
     /** A project the assistant offered, and what the user did with it. */
     project: projectProposalSchema.optional(),
     projectStatus: z.enum(['created', 'dismissed']).optional(),
+    /** What the assistant did for this answer. */
+    steps: agentStepsSchema.optional(),
+    /** The agent's own summary after this answer. */
+    brief: briefSchema.optional(),
     /** Follow-up questions asked with this answer (answers are kept apart). */
     questions: z
       .array(
@@ -51,6 +59,23 @@ export type AssistantChat = z.infer<typeof assistantChatSchema>;
 export function chatTitle(question: string) {
   const line = question.replace(/\s+/g, ' ').trim();
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
+}
+
+/**
+ * A chat can be continued on two devices. Turns are told apart by their time;
+ * of the same turn the version in `own` counts.
+ */
+export function mergeTurns<T extends { at: string }>(
+  stored: T[],
+  own: T[],
+  limit: number,
+): T[] {
+  const known = new Set(own.map(({ at }) => at));
+  const missing = stored.filter(({ at }) => !known.has(at));
+  if (!missing.length) return own;
+  return [...missing, ...own]
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .slice(-limit);
 }
 
 /**

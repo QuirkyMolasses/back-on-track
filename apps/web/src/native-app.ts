@@ -3,6 +3,8 @@
 // background. The app lends these to the page; here they take the shape the
 // rest of the code already uses in browsers. In a browser nothing changes.
 import { z } from 'zod';
+import type { StudySource } from '../../../packages/domain/src/study-signal';
+import type { Download } from '../../../packages/domain/src/web-reader';
 import androidVersion from '../../android/version.json';
 
 type Bridge = {
@@ -24,6 +26,17 @@ type Bridge = {
   openSettings?(screen: PhoneScreen): void;
   updatesAllowed?(): boolean;
   update?(): void;
+  // Since version 4:
+  studying?(until: number, own: boolean): void;
+  studySource?(reader: string, key: string): void;
+  // Since version 6:
+  light?(): string;
+  saveLight?(settings: string): void;
+  testLight?(): void;
+  // Since version 7:
+  download?(id: string, url: string, timeout: number): void;
+  browse?(id: string, url: string): void;
+  downloaded?(id: string): string;
 };
 export type PhoneScreen = 'notifications' | 'app' | 'install';
 const bridge = () =>
@@ -48,6 +61,8 @@ const contactSchema = z.object({
   name: z.string(),
   /** How long a message may wait before the phone reminds. */
   minutes: z.number(),
+  /** How long the alarm rings; apps before version 3 do not know it. */
+  seconds: z.number().optional(),
   /** Minutes of the day; equal values mean no quiet hours. */
   quietFrom: z.number(),
   quietTo: z.number(),
@@ -75,10 +90,94 @@ export function contacts(): Contacts | null {
   return parsed.success ? parsed.data : null;
 }
 export const saveContacts = (
-  people: Pick<Contact, 'name' | 'minutes' | 'quietFrom' | 'quietTo'>[],
+  people: Pick<
+    Contact,
+    'name' | 'minutes' | 'seconds' | 'quietFrom' | 'quietTo'
+  >[],
 ) => bridge()?.saveContacts?.(JSON.stringify(people));
 export const markAnswered = (name: string) => bridge()?.answered?.(name);
 export const testAlarm = (name: string) => bridge()?.testAlarm?.(name);
+
+const wakeLightSchema = z.object({
+  on: z.boolean(),
+  /** Until the light is at its brightest. */
+  seconds: z.number(),
+  /** Alarms between these minutes of the day get the light. */
+  from: z.number(),
+  to: z.number(),
+  /** 0 without a flashlight, 1 if it knows only on and off. */
+  levels: z.number(),
+  /** The next alarm of any clock app, in milliseconds; 0 for none. */
+  next: z.number(),
+  /** That alarm gets the light. */
+  lights: z.boolean(),
+});
+export type WakeLight = z.infer<typeof wakeLightSchema>;
+/** The flashlight with morning alarms; null outside the app. */
+export function wakeLight(): WakeLight | null {
+  const text = bridge()?.light?.();
+  if (text === undefined) return null;
+  const parsed = wakeLightSchema.safeParse(JSON.parse(text));
+  return parsed.success ? parsed.data : null;
+}
+export const saveWakeLight = ({ on, seconds, from, to }: WakeLight) =>
+  bridge()?.saveLight?.(JSON.stringify({ on, seconds, from, to }));
+export const testWakeLight = () => bridge()?.testLight?.();
+
+/** The phone can read the web itself, without the browser extension. */
+export const readsTheWeb = () => bridge()?.download !== undefined;
+
+/** Starts work on the phone and waits for its result. */
+function fromPhone(start: (app: Bridge, id: string) => void, timeout: number) {
+  return new Promise<unknown>((resolve, reject) => {
+    const app = bridge()!;
+    const id = crypto.randomUUID();
+    const event = `back-on-track:web-${id}`;
+    const timer = setTimeout(() => {
+      window.removeEventListener(event, ready);
+      reject(new Error('The phone did not answer.'));
+    }, timeout + 10_000);
+    const ready = () => {
+      clearTimeout(timer);
+      try {
+        resolve(JSON.parse(app.downloaded!(id)));
+      } catch (error) {
+        reject(error as Error);
+      }
+    };
+    window.addEventListener(event, ready, { once: true });
+    start(app, id);
+  });
+}
+const failedSchema = z.object({ error: z.string() });
+const downloadedSchema = z.object({
+  url: z.string(),
+  status: z.number(),
+  type: z.string(),
+  cut: z.boolean(),
+  data: z.string(),
+});
+/** A public page or file, downloaded by the phone without cookies. */
+export const phoneDownload: Download = async (url, timeout) => {
+  const result = await fromPhone(
+    (app, id) => app.download!(id, url, timeout),
+    timeout,
+  );
+  const failed = failedSchema.safeParse(result);
+  if (failed.success) throw new Error(failed.data.error);
+  const { data, ...reply } = downloadedSchema.parse(result);
+  return {
+    ...reply,
+    bytes: Uint8Array.from(atob(data), (char) => char.charCodeAt(0)),
+  };
+};
+/** The HTML of a results page, loaded like in a browser tab. */
+export async function phoneBrowse(url: string) {
+  const result = await fromPhone((app, id) => app.browse!(id, url), 20_000);
+  const failed = failedSchema.safeParse(result);
+  if (failed.success) throw new Error(failed.data.error);
+  return z.object({ html: z.string() }).parse(result).html;
+}
 
 function show(title: string, options: NotificationOptions = {}) {
   const url = (options.data as { url?: unknown } | undefined)?.url;
@@ -157,6 +256,22 @@ export function keepAwake(
     app.keepAlive(first.title, first.body, first.path, first.time ?? 0);
   else app.rest();
 }
+let toldStudy = '';
+/**
+ * Until then the phone holds back "… wrote to you"; 0 when no study time runs.
+ * It ends the wait by itself, even if the page is gone by then. `own`: the
+ * timer runs in this app, not on another device.
+ */
+export function holdMessages(until: number, own: boolean) {
+  const text = `${until} ${own}`;
+  if (text === toldStudy) return;
+  toldStudy = text;
+  bridge()?.studying?.(until, own);
+}
+/** Lets the phone ask for the study time of other devices; null after signing out. */
+export const followStudyTime = (source: StudySource | null) =>
+  bridge()?.studySource?.(source?.reader ?? '', source?.key ?? '');
+export const canFollowStudyTime = () => bridge()?.studySource !== undefined;
 export const answering = (): Work => ({
   title: 'Back on Track',
   body:
@@ -215,6 +330,11 @@ export function setUpNativeApp() {
       'back-on-track:shown',
       () => void refreshWhenNewer(),
     );
+  // Coming back to the app does not always give the page the focus, which is
+  // what makes it ask for news; without it that takes up to half a minute.
+  window.addEventListener('back-on-track:shown', () =>
+    window.dispatchEvent(new Event('focus')),
+  );
   Object.defineProperty(window, 'Notification', {
     configurable: true,
     writable: true,

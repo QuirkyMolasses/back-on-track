@@ -1,5 +1,6 @@
+import { GOAL, wishSchema } from '../../../packages/domain/src/goal-work';
 import {
-  ROUTINE_RUNS,
+  keptRuns,
   routinePageSchema,
   routineRunSchema,
 } from '../../../packages/domain/src/project-routines';
@@ -34,9 +35,17 @@ import {
 } from '../../worker/src/file-checks';
 import { ApiError } from '../../worker/src/env';
 import {
+  ASSISTANT_CHAT_TURNS,
   assistantChatSchema,
   keepChats,
+  mergeTurns,
 } from '../../../packages/domain/src/assistant-chats';
+import {
+  MAIL,
+  assistantMailSchema,
+  mailboxSchema,
+  type AssistantMail,
+} from '../../../packages/domain/src/mail';
 import {
   APPLICATIONS,
   applicationSchema,
@@ -86,12 +95,15 @@ export async function privateContentApi(
       ['push_subscriptions', data.devices],
     ] as const) {
       const old = database.rows(table);
-      database.state.tables[table] = rows.map((r) => ({
-        ...old.find((v) => v.id === r.id),
-        ...r,
-        user_id: owner,
-        label: old.find((v) => v.id === r.id)?.label ?? r.label,
-      }));
+      database.replace(
+        table,
+        rows.map((r) => ({
+          ...old.find((v) => v.id === r.id),
+          ...r,
+          user_id: owner,
+          label: old.find((v) => v.id === r.id)?.label ?? r.label,
+        })),
+      );
     }
     if (data.alias) {
       const alias = data.alias,
@@ -140,17 +152,14 @@ export async function privateContentApi(
         operation.method !== 'POST'
       )
         throw new Error('Unsupported encrypted import');
-      const candidate = new PrivateContentDatabase(
-        owner,
-        structuredClone(database.state),
-      );
+      const candidate = PrivateContentDatabase.from(owner, database.state);
       await privateContentApi(
         candidate,
         operation.path,
         operation.method,
         operation.body,
       );
-      database.state.tables = candidate.state.tables;
+      database.adopt(candidate);
     } catch (e) {
       database.put('_rejected_imports', {
         id: item.id,
@@ -406,7 +415,7 @@ export async function privateContentApi(
       owner,
       url.searchParams.get('courseSourceId') ?? '',
     );
-  // Results of projects' daily tasks, newest first, at most 300.
+  // Results of projects' routines, newest first; see keptRuns.
   if (route === '/api/routines/runs') {
     const runs = database.rows('routine_runs');
     const valid = () =>
@@ -421,10 +430,67 @@ export async function privateContentApi(
     if (method === 'PUT') {
       const incoming = z.array(routineRunSchema).min(1).max(50).parse(body);
       const ids = new Set(incoming.map(({ id }) => id));
-      const kept = [...incoming, ...valid().filter(({ id }) => !ids.has(id))]
-        .sort((a, b) => b.ranAt.localeCompare(a.ranAt))
-        .slice(0, ROUTINE_RUNS.kept);
+      const kept = keptRuns([
+        ...incoming,
+        ...valid().filter(({ id }) => !ids.has(id)),
+      ]);
       runs.splice(0, runs.length, ...kept);
+      return { ok: true };
+    }
+  }
+  // Abilities the assistant is missing, with the user's decision.
+  if (route === '/api/assistant/wishes') {
+    const wishes = database.rows('assistant_wishes');
+    const valid = () =>
+      wishes.flatMap((row) => {
+        const wish = wishSchema.safeParse(row);
+        return wish.success ? [wish.data] : [];
+      });
+    if (method === 'GET')
+      return {
+        wishes: valid().sort((a, b) => b.askedAt.localeCompare(a.askedAt)),
+      };
+    if (method === 'PUT') {
+      const incoming = z.array(wishSchema).min(1).max(50).parse(body);
+      const ids = new Set(incoming.map(({ id }) => id));
+      const kept = [...incoming, ...valid().filter(({ id }) => !ids.has(id))]
+        .sort((a, b) => b.askedAt.localeCompare(a.askedAt))
+        .slice(0, GOAL.wishesKept);
+      wishes.splice(0, wishes.length, ...kept);
+      return { ok: true };
+    }
+  }
+  // Emails the assistant proposed, with what became of them.
+  if (route === '/api/assistant/mails') {
+    const mails = database.rows('assistant_mails');
+    const valid = () =>
+      mails.flatMap((row) => {
+        const mail = assistantMailSchema.safeParse(row);
+        return mail.success ? [mail.data] : [];
+      });
+    const newest = (a: AssistantMail, b: AssistantMail) =>
+      b.createdAt.localeCompare(a.createdAt);
+    if (method === 'GET') return { mails: valid().sort(newest) };
+    if (method === 'PUT') {
+      const incoming = z.array(assistantMailSchema).min(1).max(50).parse(body);
+      const ids = new Set(incoming.map(({ id }) => id));
+      const kept = [...incoming, ...valid().filter(({ id }) => !ids.has(id))]
+        .sort(newest)
+        .slice(0, MAIL.kept);
+      mails.splice(0, mails.length, ...kept);
+      return { ok: true };
+    }
+  }
+  if (route === '/api/assistant/mailbox') {
+    const rows = database.rows('assistant_mailbox');
+    if (method === 'GET')
+      return { mailbox: mailboxSchema.safeParse(rows[0]).data ?? null };
+    if (method === 'PUT' || method === 'DELETE') {
+      rows.splice(
+        0,
+        rows.length,
+        ...(method === 'PUT' ? [mailboxSchema.parse(body)] : []),
+      );
       return { ok: true };
     }
   }
@@ -521,6 +587,18 @@ export async function privateContentApi(
       };
     if (method === 'PUT') {
       const chat = assistantChatSchema.parse(body);
+      const before = assistantChatSchema.safeParse(
+        chats.find((row) => row.id === chat.id),
+      );
+      if (before.success) {
+        chat.turns = mergeTurns(
+          before.data.turns,
+          chat.turns,
+          ASSISTANT_CHAT_TURNS,
+        );
+        if (before.data.updated_at > chat.updated_at)
+          chat.updated_at = before.data.updated_at;
+      }
       const kept = keepChats([
         chat,
         ...chats.flatMap((row) => {
@@ -558,24 +636,37 @@ export async function privateContentApi(
       };
     if (method === 'PUT') {
       const change = externalChangeSchema.parse(body);
-      const { tables } = database.state;
       if (change.chat || change.deleteChat) {
         const id = change.chat?.id ?? change.deleteChat;
-        tables.external_chats = keepExternalChats([
-          ...(change.chat ? [change.chat] : []),
-          ...chats().filter((chat) => chat.id !== id),
-        ]);
+        const before = chats().find((chat) => chat.id === change.chat?.id);
+        if (change.chat && before)
+          change.chat.turns = mergeTurns(
+            before.turns,
+            change.chat.turns,
+            EXTERNAL.turns,
+          );
+        database.replace(
+          'external_chats',
+          keepExternalChats([
+            ...(change.chat ? [change.chat] : []),
+            ...chats().filter((chat) => chat.id !== id),
+          ]),
+        );
       }
       if (change.remember || change.forget)
-        tables.external_memory = [
-          ...memory().filter(
-            ({ id }) =>
-              !change.forget?.includes(id) &&
-              !change.remember?.some((entry) => entry.id === id),
-          ),
-          ...(change.remember ?? []),
-        ].slice(-EXTERNAL.memories);
-      if (change.settings) tables.external_settings = [change.settings];
+        database.replace(
+          'external_memory',
+          [
+            ...memory().filter(
+              ({ id }) =>
+                !change.forget?.includes(id) &&
+                !change.remember?.some((entry) => entry.id === id),
+            ),
+            ...(change.remember ?? []),
+          ].slice(-EXTERNAL.memories),
+        );
+      if (change.settings)
+        database.replace('external_settings', [change.settings]);
       return { ok: true };
     }
   }

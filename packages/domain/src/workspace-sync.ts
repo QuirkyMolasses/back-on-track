@@ -230,7 +230,15 @@ export function editableChange(change: WorkspaceChange) {
       (p[2] === 'deliverables' &&
         (p.length === 4 ||
           (p.length === 5 &&
-            ['title', 'weight', 'completedOn'].includes(p[4]!))))
+            ['title', 'weight', 'completedOn', 'due'].includes(p[4]!)))) ||
+      // The whole list when the first routine comes or the last one goes.
+      (p[2] === 'routines' &&
+        (p.length === 3 ||
+          p.length === 4 ||
+          (p.length === 5 &&
+            ['title', 'urls', 'note', 'active', 'everyDays', 'agent'].includes(
+              p[4]!,
+            ))))
     );
   if (p[0] !== 'courses' || p.length < 2) return false;
   if (p.length === 2) return true;

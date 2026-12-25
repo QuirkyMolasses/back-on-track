@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { contacts } from './native-app';
 
 const REFRESH_MS = 15_000;
-/** The phone's list of watched people, kept fresh while it is on screen. */
-export function useContacts() {
-  const [state, setState] = useState(contacts);
-  const refresh = useCallback(() => setState(contacts()), []);
+/** What the phone knows, kept fresh while it is on screen. `read` stays the same. */
+export function usePhone<State>(read: () => State | null) {
+  const [state, setState] = useState(read);
+  const refresh = useCallback(() => setState(read()), [read]);
   const active = state !== null;
   useEffect(() => {
     if (!active) return;
@@ -20,6 +20,16 @@ export function useContacts() {
   }, [active, refresh]);
   return { state, refresh };
 }
+/** The phone's list of watched people. */
+export const useContacts = () => usePhone(contacts);
+
+/** Minutes of the day as a time field has them, and back. */
+export const clock = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+export const minutesOf = (text: string) => {
+  const [hours, minutes] = text.split(':').map(Number);
+  return hours! * 60 + minutes!;
+};
 
 /** "vor 3 Tagen", "3 days ago"; the largest unit that fits. */
 export function ago(time: number, now: number, locale: string) {

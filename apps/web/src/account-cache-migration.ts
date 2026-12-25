@@ -1,4 +1,5 @@
 import { migrateFitnessReplica } from './fitness-store';
+import { locked } from './page-sync';
 import { habitsStorageKey } from './habits-store';
 import { timerStorageKey } from './pomodoro-store';
 import { migrateCachedText } from './private-local-cache';
@@ -8,10 +9,8 @@ export async function encryptAccountCaches(account: string, key: CryptoKey) {
   const workspace = `back-on-track:v1:${account}`;
   const habits = habitsStorageKey(account);
   const timer = timerStorageKey(account);
-  const migrate = (slot: string, lock = slot) => {
-    const run = () => migrateCachedText(account, slot, key);
-    return navigator.locks ? navigator.locks.request(lock, run) : run();
-  };
+  const migrate = (slot: string, lock = slot) =>
+    locked(lock, () => migrateCachedText(account, slot, key));
   await Promise.all([
     migrate(workspace),
     migrate(`${workspace}:recovery`),
@@ -19,10 +18,8 @@ export async function encryptAccountCaches(account: string, key: CryptoKey) {
     migrate(timer),
     migrate(`back-on-track:statistics-buffer:v1:${account}`),
     migrateWorkspaceReplicas(account, key),
-    navigator.locks
-      ? navigator.locks.request(`bot:fitness:${account}:store`, () =>
-          migrateFitnessReplica(account, key),
-        )
-      : migrateFitnessReplica(account, key),
+    locked(`bot:fitness:${account}:store`, () =>
+      migrateFitnessReplica(account, key),
+    ),
   ]);
 }

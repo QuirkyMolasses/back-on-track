@@ -13,7 +13,9 @@ import {
   scenarioBuffer,
 } from './BufferComparison';
 import { DailyAgenda } from './DailyAgenda';
+import { Mails } from './Mails';
 import { ApplicationOffers } from './ApplicationOffers';
+import { AssistantWishes } from './AssistantWishes';
 import { RoutineResults } from './RoutineResults';
 import { useWorkspaceSnapshot } from './useWorkspace';
 import type { T } from './ui';
@@ -78,8 +80,10 @@ export function Overview({
         locale={workspace.preferences.locale}
         t={t}
       />
+      <Mails t={t} />
       <ApplicationOffers today={today} t={t} />
       <RoutineResults locale={workspace.preferences.locale} t={t} />
+      <AssistantWishes t={t} />
       {habits && (
         <OverviewHabits
           snapshot={habits.snapshot}

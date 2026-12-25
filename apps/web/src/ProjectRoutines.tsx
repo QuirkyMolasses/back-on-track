@@ -1,18 +1,27 @@
+import type { AgentStep } from '../../../packages/domain/src/agent-steps';
+import { AgentSteps } from './AgentSteps';
 import { useState } from 'react';
-import { Pencil, Plus, RefreshCw, Repeat, Trash2 } from 'lucide-react';
+import {
+  Pencil,
+  Plus,
+  RefreshCw,
+  Repeat,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import {
   ROUTINE,
   routineSchema,
   type Project,
   type Routine,
 } from '../../../packages/domain/src/index';
-import { routineMessages, runRoutine } from './daily-routines';
+import { routineMessages, routineRhythm, runRoutine } from './daily-routines';
 import { usePrivateVault } from './PrivateVault';
 import { errorText, Field, Modal, type T } from './ui';
 
 /**
- * A project's daily tasks: reminders, or websites the browser reads once a
- * day; results appear on the overview.
+ * A project's routines: reminders, or websites the browser reads, every day
+ * or every few days; results appear on the overview.
  */
 export function ProjectRoutines({
   project,
@@ -26,9 +35,10 @@ export function ProjectRoutines({
   t: T;
 }) {
   const vault = usePrivateVault();
-  const [editing, setEditing] = useState<Routine | 'new' | null>(null);
+  const [editing, setEditing] = useState<Routine | 'new' | 'goal' | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
   const [status, setStatus] = useState('');
+  const [steps, setSteps] = useState<AgentStep[]>([]);
   const routines = project.routines ?? [];
   const change = (next: Routine[]) =>
     save({ ...project, routines: next.length ? next : undefined } as Project);
@@ -37,7 +47,7 @@ export function ProjectRoutines({
     const controller = vault.controller;
     if (!controller) return;
     setChecking(routine.id);
-    setStatus('');
+    setStatus(routine.agent ? t('goalWorking') : '');
     try {
       const { run, news } = await runRoutine({
         vault: controller,
@@ -48,15 +58,23 @@ export function ProjectRoutines({
           ? { account: controller.account, key: vault.assistantKey }
           : null,
         messages: routineMessages(t),
+        onSteps: setSteps,
         signal: new AbortController().signal,
       });
       setStatus(
-        t(run.readAt && !news ? 'routineCheckedNothing' : 'routineChecked'),
+        t(
+          run.goal
+            ? 'goalWorked'
+            : run.readAt && !news
+              ? 'routineCheckedNothing'
+              : 'routineChecked',
+        ),
       );
     } catch (error) {
       setStatus(errorText(error));
     } finally {
       setChecking(null);
+      setSteps([]);
     }
   }
 
@@ -79,6 +97,20 @@ export function ProjectRoutines({
           </button>
         )}
       </div>
+      {vault.controller &&
+        routines.length < ROUTINE.perProject &&
+        !routines.some(({ agent }) => agent) && (
+          <div className="project-goal-offer">
+            <small>{t('goalOffer')}</small>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setEditing('goal')}
+            >
+              <Sparkles size={15} /> {t('goalStart')}
+            </button>
+          </div>
+        )}
       {routines.length > 0 && (
         <ul>
           {routines.map((routine) => (
@@ -87,32 +119,29 @@ export function ProjectRoutines({
                 <strong>{routine.title}</strong>
                 <small>
                   {' '}
-                  ·{' '}
-                  {routine.urls.length
-                    ? t('routineSites').replace(
-                        '{count}',
-                        String(routine.urls.length),
-                      )
-                    : t('routineReminder')}
+                  · {routineRhythm(routine, t)}
                   {!routine.active && ` · ${t('routinePaused')}`}
                 </small>
               </span>
               <div className="project-actions">
-                {routine.urls.length > 0 && vault.controller && (
-                  <button
-                    type="button"
-                    className="icon-button"
-                    disabled={checking !== null}
-                    aria-label={`${t('routineCheckNow')} · ${routine.title}`}
-                    title={t('routineCheckNow')}
-                    onClick={() => void check(routine)}
-                  >
-                    <RefreshCw
-                      size={15}
-                      className={checking === routine.id ? 'spin' : undefined}
-                    />
-                  </button>
-                )}
+                {(routine.agent || routine.urls.length > 0) &&
+                  vault.controller && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      disabled={checking !== null}
+                      aria-label={`${t(routine.agent ? 'goalWorkNow' : 'routineCheckNow')} · ${routine.title}`}
+                      title={t(
+                        routine.agent ? 'goalWorkNow' : 'routineCheckNow',
+                      )}
+                      onClick={() => void check(routine)}
+                    >
+                      <RefreshCw
+                        size={15}
+                        className={checking === routine.id ? 'spin' : undefined}
+                      />
+                    </button>
+                  )}
                 <button
                   type="button"
                   className="icon-button"
@@ -143,14 +172,16 @@ export function ProjectRoutines({
           {status}
         </p>
       )}
+      <AgentSteps live steps={steps} t={t} />
       {editing && (
         <RoutineForm
-          routine={editing === 'new' ? undefined : editing}
+          routine={typeof editing === 'string' ? undefined : editing}
+          goal={editing === 'goal'}
           t={t}
           close={() => setEditing(null)}
           submit={(routine) => {
             const saved =
-              editing === 'new'
+              typeof editing === 'string'
                 ? change([...routines, routine])
                 : change(
                     routines.map((item) =>
@@ -168,11 +199,14 @@ export function ProjectRoutines({
 
 function RoutineForm({
   routine,
+  goal,
   close,
   submit,
   t,
 }: {
   routine?: Routine;
+  /** Starts as a routine in which the assistant works on the goal. */
+  goal: boolean;
   close: () => void;
   submit: (routine: Routine) => boolean;
   t: T;
@@ -193,6 +227,11 @@ function RoutineForm({
               .filter(Boolean),
             note: String(data.get('note') ?? ''),
             active: data.get('active') === 'on',
+            ...(data.get('agent') === 'on' && { agent: true as const }),
+            // Every day is stored as nothing, as before there was a choice.
+            ...(data.get('everyDays') !== '1' && {
+              everyDays: Number(data.get('everyDays')),
+            }),
           });
           if (!result.success) {
             setError(t('routineInvalid'));
@@ -206,7 +245,30 @@ function RoutineForm({
             name="title"
             required
             maxLength={300}
-            defaultValue={routine?.title}
+            defaultValue={routine?.title ?? (goal ? t('goalTitle') : '')}
+          />
+        </Field>
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            name="agent"
+            defaultChecked={routine?.agent ?? goal}
+            aria-describedby="routine-agent-hint"
+          />{' '}
+          {t('goalCheckbox')}
+        </label>
+        <p id="routine-agent-hint" className="subtle">
+          {t('goalHint')}
+        </p>
+        <Field label={t('routineEveryDays')}>
+          <input
+            name="everyDays"
+            type="number"
+            inputMode="numeric"
+            required
+            min={1}
+            max={ROUTINE.everyDays}
+            defaultValue={routine?.everyDays ?? 1}
           />
         </Field>
         <Field label={t('routineUrls')}>

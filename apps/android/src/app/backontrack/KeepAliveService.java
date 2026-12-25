@@ -102,6 +102,7 @@ public final class KeepAliveService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
+        if (StudyTime.own(this)) Contacts.study(this, 0, false);
         stopSelf(); // The user closed the app.
     }
 

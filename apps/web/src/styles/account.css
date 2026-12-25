@@ -1,0 +1,188 @@
+/* Unlocking, tour, sign-in, approvals. */
+.private-unlock {
+  max-width: 660px;
+  margin: 40px auto;
+  padding: 24px;
+}
+.private-password-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  max-width: 640px;
+}
+.private-password-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.private-password-form label.checkbox-label {
+  flex-direction: row;
+}
+.private-password-form p {
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* Sign-in approval */
+/* Read-only tour: shown until the account is approved. */
+.tour-scope {
+  display: contents;
+}
+.tour-scope :disabled {
+  cursor: not-allowed;
+}
+.tour-banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  margin-bottom: 22px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.tour-banner.rejected,
+.tour-banner.unreachable {
+  background: var(--hover);
+}
+.tour-banner-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--accent);
+  background: var(--surface);
+  border-radius: 50%;
+}
+.tour-banner.rejected .tour-banner-icon {
+  color: var(--red);
+}
+.tour-banner-text {
+  flex: 1;
+  min-width: 0;
+}
+.tour-banner-text p {
+  margin: 3px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.tour-banner .button-row {
+  flex: none;
+}
+@media (max-width: 760px) {
+  .tour-banner {
+    flex-wrap: wrap;
+  }
+  .tour-banner .button-row {
+    width: 100%;
+  }
+}
+.sign-in {
+  max-width: 420px;
+}
+.sign-in .auth-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+.sign-in .auth-form p {
+  margin: 0;
+  line-height: 1.55;
+}
+.sign-in-note {
+  display: flex;
+  gap: 7px;
+  font-size: 14px;
+}
+.sign-in-note svg {
+  flex: none;
+  margin-top: 3px;
+}
+.sign-in-sent {
+  text-align: center;
+}
+.sign-in-sent svg {
+  color: var(--accent);
+}
+.sign-in-sent h3 {
+  margin: 8px 0 4px;
+}
+.sign-in-sent .button-row {
+  justify-content: center;
+  margin-top: 14px;
+}
+.account-approvals h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.account-approval-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.account-approval-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.account-approval-list li > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.account-status {
+  padding: 2px 9px;
+  font-size: 14px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--muted);
+}
+.account-status.approved {
+  background: var(--soft);
+  color: var(--accent);
+}
+.account-status.rejected {
+  color: var(--red);
+}
+
+.data-security-state:not(.negative) {
+  color: var(--accent);
+}
+.data-security-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.data-security > details {
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+.data-security > details > summary {
+  padding: 10px 0;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.data-security > details ul {
+  display: grid;
+  gap: 8px;
+  max-width: 70ch;
+  margin: 0 0 14px;
+  padding-left: 20px;
+  line-height: 1.6;
+}
+.delete-account form {
+  max-width: 420px;
+  margin-bottom: 14px;
+}

@@ -7,18 +7,40 @@ import {
   type Contact,
 } from './native-app';
 import { ContactStatus } from './ContactStatus';
-import { useContacts } from './useContacts';
+import { clock, minutesOf, useContacts } from './useContacts';
 import { Field, type T } from './ui';
 
 const WAITS = [15, 30, 60, 120, 240];
-const clock = (minutes: number) =>
-  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-const minutesOf = (text: string) => {
-  const [hours, minutes] = text.split(':').map(Number);
-  return hours! * 60 + minutes!;
-};
 const same = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
+
+const LONGEST = 600;
+/** Every usable number is saved at once; others are dropped on leaving. */
+function Seconds({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (seconds: number) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={1}
+      max={LONGEST}
+      value={text ?? value}
+      onChange={(event) => {
+        setText(event.target.value);
+        const seconds = Number(event.target.value);
+        if (Number.isInteger(seconds) && seconds >= 1 && seconds <= LONGEST)
+          onChange(seconds);
+      }}
+      onBlur={() => setText(null)}
+    />
+  );
+}
 
 /** Whom the phone watches in Signal, and when it reminds. Android app only. */
 export function ContactReminders({ locale, t }: { locale: string; t: T }) {
@@ -123,6 +145,14 @@ export function ContactReminders({ locale, t }: { locale: string; t: T }) {
                     ))}
                 </select>
               </Field>
+              {person.seconds !== undefined && (
+                <Field label={t('contactsRings')}>
+                  <Seconds
+                    value={person.seconds}
+                    onChange={(seconds) => change(person, { seconds })}
+                  />
+                </Field>
+              )}
               <Field label={t('contactsQuietFrom')}>
                 <input
                   type="time"

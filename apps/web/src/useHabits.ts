@@ -1,4 +1,4 @@
-import { pageHidden } from './page-visibility';
+import { checkRegularly, locked } from './page-sync';
 import { useEffect, useRef, useState } from 'react';
 import {
   habitsSnapshotSchema,
@@ -39,16 +39,13 @@ export function useHabits(today: string, account?: string) {
       setReady(true);
     }
   };
-  async function locked<T>(action: () => Promise<T>): Promise<T> {
-    return navigator.locks
-      ? navigator.locks.request(`${key}:store`, action)
-      : action();
-  }
+  const exclusive = <T>(action: () => Promise<T>) =>
+    locked(`${key}:store`, action);
   async function refresh() {
     if (!alive.current || busy.current) return;
     if (!account) {
       try {
-        await locked(async () => {
+        await exclusive(async () => {
           const current = await read();
           const next = finalizeHabitFreezes(
             current.snapshot,
@@ -84,7 +81,7 @@ export function useHabits(today: string, account?: string) {
           await apiRequest('/api/habits', 'GET', undefined, account),
         );
         if (!alive.current) return;
-        await locked(async () =>
+        await exclusive(async () =>
           persist(receiveHabits(await read(), snapshot)),
         );
         while (alive.current) {
@@ -95,7 +92,7 @@ export function useHabits(today: string, account?: string) {
             await apiRequest('/api/habits', 'POST', request, account),
           );
           if (!alive.current) return;
-          await locked(async () =>
+          await exclusive(async () =>
             persist(receiveHabits(await read(), saved, request.requestId)),
           );
         }
@@ -127,7 +124,7 @@ export function useHabits(today: string, account?: string) {
   async function change(action: HabitAction, initializeProgram = false) {
     if (!ready) return;
     try {
-      await locked(async () =>
+      await exclusive(async () =>
         persist(
           editHabitsReplica(
             await read(),
@@ -147,7 +144,7 @@ export function useHabits(today: string, account?: string) {
   }
   async function discardRejected() {
     if (!failedRequest) return;
-    await locked(async () => {
+    await exclusive(async () => {
       const next = await read();
       await persist({
         ...next,
@@ -172,20 +169,12 @@ export function useHabits(today: string, account?: string) {
     };
     const retry = () => void refresh();
     window.addEventListener('storage', onStorage);
-    window.addEventListener('online', retry);
-    window.addEventListener('focus', retry);
-    const timer = account
-      ? setInterval(() => {
-          if (!pageHidden()) retry();
-        }, 30000)
-      : undefined;
+    const stop = checkRegularly(retry, !!account);
     void refresh();
     return () => {
       alive.current = false;
-      clearInterval(timer);
+      stop();
       window.removeEventListener('storage', onStorage);
-      window.removeEventListener('online', retry);
-      window.removeEventListener('focus', retry);
     };
   }, [account, key, today]); // eslint-disable-line react-hooks/exhaustive-deps
   let snapshot = replica.snapshot,

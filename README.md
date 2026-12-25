@@ -13,7 +13,7 @@ A study-progress tracker for KIT ILIAS, built with React, TypeScript, a Chromium
 - **Monitor new files:** create a course inventory, then check daily or with the manual button. The first complete inventory establishes a silent baseline; later new files create notifications. Details lets you browse the recorded page/link hierarchy, including permitted GitHub links. Daily monitoring uses the parser; AI synchronization starts only manually. See [file monitoring](docs/file-monitoring.md).
 - **Keep work across devices:** cloud changes save automatically. Offline edits, interrupted saves, conflicts and closed tabs retain recoverable work. Backup and recovery are available in Settings. Removed favourites are archived with their progress.
 - **Encrypt account content:** set a separate encryption password in **Settings → Content encryption** to encrypt courses, history, habits, Pomodoro, Fitness and importer content before upload. The same password unlocks it on other devices; the server receives no password or content key. See [activation, migration and limitations](docs/private-encryption.md).
-- **Use it on an Android phone.** Settings → Android app offers an installable app that needs no Google services, so it also runs on LineageOS. See [Android app](docs/android.md).
+- **Use it on an Android phone.** Settings → Android app offers an installable app that needs no Google services, so it also runs on LineageOS. It can brighten the flashlight with every morning alarm. See [Android app](docs/android.md).
 - **Ask the Assistant.** Type a question or record up to 30 seconds. The assistant returns text and playable speech. Every outbound request is encrypted and saved in this browser before it is sent. See [assistant setup and storage](docs/assistant.md).
 
 Learning pages show counts and progress. The monitoring Details view exposes links for checking what the reader found. Notifications can use browser desktop delivery or a registered Web Push device. Automatic ILIAS file discovery requires the browser to be running and the ILIAS login to remain valid; an explicitly configured suitable feed is the separate server-side option.
@@ -38,6 +38,14 @@ npm run build:worker:check
 
 `check` runs strict TypeScript, lint, formatting, all unit/database tests and production builds. Browser tests cover desktop, mobile and the installed extension with isolated fixtures. [Advanced verification](docs/advanced-testing.md) documents recovery, concurrency and opt-in live ILIAS tests. Model decisions in automated tests are fixtures, not a physical-GPU accuracy or performance benchmark.
 
+## Working with git
+
+- `main` is what runs live. Nothing is committed to it directly.
+- Every change gets its own short branch from the newest `main`, named after what it does (`assistant-email`, `fix-empty-reply`).
+- A pull request to `main` starts the check (**Verify**: types, lint, formatting, all tests, builds). Merge when it is green, then delete the branch and start the next one from `main`. A merged branch is never used again.
+- Deploy from `main`. If something went live earlier, merge its pull request the same day.
+- Files that tools write (`supabase/.temp`, `.wrangler`, builds, test results) are ignored and never committed.
+
 ## Build and install
 
 ```sh
@@ -54,7 +62,7 @@ For local extension use, build with `BOT_APP_ORIGIN=http://localhost:5173`. The 
 2. **Websuche erlauben** grants access to HTTPS websites, so the assistant can search the web through the extension (see [web search](docs/assistant.md#web-search)).
 3. In the assistant, the globe button turns web search on for a question.
 
-ILIAS features (synchronisation, file checks, local models) are off by default and hidden behind the **ILIAS-Funktionen** switch in the extension menu; while off, the extension refuses ILIAS commands from the website too. Once switched on, use **Dashboard lesen & synchronisieren**. Learning sync is manually triggered; enable daily file checks separately. The **Pomodoro** menu tracks actual study time and adds productivity statistics; see [Pomodoro](docs/pomodoro.md). **Habits** provides daily calendars, streaks and vacation freezes; see [Habits](docs/habits.md). Apply pending database migrations before publishing a website/Worker update. See [deployment](docs/worker-deployment.md), [local AI](docs/local-ai.md), [security boundaries](docs/integration-security.md) and the [verification log](docs/integration-verification.md).
+ILIAS features (synchronisation, file checks, local models) are off by default and hidden behind the **ILIAS-Funktionen** switch in the extension menu; while off, the extension refuses ILIAS commands from the website too. Once switched on, use **Dashboard lesen & synchronisieren**. Learning sync is manually triggered; enable daily file checks separately. The **Pomodoro** menu tracks actual study time and adds productivity statistics; see [Pomodoro](docs/pomodoro.md). **Habits** provides daily calendars, streaks and vacation freezes; see [Habits](docs/habits.md). Apply pending database migrations before publishing a website/Worker update. See [deployment](docs/worker-deployment.md), [local AI](docs/local-ai.md), [data security](docs/security.md), [security boundaries](docs/integration-security.md), [where things are](docs/architecture.md) and the [verification log](docs/integration-verification.md).
 
 ## Code boundaries
 

@@ -21,6 +21,8 @@ import org.json.JSONObject;
 final class Contacts {
     static final String[] MESSENGERS = {"org.thoughtcrime.securesms", "im.molly.app"};
     private static final String PEOPLE = "people";
+    /** How soon a pause on another device lets the messages out. */
+    private static final long RECHECK = 5 * Reminder.MINUTE;
     private static final int MAX = 50;
     /** Other names seen since the app started, to pick from; never stored. */
     private static final Deque<String> seen = new ArrayDeque<>();
@@ -50,6 +52,7 @@ final class Contacts {
                 person.next = row.optLong("next");
                 person.alarms = row.optInt("alarms");
                 person.read = row.optBoolean("read");
+                person.unheard = row.optBoolean("unheard");
                 people.add(person);
             }
         } catch (JSONException broken) {
@@ -60,6 +63,8 @@ final class Contacts {
 
     private static void settings(Reminder person, JSONObject row) {
         person.minutes = Math.max(1, Math.min(24 * 60, row.optInt("minutes", 60)));
+        // A page from before this setting leaves it out.
+        person.seconds = Math.max(1, Math.min(600, row.optInt("seconds", person.seconds)));
         person.quietFrom = Math.floorMod(row.optInt("quietFrom", 23 * 60), 24 * 60);
         person.quietTo = Math.floorMod(row.optInt("quietTo", 8 * 60), 24 * 60);
     }
@@ -70,25 +75,48 @@ final class Contacts {
             for (Reminder person : people)
                 rows.put(new JSONObject()
                         .put("name", person.name).put("minutes", person.minutes)
+                        .put("seconds", person.seconds)
                         .put("quietFrom", person.quietFrom).put("quietTo", person.quietTo)
                         .put("lastMessage", person.lastMessage).put("lastCall", person.lastCall)
                         .put("lastAnswer", person.lastAnswer).put("since", person.since)
                         .put("next", person.next).put("alarms", person.alarms)
-                        .put("read", person.read));
+                        .put("read", person.read).put("unheard", person.unheard));
         } catch (JSONException impossible) {
             throw new IllegalStateException(impossible);
         }
         return rows;
     }
 
-    /** Saves and sets the alarm for whoever is due first. */
-    private static void write(Context context, List<Reminder> people) {
-        store(context).edit().putString(PEOPLE, json(people).toString()).commit();
+    /**
+     * Announces what may be heard now, saves, and sets the alarm for what is
+     * due first. `alarm`: Android just woke the app, so the network works.
+     */
+    private static void write(Context context, List<Reminder> people, boolean alarm) {
+        ZoneId zone = ZoneId.systemDefault();
+        long now = System.currentTimeMillis();
+        long studyUntil = StudyTime.until(context);
+        boolean elsewhere = StudyTime.elsewhere(context, now);
+        boolean stale = StudyTime.stale(context, now);
+        boolean missed = StudyTime.missed(context);
         long first = 0;
         for (Reminder person : people) {
-            long at = person.wakeUp(ZoneId.systemDefault());
-            if (at > 0 && (first == 0 || at < first)) first = at;
+            long announce = person.announceAt(now, studyUntil, zone);
+            if (person.announceAt(now, 0, zone) == now) {
+                // Only study time can hold it back: is there any right now?
+                if (stale) {
+                    if (alarm || !missed) StudyTime.ask(context);
+                    // A sleeping phone has no network outside of alarms.
+                    announce = now + (missed && !alarm ? 1000 : Reminder.MINUTE);
+                } else if (announce <= now) {
+                    person.unheard = false;
+                    announce = 0;
+                    Notices.message(context, person.name, person.lastMessage);
+                } else if (elsewhere) announce = Math.min(announce, now + RECHECK);
+            }
+            for (long at : new long[] {announce, person.wakeUp(zone)})
+                if (at > 0 && (first == 0 || at < first)) first = at;
         }
+        store(context).edit().putString(PEOPLE, json(people).toString()).commit();
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         PendingIntent wake = Events.intent(context, Events.WAKE, "");
         if (first == 0) alarms.cancel(wake);
@@ -109,10 +137,31 @@ final class Contacts {
                 if (person.since == 0
                         || (person.read ? person.next > 0 : person.alarms == 0))
                     Notices.cancelReminder(context, person.name);
-                write(context, people);
+                if (person.since == 0 || person.read)
+                    Notices.cancelMessage(context, person.name);
+                write(context, people, false);
                 return true;
             }
         return false;
+    }
+
+    /** The page's word on study time; 0 when none runs, which lets the messages out. */
+    static synchronized void study(Context context, long until, boolean own) {
+        StudyTime.told(context, until, own);
+        write(context, read(context), false);
+    }
+
+    static synchronized void afterAsking(Context context, Runnable keep) {
+        keep.run();
+        write(context, read(context), false);
+    }
+
+    /** Rings as it would for this person. */
+    static synchronized void test(Context context, String name) {
+        Reminder rings = new Reminder(name);
+        for (Reminder person : read(context))
+            if (Reminder.key(person.name).equals(Reminder.key(name))) rings = person;
+        Notices.remind(context, name, true, 60, rings.seconds);
     }
 
     static synchronized void saw(CharSequence name) {
@@ -129,11 +178,12 @@ final class Contacts {
         long now = System.currentTimeMillis();
         for (Reminder person : people) {
             Reminder.Action action = person.due(now, ZoneId.systemDefault());
-            if (action != Reminder.Action.NONE)
-                Notices.remind(context, person.name, action == Reminder.Action.ALARM,
-                        (now - person.since) / Reminder.MINUTE);
+            if (action == Reminder.Action.NONE) continue;
+            Notices.cancelMessage(context, person.name);
+            Notices.remind(context, person.name, action == Reminder.Action.ALARM,
+                    (now - person.since) / Reminder.MINUTE, person.seconds);
         }
-        write(context, people);
+        write(context, people, true);
     }
 
     /** The page's list of people with their settings; times are kept. */
@@ -164,8 +214,11 @@ final class Contacts {
             return;
         }
         for (Reminder old : before)
-            if (!after.contains(old)) Notices.cancelReminder(context, old.name);
-        write(context, after);
+            if (!after.contains(old)) {
+                Notices.cancelReminder(context, old.name);
+                Notices.cancelMessage(context, old.name);
+            }
+        write(context, after, false);
     }
 
     static synchronized JSONObject state(Context context) {

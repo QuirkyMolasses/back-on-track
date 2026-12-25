@@ -1,6 +1,8 @@
 // The external agent's screen. Its state lives in external-store.ts, so work
 // goes on when this page is closed.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Mails } from './Mails';
+import { BriefView } from './AgentSteps';
 import {
   ArrowUp,
   Bot,
@@ -64,6 +66,15 @@ export function ExternalAgent(props: Props) {
       </section>
     );
   return <ExternalScreen store={externalStore(controller)} {...props} />;
+}
+
+/** Goes on with interrupted tasks on every page; renders nothing. */
+export function ExternalAgentRunner({ today, t }: { today: string; t: T }) {
+  const { controller } = usePrivateVault();
+  useEffect(() => {
+    if (controller) externalStore(controller).resume(today, t);
+  }, [controller, today, t]);
+  return null;
 }
 
 function ExternalScreen({
@@ -277,6 +288,16 @@ function ExternalScreen({
             ))}
             {working && <LiveStep store={store} t={t} />}
             {document_ && <AssistantDocumentCard document={document_} t={t} />}
+            {!working && (
+              <Mails
+                chatId={current.id}
+                onContinue={(message) => void store.send(message, today, t)}
+                t={t}
+              />
+            )}
+            {current.brief && !working && (
+              <BriefView brief={current.brief} t={t} />
+            )}
             {current.notes.length > 0 && (
               <details className="external-details">
                 <summary>
@@ -317,7 +338,7 @@ function ExternalScreen({
                 <button
                   type="button"
                   className="secondary"
-                  onClick={() => send(t('externalContinueText'))}
+                  onClick={() => void store.continue(today, t)}
                 >
                   <Play size={14} /> {t('externalContinue')}
                 </button>
@@ -452,6 +473,7 @@ const phaseText = {
   writing: 'externalWriting',
   searching: 'externalSearching',
   reading: 'externalReading',
+  waiting: 'externalWaiting',
 } as const satisfies Record<NonNullable<Live>['phase'], string>;
 
 /** The only part that is drawn again while text arrives. */

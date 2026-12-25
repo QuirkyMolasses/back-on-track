@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUp,
   BookOpen,
@@ -6,31 +6,61 @@ import {
   Lock,
   PanelLeftClose,
   PanelLeftOpen,
+  RotateCcw,
   Square,
   SquarePen,
 } from 'lucide-react';
 import { ASSISTANT_TEXT_LIMIT } from '../../../packages/domain/src/assistant';
-import { type CourseChatMessage } from '../../../packages/domain/src/course-learning';
 import { AssistantAccess } from './AssistantAccess';
+import { AssistantDocumentCard } from './AssistantDocument';
+import {
+  chatRecord,
+  conversationKey,
+  latestBrief,
+  newChat as startChat,
+  runTurn,
+  showConversation,
+  stopTurn,
+  updateConversation,
+  useConversation,
+} from './assistant-runs';
+import { isWebNote, SourceLabel } from './AssistantReplyParts';
+import { chatsChanged, WorkspaceChats } from './ChatSidebar';
+import { AgentSteps } from './AgentSteps';
+import { Markdown, StreamingMarkdown } from './Markdown';
+import { usePrivateVault } from './PrivateVault';
 import { readAgentSettings } from './assistant-store';
 import { runAgent } from './assistant-api';
 import {
   AgentMemoryPanel,
   AgentProposals,
+  MovedMemories,
   useAgentMemory,
 } from './AgentMemoryPanel';
 import {
   agentScopeSchema,
+  memoryAccess,
   projectProposals,
   type AgentMemoryProposal,
 } from '../../../packages/domain/src/agent';
 import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
 import {
-  contextForQuestion,
+  startingExcerpts,
   packCourseContext,
   approvedAgentContext,
 } from './course-context';
+import {
+  projectsForAgent,
+  type AssistantQuestion,
+} from '../../../packages/domain/src/agent-plans';
+import type { Project } from '../../../packages/domain/src/index';
+import { QuestionCard } from './AssistantPlans';
+import { answerQuestion, useQuestions } from './assistant-questions';
+import { Mails } from './Mails';
+import { openableDocuments } from './agent-desk';
+import { aboutQuestion, answerInChat, gatherForQuestion } from './chat-answer';
 import { errorText, type Confirm, type T } from './ui';
+import './assistant.css';
 import './course-learn.css';
 
 type WorkspaceProps = {
@@ -40,6 +70,9 @@ type WorkspaceProps = {
   confirm: Confirm;
   /** Shown beside the chat label, e.g. the course name. */
   title?: string;
+  today: string;
+  /** The project itself, so its chat knows deliverables and dates. */
+  projects?: Project[];
   /** Extra top-bar buttons, e.g. switching to the Info view. */
   actions?: ReactNode;
   /** Cover the whole screen instead of sitting in the page. */
@@ -78,8 +111,6 @@ const SIDEBAR_KEY = 'bot:learn-sidebar';
 const narrowScreen = () =>
   window.matchMedia?.('(max-width: 850px)').matches ?? false;
 
-type Message = CourseChatMessage & { sources?: string[] };
-
 function LearningWorkspace({
   course,
   kind = 'course',
@@ -89,6 +120,8 @@ function LearningWorkspace({
   confirm,
   t,
   title,
+  today,
+  projects = [],
   actions,
   fullscreen = false,
 }: WorkspaceProps & {
@@ -104,20 +137,21 @@ function LearningWorkspace({
   );
   const sources = useAgentDocuments(account, scope, encryptionKey, confirm, t);
   const memory = useAgentMemory(account, scope, encryptionKey);
-  const [proposals, setProposals] = useState<AgentMemoryProposal[]>([]);
-  const [question, setQuestion] = useState('');
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [sending, setSending] = useState(false);
-  // True once the encrypted request has left the browser.
-  const [waiting, setWaiting] = useState(false);
-  // The prompt being answered and the reply so far, while it streams.
-  const [draft, setDraft] = useState<{ prompt: string; text: string } | null>(
-    null,
+  // Shared with the Assistant page: the same chats, recorded in the vault,
+  // and an answer goes on when this view is closed.
+  const vault = usePrivateVault().controller;
+  const key = conversationKey(account, scope);
+  const chat = useConversation(key);
+  const { turns, draft, proposals, error } = chat;
+  const questions = useQuestions(vault).filter(
+    (stored) => stored.scope === scope,
   );
+  const [problem, setProblem] = useState('');
+  const placeName = (place: string) =>
+    place === 'global' ? t('agentGlobalMemory') : (title ?? chatLabel);
+  const [question, setQuestion] = useState('');
+  const sending = chat.phase !== 'idle';
   const busy = sending || !!sources.busy;
-  const [error, setError] = useState('');
-  const lifetime = useRef<AbortSignal>(null);
-  const operation = useRef<AbortController>(null);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => {
@@ -135,124 +169,200 @@ function LearningWorkspace({
     }
   }
   function newChat() {
-    setMessages([]);
-    setProposals([]);
-    setError('');
+    startChat(key);
   }
 
+  // An answer that arrives while this chat is on screen needs no notice.
   useEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller.signal;
-    return () => controller.abort();
-  }, []);
+    if (!fullscreen) return;
+    showConversation(key);
+    return () => showConversation(null);
+  }, [key, fullscreen]);
+  // A question that failed comes back to be sent again.
+  useEffect(() => {
+    if (!chat.failed) return;
+    const { question } = chat.failed;
+    updateConversation(key, { failed: null });
+    if (question && question !== t('learnSummaryPrompt')) setQuestion(question);
+  }, [chat.failed, key, t]);
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [messages, busy, draft]);
+  }, [turns, busy, draft, chat.steps]);
 
   useEffect(() => {
     if (!question && input.current) input.current.style.height = '';
   }, [question]);
 
-  async function run(action: (signal: AbortSignal) => Promise<void>) {
-    const lifetimeSignal = lifetime.current;
-    if (
-      !lifetimeSignal ||
-      lifetimeSignal.aborted ||
-      operation.current ||
-      !sources.ready ||
-      sources.busy
-    )
-      return;
-    const controller = new AbortController();
-    operation.current = controller;
-    const signal = AbortSignal.any([lifetimeSignal, controller.signal]);
-    setSending(true);
-    setWaiting(false);
-    setError('');
-    try {
-      await action(signal);
-    } catch (failure) {
-      if (!signal.aborted) setError(errorText(failure));
-    } finally {
-      operation.current = null;
-      if (!lifetimeSignal.aborted) {
-        setDraft(null);
-        setSending(false);
-      }
-    }
-  }
-
-  function send(summarize = false) {
-    const prompt = summarize ? t('learnSummaryPrompt') : question.trim();
+  function send(
+    summarize = false,
+    /** Sent instead of what is in the composer. */
+    given?: string,
+    known: AssistantQuestion[] = questions,
+  ) {
+    const prompt = summarize
+      ? t('learnSummaryPrompt')
+      : (given ?? question).trim();
     if (!prompt || (summarize && !sources.selected.length)) return;
-    if (!memory.ready || memory.saving) return;
+    if (busy || !sources.ready || !memory.ready || memory.saving) return;
     // On narrow screens the sidebar is a drawer over the chat; reveal the answer.
     if (narrowScreen()) setSidebarOpen(false);
-    void run(async (signal) => {
-      const [approved, { sourceNames, excerpts }, settings] = await Promise.all(
-        [
+    if (!summarize && given === undefined) setQuestion('');
+    setProblem('');
+    // Words typed in this chat; only these may reach a search engine.
+    const typedBefore = turns.flatMap(({ question }) =>
+      question && question !== t('learnSummaryPrompt') ? [question] : [],
+    );
+    const { chatId } = chat;
+    void runTurn(key, {
+      question: prompt,
+      recording: null,
+      scopeName: title ?? chatLabel,
+      record: async (current) => {
+        if (!vault) return;
+        await vault.api(
+          '/api/assistant/chats',
+          'PUT',
+          chatRecord(scope, current),
+        );
+        chatsChanged();
+      },
+      work: async (signal, progress) => {
+        progress.draft(prompt, '');
+        const [
+          approved,
+          { sourceNames, sourceIds, excerpts },
+          settings,
+          gathered,
+        ] = await Promise.all([
           memory.approved(),
           sources.approved(signal),
           readAgentSettings(account, encryptionKey),
-        ],
-      );
-      const batches = summarize
-        ? packCourseContext(excerpts, settings.contextLimit)
-        : [
-            contextForQuestion(
+          summarize
+            ? null
+            : gatherForQuestion({
+                ...{ vault, scope, typedBefore, signal, progress, t },
+                question: prompt,
+              }),
+        ]);
+        if (gathered) {
+          const selected = startingExcerpts(
+            excerpts,
+            prompt,
+            sourceNames,
+            settings.contextLimit,
+          );
+          return answerInChat({
+            ...{ account, encryptionKey, vault, scope, chatId, typedBefore },
+            place: title ?? chatLabel,
+            earlier: turns.map(({ question, reply }) => ({
+              question: question ?? '',
+              answer: reply.text,
+            })),
+            ...{ sourceNames, gathered, signal, progress, t },
+            question: prompt,
+            context: {
+              ...approvedAgentContext(selected, approved),
+              memoryPlaces: memoryAccess(scope, t('agentGlobalMemory'), [
+                { scope, name: title ?? chatLabel },
+              ]),
+              today,
+              ...(projects.length && {
+                projects: projectsForAgent(projects, today),
+              }),
+            },
+            questions: known,
+            documents: selected.map(({ source }) => source),
+            things: openableDocuments(
               excerpts,
-              prompt,
+              selected,
               sourceNames,
-              settings.contextLimit,
+              sourceIds,
             ),
-          ];
-      // Summary parts are independent requests; run a few at once and keep
-      // their answers in document order, also while they stream.
-      const parts = batches.map(() => '');
-      setDraft({ prompt, text: '' });
-      const results = await mapLimited(batches, 3, (batch) => {
-        const part = batches.indexOf(batch);
-        return runAgent(
-          account,
-          encryptionKey,
-          batches.length > 1 ? t('learnSummaryPartPrompt') : prompt,
-          approvedAgentContext(batch, approved),
-          signal,
-          () => setWaiting(true),
-          (text) => {
-            parts[part] = text;
-            if (!signal.aborted)
-              setDraft({ prompt, text: parts.filter(Boolean).join('\n\n') });
-          },
+            memories: memory.reachable(aboutQuestion(prompt, typedBefore)),
+            brief: latestBrief(turns),
+          });
+        }
+        // A summary only needs the documents themselves.
+        const batches = packCourseContext(excerpts, settings.contextLimit);
+        // Summary parts are independent requests; run a few at once and keep
+        // their answers in document order, also while they stream.
+        const parts = batches.map(() => '');
+        const { steps } = progress;
+        const remembered = approved.global.length + approved.project.length;
+        if (remembered) steps.add('memory', String(remembered));
+        const named = [
+          ...new Set(batches.flat().map(({ source }) => source)),
+        ].map((source) => sourceNames.get(source));
+        if (named.length) steps.add('documents', named.join(', '));
+        const results = await mapLimited(batches, 3, (batch) => {
+          const part = batches.indexOf(batch);
+          return runAgent(
+            account,
+            encryptionKey,
+            batches.length > 1 ? t('learnSummaryPartPrompt') : prompt,
+            approvedAgentContext(batch, approved),
+            signal,
+            () => progress.phase('waiting'),
+            (text) => {
+              parts[part] = text;
+              progress.draft(prompt, parts.filter(Boolean).join('\n\n'));
+            },
+            // Parts run at the same time; their notes would mix.
+            batches.length === 1 ? steps : undefined,
+          ).then((result) => {
+            if (batches.length > 1)
+              steps.add('part', `${part + 1} / ${batches.length}`);
+            return result;
+          });
+        });
+        const answers = results.map(({ answer }) => answer);
+        const suggestions: AgentMemoryProposal[] = results.flatMap(
+          ({ proposals }) => proposals,
         );
-      });
-      const answers = results.map(({ answer }) => answer);
-      const suggestions: AgentMemoryProposal[] = results.flatMap(
-        ({ proposals }) => proposals,
-      );
-      const citations = [
-        ...new Set(
-          batches.flatMap((batch) => batch.map(({ source }) => source)),
-        ),
-      ].sort((a, b) => a - b);
-      const answer = answers.join('\n\n');
-      signal.throwIfAborted();
-      setProposals(projectProposals(suggestions, approved.project));
-      setMessages((current) => [
-        ...current,
-        { role: 'user', content: prompt },
-        {
-          role: 'assistant',
-          content: answer,
+        const citations = [
+          ...new Set(
+            batches.flatMap((batch) => batch.map(({ source }) => source)),
+          ),
+        ].sort((a, b) => a - b);
+        signal.throwIfAborted();
+        return {
+          question: prompt,
+          answer: answers.join('\n\n'),
+          proposals: projectProposals(suggestions, approved.project),
+          // A summary in parts has no single document.
+          ...(results.length === 1 &&
+            results[0]!.document && { document: results[0]!.document }),
           sources: citations.map(
             (source) => `[${source}] ${sourceNames.get(source)}`,
           ),
-        },
-      ]);
-      if (!summarize) setQuestion('');
+        };
+      },
     });
   }
+
+  /** Saves the answer to a question of the assistant and goes on with it. */
+  async function reply(stored: AssistantQuestion, answer: string) {
+    if (!vault) return;
+    try {
+      const answered = await answerQuestion(vault, stored, answer);
+      send(
+        false,
+        t('assistantAnswerSent')
+          .replace('{question}', () => stored.question)
+          .replace('{answer}', () => answer)
+          .slice(0, ASSISTANT_TEXT_LIMIT),
+        questions.map((other) => (other.id === stored.id ? answered : other)),
+      );
+    } catch (failure) {
+      setProblem(errorText(failure));
+    }
+  }
+
+  const dropProposal = (index: number) =>
+    updateConversation(key, (current) => ({
+      proposals: current.proposals.filter((_, position) => position !== index),
+    }));
 
   const composer = (
     <form
@@ -295,7 +405,10 @@ function LearningWorkspace({
           className="course-learn-send"
           aria-label={t('learnStop')}
           title={t('learnStop')}
-          onClick={() => operation.current?.abort()}
+          onClick={() => {
+            const asked = stopTurn(key);
+            if (asked && asked !== t('learnSummaryPrompt')) setQuestion(asked);
+          }}
         >
           <Square size={14} fill="currentColor" />
         </button>
@@ -323,7 +436,7 @@ function LearningWorkspace({
     <div
       className={`course-learn${fullscreen ? ' fullscreen' : ''}${
         sidebarOpen ? ' sidebar-open' : ''
-      }${messages.length ? '' : ' empty'}`}
+      }${turns.length ? '' : ' empty'}`}
     >
       {sidebarOpen && (
         <button
@@ -362,7 +475,7 @@ function LearningWorkspace({
         <button
           type="button"
           className="course-learn-nav"
-          disabled={busy || !messages.length}
+          disabled={busy || !turns.length}
           onClick={newChat}
         >
           <SquarePen size={16} />
@@ -379,6 +492,16 @@ function LearningWorkspace({
           <BookOpen size={16} />
           {t('learnSummarize')}
         </button>
+        <WorkspaceChats
+          account={account}
+          scope={scope}
+          disabled={busy}
+          onOpen={() => {
+            if (narrowScreen()) setSidebarOpen(false);
+          }}
+          t={t}
+          confirm={confirm}
+        />
         <h2 className="course-learn-section">
           <FileText size={14} />
           {sourcesLabel}
@@ -404,7 +527,7 @@ function LearningWorkspace({
             {title && <span className="course-learn-subtitle">{title}</span>}
           </h2>
           {actions}
-          {messages.length > 0 && (
+          {turns.length > 0 && (
             <button
               type="button"
               className="course-learn-icon"
@@ -425,7 +548,7 @@ function LearningWorkspace({
           aria-busy={!!draft?.text}
         >
           <div className="course-learn-thread">
-            {!messages.length && (
+            {!turns.length && (
               <div className="course-learn-welcome">
                 <p className="course-learn-welcome-title">{chatLabel}</p>
                 <p className="course-learn-empty">
@@ -433,37 +556,91 @@ function LearningWorkspace({
                 </p>
               </div>
             )}
-            {messages.map((message, index) => (
-              <div
-                className={`course-learn-message ${message.role}`}
-                key={index}
-              >
-                <strong className="sr-only">
-                  {t(message.role === 'user' ? 'learnYou' : 'assistant')}
-                </strong>
-                <p>{message.content}</p>
-                {!!message.sources?.length && (
-                  <details>
-                    <summary>{sourcesLabel}</summary>
-                    <ul>
-                      {message.sources.map((source) => (
-                        <li key={source}>{source}</li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </div>
+            {turns.map((turn, index) => (
+              <Fragment key={index}>
+                <div className="course-learn-message user">
+                  <strong className="sr-only">{t('learnYou')}</strong>
+                  <p>{turn.question}</p>
+                </div>
+                <div className="course-learn-message assistant">
+                  <strong className="sr-only">{t('assistant')}</strong>
+                  <div className="assistant-reply">
+                    <Markdown text={turn.reply.text} />
+                  </div>
+                  {turn.reply.document && (
+                    <AssistantDocumentCard
+                      document={turn.reply.document}
+                      t={t}
+                    />
+                  )}
+                  {turn.reply.questions?.map((asked) => {
+                    const stored = questions.find(({ id }) => id === asked.id);
+                    return (
+                      <QuestionCard
+                        key={asked.id}
+                        text={asked.text}
+                        stored={stored}
+                        disabled={busy}
+                        onAnswer={(answer) =>
+                          stored && void reply(stored, answer)
+                        }
+                        t={t}
+                      />
+                    );
+                  })}
+                  {turn.reply.sources.filter(isWebNote).map((note) => (
+                    <p key={note} className="assistant-web-note">
+                      {note}
+                    </p>
+                  ))}
+                  {turn.reply.sources.some((source) => !isWebNote(source)) && (
+                    <details>
+                      <summary>{sourcesLabel}</summary>
+                      <ul>
+                        {turn.reply.sources
+                          .filter((source) => !isWebNote(source))
+                          .map((source) => (
+                            <li key={source}>
+                              <SourceLabel source={source} />
+                            </li>
+                          ))}
+                      </ul>
+                    </details>
+                  )}
+                  <AgentSteps
+                    steps={turn.reply.steps}
+                    brief={turn.reply.brief}
+                    t={t}
+                  />
+                  {turn.question &&
+                    turn.question !== t('learnSummaryPrompt') && (
+                      <button
+                        type="button"
+                        className="text-button assistant-speak"
+                        disabled={busy || !memory.ready || memory.saving}
+                        title={t('askAgainHint')}
+                        onClick={() => send(false, turn.question!)}
+                      >
+                        <RotateCcw size={15} />
+                        {t('askAgain')}
+                      </button>
+                    )}
+                </div>
+              </Fragment>
             ))}
             {draft && (
               <>
                 <div className="course-learn-message user">
                   <strong className="sr-only">{t('learnYou')}</strong>
-                  <p>{draft.prompt}</p>
+                  <p>{draft.question}</p>
                 </div>
+                <AgentSteps live steps={chat.steps} t={t} />
                 {draft.text && (
                   <div className="course-learn-message assistant">
                     <strong className="sr-only">{t('assistant')}</strong>
-                    <p>{draft.text}</p>
+                    <div className="assistant-reply">
+                      <StreamingMarkdown text={draft.text} />
+                    </div>
                   </div>
                 )}
               </>
@@ -471,33 +648,56 @@ function LearningWorkspace({
             {sending && !draft?.text && (
               <p className="course-learn-typing" role="status">
                 <span aria-hidden="true" />
-                {t(waiting ? 'assistantWaiting' : 'assistantSending')}
+                {t(
+                  chat.phase === 'waiting'
+                    ? 'assistantWaiting'
+                    : chat.phase === 'searching'
+                      ? 'assistantSearching'
+                      : chat.phase === 'reading'
+                        ? 'assistantReadingLinks'
+                        : 'assistantSending',
+                )}
               </p>
             )}
+            {!busy && (
+              <Mails
+                chatId={chat.chatId}
+                onContinue={(message) => send(false, message)}
+                t={t}
+              />
+            )}
+            <MovedMemories
+              moves={chat.moves}
+              placeName={placeName}
+              t={t}
+              disabled={busy || memory.saving}
+              onUndo={(move) =>
+                void memory.undo(move).then((undone) => {
+                  if (undone)
+                    updateConversation(key, (current) => ({
+                      moves: current.moves.filter(({ id }) => id !== move.id),
+                    }));
+                })
+              }
+            />
             <AgentProposals
               proposals={proposals}
+              placeName={placeName}
               t={t}
               disabled={busy || memory.saving}
               onSave={(index) => {
                 void memory.save(proposals[index]!).then((saved) => {
-                  if (saved)
-                    setProposals((current) =>
-                      current.filter((_, position) => position !== index),
-                    );
+                  if (saved) dropProposal(index);
                 });
               }}
-              onDismiss={(index) =>
-                setProposals((current) =>
-                  current.filter((_, position) => position !== index),
-                )
-              }
+              onDismiss={(index) => dropProposal(index)}
             />
           </div>
         </div>
         <div className="course-learn-bottom">
-          {error && (
+          {(problem || error) && (
             <p className="alert error course-learn-error" role="alert">
-              {error}
+              {problem || error}
             </p>
           )}
           {composer}

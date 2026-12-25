@@ -19,6 +19,8 @@ function setup() {
   );
   const puts: { rows: Row[]; finish: (error?: Error) => void }[] = [];
   const vault = {
+    revision: 1,
+    listeners: new Set<() => void>(),
     peek: async () => ({ rows: [...stored.values()] }),
     api: vi.fn((_path: string, method: string, body?: Row[]) =>
       method === 'GET'
@@ -105,4 +107,34 @@ it('stores a decision whose page was closed before the vault had it', async () =
   await vi.waitFor(() => expect(localStorage).toHaveLength(0));
   expect(stored.get('a')).toEqual({ id: 'a', read: true });
   expect(vault).toBeDefined();
+});
+
+it('shows what another device saved while the page stays open', async () => {
+  const { list, vault, puts, stored, View } = setup();
+  render(<View />);
+  await screen.findByText('a b c');
+  const received = () =>
+    act(async () => {
+      (vault as { revision: number }).revision++;
+      for (const listener of vault.listeners) listener();
+      await Promise.resolve();
+    });
+  stored.set('d', { id: 'd', read: false });
+  await received();
+  await screen.findByText('a b c d');
+  // A decision made here and stored does not hide a later one from elsewhere.
+  let saved: Promise<unknown> = Promise.resolve();
+  act(() => {
+    saved = list.save(vault, [{ id: 'a', read: true }]);
+  });
+  // While it is being stored, older content does not bring the entry back.
+  await received();
+  await screen.findByText('b c d');
+  puts[0]!.finish();
+  await act(() => saved);
+  stored.set('a', { id: 'a', read: false });
+  await received();
+  await screen.findByText('a b c d');
+  cleanup();
+  expect(vault.listeners.size).toBe(0);
 });

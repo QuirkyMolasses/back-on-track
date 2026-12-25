@@ -118,20 +118,13 @@
 .assistant-password {
   max-width: 420px;
 }
-.assistant-panel-heading,
 .assistant-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
 }
-.assistant-panel-heading {
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-.assistant-panel-heading h2 {
-  margin: 0;
-}
+
 .assistant-preprompt {
   border-bottom: 1px solid var(--border);
   margin-bottom: 20px;
@@ -397,7 +390,8 @@
   margin: 0 0 0 4px;
   font-size: 15px;
 }
-.assistant-chats ul {
+.assistant-chats ul,
+.workspace-chats ul {
   display: grid;
   align-content: start;
   gap: 4px;
@@ -406,18 +400,22 @@
   list-style: none;
   overflow-y: auto;
 }
-.assistant-chats li {
+.assistant-chats li,
+.workspace-chats li {
   display: flex;
   align-items: center;
   border-radius: 12px;
 }
-.assistant-chats li:hover {
+.assistant-chats li:hover,
+.workspace-chats li:hover {
   background: var(--hover);
 }
-.assistant-chats li.current {
+.assistant-chats li.current,
+.workspace-chats li.current {
   background: var(--soft);
 }
-.assistant-chats .icon-button {
+.assistant-chats .icon-button,
+.workspace-chats .icon-button {
   opacity: 0.55;
 }
 .assistant-chats li:hover .icon-button,
@@ -456,6 +454,10 @@
 .assistant-history-open small {
   font-size: 13px;
   color: var(--muted);
+}
+
+.workspace-chats ul {
+  max-height: 240px;
 }
 
 /* "Your answer is ready" outside the Assistant page. */
@@ -695,4 +697,61 @@ main.assistant-main .page-footer {
   .external-status {
     padding: 6px 14px;
   }
+}
+
+.agent-steps {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+  font-size: 14px;
+  list-style: none;
+}
+.agent-steps li {
+  overflow-wrap: anywhere;
+}
+.agent-steps .thought {
+  color: var(--text);
+}
+
+.agent-brief {
+  margin-top: 8px;
+}
+.agent-brief dl {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0;
+}
+.agent-brief dt {
+  color: var(--text);
+  font-weight: 600;
+}
+.agent-brief dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.mails .mail-draft {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 12px;
+}
+.mails .mail-draft p {
+  margin: 0;
+}
+.mails textarea {
+  width: 100%;
+  resize: vertical;
+}
+.mail-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mail-reply {
+  margin: 12px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
 }

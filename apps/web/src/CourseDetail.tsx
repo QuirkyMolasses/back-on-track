@@ -141,6 +141,7 @@ export function CourseDetail({
             t={t}
             confirm={confirm}
             title={course.name}
+            today={today}
             fullscreen={view === 'learn'}
             actions={
               <>

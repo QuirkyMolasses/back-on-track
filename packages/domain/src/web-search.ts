@@ -114,6 +114,8 @@ export function parseSearchResults(html: string) {
     if (!link) continue;
     const url = resultAddress(decodeEntities(link[1]!));
     if (!url || !readableWebAddress(url)) continue;
+    // Adverts lead through the engine's own counter, also when unmarked.
+    if (/(^|\.)duckduckgo\.com$/.test(new URL(url).hostname)) continue;
     if (results.some((result) => result.url === url)) continue;
     const snippet = block.match(
       /class="[^"]*\bresult__snippet\b[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div|td)>/,
@@ -168,11 +170,11 @@ export function pageText(html: string, limit: number = WEB_SEARCH.pageChars) {
 }
 
 /**
- * Sent when the app can search: the agent decides whether the question
- * needs the web and, if so, asks for a search instead of answering.
+ * Sent when the app can search and open pages: the agent decides whether it
+ * needs the web and goes on, step by step, until it can answer well.
  */
 export const AGENT_RESEARCH_NOTE =
-  'The app can search the web for you. If a good answer needs current or outside information that reference does not contain (news, prices, schedules, opening hours, recent events or releases, laws, facts you are not sure of), do not guess: return "search": "a short search query using the user\'s own words" and "answer": "one short sentence saying what you are looking up". The app then searches and asks you again with the pages in reference.web. Also search when the user wants websites watched daily (jobs, flats, prices, news) but named no pages: find suitable pages yourself instead of asking for them. Do not search for general knowledge you are sure of, writing, other planning, or questions about the user\'s own documents, projects or memory.';
+  'The app can search the web and open pages for you, in several steps. If a good answer needs current or outside information that reference does not contain (news, prices, schedules, opening hours, recent events or releases, laws, facts you are not sure of), do not guess. To search, return "search": "a short search query using the user\'s own words"; only words the user wrote are sent, others are dropped. To open pages in full, return "read": ["https://..."] with up to 3 addresses copied exactly from reference.addresses. With either, "answer" is one short sentence saying what you are looking up. The app does it and asks you again with everything found in reference.web and reference.links. Go on until you have what a good answer needs: look for another angle or open the most promising page when something is missing or sources disagree. Then answer without "search" and "read". Also search when the user wants websites watched daily (jobs, flats, prices, news) but named no pages: find suitable pages yourself instead of asking for them. Do not search for general knowledge you are sure of, writing, other planning, or questions about the user\'s own documents, projects or memory.';
 
 export const searchQuerySchema = z.string().trim().min(2).max(WEB_SEARCH.query);
 

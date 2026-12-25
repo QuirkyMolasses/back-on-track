@@ -1,16 +1,18 @@
-// Daily tasks of projects: reminders, and websites read once a day and
-// compared with the day before. Everything runs in the user's browser (the
+// Routines of projects: reminders, and websites read every day or every few
+// days and compared with the last time. Everything runs in the user's browser (the
 // browser extension reads the pages); results live in the encrypted vault.
 import { z } from 'zod';
+import { GOAL, goalFeedbackSchema, goalSessionSchema } from './goal-work';
 import type { PageLink } from './web-links';
+import { addDays } from './dates';
 import { dateSchema, type Project, type Routine } from './model';
 
 export const ROUTINE_RUNS = {
   /** Characters of new text kept per page and run. */
   newChars: 4_000,
-  /** Characters of a page kept to compare with the next day. */
+  /** Characters of a page kept to compare with the next check. */
   pageChars: 20_000,
-  /** Runs kept in the vault, newest first. */
+  /** Runs kept in the vault, newest first; see keptRuns. */
   kept: 300,
 } as const;
 
@@ -39,6 +41,9 @@ export const routineRunSchema = z.strictObject({
   summary: z.string().max(8_000).nullable(),
   ranAt: z.iso.datetime(),
   readAt: z.iso.datetime().nullable(),
+  /** Only for sessions of the assistant on the project's goal. */
+  goal: goalSessionSchema.optional(),
+  feedback: goalFeedbackSchema.optional(),
 });
 export type RoutineRun = z.infer<typeof routineRunSchema>;
 
@@ -57,22 +62,56 @@ const ongoing = (project: Project, today: string) =>
   project.dates.startDate <= today &&
   (project.dates.deadline === null || project.dates.deadline >= today);
 
-/** Active daily tasks of ongoing projects that have not run today. */
+type PastRun = Pick<RoutineRun, 'routineId' | 'date' | 'pages'>;
+/** Reminders always work; a check does if at least one page could be read. */
+const worked = (run: PastRun) =>
+  !run.pages.length || run.pages.some((page) => !page.error);
+
+/**
+ * Active routines of ongoing projects whose days are over. A check that could
+ * not read any page (no extension on a phone, for example) is tried again the
+ * next day instead of waiting for the whole interval.
+ */
 export function routinesDue(
   projects: Project[],
-  runs: Pick<RoutineRun, 'routineId' | 'date'>[],
+  runs: PastRun[],
   today: string,
 ) {
-  const ran = new Set(
-    runs.filter(({ date }) => date === today).map(({ routineId }) => routineId),
-  );
+  const waits = ({ id, everyDays = 1 }: Routine) =>
+    runs.some(
+      (run) =>
+        run.routineId === id &&
+        run.date <= today &&
+        addDays(run.date, worked(run) ? everyDays : 1) > today,
+    );
   return projects
     .filter((project) => ongoing(project, today))
     .flatMap((project) =>
       (project.routines ?? [])
-        .filter((routine) => routine.active && !ran.has(routine.id))
+        .filter((routine) => routine.active && !waits(routine))
         .map((routine) => ({ project, routine })),
     );
+}
+
+/**
+ * The runs to store: the newest, and the last one of every routine that
+ * worked, however long ago; it decides when the routine is due again.
+ */
+export function keptRuns(runs: RoutineRun[]) {
+  const last = new Set<string>();
+  let documents = 0;
+  return [...runs]
+    .sort((a, b) => b.ranAt.localeCompare(a.ranAt))
+    .filter((run, index) => {
+      const decides = worked(run) && !last.has(run.routineId);
+      if (decides) last.add(run.routineId);
+      return decides || index < ROUTINE_RUNS.kept;
+    })
+    .map((run) => {
+      // Documents are large; only those of the latest sessions stay.
+      if (!run.goal?.document || ++documents <= GOAL.documents) return run;
+      return { ...run, goal: { ...run.goal, document: undefined } };
+    });
 }
 
 const lines = (text: string) =>
@@ -100,7 +139,7 @@ export function newPageText(previous: string | undefined, current: string) {
 }
 
 /**
- * The assistant's task for summarizing one daily check. `continued`: the user
+ * The assistant's task for summarizing one check. `continued`: the user
  * just answered the questions the same check asked.
  */
 export function routineSummaryTask(
@@ -109,7 +148,7 @@ export function routineSummaryTask(
   continued = false,
 ) {
   return [
-    `Daily check "${routine.title}" for the project "${project.name}".`,
+    `${(routine.everyDays ?? 1) > 1 ? `Check every ${routine.everyDays} days` : 'Daily check'} "${routine.title}" for the project "${project.name}".`,
     routine.note
       ? `What the user is looking for: ${routine.note}`
       : 'Summarize what is new.',

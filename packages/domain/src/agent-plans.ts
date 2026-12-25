@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { dateSchema, ROUTINE, routineUrlSchema, type Project } from './model';
+import {
+  dateSchema,
+  everyDaysSchema,
+  ROUTINE,
+  routineUrlSchema,
+  type Project,
+} from './model';
 
 /**
  * What the assistant may propose besides memories: a new project with its
@@ -27,13 +33,16 @@ export const projectProposalSchema = z.strictObject({
     )
     .max(AGENT_PLANS.deliverables)
     .default([]),
-  /** Daily tasks: reminders, or websites to check every day. */
+  /** Routines: reminders, or websites to check, every day or every few days. */
   routines: z
     .array(
       z.strictObject({
         title: z.string().trim().min(1).max(300),
         urls: z.array(z.string().max(2_000)).max(ROUTINE.urls).default([]),
         note: z.string().trim().max(ROUTINE.note).default(''),
+        /** An impossible rhythm does not cost the whole offer. */
+        everyDays: everyDaysSchema.optional().catch(undefined),
+        agent: z.literal(true).optional().catch(undefined),
       }),
     )
     .max(5)
@@ -49,7 +58,7 @@ export const agentQuestionSchema = z
 
 /** Sent with every agent request, whatever system prompt the user has set. */
 export const AGENT_PLANNING_NOTE =
-  'reference.today is today\'s date. reference.projects lists the user\'s projects with their deliverables, due dates and deadlines; reference.questions lists questions you asked earlier and the user\'s answers. When the user wants to start something new (a goal, application, course, piece of work), offer a project: return "project": {"name": "...", "startDate": "YYYY-MM-DD", "deadline": "YYYY-MM-DD or null", "deliverables": [{"title": "...", "due": "YYYY-MM-DD", "weight": 1}]} with concrete, checkable deliverables and realistic due dates between today and the deadline. If something should happen every day while the project runs, add "routines": [{"title": "...", "urls": ["https://..."], "note": "..."}] (at most 5): with urls (at most 3 public https pages, e.g. job boards or listings) the app reads those pages daily and you will summarize what is new according to "note" (what to look for); without urls it is a daily reminder whose text is "note". Choosing the pages is your job: never ask the user which websites, companies or addresses to check. Take them from what the user gave, reference.web and reference.links, or well-known sites whose address you are sure of, and say in the answer which pages you chose so the user can change them. The pages are read without a login, so prefer public listing pages over sites that need an account (such as LinkedIn). Never invent an address; if you have no certain one, use the site\'s public start page or leave the routine out and say so. The user reviews it before anything is created. When you need information to answer or plan well, return "questions": ["..."] (at most 3 short questions, unless the task allows more) instead of guessing, but only about things the user alone knows (goals, preferences, location, dates), never about what you can choose or look up yourself; leave questions out when you do not need anything.';
+  'reference.today is today\'s date. reference.projects lists the user\'s projects with their deliverables, due dates and deadlines; reference.questions lists questions you asked earlier and the user\'s answers. When the user wants to start something new (a goal, application, course, piece of work), offer a project: return "project": {"name": "...", "startDate": "YYYY-MM-DD", "deadline": "YYYY-MM-DD or null", "deliverables": [{"title": "...", "due": "YYYY-MM-DD", "weight": 1}]} with concrete, checkable deliverables and realistic due dates between today and the deadline. If something should happen again and again while the project runs, add "routines": [{"title": "...", "urls": ["https://..."], "note": "...", "everyDays": 1}] (at most 5; everyDays is the number of days from one time to the next, 1 for daily, 4 for every 4 days, at most 365): with urls (at most 3 public https pages, e.g. job boards or listings) the app reads those pages in that rhythm and you will summarize what is new according to "note" (what to look for); without urls it is a reminder whose text is "note". With "agent": true you work on the project\'s goal yourself in that rhythm (research, drafts, preparation), and "note" says what to concentrate on; offer one such routine whenever your own regular work would bring the goal closer. Choosing the pages is your job: never ask the user which websites, companies or addresses to check. Take them from what the user gave, reference.web and reference.links, or well-known sites whose address you are sure of, and say in the answer which pages you chose so the user can change them. The pages are read without a login, so prefer public listing pages over sites that need an account (such as LinkedIn). Never invent an address; if you have no certain one, use the site\'s public start page or leave the routine out and say so. The user reviews it before anything is created. When you need information to answer or plan well, return "questions": ["..."] (at most 3 short questions, unless the task allows more) instead of guessing, but only about things the user alone knows (goals, preferences, location, dates), never about what you can choose or look up yourself; leave questions out when you do not need anything.';
 
 /** A proposal as a project, ready to be added to the workspace. */
 export function projectFromProposal(
@@ -85,6 +94,8 @@ export function projectFromProposal(
         ),
         note: routine.note,
         active: true,
+        ...(routine.agent && { agent: true as const }),
+        ...((routine.everyDays ?? 1) > 1 && { everyDays: routine.everyDays }),
       })),
     }),
   };
@@ -113,6 +124,7 @@ export function projectsForAgent(projects: Project[], today: string) {
           title: routine.title.slice(0, 200),
           sites: routine.urls.length,
           active: routine.active,
+          ...(routine.everyDays && { everyDays: routine.everyDays }),
         })),
       }),
     }));
@@ -137,6 +149,7 @@ export const agentProjectSchema = z.strictObject({
         title: z.string().max(200),
         sites: z.number().int().min(0).max(3),
         active: z.boolean(),
+        everyDays: everyDaysSchema.optional(),
       }),
     )
     .max(10)

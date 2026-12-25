@@ -131,7 +131,9 @@ main :is(table, h1, h2, h3, button) {
   padding: 0;
   list-style: none;
 }
-.contact-reminders h2 {
+.contact-reminders h2,
+.morning-light h2,
+.morning-light-switch {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -157,8 +159,12 @@ main :is(table, h1, h2, h3, button) {
 .contact-fields {
   margin-top: 10px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: end;
   gap: 10px;
+}
+.contact-fields :is(input, select) {
+  height: 48px;
 }
 .contact-fields .field,
 .contact-add .field {
@@ -190,6 +196,12 @@ main :is(table, h1, h2, h3, button) {
 .contact-access ol {
   margin: 8px 0 12px;
   padding-left: 20px;
+}
+.morning-light-switch {
+  min-height: 44px;
+}
+.morning-light > .contact-fields {
+  margin-bottom: 14px;
 }
 .contact-reminders > .subtle,
 .panel > button + .subtle,
@@ -697,7 +709,8 @@ main :is(table, h1, h2, h3, button) {
   .contact-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .contact-fields .field:first-child {
+  /* An app without the ringing time has three fields. */
+  .contact-fields .field:first-child:nth-last-child(3) {
     grid-column: 1 / -1;
   }
 }

@@ -1,7 +1,7 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import type { Helpers, Root, Rule } from 'postcss';
 /**
  * A touch leaves `:hover` stuck on what was tapped. Every hover style applies
@@ -26,11 +26,35 @@ const hoverOnlyWithMouse = {
     }
   },
 };
-export default defineConfig({
+const envDir = fileURLToPath(new URL('../..', import.meta.url));
+/**
+ * The page may only talk to its own server and its own database project. A
+ * rule for all of supabase.co would let injected code send data to a
+ * stranger's project there.
+ */
+const connectOnlyToOwnDatabase = (mode: string) => ({
+  name: 'connect-only-to-own-database',
+  apply: 'build' as const,
+  async closeBundle() {
+    const url = loadEnv(mode, envDir).VITE_SUPABASE_URL;
+    const host = url ? new URL(url).host : null;
+    const file = new URL('./dist/_headers', import.meta.url);
+    const headers = await readFile(file, 'utf8');
+    await writeFile(
+      file,
+      headers.replace(
+        ' @DATABASE@',
+        host ? ` https://${host} wss://${host}` : '',
+      ),
+    );
+  },
+});
+export default defineConfig(({ mode }) => ({
   css: { postcss: { plugins: [hoverOnlyWithMouse] } },
   root: fileURLToPath(new URL('.', import.meta.url)),
   plugins: [
     react(),
+    connectOnlyToOwnDatabase(mode),
     {
       name: 'pwa-development-worker',
       configureServer(server) {
@@ -58,7 +82,7 @@ export default defineConfig({
       },
     },
   ],
-  envDir: fileURLToPath(new URL('../..', import.meta.url)),
+  envDir,
   build: { outDir: 'dist', emptyOutDir: true },
   server: {
     host: '127.0.0.1',
@@ -66,4 +90,4 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false } },
   },
-});
+}));

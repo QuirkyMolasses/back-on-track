@@ -487,10 +487,20 @@ test('local AI selects sources before traversal, then parser counts without answ
     worker =
       context.serviceWorkers()[0] ??
       (await context.waitForEvent('serviceworker'));
-    await worker.evaluate(() =>
-      chrome.alarms.create('ilias-upload', { when: Date.now() + 100 }),
-    );
-    await expect.poll(() => requestIds.length, { timeout: 20000 }).toBe(2);
+    // The starting extension sets its own alarm of this name, a minute ahead.
+    // If that comes later it replaces this one, so it is set until it rang.
+    await expect
+      .poll(
+        async () => {
+          if (requestIds.length < 2)
+            await worker.evaluate(() =>
+              chrome.alarms.create('ilias-upload', { when: Date.now() + 100 }),
+            );
+          return requestIds.length;
+        },
+        { timeout: 20000, intervals: [2000] },
+      )
+      .toBe(2);
     expect(requestIds[1]).toBe(requestIds[0]);
     await expect
       .poll(

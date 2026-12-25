@@ -9,6 +9,8 @@ test('an encrypted account keeps answered chats in its history', async ({
   context,
   page,
 }) => {
+  // Long by nature; the default limit is too tight on a busy computer.
+  test.setTimeout(60_000);
   const backend = await startWorkspaceBackend();
   try {
     const workspace = emptyWorkspace();

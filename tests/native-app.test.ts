@@ -136,3 +136,13 @@ it('loads a newer website, but never while something is written or running', asy
   document.head.innerHTML = '';
   document.body.innerHTML = '';
 });
+
+it('asks for news as soon as the app is in front again', async () => {
+  const app = await load();
+  app.setUpNativeApp();
+  const focus = vi.fn();
+  window.addEventListener('focus', focus);
+  window.dispatchEvent(new Event('back-on-track:shown'));
+  window.removeEventListener('focus', focus);
+  expect(focus).toHaveBeenCalled();
+});

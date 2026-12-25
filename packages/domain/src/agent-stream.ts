@@ -7,19 +7,37 @@ import { z } from 'zod';
  */
 export const AGENT_STREAM_TYPE = 'application/x-ndjson';
 
+/**
+ * Why a reply had no text. The browser recognizes these and asks again by
+ * itself, after `NO_ROOM` with a longer reply allowed.
+ */
+export const EMPTY_REPLY = {
+  NO_ROOM:
+    'The assistant used up its reply length before it wrote an answer. Ask for less at once, or raise the reply length in the assistant settings.',
+  EMPTY: 'The assistant returned an empty reply. Please try again.',
+} as const;
+
 export const agentStreamEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), text: z.string() }),
   z.object({ type: z.literal('reset'), text: z.string() }),
+  /** The agent's note on its approach so far; only sent when asked for. */
+  z.object({ type: z.literal('thought'), text: z.string() }),
   z.object({
     type: z.literal('done'),
     answer: z.string(),
+    approach: z.unknown().optional(),
     proposals: z.array(z.unknown()),
     document: z.unknown().optional(),
     project: z.unknown().optional(),
     questions: z.unknown().optional(),
     search: z.unknown().optional(),
+    read: z.unknown().optional(),
     applications: z.unknown().optional(),
     nothingNew: z.unknown().optional(),
+    open: z.unknown().optional(),
+    brief: z.unknown().optional(),
+    emails: z.unknown().optional(),
+    wishes: z.unknown().optional(),
     fields: z.unknown().optional(),
   }),
   z.object({ type: z.literal('error'), error: z.string() }),
@@ -39,14 +57,19 @@ const escapes: Record<string, string> = {
  * far. The model returns `{"answer": "...", "proposals": [...]}`, possibly in
  * a ```json fence, or plain text. The result only grows as text arrives.
  */
-export function answerPreview(raw: string): string {
+export function answerPreview(
+  raw: string,
+  field: 'answer' | 'approach' = 'answer',
+): string {
   const start = raw.trimStart();
   // Still possibly the start of a ```json fence: wait for more text.
   if (/^(?:`{1,3}(?:j(?:s(?:o(?:n)?)?)?)?)?$/i.test(start)) return '';
   const body = start.replace(/^`{3}(?:json)?\s*/i, '');
   if (!body) return '';
-  if (!body.startsWith('{')) return body;
-  const key = /"answer"\s*:\s*"/.exec(body);
+  if (!body.startsWith('{')) return field === 'answer' ? body : '';
+  const key = (
+    field === 'answer' ? /"answer"\s*:\s*"/ : /"approach"\s*:\s*"/
+  ).exec(body);
   if (!key) return '';
   let text = '';
   let index = key.index + key[0].length;

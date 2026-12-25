@@ -2,6 +2,7 @@ import { build } from 'esbuild';
 await build({
   entryPoints: ['apps/worker/src/index.ts'],
   outfile: 'apps/worker/dist/index.js',
+  external: ['cloudflare:sockets'],
   bundle: true,
   format: 'esm',
   platform: 'browser',

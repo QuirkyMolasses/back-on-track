@@ -83,7 +83,7 @@ describe('web search parsing', () => {
       expect(readableWebAddress(address), address).toBe(false);
   });
 
-  it('lets the agent receive at most three checked pages', () => {
+  it('lets the agent receive only checked pages, up to a limit', () => {
     const context = {
       global: { documents: '', memory: [] },
       project: { documents: '', memory: [] },
@@ -99,7 +99,7 @@ describe('web search parsing', () => {
       }).success,
     ).toBe(false);
     expect(
-      agentContextSchema.safeParse({ ...context, web: Array(4).fill(page) })
+      agentContextSchema.safeParse({ ...context, web: Array(16).fill(page) })
         .success,
     ).toBe(false);
   });
@@ -302,4 +302,15 @@ describe('app web search', () => {
     expect(problem).toBeInstanceOf(WebSearchProblem);
     expect((problem as WebSearchProblem).reason).toBe('permission');
   });
+});
+
+it('leaves out adverts that are not marked as such', () => {
+  const result = (target: string) =>
+    `<div class="result results_links"><a class="result__a" href="//duckduckgo.com/l/?uddg=${encodeURIComponent(target)}">Title</a></div>`;
+  expect(
+    parseSearchResults(
+      result('https://duckduckgo.com/y.js?ad_domain=shop.example') +
+        result('https://example.org/'),
+    ).map(({ url }) => url),
+  ).toEqual(['https://example.org/']);
 });

@@ -135,6 +135,7 @@ export function useAgentDocuments(
 
   async function approved(signal: AbortSignal) {
     const sourceNames = new Map<number, string>();
+    const sourceIds = new Map<number, string>();
     const excerpts: ReturnType<typeof documentExcerpts> = [];
     const chosen = (documents ?? []).filter((document) =>
       selected.includes(document.id),
@@ -155,9 +156,10 @@ export function useAgentDocuments(
     for (const [index, document] of chosen.entries()) {
       const source = sourceNumbers.current.get(document.id)!;
       sourceNames.set(source, document.name);
+      sourceIds.set(source, document.id);
       excerpts.push(...documentExcerpts(texts[index]!, source, document.scope));
     }
-    return { excerpts, sourceNames };
+    return { excerpts, sourceNames, sourceIds };
   }
 
   return {

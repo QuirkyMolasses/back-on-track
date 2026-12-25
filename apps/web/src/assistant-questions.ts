@@ -8,15 +8,17 @@ import {
   type AssistantQuestion,
 } from '../../../packages/domain/src/agent-plans';
 import type { PrivateVaultController } from './private-vault-controller';
+import { followVault } from './vault-changes';
 
 export const QUESTIONS_CHANGED = 'back-on-track:assistant-questions-changed';
 const changed = () => window.dispatchEvent(new Event(QUESTIONS_CHANGED));
 
-export async function readQuestions(vault: PrivateVaultController) {
-  return z
-    .object({ questions: z.array(assistantQuestionSchema) })
-    .parse(await vault.api('/api/assistant/questions', 'GET')).questions;
-}
+const PATH = '/api/assistant/questions';
+const parse = (raw: unknown) =>
+  z.object({ questions: z.array(assistantQuestionSchema) }).parse(raw)
+    .questions;
+export const readQuestions = async (vault: PrivateVaultController) =>
+  parse(await vault.api(PATH, 'GET'));
 
 /** Records questions the assistant just asked; returns their ids and text. */
 export async function recordQuestions(
@@ -36,7 +38,7 @@ export async function recordQuestions(
     answer: null,
     answeredAt: null,
   }));
-  await vault.api('/api/assistant/questions', 'PUT', questions);
+  await vault.api(PATH, 'PUT', questions);
   changed();
   return questions.map(({ id, question }) => ({ id, text: question }));
 }
@@ -51,7 +53,7 @@ export async function answerQuestion(
     answer,
     answeredAt: new Date().toISOString(),
   };
-  await vault.api('/api/assistant/questions', 'PUT', [answered]);
+  await vault.api(PATH, 'PUT', [answered]);
   changed();
   return answered;
 }
@@ -60,43 +62,24 @@ export async function deleteQuestion(
   vault: PrivateVaultController,
   id: string,
 ) {
-  await vault.api('/api/assistant/questions', 'DELETE', { id });
+  await vault.api(PATH, 'DELETE', { id });
   changed();
 }
 
 /** All stored questions, kept current when one is asked or answered. */
 export function useQuestions(vault: PrivateVaultController | null) {
   const [questions, setQuestions] = useState<AssistantQuestion[]>([]);
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    const reload = () => setVersion((v) => v + 1);
-    window.addEventListener(QUESTIONS_CHANGED, reload);
-    return () => window.removeEventListener(QUESTIONS_CHANGED, reload);
-  }, []);
   useEffect(() => {
     if (!vault) return;
-    let alive = true;
-    let synced = false;
-    const parse = (raw: unknown) =>
-      z.object({ questions: z.array(assistantQuestionSchema) }).parse(raw)
-        .questions;
-    // This device's copy at once, then the synced one.
-    vault
-      .peek('/api/assistant/questions')
-      .then((raw) => {
-        if (alive && !synced) setQuestions(parse(raw));
-      })
-      .catch(() => {});
-    readQuestions(vault)
-      .then((list) => {
-        synced = true;
-        if (alive) setQuestions(list);
-      })
-      .catch(() => {});
+    const { reload, stop } = followVault(vault, PATH, (raw) =>
+      setQuestions(parse(raw)),
+    );
+    window.addEventListener(QUESTIONS_CHANGED, reload);
     return () => {
-      alive = false;
+      stop();
+      window.removeEventListener(QUESTIONS_CHANGED, reload);
     };
-  }, [vault, version]);
+  }, [vault]);
   return questions;
 }
 

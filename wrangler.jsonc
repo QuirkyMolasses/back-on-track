@@ -14,5 +14,9 @@
   "triggers": { "crons": ["*/5 * * * *"] },
   // Keeps the Worker's console output (statuses and error codes only, never
   // request content) so failed assistant requests can be diagnosed later.
-  "observability": { "enabled": true },
+  // Without invocation logs: nobody needs a record of every single request.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+  },
 }

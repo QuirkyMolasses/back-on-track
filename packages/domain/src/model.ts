@@ -189,9 +189,15 @@ export const projectLinkSchema = z
     weight: projectWeightSchema,
   })
   .strict();
-/** Limits of a project's daily tasks. */
-export const ROUTINE = { perProject: 10, urls: 3, note: 1_000 } as const;
-/** A public HTTPS page a daily task reads. */
+/** Limits of a project's routines. */
+export const ROUTINE = {
+  perProject: 10,
+  urls: 3,
+  note: 1_000,
+  everyDays: 365,
+} as const;
+export const everyDaysSchema = z.number().int().min(1).max(ROUTINE.everyDays);
+/** A public HTTPS page a routine reads. */
 export const routineUrlSchema = z
   .string()
   .trim()
@@ -205,8 +211,8 @@ export const routineUrlSchema = z
     }
   }, 'Only public https:// addresses.');
 /**
- * Something a project does every day: a reminder, or websites to read and
- * compare with the day before ("note" says what to look for).
+ * Something a project does every day or every few days: a reminder, or
+ * websites to read and compare with the last time ("note" says what to look for).
  */
 export const routineSchema = z
   .object({
@@ -215,6 +221,10 @@ export const routineSchema = z
     urls: z.array(routineUrlSchema).max(ROUTINE.urls),
     note: z.string().trim().max(ROUTINE.note),
     active: z.boolean(),
+    /** Days from one run to the next; left out for every day. */
+    everyDays: everyDaysSchema.optional(),
+    /** The assistant works on the project's goal, see goal-work.ts. */
+    agent: z.literal(true).optional(),
   })
   .strict();
 export const projectSchema = z

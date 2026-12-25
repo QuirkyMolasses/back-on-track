@@ -20,6 +20,7 @@ import {
   type Routes,
   type VaultContext,
 } from '../http';
+import { saveStudySignal } from '../study-signal';
 import { settingsFor } from '../sync';
 
 const idBody = z.object({ id: uuid }).strict();
@@ -34,6 +35,14 @@ export const deviceRoutes: Routes<VaultContext> = {
       const settings = reminderSettingsSchema.parse(await jsonBody(request));
       await saveReminder(db, userId, settings);
       return Response.json(settings);
+    }),
+  },
+
+  // Encrypted for the account's phones, which read it without a sign-in.
+  '/api/study-time': {
+    PUT: webOnly(async ({ db, userId, request }) => {
+      await saveStudySignal(db, userId, await jsonBody(request, 1_000));
+      return ok();
     }),
   },
 

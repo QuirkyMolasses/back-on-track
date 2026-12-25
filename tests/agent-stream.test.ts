@@ -5,6 +5,7 @@ import { AGENT_PROMPT, agentRequestSchema } from '../packages/domain/src/agent';
 import {
   AGENT_STREAM_TYPE,
   agentStreamEventSchema,
+  EMPTY_REPLY,
   answerPreview,
 } from '../packages/domain/src/agent-stream';
 
@@ -40,7 +41,7 @@ const env = (account: string): Env => ({
   ASSISTANT_AGENT_MODEL: 'fixture-model',
 });
 
-const request = (stream: boolean) =>
+const request = (stream: boolean, steps = false) =>
   new Request('https://app.example/api/assistant/agent', {
     method: 'POST',
     headers: {
@@ -60,6 +61,7 @@ const request = (stream: boolean) =>
         store: false,
         max_tokens: 2_000,
         ...(stream && { stream: true }),
+        ...(steps && { steps: true }),
       }),
     ),
   });
@@ -250,4 +252,124 @@ it('uses the changed system prompt, reply length and model, but only allowed mod
   expect((await send({ max_tokens: 100_000 })).status).toBe(400);
   expect((await send({ system: ' ' })).status).toBe(400);
   expect(forwarded).toHaveLength(calls);
+});
+
+it('says why a reply was empty and shows only the answer of a cut one', async () => {
+  const account = crypto.randomUUID();
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  let lines: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new URL(new Request(input, init).url).hostname === 'auth.example')
+        return Response.json({ id: account });
+      return new Response(
+        lines.map((line) => `data: ${JSON.stringify(line)}\n\n`).join(''),
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      );
+    },
+  );
+  const last = async (...sent: unknown[]) => {
+    lines = sent;
+    const response = await worker.fetch(request(true), env(account), {
+      waitUntil: vi.fn(),
+    });
+    return (await events(response)).at(-1);
+  };
+  const thought = { choices: [{ delta: { reasoning_content: 'private' } }] };
+  const end = (finish_reason: string) => ({
+    choices: [{ delta: {}, finish_reason }],
+  });
+  const usage = { choices: [], usage: { completion_tokens: 6_000 } };
+  expect(await last(thought, end('length'), usage)).toEqual({
+    type: 'error',
+    error: EMPTY_REPLY.NO_ROOM,
+  });
+  expect(await last(thought, end('stop'))).toMatchObject({
+    error: EMPTY_REPLY.EMPTY,
+  });
+  expect(await last({ error: { message: 'private' } })).toMatchObject({
+    error: EMPTY_REPLY.EMPTY,
+  });
+  expect(log.mock.calls.flat()).toEqual([
+    'Assistant reply was empty: finish length',
+    'Assistant reply was empty: finish stop',
+    'Assistant reply was empty: finish unknown, provider error',
+  ]);
+  const text = (content: string) => ({ choices: [{ delta: { content } }] });
+  expect(
+    await last(text('{"answer": "Half an ans'), end('length')),
+  ).toMatchObject({ type: 'done', answer: 'Half an ans', proposals: [] });
+  expect(await last(text('{"ans'), end('length'))).toMatchObject({
+    error: EMPTY_REPLY.NO_ROOM,
+  });
+  log.mockRestore();
+});
+
+it('relays the approach before the answer, only when asked for', async () => {
+  const account = crypto.randomUUID();
+  const sent: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const call = new Request(input, init);
+      if (new URL(call.url).hostname === 'auth.example')
+        return Response.json({ id: account });
+      sent.push(await call.text());
+      return sse(['{"approach": "I compare both.", ', '"answer": "B."}']);
+    },
+  );
+  const run = async (steps: boolean) =>
+    events(
+      await worker.fetch(request(true, steps), env(account), {
+        waitUntil: vi.fn(),
+      }),
+    );
+  const shown = await run(true);
+  expect(shown[0]!.type).toBe('thought');
+  expect(shown.filter(({ type }) => type === 'thought').at(-1)).toEqual({
+    type: 'thought',
+    text: 'I compare both.',
+  });
+  expect(shown.at(-1)).toMatchObject({
+    answer: 'B.',
+    approach: 'I compare both.',
+  });
+  const plain = await run(false);
+  expect(plain.some(({ type }) => type === 'thought')).toBe(false);
+  expect(plain.at(-1)).not.toHaveProperty('approach');
+  expect(sent[0]).toContain('Begin the JSON object with approach');
+  expect(sent[1]).not.toContain('Begin the JSON object with approach');
+});
+
+it('tells the model why there are no search results', async () => {
+  const account = crypto.randomUUID();
+  const sent: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const call = new Request(input, init);
+      if (new URL(call.url).hostname === 'auth.example')
+        return Response.json({ id: account });
+      sent.push(await call.text());
+      return sse(['{"answer": "Ok"}']);
+    },
+  );
+  const body = (await request(true).json()) as { context: object };
+  for (const context of [
+    body.context,
+    { ...body.context, searchProblem: 'It found no pages.' },
+  ]) {
+    const response = await worker.fetch(
+      new Request(request(true), {
+        body: JSON.stringify({ ...body, context }),
+      }),
+      env(account),
+      { waitUntil: vi.fn() },
+    );
+    await events(response);
+  }
+  expect(sent[0]).not.toContain('Never claim that you have no search tool');
+  expect(sent[1]).toContain('Never claim that you have no search tool');
+  expect(sent[1]).toContain('It found no pages.');
 });

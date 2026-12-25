@@ -23,6 +23,8 @@ final class Reminder {
 
     final String name;
     int minutes = 60;
+    /** How long an alarm rings, unless it is touched earlier. */
+    int seconds = 30;
     /** Minutes of the day; equal values mean no quiet hours. */
     int quietFrom = 23 * 60;
     int quietTo = 8 * 60;
@@ -36,6 +38,8 @@ final class Reminder {
     long next;
     int alarms;
     boolean read;
+    /** The latest message was not announced yet. */
+    boolean unheard;
 
     Reminder(String name) {
         this.name = name;
@@ -45,6 +49,7 @@ final class Reminder {
     boolean message(long time) {
         if (time <= lastMessage) return false;
         lastMessage = time;
+        unheard = true;
         // Further messages do not restart the hour, unless the earlier ones
         // were read: then this is the next turn of the conversation.
         if (since == 0 || read) {
@@ -64,6 +69,7 @@ final class Reminder {
     void read(long now) {
         if (since == 0 || read) return;
         read = true;
+        unheard = false;
         // The alarm already rang: leave time to write before asking.
         if (alarms > 0) next = now + REPEAT;
     }
@@ -73,6 +79,7 @@ final class Reminder {
         next = 0;
         alarms = 0;
         read = false;
+        unheard = false;
         lastAnswer = Math.max(lastAnswer, time);
     }
 
@@ -95,6 +102,7 @@ final class Reminder {
             return Action.ASK;
         }
         alarms++;
+        unheard = false; // The alarm says it.
         next = alarms <= REPEATS ? now + REPEAT : 0;
         return Action.ALARM;
     }
@@ -102,6 +110,14 @@ final class Reminder {
     /** When the phone has to wake up for this person; 0 for never. */
     long wakeUp(ZoneId zone) {
         return since == 0 || next == 0 ? 0 : awake(next, zone);
+    }
+
+    /**
+     * When to announce the latest message: at once, but not during study time
+     * or quiet hours; 0 for nothing to announce.
+     */
+    long announceAt(long now, long studyUntil, ZoneId zone) {
+        return unheard ? awake(Math.max(now, studyUntil), zone) : 0;
     }
 
     /** `time`, or the end of the quiet hours it falls into. */

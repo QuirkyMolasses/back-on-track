@@ -3,10 +3,13 @@ import { Cloud, LogOut } from 'lucide-react';
 import type { Workspace } from '../../../packages/domain/src/index';
 import { cloud } from './persistence';
 import { IntegrationPanel } from './IntegrationPanel';
+import { MailboxSettings } from './MailboxSettings';
 import { ExtensionPairing } from './ExtensionPairing';
 import { SavedData } from './SavedData';
 import { AndroidApp } from './AndroidApp';
 import { ContactReminders } from './ContactReminders';
+import { MorningLight } from './MorningLight';
+import { DataSecurity } from './DataSecurity';
 import { RecoveryPanel } from './RecoveryPanel';
 import { PrivateVaultSettings } from './PrivateVault';
 import {
@@ -49,6 +52,7 @@ export function SettingsPage({
       </div>
       <ExtensionPairing t={t} signedIn={!!user} />
       <ContactReminders locale={workspace.preferences.locale} t={t} />
+      <MorningLight locale={workspace.preferences.locale} t={t} />
       <AndroidApp t={t} />
       <section className="panel">
         <h2>{t('theme')}</h2>
@@ -128,6 +132,12 @@ export function SettingsPage({
       </section>
       {user && admin && <AccountApprovals account={user.id} t={t} />}
       {user && <PrivateVaultSettings />}
+      <MailboxSettings t={t} />
+      <DataSecurity
+        email={user?.email ?? tour?.email ?? null}
+        locale={workspace.preferences.locale}
+        t={t}
+      />
       {user && (
         <details
           className="panel ilias-settings"

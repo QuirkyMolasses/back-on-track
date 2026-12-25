@@ -28,6 +28,8 @@ import {
   EXTERNAL_REQUEST_LIMIT,
   externalRequestSchema,
 } from '../../../../packages/domain/src/external-agent';
+import { mailRequestSchema } from '../../../../packages/domain/src/mail';
+import { handleMail } from '../mail';
 import { externalStatus, runExternalStep } from '../external';
 import { ApiError } from '../env';
 import {
@@ -115,6 +117,17 @@ export const assistantRoutes: Routes<RouteContext> = {
           ),
           request.signal,
         ),
+    ),
+  },
+  // Only what the user allowed in the app; the reply says what went wrong.
+  '/api/assistant/mail': {
+    '*': owned(null, async ({ request }) =>
+      Response.json(
+        await handleMail(
+          mailRequestSchema.parse(await jsonBody(request, 1_000_000)),
+        ),
+        { headers: { 'Cache-Control': 'no-store' } },
+      ),
     ),
   },
   '/api/assistant/transcription': {

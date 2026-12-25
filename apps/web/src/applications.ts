@@ -67,7 +67,7 @@ async function askExtension(
 }
 
 /** The project's documents, memory and answers, as the chat would send them. */
-async function projectContext(
+export async function projectContext(
   vault: PrivateVaultController,
   account: string,
   key: CryptoKey,
@@ -75,26 +75,47 @@ async function projectContext(
   about: string,
 ) {
   const scope = agentScopeSchema.parse(`project:${projectId}`);
-  const [documents, revisions, settings, questions] = await Promise.all([
-    listCourseDocuments(account, scope, key),
-    listAgentMemory(account, scope, key),
-    readAgentSettings(account, key),
-    readQuestions(vault).catch(() => []),
-  ]);
+  const [documents, revisions, everywhere, settings, questions] =
+    await Promise.all([
+      listCourseDocuments(account, scope, key),
+      listAgentMemory(account, scope, key),
+      listAgentMemory(account, 'global', key),
+      readAgentSettings(account, key),
+      readQuestions(vault).catch(() => []),
+    ]);
   const texts = await Promise.all(
     documents.map(({ id }) =>
       readCourseDocumentForSend(account, scope, key, id),
     ),
   );
   const memory = await approvedAgentMemory(account, scope, key, {
-    global: [],
+    global: latestAgentMemory(everywhere).slice(0, 24),
     project: latestAgentMemory(revisions).slice(0, 24),
   });
   const excerpts = texts.flatMap((text, index) =>
     documentExcerpts(text, index + 1, 'project'),
   );
   return {
-    known: documents.length > 0 || memory.project.length > 0,
+    /** For sessions that can open more than what is preselected. */
+    reach: {
+      excerpts,
+      limit: settings.contextLimit,
+      names: new Map(documents.map(({ name }, index) => [index + 1, name])),
+      ids: new Map(documents.map(({ id }, index) => [index + 1, id])),
+      memories: [
+        ...latestAgentMemory(revisions)
+          .slice(24)
+          .map((entry) => ({ ...entry, place: scope })),
+        ...latestAgentMemory(everywhere)
+          .slice(24)
+          .map((entry) => ({ ...entry, place: 'global' as const })),
+      ],
+      memory,
+    },
+    known:
+      documents.length > 0 ||
+      memory.project.length > 0 ||
+      memory.global.length > 0,
     context: {
       ...approvedAgentContext(
         contextForQuestion(

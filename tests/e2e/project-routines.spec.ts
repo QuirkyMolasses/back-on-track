@@ -120,7 +120,7 @@ test('a project checks websites daily and leaves the news and reminders on the o
 
     // Opening the app runs the day's tasks once.
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
-    const results = page.getByRole('region', { name: 'Daily tasks' });
+    const results = page.getByRole('region', { name: 'Routines' });
     const board = results.getByRole('listitem', {
       name: 'Check job boards · Find a job',
     });
@@ -399,9 +399,7 @@ test('a found job is offered on the overview, filled in after a yes and sent by 
       'Backend intern at Initech <https://jobs.example.org/job/1>',
     );
     // Nothing else was relevant, so there is no result to read.
-    await expect(page.getByRole('region', { name: 'Daily tasks' })).toHaveCount(
-      0,
-    );
+    await expect(page.getByRole('region', { name: 'Routines' })).toHaveCount(0);
     const fills = () =>
       page.evaluate(
         () =>
@@ -443,9 +441,7 @@ test('a found job is offered on the overview, filled in after a yes and sent by 
     }
     expect(asked).toHaveLength(3);
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Daily tasks' })).toHaveCount(
-      0,
-    );
+    await expect(page.getByRole('region', { name: 'Routines' })).toHaveCount(0);
     await expect(offers).toHaveCount(0);
   } finally {
     await backend.close();
@@ -598,7 +594,7 @@ test('a daily task asks on the overview and goes on once everything is answered'
       last.context.questions!.find(({ question }) => question === 'Full time?')!
         .answer,
     ).toContain('do not ask again');
-    const results = page.getByRole('region', { name: 'Daily tasks' });
+    const results = page.getByRole('region', { name: 'Routines' });
     await expect(results.getByText('Initech in Karlsruhe fits.')).toBeVisible();
     await expect(results.getByText('One job, but I am not sure.')).toHaveCount(
       0,
@@ -607,6 +603,264 @@ test('a daily task asks on the overview and goes on once everything is answered'
     await expect(
       agenda.getByRole('button', { name: /open question/ }),
     ).toHaveCount(0);
+  } finally {
+    await backend.close();
+  }
+});
+
+test('the assistant works on a goal, learns from feedback and says what it is missing', async ({
+  context,
+  page,
+}) => {
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    workspace.projects = [
+      {
+        id: crypto.randomUUID(),
+        name: 'Internship at Acme Robotics',
+        dates: { startDate: '2026-01-01', deadline: null },
+        deliverables: [
+          {
+            id: crypto.randomUUID(),
+            title: 'Send application',
+            weight: 1,
+            completedOn: null,
+          },
+        ],
+      },
+    ];
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    await backend.db.query(
+      'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
+      [
+        fixtureAccount,
+        'Routine fixture',
+        'b'.repeat(32),
+        'routine-token-hash',
+        '2099-01-01T00:00:00Z',
+      ],
+    );
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.addInitScript(() => {
+      const queries: string[] = [];
+      Object.assign(window, {
+        queries,
+        chrome: {
+          runtime: {
+            sendMessage: async (
+              _id: string,
+              request: { kind?: string; nonce: string; query?: string },
+            ) => {
+              if (request.kind !== 'back-on-track/web-search') return null;
+              queries.push(request.query!);
+              return {
+                version: 1,
+                nonce: request.nonce,
+                ok: true,
+                results: [
+                  {
+                    title: `Page ${queries.length}`,
+                    url: `https://acme.example.org/${queries.length}`,
+                    text: 'Robotics internships start in March.',
+                  },
+                ],
+              };
+            },
+          },
+        },
+      });
+    });
+    type Work = {
+      notes: string;
+      searched: string[];
+      history: { feedback?: { helpful: boolean; text: string } }[];
+      wishes: { title: string; status: string; reply: string }[];
+      document?: { title: string };
+    };
+    const requests: {
+      task: string;
+      context: {
+        work: Work;
+        web?: unknown[];
+        canSearch?: boolean;
+        questions?: { question: string; answer: string | null }[];
+        brief?: unknown;
+      };
+    }[] = [];
+    const sessions = [
+      {
+        approach: 'The letter is the next open deliverable.',
+        answer: 'I drafted your **cover letter**.',
+        document: { title: 'Cover letter', markdown: 'Dear Acme team' },
+        questions: ['Which start date suits you?'],
+        brief: { known: ['They start in March.'], next: ['Tailor the CV.'] },
+        wishes: [
+          {
+            title: 'Read my calendar',
+            why: 'I could not plan the interviews.',
+            how: 'Import an ICS address.',
+          },
+        ],
+      },
+      {
+        answer: 'The letter now says March.',
+        brief: { known: ['March is confirmed.'], next: ['Tailor the CV.'] },
+        wishes: [{ title: 'read my calendar!' }],
+      },
+      { answer: 'Your CV is tailored.' },
+    ];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { available: true } });
+        return;
+      }
+      requests.push(route.request().postDataJSON());
+      const { web = [] } = requests.at(-1)!.context;
+      // Two rounds of searching in the first session. Streamed, as the
+      // server does, so that every field has to survive that way.
+      const reply =
+        requests.length <= 2
+          ? {
+              answer: 'Looking it up.',
+              proposals: [],
+              search: ['Acme secret-from-memory', 'Acme internship'][
+                web.length
+              ],
+            }
+          : { proposals: [], ...sessions[requests.length - 3] };
+      await route.fulfill({
+        contentType: 'application/x-ndjson',
+        body: `${JSON.stringify({ type: 'done', ...reply })}\n`,
+      });
+    });
+    await page.goto('/#settings');
+    await page
+      .getByRole('button', {
+        name: 'Set up encrypted cloud storage',
+        exact: true,
+      })
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog
+      .getByLabel('Encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByLabel('Confirm encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByRole('button', { name: 'Encrypt existing content', exact: true })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Lock encrypted content', exact: true }),
+    ).toBeVisible({ timeout: 20000 });
+
+    // One click and the first session starts by itself.
+    await page.getByRole('button', { name: 'Projects', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Let the assistant work on it' })
+      .click();
+    await expect(dialog.getByLabel('Title')).toHaveValue('Work on the goal');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    const results = page.getByRole('region', { name: 'Routines' });
+    await expect(
+      results.getByText('cover letter', { exact: true }),
+    ).toBeVisible({ timeout: 20000 });
+    await expect(results.getByText('Dear Acme team')).toBeVisible();
+    await expect(results.getByText('Next time: Tailor the CV.')).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { queries: string[] }).queries,
+      ),
+    ).toEqual(['acme', 'acme internship']);
+    expect(requests[2]!.context.web).toHaveLength(2);
+
+    // How it went about it, kept with the result.
+    await page.getByText(/^What it did/).click();
+    await expect(
+      page.getByText('The letter is the next open deliverable.'),
+    ).toBeVisible();
+    await expect(page.getByText(/^Searched: acme/).first()).toBeVisible();
+
+    // What it is missing: copied as a task, then decided.
+    const wishes = page.getByRole('region', {
+      name: 'What your assistant is missing',
+    });
+    await expect(wishes.getByText('I could not plan')).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath('goal.png'),
+      fullPage: true,
+    });
+    await wishes
+      .getByRole('button', { name: 'Copy as a building task' })
+      .click();
+    await expect(wishes.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+      'Import an ICS address.',
+    );
+    await wishes.getByRole('textbox').fill('I tell you my dates instead');
+    await wishes.getByRole('button', { name: 'Do without it' }).click();
+    await expect(wishes).toHaveCount(0);
+
+    // The answer lets it go on; a wish it repeats does not come back.
+    const agenda = page.getByRole('region', { name: 'Today’s check-in' });
+    await agenda
+      .getByRole('button', { name: '1 open question for you' })
+      .click();
+    await agenda.getByRole('textbox').fill('March');
+    await agenda.getByRole('button', { name: 'Answer', exact: true }).click();
+    await expect(results.getByText('The letter now says March.')).toBeVisible({
+      timeout: 20000,
+    });
+    await expect(results.getByText('Dear Acme team')).toHaveCount(0);
+    const second = requests[3]!.context;
+    expect(requests[3]!.task).toContain('the user has now answered them');
+    expect(second.questions).toContainEqual({
+      question: 'Which start date suits you?',
+      answer: 'March',
+    });
+    expect(second.work).toMatchObject({
+      notes: '',
+      document: { title: 'Cover letter' },
+      wishes: [
+        {
+          title: 'Read my calendar',
+          status: 'declined',
+          reply: 'I tell you my dates instead',
+        },
+      ],
+    });
+    expect(second.brief).toMatchObject({
+      known: ['They start in March.'],
+      next: ['Tailor the CV.'],
+    });
+    await expect(wishes).toHaveCount(0);
+
+    // Feedback reaches the next session; its brief survives a poor reply.
+    await results
+      .getByRole('textbox', { name: /^What was good/ })
+      .fill('Shorter please');
+    await results.getByRole('button', { name: 'Not helpful' }).click();
+    await expect(results).toHaveCount(0);
+    await page.getByRole('button', { name: 'Projects', exact: true }).click();
+    await page.getByRole('button', { name: /^Work on it now/ }).click();
+    await expect(page.getByText('Done – the result is')).toBeVisible({
+      timeout: 20000,
+    });
+    expect(requests[4]!.context.work.history[0]!.feedback).toEqual({
+      helpful: false,
+      text: 'Shorter please',
+    });
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    await results
+      .getByText('Its summary for the next message', { exact: true })
+      .click();
+    await expect(results.getByText('March is confirmed.')).toBeVisible();
+    expect(requests).toHaveLength(5);
   } finally {
     await backend.close();
   }

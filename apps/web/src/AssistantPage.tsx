@@ -20,57 +20,42 @@ import {
   Settings2,
   Square,
   SquarePen,
+  RotateCcw,
   Volume2,
 } from 'lucide-react';
 import {
   askNotificationPermission,
+  adoptTurns,
   chatRecord,
   closeConversations,
   conversationKey,
+  latestBrief,
   newChat,
   runTurn,
+  clearWantedScope,
   showConversation,
+  wantedScope,
   updateConversation,
   updateTurn,
   type Turn,
   useConversation,
 } from './assistant-runs';
 import { usePrivateVault } from './PrivateVault';
+import { onVaultContent } from './vault-changes';
+import { z } from 'zod';
+import { assistantChatSchema } from '../../../packages/domain/src/assistant-chats';
+import { ASSISTANT_TEXT_LIMIT } from '../../../packages/domain/src/assistant';
 import {
-  ASSISTANT_PREPROMPT_LIMIT,
-  ASSISTANT_TEXT_LIMIT,
-} from '../../../packages/domain/src/assistant';
-import {
-  assistantModels,
-  type AssistantModels,
-  runAgent,
   synthesizeAssistantReply,
   transcribeAssistantRecording,
 } from './assistant-api';
+import { aboutQuestion, answerInChat, gatherForQuestion } from './chat-answer';
 import { recordMicrophone, recordingAsWav } from './assistant-audio';
-import {
-  searchWithExtension,
-  WebSearchProblem,
-  pairedExtensionIds,
-} from './web-search';
-import { readPages } from './read-links';
-import {
-  searchQueryFrom,
-  type WebSource,
-} from '../../../packages/domain/src/web-search';
-import {
-  linksInText,
-  type LinkedPage,
-} from '../../../packages/domain/src/web-links';
 import { courseFileTypes } from './course-documents';
+import { AgentSteps } from './AgentSteps';
 import { Markdown, StreamingMarkdown } from './Markdown';
 import { ProjectProposalCard, QuestionCard } from './AssistantPlans';
-import {
-  answerQuestion,
-  questionsForAgent,
-  recordQuestions,
-  useQuestions,
-} from './assistant-questions';
+import { answerQuestion, useQuestions } from './assistant-questions';
 import {
   projectFromProposal,
   projectsForAgent,
@@ -81,30 +66,38 @@ import { AssistantDocumentCard } from './AssistantDocument';
 import {
   readAgentSettings,
   hasAssistantPreprompt,
-  readPrepromptForSend,
   saveAssistantPreprompt,
 } from './assistant-store';
 import { errorText, Field, Modal, type Confirm, type T } from './ui';
-import { AgentRequestSettings, LastAgentRequest } from './AgentRequestSettings';
 import { AssistantAccess } from './AssistantAccess';
 import {
-  AgentMemoryPanel,
   AgentProposals,
+  MovedMemories,
   useAgentMemory,
 } from './AgentMemoryPanel';
 import {
   agentScopeSchema,
+  memoryAccess,
   type AgentScope,
 } from '../../../packages/domain/src/agent';
 import type { Project, Workspace } from '../../../packages/domain/src/index';
-import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
+import { useAgentDocuments } from './AgentDocuments';
 import {
   ChatSidebar,
   chatListOpenByDefault,
   chatsChanged,
   rememberChatList,
 } from './ChatSidebar';
-import { approvedAgentContext, contextForQuestion } from './course-context';
+import { Mails } from './Mails';
+import { openableDocuments } from './agent-desk';
+import { approvedAgentContext, startingExcerpts } from './course-context';
+import { AssistantSettings } from './AssistantSettings';
+import {
+  AssistantInfo,
+  isWebNote,
+  SourceLabel,
+  SpokenReply,
+} from './AssistantReplyParts';
 import './course-learn.css';
 import './assistant.css';
 
@@ -141,7 +134,8 @@ export function AssistantPage({
     localStorage.setItem(AGENT_CHOICE, choice ? 'external' : 'assistant');
     setExternal(choice);
   };
-  const [selected, setSelected] = useState('personal');
+  const [selected, setSelected] = useState(() => wantedScope() ?? 'personal');
+  useEffect(clearWantedScope, []);
   // Kept here so the dialog stays open when switching scope remounts the turn.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [chatsOpen, setChatsOpen] = useState(chatListOpenByDefault);
@@ -237,6 +231,7 @@ export function AssistantPage({
                 onLock={onLock}
                 confirm={confirm}
                 projects={workspace.projects ?? []}
+                workspaces={[...projects, ...courses]}
                 today={today}
                 onCreateProject={onCreateProject}
               />
@@ -276,10 +271,13 @@ function AssistantTurn({
   t,
   confirm,
   projects,
+  workspaces,
   today,
   onCreateProject,
 }: {
   projects: Project[];
+  /** All projects and courses, each with a memory of its own. */
+  workspaces: { scope: string; name: string }[];
   today: string;
   onCreateProject: (project: Project) => boolean;
   chatsOpen: boolean;
@@ -298,15 +296,43 @@ function AssistantTurn({
   t: T;
   confirm: Confirm;
 }) {
-  const memory = useAgentMemory(account, scope, encryptionKey);
+  // The general assistant knows every memory; a project's chat only its own
+  // and the global ones.
+  const memory = useAgentMemory(
+    account,
+    scope,
+    encryptionKey,
+    scope === 'personal' ? workspaces.map((workspace) => workspace.scope) : [],
+  );
   const questions = useQuestions(usePrivateVault().controller);
   const sources = useAgentDocuments(account, scope, encryptionKey, confirm, t);
   const key = conversationKey(account, scope);
   const chat = useConversation(key);
-  const { turns, draft, proposals } = chat;
+  const { turns, draft, proposals, moves } = chat;
+  const placeName = (place: string) =>
+    place === 'global'
+      ? t('agentGlobalMemory')
+      : (workspaces.find((workspace) => workspace.scope === place)?.name ??
+        t('agentPersonalMemory'));
   const vault = usePrivateVault().controller;
   const [infoOpen, setInfoOpen] = useState(false);
   // Answers finishing in this conversation need no notice while it is shown.
+  // The open chat goes on where another device left it.
+  useEffect(() => {
+    if (!vault) return;
+    const read = () =>
+      void vault
+        .peek('/api/assistant/chats')
+        .then((raw) =>
+          z
+            .object({ chats: z.array(assistantChatSchema) })
+            .parse(raw)
+            .chats.forEach(adoptTurns),
+        )
+        .catch(() => {});
+    read();
+    return onVaultContent(vault, read);
+  }, [vault]);
   useEffect(() => {
     showConversation(key);
     return () => showConversation(null);
@@ -368,7 +394,7 @@ function AssistantTurn({
   useEffect(() => {
     const element = log.current;
     if (element && following.current) element.scrollTop = element.scrollHeight;
-  }, [turns, phase, proposals, draft]);
+  }, [turns, phase, proposals, draft, chat.steps]);
   useEffect(() => {
     if (!text && input.current) input.current.style.height = '';
   }, [text]);
@@ -422,73 +448,6 @@ function AssistantTurn({
     }
   }
 
-  /**
-   * Web pages for a question, found by the paired browser extension. A search
-   * that cannot run does not stop the answer: it comes back as a note.
-   */
-  async function webResults(
-    question: string,
-    signal: AbortSignal,
-  ): Promise<{ results: WebSource[]; note: string }> {
-    const ids = await extensionIds();
-    try {
-      return {
-        results: await searchWithExtension(ids, question, signal),
-        note: '',
-      };
-    } catch (error) {
-      if (!(error instanceof WebSearchProblem)) throw error;
-      const note =
-        t(
-          error.reason === 'extension'
-            ? 'assistantWebNoExtension'
-            : error.reason === 'permission'
-              ? 'assistantWebNoPermission'
-              : 'assistantWebFailed',
-        ) + (error.detail ? ` (${error.detail})` : '');
-      return { results: [], note: note.slice(0, 1_000) };
-    }
-  }
-
-  /**
-   * The pages and files a question links to, opened by the paired browser
-   * extension. Links that cannot be read come back as notes.
-   */
-  async function linkedPages(
-    urls: string[],
-    signal: AbortSignal,
-  ): Promise<{ pages: LinkedPage[]; notes: string[] }> {
-    if (!urls.length) return { pages: [], notes: [] };
-    try {
-      const { pages, failed } = await readPages(
-        await extensionIds(),
-        urls,
-        signal,
-        t,
-      );
-      return {
-        pages,
-        notes: failed.map(({ url, reason }) =>
-          `${t('assistantLinkFailed')} ${url} (${reason})`.slice(0, 1_000),
-        ),
-      };
-    } catch (error) {
-      if (!(error instanceof WebSearchProblem)) throw error;
-      const note =
-        t(
-          error.reason === 'extension'
-            ? 'assistantLinksNoExtension'
-            : error.reason === 'permission'
-              ? 'assistantLinksNoPermission'
-              : 'assistantLinksFailed',
-        ) + (error.detail ? ` (${error.detail})` : '');
-      return { pages: [], notes: [note.slice(0, 1_000)] };
-    }
-  }
-
-  /** The browser extensions paired with this account. */
-  const extensionIds = async () => (vault ? pairedExtensionIds(vault) : []);
-
   function send(voice?: Blob | string, known: AssistantQuestion[] = questions) {
     if (phase !== 'idle' || !ready) return;
     const typed = typeof voice === 'string' ? voice : text;
@@ -509,6 +468,19 @@ function AssistantTurn({
     const knownProjects = projects;
     const earlierQuestions = known;
     const chatId = chat.chatId;
+    const memoryPlaces = memoryAccess(
+      scope,
+      t('agentGlobalMemory'),
+      workspaces.map((workspace) => ({
+        scope: agentScopeSchema.parse(workspace.scope),
+        name: workspace.name,
+      })),
+    );
+    const brief = latestBrief(turns);
+    const earlier = turns.map(({ question, reply }) => ({
+      question: question ?? '',
+      answer: reply.text,
+    }));
     void runTurn(key, {
       question: voice instanceof Blob ? null : typed,
       recording: voice instanceof Blob ? voice : null,
@@ -539,100 +511,54 @@ function AssistantTurn({
           progress.phase('sending');
         }
         progress.draft(question, '');
-        const urls = linksInText(question);
-        if (urls.length) progress.phase('reading');
         // Saving the instructions, gathering memory and documents, opening
         // links and checking for the extension are independent: they run at once.
-        const [, approved, { sourceNames, excerpts }, settings, ids, linked] =
-          await Promise.all([
-            typedPreprompt.trim()
-              ? saveAssistantPreprompt(account, encryptionKey, typedPreprompt)
-              : undefined,
-            memory.approved(),
-            sources.approved(signal),
-            readAgentSettings(account, encryptionKey),
-            extensionIds().catch(() => []),
-            linkedPages(urls, signal),
-          ]);
-        const links = linked.pages;
-        if (urls.length) progress.phase('sending');
+        const [
+          ,
+          approved,
+          { sourceNames, sourceIds, excerpts },
+          settings,
+          gathered,
+        ] = await Promise.all([
+          typedPreprompt.trim()
+            ? saveAssistantPreprompt(account, encryptionKey, typedPreprompt)
+            : undefined,
+          memory.approved(),
+          sources.approved(signal),
+          readAgentSettings(account, encryptionKey),
+          gatherForQuestion({
+            ...{ question, scope, typedBefore, signal, progress, t },
+            vault: recordTo,
+          }),
+        ]);
         if (typedPreprompt.trim()) {
           setSavedPreprompt(true);
           setPreprompt('');
         }
-        const selected = contextForQuestion(
+        const selected = startingExcerpts(
           excerpts,
           question,
           sourceNames,
           settings.contextLimit,
         );
-        const ask = (web: WebSource[], canSearch: boolean) =>
-          runAgent(
-            account,
-            encryptionKey,
-            question,
-            {
-              ...approvedAgentContext(selected, approved),
-              ...(web.length && { web }),
-              ...(canSearch && { canSearch: true as const }),
-              ...(links.length && { links }),
-              today: askedOn,
-              projects: projectsForAgent(knownProjects, askedOn),
-              questions: questionsForAgent(earlierQuestions),
-            },
-            signal,
-            () => progress.phase('waiting'),
-            (answer) => progress.draft(question, answer),
-          );
-        // The agent decides whether the web is needed; it may ask once.
-        let result = await ask([], ids.length > 0);
-        let found: { results: WebSource[]; note: string } = {
-          results: [],
-          note: '',
-        };
-        if (result.search) {
-          progress.phase('searching');
-          progress.draft(question, '');
-          found = await webResults(
-            searchQueryFrom(
-              result.search,
-              [...typedBefore, question],
-              question,
-            ),
-            signal,
-          );
-          progress.phase('sending');
-          result = await ask(found.results, false);
-        }
-        const web = found.results;
-        return {
-          question,
-          answer: result.answer,
-          proposals: result.proposals,
-          ...(result.document && { document: result.document }),
-          ...(result.project && { project: result.project }),
-          // Questions are kept with their answers in the encrypted vault.
-          ...(result.questions.length &&
-            recordTo && {
-              questions: await recordQuestions(
-                recordTo,
-                scope,
-                chatId,
-                result.questions,
-              ),
-            }),
-          sources: [
-            ...[...new Set(selected.map(({ source }) => source))]
-              .sort((a, b) => a - b)
-              .map((source) => `[${source}] ${sourceNames.get(source)}`),
-            ...[...links, ...web]
-              .map(({ title, url }) => `${title.slice(0, 200)} — ${url}`)
-              .filter((source) => source.length <= 1_000),
-            // Links or the web left out: say why, next to the sources.
-            ...linked.notes,
-            ...(found.note ? [found.note] : []),
-          ],
-        };
+        return answerInChat({
+          ...{ account, encryptionKey, scope, chatId, question, typedBefore },
+          place: scopeName,
+          earlier,
+          ...{ sourceNames, gathered, signal, progress, t },
+          vault: recordTo,
+          context: {
+            ...approvedAgentContext(selected, approved),
+            memoryPlaces,
+            today: askedOn,
+            projects: projectsForAgent(knownProjects, askedOn),
+          },
+          questions: earlierQuestions,
+          documents: selected.map(({ source }) => source),
+          things: openableDocuments(excerpts, selected, sourceNames, sourceIds),
+          memories: memory.reachable(aboutQuestion(question, typedBefore)),
+          brief,
+        });
       },
     });
   }
@@ -720,8 +646,10 @@ function AssistantTurn({
     createProject,
     keepTurn,
     reply,
+    send: (question: string) => send(question),
     speak,
     save: memory.save,
+    undo: memory.undo,
   };
   const actions = useRef(handlers);
   actions.current = handlers;
@@ -803,6 +731,11 @@ function AssistantTurn({
                   </ul>
                 </details>
               )}
+              <AgentSteps
+                steps={turn.reply.steps}
+                brief={turn.reply.brief}
+                t={t}
+              />
               {turn.reply.audio ? (
                 <SpokenReply audio={turn.reply.audio} t={t} />
               ) : (
@@ -816,6 +749,18 @@ function AssistantTurn({
                   {t('assistantReadAloud')}
                 </button>
               )}
+              {turn.question && (
+                <button
+                  type="button"
+                  className="text-button assistant-speak"
+                  disabled={busy}
+                  title={t('askAgainHint')}
+                  onClick={() => actions.current.send(turn.question!)}
+                >
+                  <RotateCcw size={15} />
+                  {t('askAgain')}
+                </button>
+              )}
             </div>
           </div>
         ))}
@@ -825,12 +770,20 @@ function AssistantTurn({
   );
   const live = (
     <>
+      {!busy && (
+        <Mails
+          chatId={chat.chatId}
+          onContinue={(message) => send(message)}
+          t={t}
+        />
+      )}
       {draft && (
         <div className="assistant-turn">
           <div className="course-learn-message user">
             <strong className="sr-only">{t('learnYou')}</strong>
             <p>{draft.question}</p>
           </div>
+          <AgentSteps live steps={chat.steps} t={t} />
           {draft.text && (
             <div className="course-learn-message assistant">
               <strong className="sr-only">{t('assistantReply')}</strong>
@@ -850,28 +803,50 @@ function AssistantTurn({
     </>
   );
   const review = (
-    <AgentProposals
-      proposals={proposals}
-      t={t}
-      disabled={busy || saving}
-      onSave={(index) => {
-        void actions.current.save(proposals[index]!).then((saved) => {
-          if (saved)
-            updateConversation(key, (current) => ({
-              proposals: current.proposals.filter(
-                (_, position) => position !== index,
-              ),
-            }));
-        });
-      }}
-      onDismiss={(index) =>
-        updateConversation(key, (current) => ({
-          proposals: current.proposals.filter(
-            (_, position) => position !== index,
-          ),
-        }))
-      }
-    />
+    <>
+      <MovedMemories
+        moves={moves}
+        placeName={placeName}
+        t={t}
+        disabled={busy || saving}
+        onUndo={(move) =>
+          void actions.current.undo(move).then((undone) => {
+            if (undone)
+              updateConversation(key, (current) => ({
+                moves: current.moves.filter(({ id }) => id !== move.id),
+              }));
+          })
+        }
+      />
+      {memory.error && (
+        <p className="alert error" role="alert">
+          {memory.error}
+        </p>
+      )}
+      <AgentProposals
+        proposals={proposals}
+        placeName={placeName}
+        t={t}
+        disabled={busy || saving}
+        onSave={(index) => {
+          void actions.current.save(proposals[index]!).then((saved) => {
+            if (saved)
+              updateConversation(key, (current) => ({
+                proposals: current.proposals.filter(
+                  (_, position) => position !== index,
+                ),
+              }));
+          });
+        }}
+        onDismiss={(index) =>
+          updateConversation(key, (current) => ({
+            proposals: current.proposals.filter(
+              (_, position) => position !== index,
+            ),
+          }))
+        }
+      />
+    </>
   );
   return (
     <>
@@ -1164,6 +1139,7 @@ function AssistantTurn({
             onSavePreprompt={(value) => void changePreprompt(value)}
             sources={sources}
             memory={memory}
+            placeName={placeName}
             busy={busy}
             confirm={confirm}
             t={t}
@@ -1171,226 +1147,5 @@ function AssistantTurn({
         </Modal>
       )}
     </>
-  );
-}
-
-function AssistantSettings({
-  account,
-  encryptionKey,
-  scope,
-  scopeOptions,
-  onScope,
-  preprompt,
-  onPreprompt,
-  savedPreprompt,
-  onSavePreprompt,
-  sources,
-  memory,
-  busy,
-  confirm,
-  t,
-}: {
-  account: string;
-  encryptionKey: CryptoKey;
-  scope: AgentScope;
-  scopeOptions: ReactNode;
-  onScope: (scope: string) => void;
-  preprompt: string;
-  onPreprompt: (value: string) => void;
-  savedPreprompt: boolean;
-  onSavePreprompt: (value: string) => void;
-  sources: ReturnType<typeof useAgentDocuments>;
-  memory: ReturnType<typeof useAgentMemory>;
-  busy: boolean;
-  confirm: Confirm;
-  t: T;
-}) {
-  const [current, setCurrent] = useState<string | null>(null);
-  const [models, setModels] = useState<AssistantModels | null>(null);
-  useEffect(() => {
-    let active = true;
-    void readPrepromptForSend(account, encryptionKey)
-      .then((value) => {
-        if (active) setCurrent(value);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [account, encryptionKey, savedPreprompt]);
-  useEffect(() => {
-    const controller = new AbortController();
-    void assistantModels(account, controller.signal)
-      .then(setModels)
-      .catch(() => {});
-    return () => controller.abort();
-  }, [account]);
-  return (
-    <div className="assistant-settings">
-      <p className="subtle">{t('assistantSettingsHint')}</p>
-      <section>
-        <h3>{t('assistantScopeSection')}</h3>
-        <Field label={t('agentActiveProject')}>
-          <select
-            value={scope}
-            disabled={busy}
-            onChange={(event) => onScope(event.target.value)}
-          >
-            {scopeOptions}
-          </select>
-        </Field>
-      </section>
-      <section>
-        <h3>{t('assistantInstructionsSection')}</h3>
-        <p className="assistant-settings-label">
-          {t('assistantCurrentPreprompt')}
-        </p>
-        <p className="assistant-settings-value">
-          {current?.trim() ? current : t('assistantNoPreprompt')}
-        </p>
-        <form
-          className="assistant-preprompt"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (preprompt.trim()) onSavePreprompt(preprompt);
-          }}
-        >
-          <Field label={t('assistantPreprompt')}>
-            <textarea
-              aria-describedby="assistant-preprompt-hint"
-              rows={3}
-              maxLength={ASSISTANT_PREPROMPT_LIMIT}
-              value={preprompt}
-              onChange={(event) => onPreprompt(event.target.value)}
-              disabled={busy}
-            />
-          </Field>
-          <p id="assistant-preprompt-hint" className="subtle">
-            {t(
-              savedPreprompt
-                ? 'assistantPrepromptSaved'
-                : 'assistantPrepromptHint',
-            )}
-          </p>
-          <div className="assistant-actions">
-            <button
-              type="submit"
-              className="secondary"
-              disabled={busy || !preprompt.trim()}
-            >
-              {t('assistantSavePreprompt')}
-            </button>
-            {savedPreprompt && (
-              <button
-                type="button"
-                className="text-button"
-                disabled={busy}
-                onClick={() => onSavePreprompt('')}
-              >
-                {t('assistantRemovePreprompt')}
-              </button>
-            )}
-          </div>
-        </form>
-      </section>
-      <section>
-        <h3>{t('assistantRequestSection')}</h3>
-        <AgentRequestSettings
-          account={account}
-          encryptionKey={encryptionKey}
-          models={models}
-          busy={busy}
-          t={t}
-        />
-      </section>
-      <section>
-        <h3>{t('assistantFixedSection')}</h3>
-        <dl className="assistant-settings-list">
-          <dt>{t('assistantChatModel')}</dt>
-          <dd>{models?.chat ?? t('assistantModelUnknown')}</dd>
-          <dt>{t('assistantProviderStorage')}</dt>
-          <dd>{t('assistantProviderStorageOff')}</dd>
-          <dt>{t('assistantTimeout')}</dt>
-          <dd>{t('assistantTimeoutValue')}</dd>
-          <dt>{t('assistantHistory')}</dt>
-          <dd>{t('assistantHistoryValue')}</dd>
-        </dl>
-      </section>
-      <section>
-        <h3>{t('assistantLastRequest')}</h3>
-        <LastAgentRequest
-          account={account}
-          encryptionKey={encryptionKey}
-          models={models}
-          t={t}
-        />
-      </section>
-      <section>
-        <h3>{t('assistantKnowledgeSection')}</h3>
-        <p className="subtle">{t('assistantMemoryMode')}</p>
-        <AgentDocuments sources={sources} disabled={busy} t={t} />
-        <AgentMemoryPanel memory={memory} confirm={confirm} busy={busy} t={t} />
-      </section>
-    </div>
-  );
-}
-
-function SpokenReply({ audio, t }: { audio: Blob; t: T }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    const source = URL.createObjectURL(audio);
-    setUrl(source);
-    return () => URL.revokeObjectURL(source);
-  }, [audio]);
-  return (
-    <div className="assistant-playback">
-      <small>{t('assistantVoiceDisclosure')}</small>
-      {url && (
-        <audio controls src={url} aria-label={t('assistantVoiceDisclosure')} />
-      )}
-    </div>
-  );
-}
-
-/**
- * A note that a question was answered without the web. It is kept with the
- * sources so the saved chat remembers it, but shown on its own.
- */
-const isWebNote = (source: string) =>
-  /^(Answered without web search|Ohne Websuche beantwortet|Links? (not read|nicht gelesen)):/.test(
-    source,
-  );
-
-function SourceLabel({ source }: { source: string }) {
-  const page = source.match(/^(.*) — (https:\/\/\S+)$/);
-  if (!page) return <>{source}</>;
-  return (
-    <a href={page[2]} target="_blank" rel="noopener noreferrer">
-      {page[1] || page[2]}
-    </a>
-  );
-}
-
-/** How the assistant is built, in a few plain sentences. */
-function AssistantInfo({ t }: { t: T }) {
-  const steps = [
-    'assistantInfoAsk',
-    'assistantInfoContext',
-    'assistantInfoLinks',
-    'assistantInfoWeb',
-    'assistantInfoModel',
-    'assistantInfoAnswer',
-    'assistantInfoPlans',
-  ] as const;
-  return (
-    <div className="assistant-info">
-      <p>{t('assistantInfoIntro')}</p>
-      <ol>
-        {steps.map((step) => (
-          <li key={step}>{t(step)}</li>
-        ))}
-      </ol>
-      <p className="hint">{t('assistantInfoPrivacy')}</p>
-    </div>
   );
 }
