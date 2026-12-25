@@ -38,6 +38,14 @@ npm run build:worker:check
 
 `check` runs strict TypeScript, lint, formatting, all unit/database tests and production builds. Browser tests cover desktop, mobile and the installed extension with isolated fixtures. [Advanced verification](docs/advanced-testing.md) documents recovery, concurrency and opt-in live ILIAS tests. Model decisions in automated tests are fixtures, not a physical-GPU accuracy or performance benchmark.
 
+## Working with git
+
+- `main` is what runs live. Nothing is committed to it directly.
+- Every change gets its own short branch from the newest `main`, named after what it does (`assistant-email`, `fix-empty-reply`).
+- A pull request to `main` starts the check (**Verify**: types, lint, formatting, all tests, builds). Merge when it is green, then delete the branch and start the next one from `main`. A merged branch is never used again.
+- Deploy from `main`. If something went live earlier, merge its pull request the same day.
+- Files that tools write (`supabase/.temp`, `.wrangler`, builds, test results) are ignored and never committed.
+
 ## Build and install
 
 ```sh
