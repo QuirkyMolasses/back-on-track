@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   linesWithLinks,
+  keptRuns,
   newPageText,
+  ROUTINE_RUNS,
+  type RoutineRun,
   quietRun,
   newQuestions,
   routinesDue,
 } from '../packages/domain/src/project-routines';
+import {
+  applyWorkspaceChanges,
+  workspaceChanges,
+} from '../packages/domain/src/workspace-sync';
 import {
   projectFromProposal,
   projectProposalSchema,
@@ -65,11 +72,122 @@ describe('daily tasks', () => {
     });
     const due = routinesDue([active, paused, ended, later], [], today);
     expect(due.map(({ project }) => project.id)).toEqual([active.id]);
-    const ran = [{ routineId: active.routines![0]!.id, date: today }];
+    const ran = [
+      { routineId: active.routines![0]!.id, date: today, pages: [] },
+    ];
     expect(routinesDue([active], ran, today)).toEqual([]);
     expect(
       routinesDue([active], [{ ...ran[0]!, date: '2026-12-21' }], today),
     ).toHaveLength(1);
+  });
+
+  const run = (date: string, change: Partial<RoutineRun> = {}): RoutineRun => ({
+    id: crypto.randomUUID(),
+    projectId: crypto.randomUUID(),
+    routineId: crypto.randomUUID(),
+    ...{ date, project: 'Find a job', title: 'Check', note: '', pages: [] },
+    ...{ summary: null, ranAt: `${date}T08:00:00.000Z`, readAt: null },
+    ...change,
+  });
+  const failed = {
+    ...{ url: 'https://jobs.example.org/', title: 'Jobs', newText: '' },
+    ...{ first: false, error: 'No extension' },
+  };
+
+  it('runs several routines of a project, each in its own rhythm', () => {
+    const daily = routine();
+    const fourth = routine({ everyDays: 4 });
+    const both = project({ routines: [daily, fourth] });
+    const due = (day: string, runs: RoutineRun[]) =>
+      routinesDue([both], runs, day).map(({ routine }) => routine.id);
+    expect(due(today, [])).toEqual([daily.id, fourth.id]);
+    const ran = [
+      run(today, { routineId: daily.id }),
+      run(today, { routineId: fourth.id }),
+    ];
+    expect(due(today, ran)).toEqual([]);
+    expect(due('2026-12-25', ran)).toEqual([daily.id]);
+    expect(due('2026-12-26', ran)).toEqual([daily.id, fourth.id]);
+    // Days on which the app stayed closed do not matter.
+    expect(due('2027-01-09', ran)).toEqual([daily.id, fourth.id]);
+  });
+
+  it('tries a check that read no page again the next day', () => {
+    const fourth = routine({ everyDays: 4 });
+    const own = project({ routines: [fourth] });
+    const due = (pages: RoutineRun['pages'], day: string) =>
+      routinesDue([own], [run(today, { routineId: fourth.id, pages })], day)
+        .length;
+    expect(due([failed], today)).toBe(0);
+    expect(due([failed], '2026-12-23')).toBe(1);
+    const read = { ...failed, error: undefined };
+    expect(due([failed, read], '2026-12-23')).toBe(0);
+  });
+
+  it('keeps the last working run of a rare routine', () => {
+    const rare = run('2026-11-01');
+    const older = run('2026-10-01', { routineId: rare.routineId });
+    const daily = run(today).routineId;
+    const many = Array.from({ length: ROUTINE_RUNS.kept }, () =>
+      run(today, { routineId: daily }),
+    );
+    const kept = keptRuns([older, rare, ...many]);
+    expect(kept).toHaveLength(ROUTINE_RUNS.kept + 1);
+    expect(kept.at(-1)).toBe(rare);
+  });
+
+  it('takes the rhythm of an offered routine, but no impossible one', () => {
+    const { routines } = projectFromProposal(
+      projectProposalSchema.parse({
+        name: 'Find a job',
+        routines: [
+          { title: 'Every 4 days', everyDays: 4 },
+          { title: 'Daily', everyDays: 1 },
+          { title: 'Impossible', everyDays: 0.5 },
+        ],
+      }),
+      today,
+    );
+    expect(routines!.map(({ everyDays }) => everyDays)).toEqual([
+      4,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('saves every change to the routines and due dates of an existing project', () => {
+    const base = project({ routines: undefined });
+    const [one, two] = [routine(), routine({ everyDays: 4 })];
+    const step = { id: crypto.randomUUID(), title: 'CV', weight: 1 };
+    const open = { ...step, completedOn: null };
+    let saved = workspaceSchema.parse({
+      ...emptyWorkspace(),
+      projects: [base],
+    });
+    for (const change of [
+      { routines: [one] },
+      { routines: [one, two] },
+      { routines: [{ ...one, active: false, everyDays: 7 }, two] },
+      { routines: [one, { ...two, urls: [], note: 'New', title: 'Other' }] },
+      { routines: [two] },
+      { routines: undefined },
+      { deliverables: [open] },
+      { deliverables: [{ ...open, due: '2026-12-30' }] },
+      { deliverables: [{ ...open, due: '2027-01-02' }] },
+      { deliverables: [open] },
+    ]) {
+      const next = workspaceSchema.parse({
+        ...saved,
+        projects: [{ ...saved.projects![0]!, ...change }],
+      });
+      const result = applyWorkspaceChanges(
+        saved,
+        workspaceChanges(saved, next),
+      );
+      expect(result.conflicts).toEqual([]);
+      expect(result.workspace.projects).toEqual(next.projects);
+      saved = result.workspace;
+    }
   });
 
   it('creates offered daily tasks with their project, dropping unsafe addresses', () => {

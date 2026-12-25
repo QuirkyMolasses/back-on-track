@@ -288,6 +288,9 @@
   background: var(--hover);
   border-radius: 12px;
 }
+.routine-results li input {
+  width: 100%;
+}
 .routine-error {
   color: var(--red);
   font-size: 14px;
@@ -310,6 +313,13 @@
   gap: 6px;
   margin: 0;
   font-size: 15px;
+}
+.project-goal-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
 }
 .project-routines ul {
   display: grid;

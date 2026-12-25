@@ -64,6 +64,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         Notices.createChannels(this);
         Updater.plan(this);
+        WakeLight.plan(this);
         WebView.setWebContentsDebuggingEnabled(Config.DEBUG);
         root = new FrameLayout(this);
         // The page stays clear of the status bar, the cutout and the keyboard.
@@ -424,6 +425,22 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void testAlarm(String name) {
             Contacts.test(MainActivity.this, name);
+        }
+
+        /** The light with morning alarms: settings, abilities and the next alarm. */
+        @JavascriptInterface
+        public String light() {
+            return WakeLight.state(MainActivity.this).toString();
+        }
+
+        @JavascriptInterface
+        public void saveLight(String settings) {
+            WakeLight.save(MainActivity.this, settings);
+        }
+
+        @JavascriptInterface
+        public void testLight() {
+            WakeLight.test(MainActivity.this);
         }
 
         /** notifications, app or install: a screen of the phone's settings. */

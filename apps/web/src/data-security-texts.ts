@@ -30,8 +30,8 @@ export const dataSecurityTexts: Record<
         points: [
           'Eine KI kann nur lesen, was sie unverschlüsselt bekommt. Deine Frage, die dafür ausgewählten Projektdaten, Dokumente und gemerkten Angaben, gelesene Webseiten und Formulare sowie Aufnahmen gehen deshalb über unseren Server an den KI-Dienst. Unser Server speichert sie nicht.',
           'Jede Text-Anfrage bittet den Dienst ausdrücklich, nichts zu speichern. Ob er sich daran hält, können wir nicht prüfen.',
-          'Tägliche Aufgaben mit Webseiten fragen den Assistenten von selbst, wenn es dort etwas Neues gibt.',
-          'Der externe Agent kann, wenn du es erlaubst, Modelle anderer Firmen benutzen. Er bekommt nichts aus deinen Kursen und Projekten, nur seine eigenen Chats und Notizen.',
+          'Routinen mit Webseiten fragen den Assistenten von selbst, wenn es dort etwas Neues gibt.',
+          'Der externe Agent kann, wenn du es erlaubst, Modelle anderer Firmen benutzen. Er bekommt nichts aus deinen Kursen und Projekten, nur seine eigenen Chats und Notizen. Dein Assistent kann seine Dokumente, Notizen, Quellen, Antworten und Erinnerungen lesen; was zu deiner Frage passt, geht mit ihr an den KI-Dienst.',
         ],
       },
       {
@@ -75,7 +75,7 @@ export const dataSecurityTexts: Record<
       {
         title: 'Encryption of your content',
         points: [
-          'Courses, projects, habits, study times, fitness, documents, chats and results of daily tasks are encrypted in your browser before they are stored (AES-256-GCM). The server only receives the encrypted text.',
+          'Courses, projects, habits, study times, fitness, documents, chats and results of routines are encrypted in your browser before they are stored (AES-256-GCM). The server only receives the encrypted text.',
           'The key is protected with your encryption password (PBKDF2, 600,000 rounds). The password never leaves your device. That is why nobody can reset it, not even the administrator.',
           'Changed or foreign data is noticed while decrypting and refused.',
         ],
@@ -93,8 +93,8 @@ export const dataSecurityTexts: Record<
         points: [
           'An AI can only read what it receives unencrypted. Your question, the project data, documents and memories chosen for it, web pages and forms it reads, and recordings therefore go through our server to the AI service. Our server does not store them.',
           'Every text request explicitly asks the service not to store anything. We cannot check whether it complies.',
-          'Daily tasks with websites ask the assistant by themselves when there is something new.',
-          'If you allow it, the external agent can use models of other companies. It receives nothing from your courses and projects, only its own chats and notes.',
+          'Routines with websites ask the assistant by themselves when there is something new.',
+          'If you allow it, the external agent can use models of other companies. It receives nothing from your courses and projects, only its own chats and notes. Your assistant can read its documents, notes, sources, answers and memory; the parts that fit your question go to the AI service with it.',
         ],
       },
       {

@@ -21,6 +21,7 @@ export function AssistantSettings({
   onSavePreprompt,
   sources,
   memory,
+  placeName,
   busy,
   confirm,
   t,
@@ -36,6 +37,7 @@ export function AssistantSettings({
   onSavePreprompt: (value: string) => void;
   sources: ReturnType<typeof useAgentDocuments>;
   memory: ReturnType<typeof useAgentMemory>;
+  placeName: (place: string) => string;
   busy: boolean;
   confirm: Confirm;
   t: T;
@@ -164,7 +166,13 @@ export function AssistantSettings({
         <h3>{t('assistantKnowledgeSection')}</h3>
         <p className="subtle">{t('assistantMemoryMode')}</p>
         <AgentDocuments sources={sources} disabled={busy} t={t} />
-        <AgentMemoryPanel memory={memory} confirm={confirm} busy={busy} t={t} />
+        <AgentMemoryPanel
+          memory={memory}
+          placeName={placeName}
+          confirm={confirm}
+          busy={busy}
+          t={t}
+        />
       </section>
     </div>
   );

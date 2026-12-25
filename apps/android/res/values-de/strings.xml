@@ -28,4 +28,7 @@
     <string name="update_title">Update für Back on Track</string>
     <string name="update_text">Zum Installieren antippen.</string>
     <string name="update_failed">Das Update hat nicht geklappt. Bitte später erneut versuchen.</string>
+    <string name="light_title">Guten Morgen</string>
+    <string name="light_text">Das Licht wird heller. Tippen, um es auszuschalten.</string>
+    <string name="light_off">Licht aus</string>
 </resources>

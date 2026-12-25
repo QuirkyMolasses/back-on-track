@@ -1,3 +1,5 @@
+import { AGENT_LIBRARY_NOTE } from '../packages/domain/src/agent-library';
+import { AGENT_WORK_NOTE } from '../packages/domain/src/goal-work';
 import 'fake-indexeddb/auto';
 import { AGENT_DOCUMENT_NOTE } from '../packages/domain/src/agent-document';
 import { AGENT_PLANNING_NOTE } from '../packages/domain/src/agent-plans';
@@ -21,6 +23,7 @@ import {
 import worker from '../apps/worker/src/index';
 import type { Env } from '../apps/worker/src/env';
 import {
+  AGENT_HISTORY_NOTE,
   AGENT_PROMPT,
   AGENT_WEB_NOTE,
   AGENT_LINKS_NOTE,
@@ -123,7 +126,14 @@ it('binds revisions to their project and requires a separate promotion to global
     }),
   ).toEqual({
     project: [],
-    global: [{ kind: 'preference', text: correction.text }],
+    global: [
+      {
+        id: original.id,
+        revision: 1,
+        kind: 'preference',
+        text: correction.text,
+      },
+    ],
   });
   expect(await listAgentMemory(account, first, key)).toEqual(revisions);
   await expect(
@@ -548,16 +558,40 @@ it('lets the agent ask for a web search only when the app can run one', async ()
   // Finding pages for a daily check is the agent's job, not the user's.
   expect(offered.sent.research).toContain('find suitable pages yourself');
   expect(offered.sent.planning).toContain('never ask the user which websites');
-  // Without an extension, or once the results are there, no second search.
+  // Not without an extension; with results it may go on looking.
   const plain = await ask({});
   expect(plain.sent).not.toHaveProperty('research');
   expect(plain.reply).not.toHaveProperty('search');
   const searched = await ask({
     canSearch: true,
+    history: [{ question: 'Hello', answer: 'Hi' }],
     web: [{ title: 'Library', url: 'https://example.org/lib', text: '9–5' }],
   });
-  expect(searched.sent).not.toHaveProperty('research');
-  expect(searched.reply).not.toHaveProperty('search');
+  expect(searched.sent.research).toBe(AGENT_RESEARCH_NOTE);
+  expect(searched.sent.history).toBe(AGENT_HISTORY_NOTE);
+  expect(searched.reply.search).toBe('library opening hours');
+  expect(plain.sent).not.toHaveProperty('history');
+  expect(searched.sent).not.toHaveProperty('work');
+  // A working session has its own instructions for the same tools.
+  const session = await ask({
+    canSearch: true,
+    web: [{ title: 'Library', url: 'https://example.org/lib', text: '9–5' }],
+    work: {
+      ...{ project: 'Exam', startDate: '2026-12-01', deadline: null },
+      ...{ deliverables: [], instructions: '', notes: '', history: [] },
+      ...{ checks: [], wishes: [], searched: ['library'] },
+    },
+  });
+  expect(session.sent.work).toBe(AGENT_WORK_NOTE);
+  expect(session.sent).not.toHaveProperty('library');
+  const library = { researches: [], excerpts: 'Thesis', memory: '' };
+  const read = await ask({ library });
+  expect(read.sent).toMatchObject({
+    library: AGENT_LIBRARY_NOTE,
+    reference: { library },
+  });
+  expect(session.sent).not.toHaveProperty('research');
+  expect(session.reply.search).toBe('library opening hours');
 });
 
 it('sends only words the user typed to the search engine', () => {

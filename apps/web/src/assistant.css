@@ -390,7 +390,8 @@
   margin: 0 0 0 4px;
   font-size: 15px;
 }
-.assistant-chats ul {
+.assistant-chats ul,
+.workspace-chats ul {
   display: grid;
   align-content: start;
   gap: 4px;
@@ -399,18 +400,22 @@
   list-style: none;
   overflow-y: auto;
 }
-.assistant-chats li {
+.assistant-chats li,
+.workspace-chats li {
   display: flex;
   align-items: center;
   border-radius: 12px;
 }
-.assistant-chats li:hover {
+.assistant-chats li:hover,
+.workspace-chats li:hover {
   background: var(--hover);
 }
-.assistant-chats li.current {
+.assistant-chats li.current,
+.workspace-chats li.current {
   background: var(--soft);
 }
-.assistant-chats .icon-button {
+.assistant-chats .icon-button,
+.workspace-chats .icon-button {
   opacity: 0.55;
 }
 .assistant-chats li:hover .icon-button,
@@ -449,6 +454,10 @@
 .assistant-history-open small {
   font-size: 13px;
   color: var(--muted);
+}
+
+.workspace-chats ul {
+  max-height: 240px;
 }
 
 /* "Your answer is ready" outside the Assistant page. */
@@ -688,4 +697,21 @@ main.assistant-main .page-footer {
   .external-status {
     padding: 6px 14px;
   }
+}
+
+.agent-steps {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+  font-size: 14px;
+  list-style: none;
+}
+.agent-steps li {
+  overflow-wrap: anywhere;
+}
+.agent-steps .thought {
+  color: var(--text);
 }

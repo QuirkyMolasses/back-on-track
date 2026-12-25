@@ -29,4 +29,7 @@
     <string name="update_title">Update for Back on Track</string>
     <string name="update_text">Tap to install it.</string>
     <string name="update_failed">The update did not work. Please try again later.</string>
+    <string name="light_title">Good morning</string>
+    <string name="light_text">The light gets brighter. Tap to turn it off.</string>
+    <string name="light_off">Light off</string>
 </resources>

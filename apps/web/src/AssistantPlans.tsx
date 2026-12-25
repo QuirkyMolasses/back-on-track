@@ -1,3 +1,4 @@
+import { routineRhythm } from './daily-routines';
 import { useState } from 'react';
 import {
   Check,
@@ -160,16 +161,7 @@ export function ProjectProposalCard({
               <li key={index}>
                 <div>
                   <strong>{routine.title}</strong>
-                  <small>
-                    {' '}
-                    ·{' '}
-                    {routine.urls.length
-                      ? t('routineSites').replace(
-                          '{count}',
-                          String(routine.urls.length),
-                        )
-                      : t('routineReminder')}
-                  </small>
+                  <small> · {routineRhythm(routine, t)}</small>
                   {routine.note && <p>{routine.note}</p>}
                   {routine.urls.map((url) => (
                     <a key={url} href={url} target="_blank" rel="noreferrer">

@@ -3,6 +3,7 @@
 // only the account's encryption password unlocks.
 import { z } from 'zod';
 import { agentScopeSchema } from './agent';
+import { agentStepsSchema } from './agent-steps';
 import { agentDocumentSchema } from './agent-document';
 import { AGENT_PLANS, projectProposalSchema } from './agent-plans';
 
@@ -10,17 +11,21 @@ import { AGENT_PLANS, projectProposalSchema } from './agent-plans';
 export const ASSISTANT_CHAT_BUDGET = 3_000_000;
 export const ASSISTANT_CHAT_LIMIT = 200;
 export const ASSISTANT_CHAT_TURNS = 100;
+export const ASSISTANT_CHAT_ANSWER = 200_000;
 
 export const assistantChatTurnSchema = z
   .object({
     question: z.string().max(20_000),
-    answer: z.string().max(24_000),
+    /** Summaries of many documents join several replies. */
+    answer: z.string().max(ASSISTANT_CHAT_ANSWER),
     sources: z.array(z.string().max(1_000)).max(100),
     at: z.string().datetime(),
     document: agentDocumentSchema.optional(),
     /** A project the assistant offered, and what the user did with it. */
     project: projectProposalSchema.optional(),
     projectStatus: z.enum(['created', 'dismissed']).optional(),
+    /** What the assistant did for this answer. */
+    steps: agentStepsSchema.optional(),
     /** Follow-up questions asked with this answer (answers are kept apart). */
     questions: z
       .array(

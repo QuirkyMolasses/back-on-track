@@ -28,6 +28,10 @@ type Bridge = {
   // Since version 4:
   studying?(until: number, own: boolean): void;
   studySource?(reader: string, key: string): void;
+  // Since version 6:
+  light?(): string;
+  saveLight?(settings: string): void;
+  testLight?(): void;
 };
 export type PhoneScreen = 'notifications' | 'app' | 'install';
 const bridge = () =>
@@ -88,6 +92,32 @@ export const saveContacts = (
 ) => bridge()?.saveContacts?.(JSON.stringify(people));
 export const markAnswered = (name: string) => bridge()?.answered?.(name);
 export const testAlarm = (name: string) => bridge()?.testAlarm?.(name);
+
+const wakeLightSchema = z.object({
+  on: z.boolean(),
+  /** Until the light is at its brightest. */
+  seconds: z.number(),
+  /** Alarms between these minutes of the day get the light. */
+  from: z.number(),
+  to: z.number(),
+  /** 0 without a flashlight, 1 if it knows only on and off. */
+  levels: z.number(),
+  /** The next alarm of any clock app, in milliseconds; 0 for none. */
+  next: z.number(),
+  /** That alarm gets the light. */
+  lights: z.boolean(),
+});
+export type WakeLight = z.infer<typeof wakeLightSchema>;
+/** The flashlight with morning alarms; null outside the app. */
+export function wakeLight(): WakeLight | null {
+  const text = bridge()?.light?.();
+  if (text === undefined) return null;
+  const parsed = wakeLightSchema.safeParse(JSON.parse(text));
+  return parsed.success ? parsed.data : null;
+}
+export const saveWakeLight = ({ on, seconds, from, to }: WakeLight) =>
+  bridge()?.saveLight?.(JSON.stringify({ on, seconds, from, to }));
+export const testWakeLight = () => bridge()?.testLight?.();
 
 function show(title: string, options: NotificationOptions = {}) {
   const url = (options.data as { url?: unknown } | undefined)?.url;

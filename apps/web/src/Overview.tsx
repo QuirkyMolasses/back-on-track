@@ -14,6 +14,7 @@ import {
 } from './BufferComparison';
 import { DailyAgenda } from './DailyAgenda';
 import { ApplicationOffers } from './ApplicationOffers';
+import { AssistantWishes } from './AssistantWishes';
 import { RoutineResults } from './RoutineResults';
 import { useWorkspaceSnapshot } from './useWorkspace';
 import type { T } from './ui';
@@ -80,6 +81,7 @@ export function Overview({
       />
       <ApplicationOffers today={today} t={t} />
       <RoutineResults locale={workspace.preferences.locale} t={t} />
+      <AssistantWishes t={t} />
       {habits && (
         <OverviewHabits
           snapshot={habits.snapshot}

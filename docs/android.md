@@ -28,6 +28,16 @@ Every build writes its number to `/android.json`. The app compares it twice a da
 - Quiet hours (23:00–08:00 at first) move a reminder to their end.
 - Groups, muted chats and messages that arrive in an open chat are not seen.
 
+## Light with morning alarms
+
+**Settings → Light with your alarm** (off at first) turns on the flashlight when an alarm rings and brightens it to full within 30 seconds to 15 minutes. `WakeLight.java` asks Android for the next alarm (`getNextAlarmClock`), which works for every clock app that shows its alarm in the status bar and needs no permission. Android announces every change, so each alarm and each snooze is planned after the one before it. Only alarms within the chosen times (04:00–12:00 at first) get the light. The settings stay on the phone; the rules are in `Dawn.java`.
+
+- Dimming needs Android 13 and a flashlight with levels. Others turn on at full brightness; the settings say so.
+- The light goes off five seconds after the alarm falls silent, by its notification, by the flashlight tile, or ten minutes after full brightness. Another app cannot see that an alarm was stopped, only that no alarm sound plays any more; an alarm that only vibrates therefore needs the notification or the time limit.
+- While an app uses the camera, the flashlight is not available.
+
+## Restricted settings
+
 Android blocks notification access for apps installed from a file until **App info → ⋮ → Allow restricted settings**.
 
 ## Limits

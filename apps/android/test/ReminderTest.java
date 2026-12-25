@@ -103,6 +103,36 @@ final class ReminderTest {
         same(news.unheard, false);
 
         same(Reminder.key("\u2068Anna  M\u00fcller\u2069 "), "anna m\u00fcller");
+
+        // The light: morning alarms only, from dim to full.
+        Dawn dawn = new Dawn();
+        same(dawn.lights(at(10, 7, 0), BERLIN), false); // Off at first.
+        dawn.on = true;
+        same(dawn.lights(at(10, 3, 59), BERLIN), false);
+        same(dawn.lights(at(10, 4, 0), BERLIN), true);
+        same(dawn.lights(at(10, 11, 59), BERLIN), true);
+        same(dawn.lights(at(10, 12, 0), BERLIN), false);
+        dawn.from = 22 * 60;
+        dawn.to = 6 * 60;
+        same(dawn.lights(at(10, 23, 0), BERLIN), true);
+        same(dawn.lights(at(10, 5, 0), BERLIN), true);
+        same(dawn.lights(at(10, 7, 0), BERLIN), false);
+        dawn.to = dawn.from;
+        same(dawn.lights(at(10, 15, 0), BERLIN), true);
+        same(Dawn.due(0, noon), false);
+        same(Dawn.due(noon, noon - 1), false);
+        same(Dawn.due(noon, noon + 900), true);
+        same(Dawn.due(noon, noon + 2 * MIN), false);
+        same(Dawn.level(0, 60_000, 45), 1);
+        same(Dawn.level(30_000, 60_000, 45), 12);
+        same(Dawn.level(60_000, 60_000, 45), 45);
+        same(Dawn.level(90_000, 60_000, 45), 45);
+        same(Dawn.level(0, 60_000, 1), 1);
+        for (int before = 1, i = 0; i <= 60; i++) {
+            int level = Dawn.level(i * 1000L, 60_000, 45);
+            same(level >= before && level - before <= 2, true);
+            before = level;
+        }
         System.out.println("ok");
     }
 }

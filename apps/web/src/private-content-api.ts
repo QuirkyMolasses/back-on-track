@@ -1,5 +1,6 @@
+import { GOAL, wishSchema } from '../../../packages/domain/src/goal-work';
 import {
-  ROUTINE_RUNS,
+  keptRuns,
   routinePageSchema,
   routineRunSchema,
 } from '../../../packages/domain/src/project-routines';
@@ -408,7 +409,7 @@ export async function privateContentApi(
       owner,
       url.searchParams.get('courseSourceId') ?? '',
     );
-  // Results of projects' daily tasks, newest first, at most 300.
+  // Results of projects' routines, newest first; see keptRuns.
   if (route === '/api/routines/runs') {
     const runs = database.rows('routine_runs');
     const valid = () =>
@@ -423,10 +424,33 @@ export async function privateContentApi(
     if (method === 'PUT') {
       const incoming = z.array(routineRunSchema).min(1).max(50).parse(body);
       const ids = new Set(incoming.map(({ id }) => id));
-      const kept = [...incoming, ...valid().filter(({ id }) => !ids.has(id))]
-        .sort((a, b) => b.ranAt.localeCompare(a.ranAt))
-        .slice(0, ROUTINE_RUNS.kept);
+      const kept = keptRuns([
+        ...incoming,
+        ...valid().filter(({ id }) => !ids.has(id)),
+      ]);
       runs.splice(0, runs.length, ...kept);
+      return { ok: true };
+    }
+  }
+  // Abilities the assistant is missing, with the user's decision.
+  if (route === '/api/assistant/wishes') {
+    const wishes = database.rows('assistant_wishes');
+    const valid = () =>
+      wishes.flatMap((row) => {
+        const wish = wishSchema.safeParse(row);
+        return wish.success ? [wish.data] : [];
+      });
+    if (method === 'GET')
+      return {
+        wishes: valid().sort((a, b) => b.askedAt.localeCompare(a.askedAt)),
+      };
+    if (method === 'PUT') {
+      const incoming = z.array(wishSchema).min(1).max(50).parse(body);
+      const ids = new Set(incoming.map(({ id }) => id));
+      const kept = [...incoming, ...valid().filter(({ id }) => !ids.has(id))]
+        .sort((a, b) => b.askedAt.localeCompare(a.askedAt))
+        .slice(0, GOAL.wishesKept);
+      wishes.splice(0, wishes.length, ...kept);
       return { ok: true };
     }
   }

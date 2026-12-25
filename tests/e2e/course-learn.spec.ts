@@ -88,6 +88,7 @@ test('keeps course documents encrypted and includes selected sources in summarie
       );
       await route.fulfill({
         json: {
+          approach: `Approach ${requests.length}`,
           answer: `Study reply ${requests.length} [Source 1]`,
           proposals:
             requests.length === 1
@@ -215,7 +216,10 @@ test('keeps course documents encrypted and includes selected sources in summarie
     ]);
     expect(requests[1]!.context.global.documents).toContain(globalText);
     expect(requests[1]!.context.global.memory).toEqual([]);
-    expect(JSON.stringify(requests[1])).not.toContain('Study reply 1');
+    // The chat knows what was said in it before.
+    expect(requests[1]!.context.history).toMatchObject([
+      { answer: 'Study reply 1 [Source 1]' },
+    ]);
     for (const [index, records] of observedRecords.entries()) {
       expect(records[0]).toHaveLength(index + 1);
       expect(records[1]).toHaveLength(3);
@@ -255,7 +259,9 @@ test('keeps course documents encrypted and includes selected sources in summarie
       page.getByRole('checkbox', { name: 'Dynamics.txt' }),
     ).toBeChecked();
     await page.getByRole('button', { name: 'Summarize selected' }).click();
-    await expect(page.getByText(/Study reply 4 \[Source 1\]/)).toBeVisible();
+    await expect(
+      page.getByText(/Study reply 4 \[Source 1\]/).first(),
+    ).toBeVisible();
     const parts = requests
       .slice(2, 4)
       .map(({ context }) => context.project.documents)
@@ -273,7 +279,7 @@ test('keeps course documents encrypted and includes selected sources in summarie
     await page.getByText('Global memory', { exact: true }).click();
     await expect(
       page.getByRole('checkbox', { name: projectMemory }).last(),
-    ).not.toBeChecked();
+    ).toBeChecked();
 
     // The key kept on this device reopens the account without the password.
     // The reload keeps the Learn view that was open.
@@ -287,9 +293,14 @@ test('keeps course documents encrypted and includes selected sources in summarie
     await expect(
       page.getByRole('checkbox', { name: 'Optics.pdf' }),
     ).toBeChecked();
+    // A new chat is shown; the earlier one is listed and can be reopened.
     await expect(page.getByText('Study reply 2 [Source 1]')).toHaveCount(0);
-    if (narrow)
-      await page.getByRole('button', { name: 'Close sidebar' }).click();
+    const chats = page.getByRole('navigation', { name: 'Earlier chats' });
+    await expect(chats.getByRole('listitem')).toHaveCount(1);
+    await chats.locator('.assistant-history-open').click();
+    await expect(page.getByText('Study reply 2 [Source 1]')).toBeVisible();
+    await expect(page.getByText(question, { exact: true })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('chats.png') });
     await page.getByRole('button', { name: 'Info', exact: true }).click();
     await expect(page.getByLabel('Notes to myself')).toBeVisible();
 
@@ -308,11 +319,18 @@ test('keeps course documents encrypted and includes selected sources in summarie
     await expect(
       page.getByRole('checkbox', { name: 'Optics.pdf' }),
     ).toHaveCount(0);
+    // Another course does not list them.
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Earlier chats' })
+        .getByRole('listitem'),
+    ).toHaveCount(0);
     await expect(sharedDocument).not.toBeChecked();
     await page.getByText('Global memory', { exact: true }).click();
-    await expect(
-      page.getByRole('checkbox', { name: projectMemory }),
-    ).not.toBeChecked();
+    // What is global is used everywhere until it is unticked.
+    const shared = page.getByRole('checkbox', { name: projectMemory });
+    await expect(shared).toBeChecked();
+    await shared.uncheck();
     if (narrow)
       await page.getByRole('button', { name: 'Close sidebar' }).click();
     await page
@@ -320,9 +338,21 @@ test('keeps course documents encrypted and includes selected sources in summarie
       .fill('What applies here?');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Study reply 5 [Source 1]')).toBeVisible();
+    // Nothing of the first course: only its own place and the global one.
     expect(requests[4]!.context).toEqual({
       project: { documents: '', memory: [] },
       global: { documents: '', memory: [] },
+      memoryPlaces: {
+        current: `course:${second.id}`,
+        default: `course:${second.id}`,
+        places: [
+          { id: 'global', name: 'Global memory' },
+          { id: `course:${second.id}`, name: second.name },
+        ],
+      },
+      questions: [],
+      today: expect.any(String),
+      searchProblem: expect.stringContaining('no connected browser extension'),
     });
 
     // Full-screen Learn covers the menu; its Back button leaves the course.
@@ -377,9 +407,22 @@ test('keeps course documents encrypted and includes selected sources in summarie
       .fill('What does the prototype measure?');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Study reply 6 [Source 1]')).toBeVisible();
+    // Asked in the assistant, listed in the project's own chat.
+    await page.getByRole('button', { name: 'Projects', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Project assistant', exact: true })
+      .click();
+    if (narrow)
+      await page.getByRole('button', { name: 'Open sidebar' }).click();
+    await expect(
+      page.getByRole('button', { name: /^What does the prototype measure/ }),
+    ).toBeVisible();
     expect(requests[5]!.context.project.documents).toContain('soil moisture');
     expect(requests[5]!.context.project.documents).not.toContain(firstText);
-    expect(requests[5]!.context.global).toEqual({ documents: '', memory: [] });
+    expect(requests[5]!.context.global).toMatchObject({
+      documents: '',
+      memory: [{ text: projectMemory }],
+    });
   } finally {
     await backend.close();
   }

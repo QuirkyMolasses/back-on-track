@@ -83,7 +83,7 @@ describe('web search parsing', () => {
       expect(readableWebAddress(address), address).toBe(false);
   });
 
-  it('lets the agent receive at most three checked pages', () => {
+  it('lets the agent receive only checked pages, up to a limit', () => {
     const context = {
       global: { documents: '', memory: [] },
       project: { documents: '', memory: [] },
@@ -99,7 +99,7 @@ describe('web search parsing', () => {
       }).success,
     ).toBe(false);
     expect(
-      agentContextSchema.safeParse({ ...context, web: Array(4).fill(page) })
+      agentContextSchema.safeParse({ ...context, web: Array(16).fill(page) })
         .success,
     ).toBe(false);
   });

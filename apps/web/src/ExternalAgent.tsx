@@ -66,6 +66,15 @@ export function ExternalAgent(props: Props) {
   return <ExternalScreen store={externalStore(controller)} {...props} />;
 }
 
+/** Goes on with interrupted tasks on every page; renders nothing. */
+export function ExternalAgentRunner({ today, t }: { today: string; t: T }) {
+  const { controller } = usePrivateVault();
+  useEffect(() => {
+    if (controller) externalStore(controller).resume(today, t);
+  }, [controller, today, t]);
+  return null;
+}
+
 function ExternalScreen({
   store,
   today,
@@ -317,7 +326,7 @@ function ExternalScreen({
                 <button
                   type="button"
                   className="secondary"
-                  onClick={() => send(t('externalContinueText'))}
+                  onClick={() => void store.continue(today, t)}
                 >
                   <Play size={14} /> {t('externalContinue')}
                 </button>
@@ -452,6 +461,7 @@ const phaseText = {
   writing: 'externalWriting',
   searching: 'externalSearching',
   reading: 'externalReading',
+  waiting: 'externalWaiting',
 } as const satisfies Record<NonNullable<Live>['phase'], string>;
 
 /** The only part that is drawn again while text arrives. */

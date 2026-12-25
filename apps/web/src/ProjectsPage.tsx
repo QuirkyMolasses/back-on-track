@@ -132,6 +132,8 @@ export function ProjectsPage({
         t={t}
         confirm={confirm}
         title={agentProject.name}
+        today={today}
+        projects={[agentProject]}
         fullscreen
         actions={
           <button

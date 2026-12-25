@@ -34,7 +34,9 @@ import {
   recordQuestions,
 } from './assistant-questions';
 import { vaultList } from './vault-list';
+import { workOnGoal, worksBetterElsewhere } from './goal-work';
 import { runAgent } from './assistant-api';
+import type { AgentStep } from '../../../packages/domain/src/agent-steps';
 import type { PrivateVaultController } from './private-vault-controller';
 import type { T } from './ui';
 import {
@@ -53,6 +55,14 @@ export const readRoutineRuns = runList.read;
 /** All stored results, kept current when tasks run or are read. */
 export const useRoutineRuns = runList.useList;
 
+/** The user's word on a session; the assistant follows it in the next one. */
+export const giveFeedback = (
+  vault: PrivateVaultController,
+  run: RoutineRun,
+  feedback: NonNullable<RoutineRun['feedback']>,
+) =>
+  runList.save(vault, [{ ...run, feedback, readAt: new Date().toISOString() }]);
+
 /** Marks results as read (or a reminder as done). */
 export function markRoutineRunsRead(
   vault: PrivateVaultController,
@@ -65,17 +75,36 @@ export function markRoutineRunsRead(
   );
 }
 
+/** "every 4 days · 2 websites", "every day · reminder" */
+export const routineRhythm = (
+  { urls, everyDays = 1, agent }: Pick<Routine, 'urls' | 'everyDays' | 'agent'>,
+  t: T,
+) =>
+  `${
+    everyDays > 1
+      ? t('routineEvery').replace('{days}', String(everyDays))
+      : t('routineEveryDay')
+  } · ${
+    agent
+      ? t('routineAgent')
+      : urls.length
+        ? t('routineSites').replace('{count}', String(urls.length))
+        : t('routineReminder')
+  }`;
+
 export type RoutineMessages = {
   noExtension: string;
   noPermission: string;
   failed: string;
   fileSkipped: string;
+  locked: string;
 };
 export const routineMessages = (t: T): RoutineMessages => ({
   noExtension: t('routineNoExtension'),
   noPermission: t('routineNoPermission'),
   failed: t('routineFailed'),
   fileSkipped: t('routineFileSkipped'),
+  locked: t('applicationLocked'),
 });
 
 type RoutineLinks = Map<string, PageLink[]>;
@@ -157,6 +186,23 @@ export async function continueRoutine(options: {
   signal: AbortSignal;
 }) {
   const { vault, project, routine, today, assistant, signal } = options;
+  if (routine.agent) {
+    const runs = await readRoutineRuns(vault);
+    const { run, save } = await workOnGoal({
+      ...{ vault, project, routine, today, assistant, runs, signal },
+      continued: true,
+    });
+    // The new result replaces the one that asked.
+    const replaced = runs.filter(
+      ({ routineId, readAt }) => routineId === routine.id && !readAt,
+    );
+    await runList.save(vault, [
+      ...replaced.map((old) => ({ ...old, readAt: run.ranAt })),
+      run,
+    ]);
+    await save();
+    return;
+  }
   const last = (await readRoutineRuns(vault))
     .filter(({ routineId }) => routineId === routine.id)
     .filter(({ pages }) => pages.some(({ newText }) => newText))
@@ -220,10 +266,23 @@ export async function runRoutine(options: {
   /** The assistant, when unlocked: account and its key. */
   assistant: { account: string; key: CryptoKey } | null;
   messages: RoutineMessages;
+  /** Shows what a session on the goal does while it runs. */
+  onSteps?: (steps: AgentStep[]) => void;
   signal: AbortSignal;
 }): Promise<{ run: RoutineRun; news: boolean }> {
   const { vault, project, routine, today, assistant, messages, signal } =
     options;
+  if (routine.agent) {
+    if (!assistant) throw new Error(messages.locked);
+    const runs = await readRoutineRuns(vault);
+    const { run, save } = await workOnGoal({
+      ...{ vault, project, routine, today, assistant, runs, signal },
+      onSteps: options.onSteps,
+    });
+    await runList.save(vault, [run]);
+    await save();
+    return { run, news: true };
+  }
   const pages: RoutineRunPage[] = [];
   const links: RoutineLinks = new Map();
   const snapshots: { id: string; text: string; checkedAt: string }[] = [];
@@ -368,6 +427,8 @@ export function useDailyRoutines(options: {
         routine.id,
         routine.active,
         routine.urls,
+        routine.everyDays,
+        routine.agent,
       ]),
     ]),
   );
@@ -375,7 +436,13 @@ export function useDailyRoutines(options: {
     if (!vault || !projects.some((project) => project.routines?.length)) return;
     const controller = new AbortController();
     const run = async () => {
-      const due = routinesDue(projects, await readRoutineRuns(vault), today);
+      const all = routinesDue(projects, await readRoutineRuns(vault), today);
+      // The assistant's own work needs it unlocked, and the web if possible.
+      const working =
+        assistant !== null &&
+        all.some(({ routine }) => routine.agent) &&
+        !(await worksBetterElsewhere(vault));
+      const due = all.filter(({ routine }) => !routine.agent || working);
       let news = 0;
       for (const { project, routine } of due) {
         if (controller.signal.aborted) return;

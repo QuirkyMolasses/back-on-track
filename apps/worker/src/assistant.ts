@@ -1,12 +1,22 @@
+import {
+  AGENT_STEPS,
+  AGENT_STEPS_NOTE,
+} from '../../../packages/domain/src/agent-steps';
 import { z } from 'zod';
 import { AGENT_DOCUMENT_NOTE } from '../../../packages/domain/src/agent-document';
 import { AGENT_PLANNING_NOTE } from '../../../packages/domain/src/agent-plans';
+import { AGENT_LIBRARY_NOTE } from '../../../packages/domain/src/agent-library';
+import { AGENT_WORK_NOTE } from '../../../packages/domain/src/goal-work';
 import { AGENT_FORM_NOTE } from '../../../packages/domain/src/applications';
 import { AGENT_RESEARCH_NOTE } from '../../../packages/domain/src/web-search';
 import {
   AGENT_WEB_NOTE,
+  AGENT_HISTORY_NOTE,
   AGENT_LINKS_NOTE,
+  AGENT_NO_RESULTS_NOTE,
   agentResultSchema,
+  memoryMoves,
+  AGENT_MEMORY_NOTE,
   projectProposals,
   type AgentRequest,
 } from '../../../packages/domain/src/agent';
@@ -22,6 +32,7 @@ import {
 import { vaultDecode } from '../../../packages/domain/src/vault-crypto';
 import {
   AGENT_STREAM_TYPE,
+  EMPTY_REPLY,
   answerPreview,
   type AgentStreamEvent,
 } from '../../../packages/domain/src/agent-stream';
@@ -129,7 +140,26 @@ function timeLimit(ms: number) {
 }
 
 /** A provider reply and its timer: alive() after each piece, done() at the end. */
-type Upstream = { reply: Response; alive: () => void; done: () => void };
+type Upstream = {
+  reply: Response;
+  alive: () => void;
+  done: () => void;
+  /** The last lines of a streamed reply, or a whole one: why it ended. */
+  ending?: string;
+};
+
+/** The error for a reply without text; only fixed names are logged. */
+function emptyReply({ ending = '' }: Upstream) {
+  const finish = /"finish_reason":\s*"([\w-]{1,40})"/.exec(ending)?.[1];
+  const failed = /"error":\s*[{"]/.test(ending);
+  console.error(
+    `Assistant reply was empty: finish ${finish ?? 'unknown'}${failed ? ', provider error' : ''}`,
+  );
+  return new ApiError(
+    502,
+    finish === 'length' ? EMPTY_REPLY.NO_ROOM : EMPTY_REPLY.EMPTY,
+  );
+}
 
 /**
  * The provider's own error identifiers (`type`, `code`), when it sends them
@@ -289,7 +319,9 @@ const streamed = (reply: Response) =>
 const VISIBLE = /"(?:content|refusal)":\s*"/;
 
 /** The text pieces of a streamed reply, as the model writes them. */
-async function* replyPieces({ reply, alive }: Upstream) {
+async function* replyPieces(upstream: Upstream) {
+  const { reply, alive } = upstream;
+  let ending: string[] = [];
   const reader = reply.body!.pipeThrough(new TextDecoderStream()).getReader();
   let pending = '';
   const pieces = (lines: string[]) =>
@@ -314,8 +346,10 @@ async function* replyPieces({ reply, alive }: Upstream) {
     pending += value;
     const lines = pending.split('\n');
     pending = lines.pop() ?? '';
+    ending = [...ending, ...lines.filter(Boolean).slice(-6)].slice(-6);
     yield pieces(lines).join('');
   }
+  upstream.ending = [...ending, pending].join('\n');
   yield pieces([pending]).join('');
 }
 
@@ -331,13 +365,14 @@ async function replyText(upstream: Upstream) {
       }
       return text;
     }
-    const completion = completionSchema.safeParse(
-      await upstream.reply.json().catch(() => null),
-    );
+    const whole: unknown = await upstream.reply.json().catch(() => null);
+    const completion = completionSchema.safeParse(whole);
     const message = completion.success
       ? completion.data.choices[0]?.message
       : null;
-    return message?.content || message?.refusal || '';
+    const text = message?.content || message?.refusal || '';
+    if (!text.trim()) upstream.ending = JSON.stringify(whole) ?? '';
+    return text;
   } catch (error) {
     throw interrupted(error);
   } finally {
@@ -412,7 +447,7 @@ export async function answerAssistant(
     ASSISTANT_FIRST_RESPONSE_TIMEOUT,
   );
   const text = (await replyText(upstream)).trim();
-  if (!text) throw new ApiError(502, 'The assistant returned an empty reply.');
+  if (!text) throw emptyReply(upstream);
   return Response.json({ text });
 }
 
@@ -439,11 +474,21 @@ export async function runAssistantAgent(
           content: JSON.stringify({
             instructions: body.instructions,
             ...(body.context.web?.length && { web: AGENT_WEB_NOTE }),
-            // One search per question: offered only before any results.
+            // A working session has its own instructions for the same tools.
+            ...(body.context.work && { work: AGENT_WORK_NOTE }),
             ...(body.context.canSearch &&
-              !body.context.web?.length && { research: AGENT_RESEARCH_NOTE }),
+              !body.context.work && { research: AGENT_RESEARCH_NOTE }),
+            ...(body.context.history?.length && {
+              history: AGENT_HISTORY_NOTE,
+            }),
+            ...(body.context.searchProblem && {
+              noResults: AGENT_NO_RESULTS_NOTE,
+            }),
             ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
             ...(body.context.form && { form: AGENT_FORM_NOTE }),
+            ...(body.context.library && { library: AGENT_LIBRARY_NOTE }),
+            ...(body.context.memoryPlaces && { memory: AGENT_MEMORY_NOTE }),
+            ...(body.steps && { steps: AGENT_STEPS_NOTE }),
             output: AGENT_DOCUMENT_NOTE,
             planning: AGENT_PLANNING_NOTE,
             task: body.task,
@@ -457,40 +502,58 @@ export async function runAssistantAgent(
   );
   // A provider may ignore `stream`; its complete reply is handled as before.
   if (!streamed(upstream.reply))
-    return Response.json(agentResult(await replyText(upstream), body));
+    return Response.json(
+      agentResult(await replyText(upstream), body, upstream),
+    );
   return streamAgentReply(upstream, body);
 }
 
 /** Checks the complete model reply and keeps only valid memory proposals. */
-function agentResult(raw: string, body: AgentRequest) {
+function agentResult(raw: string, body: AgentRequest, upstream: Upstream) {
   const text = raw.trim();
-  if (!text) throw new ApiError(502, 'The assistant returned an empty reply.');
+  if (!text) throw emptyReply(upstream);
   let value: unknown;
   try {
     value = JSON.parse(
       text.replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''),
     );
   } catch {
-    return { answer: text.slice(0, 24_000), proposals: [] };
+    // A reply that was cut off is unfinished JSON: only its answer is shown.
+    const answer = answerPreview(text).trim();
+    if (!answer) throw emptyReply(upstream);
+    return { answer: answer.slice(0, 24_000), proposals: [] };
   }
   const result = agentResultSchema.safeParse(value);
   if (!result.success)
     throw new ApiError(502, 'The assistant returned an invalid answer.');
   return {
     answer: result.data.answer,
-    proposals: projectProposals(
-      result.data.proposals,
-      body.context.project.memory,
-    ),
+    ...(body.steps &&
+      result.data.approach && { approach: result.data.approach }),
+    proposals: [
+      ...projectProposals(result.data.proposals, body.context.project.memory, {
+        global: body.context.global.memory,
+        places: body.context.memoryPlaces,
+        others: body.context.otherMemory,
+      }),
+      ...memoryMoves(result.data.proposals, body.context).map(
+        ({ action, id, revision, to }) => ({ action, id, revision, to }),
+      ),
+    ],
     ...(result.data.document && { document: result.data.document }),
     ...(result.data.project && { project: result.data.project }),
     ...(result.data.questions?.length && {
       questions: result.data.questions,
     }),
-    ...(body.context.canSearch &&
-      !body.context.web?.length &&
-      result.data.search && { search: result.data.search }),
-    ...(body.context.links?.length && {
+    ...(body.context.canSearch && {
+      ...(result.data.search && { search: result.data.search }),
+      ...(result.data.read?.length && { read: result.data.read }),
+    }),
+    ...(body.context.work && {
+      ...(result.data.reflection && { reflection: result.data.reflection }),
+      ...(result.data.wishes?.length && { wishes: result.data.wishes }),
+    }),
+    ...((body.context.links?.length || body.context.work) && {
       ...(result.data.applications?.length && {
         applications: result.data.applications,
       }),
@@ -528,8 +591,18 @@ function streamAgentReply(upstream: Upstream, body: AgentRequest) {
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       let raw = '';
       let shown = '';
+      let thought = '';
       let previewed = 0;
       const relay = () => {
+        // It comes before the answer, so it is complete once that begins.
+        const approach =
+          body.steps && !shown
+            ? answerPreview(raw, 'approach').slice(0, AGENT_STEPS.chars)
+            : '';
+        if (approach && approach !== thought) {
+          thought = approach;
+          send({ type: 'thought', text: thought });
+        }
         const preview = answerPreview(raw).slice(0, 24_000);
         if (preview === shown) return;
         send(
@@ -551,7 +624,7 @@ function streamAgentReply(upstream: Upstream, body: AgentRequest) {
           relay();
         }
         relay();
-        send({ type: 'done', ...agentResult(raw, body) });
+        send({ type: 'done', ...agentResult(raw, body, upstream) });
       } catch (error) {
         send({ type: 'error', error: interrupted(error).message });
       } finally {

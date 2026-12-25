@@ -13,6 +13,8 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
   context,
   page,
 }) => {
+  // Long by nature; the default limit is too tight on a busy computer.
+  test.setTimeout(60_000);
   const backend = await startWorkspaceBackend();
   const today = todayInBerlin();
   try {
@@ -137,9 +139,35 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
     await expect(page.getByText('Unwanted step')).toHaveCount(0);
     await expect(
       page.getByRole('region', {
-        name: 'Daily tasks · Internship application',
+        name: 'Routines · Internship application',
       }),
     ).toContainText('Check internship boards');
+    // More routines, each in its own rhythm.
+    const routines = page.getByRole('region', {
+      name: 'Routines · Internship application',
+    });
+    for (const [title, days] of [
+      ['Check the Apple jobs', '4'],
+      ['Water the plants', '1'],
+    ] as const) {
+      await routines.getByRole('button', { name: 'Add routine' }).click();
+      const form = page.getByRole('dialog');
+      await form.getByLabel('Title').fill(title);
+      await form.getByLabel(/^Every how many days/).fill(days);
+      if (days === '4')
+        await page.screenshot({ path: test.info().outputPath('form.png') });
+      await form.getByRole('button', { name: 'Save' }).click();
+      await expect(form).toHaveCount(0);
+    }
+    await expect(routines.getByRole('listitem')).toHaveCount(3);
+    await expect(routines).toContainText('every 4 days · reminder');
+    await expect(routines).toContainText('every day · reminder');
+    await routines
+      .getByRole('button', { name: 'Edit routine · Check the Apple jobs' })
+      .click();
+    await expect(page.getByLabel(/^Every how many days/)).toHaveValue('4');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await routines.screenshot({ path: test.info().outputPath('list.png') });
     await expect(page.locator('.project-due').first()).toContainText('Due on');
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
     const agenda = page.getByRole('region', { name: 'Today’s check-in' });
@@ -260,8 +288,10 @@ test('the assistant decides by itself to search the web', async ({
     });
     const bodies: {
       task: string;
-      context: { canSearch?: boolean; web?: unknown[] };
+      context: { canSearch?: boolean; web?: unknown[]; history?: unknown[] };
     }[] = [];
+    let answer = () => {};
+    const answering = new Promise<void>((resolve) => (answer = resolve));
     await page.route('**/api/assistant{,/agent}', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({ json: { available: true } });
@@ -269,11 +299,17 @@ test('the assistant decides by itself to search the web', async ({
       }
       const body = route.request().postDataJSON() as (typeof bodies)[number];
       bodies.push(body);
+      if (body.context.web) await answering;
       await route.fulfill({
         json: body.context.web
-          ? { answer: 'The library opens at 9:00.', proposals: [] }
+          ? {
+              approach: 'The opening hours are on the library page.',
+              answer: 'The library opens at 9:00.',
+              proposals: [],
+            }
           : body.task.includes('library')
             ? {
+                approach: 'Opening hours change, so I look them up.',
                 answer: 'Looking up the opening hours.',
                 proposals: [],
                 search: 'city library opening hours private-memory-word',
@@ -312,16 +348,37 @@ test('the assistant decides by itself to search the web', async ({
     expect(bodies).toHaveLength(1);
     expect(bodies[0]!.context.canSearch).toBe(true);
 
-    // The agent asks for a search; the app searches and asks again.
+    // The agent asks for a search; the app searches and asks again. What it
+    // does is on screen while the answer is still being written.
     await question.fill('When does the city library open today?');
     await page.getByRole('button', { name: 'Send question' }).click();
+    const live = page.getByRole('list', {
+      name: 'What the assistant is doing',
+    });
+    await expect(live.getByRole('listitem')).toHaveText([
+      'Opening hours change, so I look them up.',
+      'Searched: city library',
+      'Found: City library',
+    ]);
+    await page.screenshot({ path: test.info().outputPath('steps.png') });
+    answer();
     await expect(page.getByText('The library opens at 9:00.')).toBeVisible();
-    await page.locator('details summary').last().click();
+    await expect(live).toHaveCount(0);
+    // Afterwards it is folded under the answer.
+    await page.getByText('What it did (4)').click();
+    await expect(
+      page.getByText('The opening hours are on the library page.'),
+    ).toBeVisible();
+    await page.getByText('Course documents', { exact: true }).last().click();
     await expect(
       page.getByRole('link', { name: /City library/ }).last(),
     ).toBeVisible();
     expect(bodies).toHaveLength(3);
-    expect(bodies[2]!.context.canSearch).toBeUndefined();
+    // It may go on looking, and knows what was said before.
+    expect(bodies[2]!.context.canSearch).toBe(true);
+    expect(bodies[2]!.context.history).toEqual([
+      { question: 'Say hello', answer: 'Hello!' },
+    ]);
     expect(bodies[2]!.context.web).toHaveLength(1);
     // Words the user did not type never reach the search engine.
     expect(
@@ -329,6 +386,15 @@ test('the assistant decides by itself to search the web', async ({
         () => (window as unknown as { searched: string[] }).searched,
       ),
     ).toEqual(['city library']);
+    // The steps are saved with the chat.
+    await expect(
+      page.getByRole('button', { name: /^Say hello/ }),
+    ).toBeVisible();
+    await page.waitForTimeout(1_500);
+    await page.reload();
+    await page.getByRole('button', { name: /^Say hello/ }).click();
+    await page.getByText('What it did (4)').click();
+    await expect(page.getByText('Searched: city library')).toBeVisible();
   } finally {
     await backend.close();
   }
@@ -408,6 +474,174 @@ test('a new chat can start while another is still being answered', async ({
     await chats.getByText('Slow question').click();
     await expect(log.getByText('The slow answer.')).toBeVisible();
     await expect(log.getByText('The quick answer.')).toHaveCount(0);
+  } finally {
+    await backend.close();
+  }
+});
+
+test('an old project chat gets the abilities added since', async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    workspace.projects = [
+      {
+        id: crypto.randomUUID(),
+        name: 'Summer job',
+        dates: { startDate: '2026-01-01', deadline: null },
+        deliverables: [
+          {
+            id: crypto.randomUUID(),
+            title: 'Send applications',
+            weight: 1,
+            completedOn: null,
+          },
+        ],
+      },
+    ];
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    await backend.db.query(
+      'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
+      [
+        fixtureAccount,
+        'Web fixture',
+        'a'.repeat(32),
+        'fixture-token-hash',
+        '2099-01-01T00:00:00Z',
+      ],
+    );
+    // The first search finds a page, the second nothing.
+    await page.addInitScript(() => {
+      let count = 0;
+      Object.assign(window, {
+        chrome: {
+          runtime: {
+            sendMessage: async (
+              _id: string,
+              request: { kind?: string; nonce: string },
+            ) =>
+              request.kind === 'back-on-track/web-search'
+                ? {
+                    version: 1,
+                    nonce: request.nonce,
+                    ok: true,
+                    results: count++
+                      ? []
+                      : [
+                          {
+                            title: 'Harbour cafe',
+                            url: 'https://cafe.example.org/jobs',
+                            text: 'Summer staff wanted.',
+                          },
+                        ],
+                  }
+                : null,
+          },
+        },
+      });
+    });
+    type Body = {
+      task: string;
+      context: {
+        canSearch?: boolean;
+        web?: unknown[];
+        searchProblem?: string;
+        projects?: { name: string }[];
+        memoryPlaces?: { places: { id: string }[] };
+      };
+    };
+    const bodies: Body[] = [];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { available: true } });
+        return;
+      }
+      const body = route.request().postDataJSON() as Body;
+      bodies.push(body);
+      const { web, searchProblem } = body.context;
+      await route.fulfill({
+        json:
+          bodies.length === 1
+            ? { answer: 'I have no search tool here.', proposals: [] }
+            : web
+              ? {
+                  answer: 'The harbour cafe is hiring.',
+                  proposals: [],
+                  questions: ['When can you start?'],
+                }
+              : searchProblem
+                ? { answer: 'The search found nothing.', proposals: [] }
+                : { answer: 'One moment.', proposals: [], search: 'jobs' },
+      });
+    });
+
+    await page.goto('/#settings');
+    await page
+      .getByRole('button', {
+        name: 'Set up encrypted cloud storage',
+        exact: true,
+      })
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog
+      .getByLabel('Encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByLabel('Confirm encryption password', { exact: true })
+      .fill(password);
+    await dialog
+      .getByRole('button', { name: 'Encrypt existing content', exact: true })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Lock encrypted content', exact: true }),
+    ).toBeVisible({ timeout: 20000 });
+    const openProject = async () => {
+      await page.getByRole('button', { name: 'Projects', exact: true }).click();
+      await page
+        .getByRole('button', { name: /Project assistant/ })
+        .first()
+        .click();
+    };
+    await openProject();
+    await page.getByLabel('Your question').fill('Which jobs are open?');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(page.getByText('I have no search tool here.')).toBeVisible();
+
+    // The chat is opened again later and the same question asked once more.
+    await page.waitForTimeout(1_500);
+    await page.reload();
+    await openProject();
+    await page
+      .getByRole('navigation', { name: 'Earlier chats' })
+      .locator('.assistant-history-open')
+      .click();
+    await expect(page.getByText('I have no search tool here.')).toBeVisible();
+    await page.getByRole('button', { name: 'Ask again' }).click();
+    await expect(page.getByText('The harbour cafe is hiring.')).toBeVisible();
+    expect(bodies).toHaveLength(3);
+    expect(bodies[1]!.task).toBe('Which jobs are open?');
+    expect(bodies[1]!.context.canSearch).toBe(true);
+    expect(bodies[1]!.context.projects).toMatchObject([{ name: 'Summer job' }]);
+    // Its own memory and the global one, nothing of other places.
+    expect(bodies[1]!.context.memoryPlaces!.places.map(({ id }) => id)).toEqual(
+      ['global', `project:${workspace.projects[0]!.id}`],
+    );
+    expect(bodies[2]!.context.web).toHaveLength(1);
+    await page.screenshot({ path: test.info().outputPath('project.png') });
+
+    // Its question is answered right there; a search without results is said.
+    const card = page.locator('.course-learn-thread');
+    await expect(card.getByText('When can you start?')).toBeVisible();
+    await card.getByRole('textbox').fill('In June');
+    await card.getByRole('button', { name: /^(Send|Save|Answer)/ }).click();
+    await expect(page.getByText('The search found nothing.')).toBeVisible();
+    expect(bodies[3]!.task).toContain('In June');
+    expect(bodies[4]!.context.searchProblem).toContain('It found no pages.');
   } finally {
     await backend.close();
   }

@@ -10,13 +10,17 @@ import {
   readStreamLine,
   type ExternalRequest,
 } from '../../../packages/domain/src/external-agent';
+import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import { accountAccessToken } from './api-transport';
 import {
   AGENT_STREAM_TYPE,
+  EMPTY_REPLY,
   agentStreamEventSchema,
 } from '../../../packages/domain/src/agent-stream';
 import {
+  AGENT_MAX_TOKENS,
   agentResultSchema,
+  memoryMoves,
   projectProposals,
   type AgentContext,
 } from '../../../packages/domain/src/agent';
@@ -156,6 +160,49 @@ export async function synthesizeAssistantReply(
   return result.blob();
 }
 
+/** The reply length that was needed last, so it is not found out each time. */
+let roomNeeded = 0;
+
+/**
+ * Asks again when the model sent nothing. Its hidden thoughts count towards
+ * the reply length, so a long task can use it up before the answer begins;
+ * the next attempt then gets more room.
+ */
+export async function withoutEmptyReplies<T>(
+  ask: (maxTokens: number) => Promise<T>,
+  configured: number,
+  signal: AbortSignal,
+  onRetry?: () => void,
+): Promise<T> {
+  let room = Math.max(configured, roomNeeded);
+  let empty: Error | null = null;
+  for (let attempt = 1; ; attempt++)
+    try {
+      const result = await ask(room);
+      if (room > configured) roomNeeded = room;
+      return result;
+    } catch (error) {
+      signal.throwIfAborted();
+      const message = error instanceof Error ? error.message : '';
+      const noRoom = message === EMPTY_REPLY.NO_ROOM;
+      if (!noRoom && message !== EMPTY_REPLY.EMPTY) {
+        // More room did not fit the model: the first reason is the useful one.
+        if (room > configured) roomNeeded = 0;
+        // The remembered length leaves too little room for this question.
+        if (!empty && room > configured && /too long/i.test(message)) {
+          room = configured;
+          continue;
+        }
+        throw empty ?? error;
+      }
+      empty = error as Error;
+      if (attempt === 3 || (noRoom && room >= AGENT_MAX_TOKENS.max))
+        throw error;
+      if (noRoom) room = Math.min(room * 2, AGENT_MAX_TOKENS.max);
+      onRetry?.();
+    }
+}
+
 export async function runAgent(
   account: string,
   key: CryptoKey,
@@ -166,46 +213,67 @@ export async function runAgent(
   onSending?: () => void,
   /** Receives the answer so far while the model writes it (streaming). */
   onText?: (text: string) => void,
+  /** Notes the agent's approach and repeated requests for the user. */
+  steps?: StepLog,
 ) {
+  steps?.next();
   const [token, instructions, settings] = await Promise.all([
     accountAccessToken(account),
     readPrepromptForSend(account, key),
     readAgentSettings(account, key),
   ]);
-  signal.throwIfAborted();
-  const response = await sendRecordedRequest(
-    account,
-    key,
-    token,
-    {
-      kind: 'agent',
-      system: settings.systemPrompt,
-      instructions,
-      task,
-      context,
-      store: false,
-      max_tokens: settings.maxTokens,
-      ...(settings.model && { model: settings.model }),
-      ...(onText && settings.stream && { stream: true as const }),
-    },
+  const ask = async (maxTokens: number) => {
+    signal.throwIfAborted();
+    const response = await sendRecordedRequest(
+      account,
+      key,
+      token,
+      {
+        kind: 'agent',
+        system: settings.systemPrompt,
+        instructions,
+        task,
+        context,
+        store: false,
+        max_tokens: maxTokens,
+        ...(settings.model && { model: settings.model }),
+        ...(onText && settings.stream && { stream: true as const }),
+        ...(steps && { steps: true as const }),
+      },
+      signal,
+      onSending,
+    );
+    return agentResultSchema.parse(
+      response.ok &&
+        response.headers.get('content-type')?.includes(AGENT_STREAM_TYPE)
+        ? await readAgentStream(response, onText, steps)
+        : await readReply(response),
+    );
+  };
+  const result = await withoutEmptyReplies(
+    ask,
+    settings.maxTokens,
     signal,
-    onSending,
+    () => steps?.add('retry'),
   );
-  const result = agentResultSchema.parse(
-    response.ok &&
-      response.headers.get('content-type')?.includes(AGENT_STREAM_TYPE)
-      ? await readAgentStream(response, onText)
-      : await readReply(response),
-  );
+  if (result.approach) steps?.thought(result.approach);
   return {
     answer: result.answer,
-    proposals: projectProposals(result.proposals, context.project.memory),
+    proposals: projectProposals(result.proposals, context.project.memory, {
+      global: context.global.memory,
+      places: context.memoryPlaces,
+      others: context.otherMemory,
+    }),
+    moves: memoryMoves(result.proposals, context),
     document: result.document,
     project: result.project,
     questions: result.questions ?? [],
     search: result.search,
+    read: result.read,
     applications: result.applications ?? [],
     nothingNew: result.nothingNew ?? false,
+    reflection: result.reflection,
+    wishes: result.wishes ?? [],
     fields: result.fields ?? [],
   };
 }
@@ -214,6 +282,7 @@ export async function runAgent(
 async function readAgentStream(
   response: Response,
   onText?: (text: string) => void,
+  steps?: StepLog,
 ) {
   const reader = response
     .body!.pipeThrough(new TextDecoderStream())
@@ -229,18 +298,12 @@ async function readAgentStream(
       if (!line.trim()) continue;
       const event = agentStreamEventSchema.parse(JSON.parse(line));
       if (event.type === 'error') throw new Error(event.error);
-      if (event.type === 'done')
-        return {
-          answer: event.answer,
-          proposals: event.proposals,
-          document: event.document,
-          project: event.project,
-          questions: event.questions,
-          search: event.search,
-          applications: event.applications,
-          nothingNew: event.nothingNew,
-          fields: event.fields,
-        };
+      // Checked by the caller; a field listed here would be easy to forget.
+      if (event.type === 'done') return event;
+      if (event.type === 'thought') {
+        steps?.thought(event.text);
+        continue;
+      }
       text = event.type === 'text' ? text + event.text : event.text;
       onText?.(text);
     }

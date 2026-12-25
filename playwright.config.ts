@@ -35,6 +35,7 @@ export default defineConfig({
         'assistant.spec.ts',
         'external-agent.spec.ts',
         'assistant-history.spec.ts',
+        'assistant-memory.spec.ts',
         'assistant-plans.spec.ts',
         'sync-traffic.spec.ts',
         'project-routines.spec.ts',

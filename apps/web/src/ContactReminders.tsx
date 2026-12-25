@@ -7,16 +7,10 @@ import {
   type Contact,
 } from './native-app';
 import { ContactStatus } from './ContactStatus';
-import { useContacts } from './useContacts';
+import { clock, minutesOf, useContacts } from './useContacts';
 import { Field, type T } from './ui';
 
 const WAITS = [15, 30, 60, 120, 240];
-const clock = (minutes: number) =>
-  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-const minutesOf = (text: string) => {
-  const [hours, minutes] = text.split(':').map(Number);
-  return hours! * 60 + minutes!;
-};
 const same = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 

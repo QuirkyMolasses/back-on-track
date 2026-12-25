@@ -55,7 +55,7 @@ public final class Updater extends JobService {
     }
 
     private static boolean inUse() {
-        return MainActivity.visible || KeepAliveService.running();
+        return MainActivity.visible || KeepAliveService.running() || WakeLight.running();
     }
 
     @Override

@@ -2,11 +2,18 @@
 // running when the user switches to another page or scope; the finished
 // turn is recorded in the encrypted chat history and, if the user is
 // elsewhere, announced in the app and as a system notification.
+import {
+  stepLog,
+  type AgentStep,
+  type StepLog,
+} from '../../../packages/domain/src/agent-steps';
 import { useSyncExternalStore } from 'react';
+import type { MovedMemory } from './AgentMemoryPanel';
 import type { AgentMemoryProposal } from '../../../packages/domain/src/agent';
 import type { AgentDocument } from '../../../packages/domain/src/agent-document';
 import type { ProjectProposal } from '../../../packages/domain/src/agent-plans';
 import {
+  ASSISTANT_CHAT_ANSWER,
   ASSISTANT_CHAT_TURNS,
   chatTitle,
   mergeTurns,
@@ -29,6 +36,8 @@ export type Turn = {
     projectStatus?: 'created' | 'dismissed';
     /** Follow-up questions asked with this answer. */
     questions?: { id: string; text: string }[];
+    /** What the assistant did for this answer. */
+    steps?: AgentStep[];
   };
 };
 export type RunPhase =
@@ -39,9 +48,13 @@ export type Conversation = {
   turns: Turn[];
   /** The question being answered and the reply so far, while it streams. */
   draft: { question: string; text: string } | null;
+  /** What the assistant has done so far for the running question. */
+  steps: AgentStep[];
   phase: RunPhase;
   error: string;
   proposals: AgentMemoryProposal[];
+  /** Memories the last answer moved, to undo it. */
+  moves: MovedMemory[];
   /** Input of a failed run, handed back to the composer once. */
   failed: {
     question: string | null;
@@ -89,9 +102,11 @@ function fresh(): Conversation {
     createdAt: new Date().toISOString(),
     turns: [],
     draft: null,
+    steps: [],
     phase: 'idle',
     error: '',
     proposals: [],
+    moves: [],
     failed: null,
   };
 }
@@ -163,6 +178,7 @@ const recordedTurns = (record: AssistantChat): Turn[] =>
       ...(turn.project && { project: turn.project }),
       ...(turn.projectStatus && { projectStatus: turn.projectStatus }),
       ...(turn.questions && { questions: turn.questions }),
+      ...(turn.steps && { steps: turn.steps }),
     },
   }));
 /** Shows a recorded chat; new questions continue it. */
@@ -248,7 +264,7 @@ export function chatRecord(
     updated_at: current.turns.at(-1)?.at ?? current.createdAt,
     turns: current.turns.slice(-100).map((turn) => ({
       question: turn.question,
-      answer: turn.reply.text,
+      answer: turn.reply.text.slice(0, ASSISTANT_CHAT_ANSWER),
       sources: turn.reply.sources,
       at: turn.at,
       ...(turn.reply.document && { document: turn.reply.document }),
@@ -259,6 +275,7 @@ export function chatRecord(
       ...(turn.reply.questions?.length && {
         questions: turn.reply.questions,
       }),
+      ...(turn.reply.steps?.length && { steps: turn.reply.steps }),
     })),
   };
 }
@@ -266,12 +283,15 @@ export function chatRecord(
 export type RunProgress = {
   phase: (phase: RunPhase) => void;
   draft: (question: string, text: string) => void;
+  /** What is done for the answer, shown at once and kept with it. */
+  steps: StepLog;
 };
 export type RunResult = {
   question: string;
   answer: string;
   sources: string[];
   proposals: AgentMemoryProposal[];
+  moves?: MovedMemory[];
   document?: AgentDocument;
   project?: ProjectProposal;
   questions?: { id: string; text: string }[];
@@ -307,8 +327,14 @@ export async function runTurn(
     error: '',
     failed: null,
     draft: question === null ? null : { question, text: '' },
+    steps: [],
+  });
+  const steps = stepLog((list) => {
+    if (!controller.signal.aborted && runs.get(chatId) === controller)
+      updateChat(chatId, { steps: list });
   });
   const progress: RunProgress = {
+    steps,
     phase: (phase) => {
       if (!controller.signal.aborted) updateChat(chatId, { phase });
     },
@@ -341,13 +367,16 @@ export async function runTurn(
             ...(result.document && { document: result.document }),
             ...(result.project && { project: result.project }),
             ...(result.questions?.length && { questions: result.questions }),
+            ...(steps.list().length && { steps: steps.list() }),
           },
         },
       ],
       proposals: result.proposals,
+      moves: result.moves ?? [],
       // The answer is complete: the next question may be asked while the
       // chat is still being saved.
       draft: null,
+      steps: [],
       phase: 'idle',
     }));
     // The run is over; a next question in this chat may start right away
@@ -383,9 +412,19 @@ export async function runTurn(
       runs.delete(chatId);
       awake();
       if (!controller.signal.aborted)
-        updateChat(chatId, { draft: null, phase: 'idle' });
+        updateChat(chatId, { draft: null, steps: [], phase: 'idle' });
     }
   }
+}
+
+/** Stops the answer of the chat on screen; returns the question asked. */
+export function stopTurn(key: string) {
+  const { chatId, draft } = conversation(key);
+  runs.get(chatId)?.abort();
+  runs.delete(chatId);
+  awake();
+  updateChat(chatId, { draft: null, steps: [], phase: 'idle' });
+  return draft?.question ?? null;
 }
 
 /** Stops every run of an account and forgets its conversations (on lock). */
@@ -427,8 +466,15 @@ function announce(key: string, chatId: string, scopeName: string, ok: boolean) {
   emit();
   void systemNotification(ok);
 }
+let wanted: string | null = null;
+/** The workspace of the notice just opened, for the page that opens. */
+export const wantedScope = () => wanted;
+export const clearWantedScope = () => {
+  wanted = null;
+};
 /** Opens the chat a notice is about, when it is still in memory. */
 export function openNotice(notice: Notice) {
+  wanted = notice.key.slice(notice.key.indexOf('|') + 1);
   showChat(notice.key, notice.chatId);
 }
 /** Finished answers the user has not seen yet. */

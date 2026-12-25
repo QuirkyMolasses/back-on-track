@@ -131,7 +131,9 @@ main :is(table, h1, h2, h3, button) {
   padding: 0;
   list-style: none;
 }
-.contact-reminders h2 {
+.contact-reminders h2,
+.morning-light h2,
+.morning-light-switch {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -194,6 +196,12 @@ main :is(table, h1, h2, h3, button) {
 .contact-access ol {
   margin: 8px 0 12px;
   padding-left: 20px;
+}
+.morning-light-switch {
+  min-height: 44px;
+}
+.morning-light > .contact-fields {
+  margin-bottom: 14px;
 }
 .contact-reminders > .subtle,
 .panel > button + .subtle,

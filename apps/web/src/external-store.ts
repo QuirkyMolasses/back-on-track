@@ -65,7 +65,7 @@ type State = {
 export type Live = {
   step: number;
   model: string | null;
-  phase: 'thinking' | 'writing' | 'searching' | 'reading';
+  phase: 'thinking' | 'writing' | 'searching' | 'reading' | 'waiting';
   detail: string;
   text: string;
 } | null;
@@ -273,6 +273,7 @@ export class ExternalStore {
   }
   deleteChat(id: string) {
     if (this.state.running === id) this.stop();
+    this.mark(id, false);
     this.set({
       chats: this.state.chats.filter((chat) => chat.id !== id),
       ...(this.state.current.id === id && { current: emptyChat() }),
@@ -309,13 +310,78 @@ export class ExternalStore {
     });
   }
 
+  /**
+   * Notes on this device that a chat is being worked on. The note stays when
+   * the tab is closed or the account locked, and the work goes on afterwards.
+   */
+  private mark(id: string, working: boolean) {
+    const key = `${this.markPrefix}${id}`;
+    try {
+      if (working) localStorage.setItem(key, '1');
+      else localStorage.removeItem(key);
+    } catch {
+      // Without storage an interrupted task waits for Continue.
+    }
+  }
+  private get markPrefix() {
+    return `back-on-track:external-working:${this.vault.account}:`;
+  }
+  private marked() {
+    try {
+      return Object.keys(localStorage)
+        .filter((key) => key.startsWith(this.markPrefix))
+        .map((key) => key.slice(this.markPrefix.length));
+    } catch {
+      return [];
+    }
+  }
+  private lock(id: string, options: LockOptions, work: () => Promise<void>) {
+    return navigator.locks
+      ? navigator.locks.request(`${this.markPrefix}${id}`, options, work)
+      : work();
+  }
+
+  private resuming = new Set<string>();
+  /**
+   * Goes on with what was interrupted on this device. A chat another tab is
+   * working on is taken over only once that tab is gone.
+   */
+  resume(today: string, t: T) {
+    if (!this.vault.unlocked) return;
+    for (const id of this.marked()) {
+      if (this.resuming.has(id) || this.state.running === id) continue;
+      this.resuming.add(id);
+      void this.lock(id, {}, async () => {
+        const waiting = () => this.vault.unlocked && this.marked().includes(id);
+        if (!waiting()) return;
+        await this.load();
+        // Another chat is at work here; its end looks for this one again.
+        if (!this.state.loaded || this.state.running || !waiting()) return;
+        const chat = this.state.chats.find((item) => item.id === id);
+        if (chat?.turns.at(-1)?.done !== false) return this.mark(id, false);
+        // The page then opens with the task instead of an empty chat.
+        if (!this.state.current.turns.length) this.set({ current: chat });
+        await this.run(chat, today, t, true);
+      })
+        .catch(() => {})
+        .finally(() => this.resuming.delete(id));
+    }
+  }
+
+  /** Goes on with the unfinished task of the chat on screen. */
+  async continue(today: string, t: T) {
+    const chat = this.state.current;
+    if (this.state.running || chat.turns.at(-1)?.done !== false) return;
+    await this.lock(chat.id, { ifAvailable: true }, () =>
+      this.run(chat, today, t, true),
+    );
+    this.resume(today, t);
+  }
+
   /** Answers a question: step after step until the agent is done. */
   async send(question: string, today: string, t: T) {
     if (this.state.running || !question.trim()) return;
-    const controller = new AbortController();
-    this.controller = controller;
-    const { signal } = controller;
-    let chat: ExternalChat = {
+    const chat: ExternalChat = {
       ...this.state.current,
       title: this.state.current.title || chatTitle(question),
       updated_at: new Date().toISOString(),
@@ -332,6 +398,24 @@ export class ExternalStore {
         },
       ].slice(-EXTERNAL.turns),
     };
+    await this.lock(chat.id, { ifAvailable: true }, () =>
+      this.run(chat, today, t),
+    );
+    this.resume(today, t);
+  }
+
+  /** Works on the last turn of a chat until it is finished. */
+  private async run(
+    begun: ExternalChat,
+    today: string,
+    t: T,
+    continued = false,
+  ) {
+    if (this.state.running) return;
+    const controller = new AbortController();
+    this.controller = controller;
+    const { signal } = controller;
+    let chat = begun;
     const turn = (change: Partial<ExternalTurn>) => {
       chat = {
         ...chat,
@@ -359,15 +443,25 @@ export class ExternalStore {
         savedAt = Date.now();
       });
     };
+    // Before a phone or browser may end the page, the newest state is saved.
+    const hidden = () => {
+      if (document.visibilityState !== 'hidden') return;
+      savedAt = 0;
+      checkpoint();
+    };
+    document.addEventListener('visibilitychange', hidden);
     this.set({ running: chat.id, error: '' });
     this.unsaved.add(chat.id);
     this.show(chat, true);
+    this.mark(chat.id, true);
 
     let failure = '';
     try {
       // Without the stored memory the agent would work as if it had none.
       if (!this.state.loaded) await this.load();
       if (!this.state.loaded) throw new Error(this.state.error);
+      // From here on the task survives a closed tab.
+      checkpoint();
       const [ids] = await Promise.all([
         pairedExtensionIds(this.vault).catch(() => []),
         this.refreshStatus(60_000),
@@ -375,8 +469,16 @@ export class ExternalStore {
       let web = ids.length > 0;
       let model: string | null = null;
       let paid = this.state.settings.paidModels;
-      let results: string[] = [];
+      let results: string[] = continued
+        ? [
+            'You were interrupted and the results of your last steps are gone. Your notes and the document are complete: go on from there, and open or read again what you need.',
+          ]
+        : [];
       let retries = 0;
+      let stalled = 0;
+      /** Told that only <done/> ends the task. */
+      let reminded = false;
+      let shortened = false;
       /** Pages the agent may open: nothing it made up, nothing smuggled in. */
       const seen = new Set([
         ...chat.sources.map(({ url }) => url),
@@ -415,6 +517,7 @@ export class ExternalStore {
             maxCost: settings.maxCost,
             web,
             step,
+            stalled,
             today,
             results,
           });
@@ -435,6 +538,14 @@ export class ExternalStore {
           prompt = build();
           this.setLive({ ...progress, model });
         }
+        /** Waits longer each time; the task itself goes on. */
+        const again = async (reason: string) => {
+          if (retries++ >= EXTERNAL.retries) return false;
+          this.setLive({ ...progress, phase: 'waiting', detail: reason });
+          await pause(Math.min(retries * 5_000, 60_000), signal);
+          step--;
+          return true;
+        };
         let reply;
         try {
           reply = await runExternalStep(
@@ -471,9 +582,17 @@ export class ExternalStore {
             model = null;
             continue;
           }
-          if (retries++ < 2 && (!status || status >= 500 || status === 429)) {
-            await pause(retries * 5_000, signal);
-            step--;
+          if (
+            (!status || status >= 500 || status === 408 || status === 429) &&
+            (await again(errorText(error)))
+          )
+            continue;
+          // Too long for the model: the results are what can be left out.
+          if ((status === 400 || status === 413) && !shortened) {
+            shortened = true;
+            results = [
+              'The results of your last steps were too long and were left out. Read less at once.',
+            ];
             continue;
           }
           throw error;
@@ -491,13 +610,16 @@ export class ExternalStore {
         if (!text && !actions.length) {
           turn({ cost: spent + cost });
           if (cost > 0) this.charge(cost);
-          if (retries++ < 2) {
-            step--;
+          if (model) {
+            model = null;
             continue;
           }
+          if (await again(t('externalNoReply'))) continue;
           throw new Error(t('externalEmptyReply'));
         }
         retries = 0;
+        shortened = false;
+        const before = chat;
         chat = applyToChat(chat, actions);
         const used = model ?? status?.local ?? 'local';
         turn({
@@ -518,8 +640,8 @@ export class ExternalStore {
         });
         web = work.web;
         log(...work.log);
-        if (work.sources.length) {
-          const known = new Set(chat.sources.map(({ url }) => url));
+        const known = new Set(chat.sources.map(({ url }) => url));
+        if (work.sources.some(({ url }) => !known.has(url))) {
           chat = {
             ...chat,
             sources: [
@@ -546,18 +668,36 @@ export class ExternalStore {
         results = [...results.slice(-1), work.results.join('\n\n')];
         const finished =
           !reply.cut &&
-          (actions.some(({ type }) => type === 'done') || !actions.length);
+          (actions.some(({ type }) => type === 'done') ||
+            (!actions.length && reminded));
+        // Models announce their next step and forget to take it.
+        reminded = !reply.cut && !actions.length;
+        if (reminded)
+          results.push(
+            'Your last reply had no tag, so nothing happened. If anything is left to do, do it now with tags. If the task is finished, or you must wait for the user, reply only with <done/>; your last text is then the final answer.',
+          );
+        const changed =
+          chat.notes !== before.notes ||
+          chat.sources !== before.sources ||
+          JSON.stringify(chat.document) !== JSON.stringify(before.document);
+        stalled = changed ? 0 : stalled + 1;
         if (finished) turn({ done: true });
         this.show(chat);
         if (finished) break;
+        // Told to finish and still going round in circles.
+        if (stalled >= 2 * EXTERNAL.stalled)
+          throw new Error(t('externalStalled'));
         checkpoint();
       }
     } catch (error) {
       if (!signal.aborted) failure = errorText(error);
+    } finally {
+      document.removeEventListener('visibilitychange', hidden);
     }
     // Locked meanwhile: everything was already cleared.
     if (this.controller !== controller) return;
     this.controller = null;
+    this.mark(chat.id, false);
     turn({});
     this.setLive(null);
     this.show(chat);
@@ -656,7 +796,8 @@ export class ExternalStore {
       `<page url="${url}">\n${title}\n${text}\n</page>`;
     const problem = (error: unknown) => {
       signal.throwIfAborted();
-      if (!(error instanceof WebSearchProblem)) throw error;
+      // One page or search that fails never ends the task.
+      if (!(error instanceof WebSearchProblem)) return errorText(error);
       if (error.reason === 'failed') return error.detail || 'failed';
       // Missing or not allowed: no use in trying again in this run.
       web = false;
