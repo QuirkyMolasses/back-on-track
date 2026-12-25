@@ -732,3 +732,26 @@ main.assistant-main .page-footer {
   margin: 2px 0 0;
   overflow-wrap: anywhere;
 }
+
+.mails .mail-draft {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 12px;
+}
+.mails .mail-draft p {
+  margin: 0;
+}
+.mails textarea {
+  width: 100%;
+  resize: vertical;
+}
+.mail-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mail-reply {
+  margin: 12px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}

@@ -41,6 +41,12 @@ import {
   mergeTurns,
 } from '../../../packages/domain/src/assistant-chats';
 import {
+  MAIL,
+  assistantMailSchema,
+  mailboxSchema,
+  type AssistantMail,
+} from '../../../packages/domain/src/mail';
+import {
   APPLICATIONS,
   applicationSchema,
 } from '../../../packages/domain/src/applications';
@@ -451,6 +457,40 @@ export async function privateContentApi(
         .sort((a, b) => b.askedAt.localeCompare(a.askedAt))
         .slice(0, GOAL.wishesKept);
       wishes.splice(0, wishes.length, ...kept);
+      return { ok: true };
+    }
+  }
+  // Emails the assistant proposed, with what became of them.
+  if (route === '/api/assistant/mails') {
+    const mails = database.rows('assistant_mails');
+    const valid = () =>
+      mails.flatMap((row) => {
+        const mail = assistantMailSchema.safeParse(row);
+        return mail.success ? [mail.data] : [];
+      });
+    const newest = (a: AssistantMail, b: AssistantMail) =>
+      b.createdAt.localeCompare(a.createdAt);
+    if (method === 'GET') return { mails: valid().sort(newest) };
+    if (method === 'PUT') {
+      const incoming = z.array(assistantMailSchema).min(1).max(50).parse(body);
+      const ids = new Set(incoming.map(({ id }) => id));
+      const kept = [...incoming, ...valid().filter(({ id }) => !ids.has(id))]
+        .sort(newest)
+        .slice(0, MAIL.kept);
+      mails.splice(0, mails.length, ...kept);
+      return { ok: true };
+    }
+  }
+  if (route === '/api/assistant/mailbox') {
+    const rows = database.rows('assistant_mailbox');
+    if (method === 'GET')
+      return { mailbox: mailboxSchema.safeParse(rows[0]).data ?? null };
+    if (method === 'PUT' || method === 'DELETE') {
+      rows.splice(
+        0,
+        rows.length,
+        ...(method === 'PUT' ? [mailboxSchema.parse(body)] : []),
+      );
       return { ok: true };
     }
   }

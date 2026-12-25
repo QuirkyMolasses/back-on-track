@@ -33,6 +33,7 @@ import {
 } from './assistant-api';
 import { systemNotification } from './assistant-runs';
 import type { PrivateVaultController } from './private-vault-controller';
+import { readMail, recordMails } from './mails';
 import { readPages } from './read-links';
 import { onVaultContent } from './vault-changes';
 import { errorText, type T } from './ui';
@@ -462,8 +463,9 @@ export class ExternalStore {
       if (!this.state.loaded) throw new Error(this.state.error);
       // From here on the task survives a closed tab.
       checkpoint();
-      const [ids] = await Promise.all([
+      const [ids, mail] = await Promise.all([
         webReaders(this.vault).catch(() => []),
+        readMail(this.vault, 'external'),
         this.refreshStatus(60_000),
       ]);
       let web = ids.length > 0;
@@ -474,6 +476,8 @@ export class ExternalStore {
             'You were interrupted and the results of your last steps are gone. Your notes and the document are complete: go on from there, and open or read again what you need.',
           ]
         : [];
+      /** Pages of this run that name an address, for its emails. */
+      const read: { url: string; text: string }[] = [];
       let retries = 0;
       let stalled = 0;
       /** Told that only <done/> ends the task. */
@@ -520,6 +524,7 @@ export class ExternalStore {
             stalled,
             today,
             results,
+            mail,
           });
         const system = `${settings.preprompt ?? EXTERNAL_PREPROMPT}\n\n${EXTERNAL_PROTOCOL}`;
         let prompt = build();
@@ -639,6 +644,11 @@ export class ExternalStore {
           progress: (change) => this.setLive({ ...progress, text, ...change }),
         });
         web = work.web;
+        for (const [, url, text] of work.results
+          .join('\n')
+          .matchAll(/<page url="([^"]*)">([\s\S]*?)<\/page>/g))
+          if (/@|[[({]\s*(?:at|ät)\s*[\])}]/i.test(text!))
+            read.push({ url: url!, text: text! });
         log(...work.log);
         const known = new Set(chat.sources.map(({ url }) => url));
         if (work.sources.some(({ url }) => !known.has(url))) {
@@ -649,6 +659,26 @@ export class ExternalStore {
               ...work.sources.filter(({ url }) => !known.has(url)),
             ].slice(-EXTERNAL.sources),
           };
+        }
+        const offers = actions.flatMap((action) =>
+          action.type === 'email' ? [action.mail] : [],
+        );
+        if (offers.length) {
+          const waiting = await recordMails(
+            this.vault,
+            offers,
+            { scope: 'external', chatId: chat.id, place: t('externalAgent') },
+            {
+              typed: chat.turns.map(({ question }) => question),
+              pages: read,
+            },
+          );
+          log(`${t('mailTitle')}: ${offers.map(({ to }) => to).join(', ')}`);
+          work.results.push(
+            waiting
+              ? 'Your email waits for the yes of the user. Go on with the rest, do not wait for it.'
+              : 'You proposed this email before; it was not added again.',
+          );
         }
         for (const action of actions)
           if (action.type === 'model')

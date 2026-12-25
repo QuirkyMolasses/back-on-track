@@ -9,6 +9,12 @@ import {
   readBrief,
   type Brief,
 } from './agent-brief';
+import {
+  EXTERNAL_MAIL_TAG,
+  offeredMailSchema,
+  type AgentMail,
+  type OfferedMail,
+} from './mail';
 import { keepNewest } from './assistant-chats';
 
 export const EXTERNAL = {
@@ -83,6 +89,7 @@ You work in steps. Every reply is one step. Text outside of tags is shown to the
 <remember>lasting fact</remember> save to your memory. <forget id="id"/> delete a memory.
 <model id="name"/> use this model from the next step on; <model id="local"/> goes back to the free one.
 <brief>JSON</brief> your brief for yourself, replacing the old one: ${BRIEF_FORMAT}. Write it in the first step, whenever the plan or something important changes, and with <done/>. You remember nothing but what each message contains, so it carries you through: what is known and decided, the next steps, and which information is needed now and at which later point; as ids use section titles, note numbers or addresses. The user does not see it.
+${EXTERNAL_MAIL_TAG}
 <done/> the whole task is finished. Your text in this reply is the final answer.
 
 There is no limit of steps: go on by yourself until the task is completely finished, never stop to ask whether you should continue. Only <done/> ends the task, so use it as well when you really have to wait for an answer of the user. Put long texts into the document, not into the answer. Write about one or two sections per step. Results of a step come with the next message and are gone after two steps.
@@ -264,12 +271,13 @@ export type ExternalAction =
   | { type: 'section'; title: string; text: string; after?: string }
   | { type: 'append'; title: string; text: string }
   | { type: 'document' | 'open' | 'remove'; title: string }
+  | { type: 'email'; mail: OfferedMail }
   | { type: 'brief'; brief: Brief }
   | { type: 'forget' | 'model'; id: string }
   | { type: 'done' };
 
 const TAG =
-  /<(search|read|note|brief|section|append|remember|document|open|remove|forget|model|done)\b((?:\s+[\w-]+="[^"]*")*)\s*(\/?)>/g;
+  /<(search|read|note|brief|email|section|append|remember|document|open|remove|forget|model|done)\b((?:\s+[\w-]+="[^"]*")*)\s*(\/?)>/g;
 const SINGLE = new Set([
   'document',
   'open',
@@ -333,6 +341,11 @@ export function readExternalReply(raw: string) {
     }
     at = end + name.length + 3;
     if (!body) continue;
+    if (name === 'email') {
+      const mail = offeredMailSchema.safeParse({ ...attributes, body });
+      if (mail.success) actions.push({ type: 'email', mail: mail.data });
+      continue;
+    }
     if (name === 'brief') {
       let raw: unknown;
       try {
@@ -432,6 +445,7 @@ export function externalPrompt(input: {
   today: string;
   /** Results of the last two steps, newest last. */
   results: string[];
+  mail?: AgentMail | null;
 }): string {
   const { chat, memory, models, model, status, step, results } = input;
   const turn = chat.turns.at(-1)!;
@@ -484,6 +498,10 @@ export function externalPrompt(input: {
   ];
   const tail = [
     part('Your brief', chat.brief ? JSON.stringify(chat.brief) : ''),
+    part(
+      'Your emails',
+      input.mail?.messages.length ? JSON.stringify(input.mail.messages) : '',
+    ),
     part('Task of the user', turn.question),
     part('Done so far for this task', turn.log.slice(-60).join('\n')),
     part(
@@ -493,6 +511,9 @@ export function externalPrompt(input: {
         input.web
           ? 'Web search and reading are available.'
           : 'The web is NOT available now (the browser extension is missing or not allowed). Work from what you know, mark what needs a source, cite nothing you have not read, and tell the user.',
+        input.mail?.name
+          ? `Emails are signed with: ${input.mail.name}.`
+          : 'No mailbox is connected yet; the user can connect one when an email is proposed.',
         `Current model: ${model ?? 'local'}.`,
         models.length
           ? `External models you may switch to (price per million tokens in/out): ${models.map(({ id, input, output }) => `${id} $${input}/$${output}`).join(', ')}. Used for this task: ${money(input.spent)} of at most ${money(input.maxCost)}.${remaining === null || remaining === undefined ? '' : ` Remaining credit: ${money(remaining)}.`}`

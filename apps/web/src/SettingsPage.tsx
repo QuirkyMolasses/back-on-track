@@ -3,6 +3,7 @@ import { Cloud, LogOut } from 'lucide-react';
 import type { Workspace } from '../../../packages/domain/src/index';
 import { cloud } from './persistence';
 import { IntegrationPanel } from './IntegrationPanel';
+import { MailboxSettings } from './MailboxSettings';
 import { ExtensionPairing } from './ExtensionPairing';
 import { SavedData } from './SavedData';
 import { AndroidApp } from './AndroidApp';
@@ -131,6 +132,7 @@ export function SettingsPage({
       </section>
       {user && admin && <AccountApprovals account={user.id} t={t} />}
       {user && <PrivateVaultSettings />}
+      <MailboxSettings t={t} />
       <DataSecurity
         email={user?.email ?? tour?.email ?? null}
         locale={workspace.preferences.locale}

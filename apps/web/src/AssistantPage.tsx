@@ -88,6 +88,7 @@ import {
   chatsChanged,
   rememberChatList,
 } from './ChatSidebar';
+import { Mails } from './Mails';
 import { openableDocuments } from './agent-desk';
 import { approvedAgentContext, startingExcerpts } from './course-context';
 import { AssistantSettings } from './AssistantSettings';
@@ -526,7 +527,7 @@ function AssistantTurn({
           sources.approved(signal),
           readAgentSettings(account, encryptionKey),
           gatherForQuestion({
-            ...{ question, typedBefore, signal, progress, t },
+            ...{ question, scope, typedBefore, signal, progress, t },
             vault: recordTo,
           }),
         ]);
@@ -542,6 +543,7 @@ function AssistantTurn({
         );
         return answerInChat({
           ...{ account, encryptionKey, scope, chatId, question, typedBefore },
+          place: scopeName,
           earlier,
           ...{ sourceNames, gathered, signal, progress, t },
           vault: recordTo,
@@ -768,6 +770,13 @@ function AssistantTurn({
   );
   const live = (
     <>
+      {!busy && (
+        <Mails
+          chatId={chat.chatId}
+          onContinue={(message) => send(message)}
+          t={t}
+        />
+      )}
       {draft && (
         <div className="assistant-turn">
           <div className="course-learn-message user">

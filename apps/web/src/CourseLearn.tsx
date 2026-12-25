@@ -56,6 +56,7 @@ import {
 import type { Project } from '../../../packages/domain/src/index';
 import { QuestionCard } from './AssistantPlans';
 import { answerQuestion, useQuestions } from './assistant-questions';
+import { Mails } from './Mails';
 import { openableDocuments } from './agent-desk';
 import { aboutQuestion, answerInChat, gatherForQuestion } from './chat-answer';
 import { errorText, type Confirm, type T } from './ui';
@@ -240,7 +241,7 @@ function LearningWorkspace({
           summarize
             ? null
             : gatherForQuestion({
-                ...{ vault, typedBefore, signal, progress, t },
+                ...{ vault, scope, typedBefore, signal, progress, t },
                 question: prompt,
               }),
         ]);
@@ -253,6 +254,7 @@ function LearningWorkspace({
           );
           return answerInChat({
             ...{ account, encryptionKey, vault, scope, chatId, typedBefore },
+            place: title ?? chatLabel,
             earlier: turns.map(({ question, reply }) => ({
               question: question ?? '',
               answer: reply.text,
@@ -656,6 +658,13 @@ function LearningWorkspace({
                         : 'assistantSending',
                 )}
               </p>
+            )}
+            {!busy && (
+              <Mails
+                chatId={chat.chatId}
+                onContinue={(message) => send(false, message)}
+                t={t}
+              />
             )}
             <MovedMemories
               moves={chat.moves}

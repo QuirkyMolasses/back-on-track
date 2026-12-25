@@ -36,6 +36,7 @@ export const agentStreamEventSchema = z.discriminatedUnion('type', [
     nothingNew: z.unknown().optional(),
     open: z.unknown().optional(),
     brief: z.unknown().optional(),
+    emails: z.unknown().optional(),
     wishes: z.unknown().optional(),
     fields: z.unknown().optional(),
   }),

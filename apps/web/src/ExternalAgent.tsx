@@ -1,6 +1,7 @@
 // The external agent's screen. Its state lives in external-store.ts, so work
 // goes on when this page is closed.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Mails } from './Mails';
 import { BriefView } from './AgentSteps';
 import {
   ArrowUp,
@@ -287,6 +288,13 @@ function ExternalScreen({
             ))}
             {working && <LiveStep store={store} t={t} />}
             {document_ && <AssistantDocumentCard document={document_} t={t} />}
+            {!working && (
+              <Mails
+                chatId={current.id}
+                onContinue={(message) => void store.send(message, today, t)}
+                t={t}
+              />
+            )}
             {current.brief && !working && (
               <BriefView brief={current.brief} t={t} />
             )}

@@ -24,9 +24,11 @@ import {
   newApplications,
   type Application,
 } from '../../../packages/domain/src/applications';
+import { agentScopeSchema } from '../../../packages/domain/src/agent-scope';
 import { agentDesk, openableDocuments } from './agent-desk';
 import { rankMemory } from './agent-memory';
 import { approvedAgentContext, startingExcerpts } from './course-context';
+import { readMail, recordMails } from './mails';
 import { workInSteps } from './agent-loop';
 import { readLibrary } from './agent-library';
 import { applicationList, projectContext } from './applications';
@@ -140,7 +142,7 @@ export async function workOnGoal(options: {
   signal: AbortSignal;
 }): Promise<{ run: RoutineRun; save: () => Promise<void> }> {
   const { vault, project, routine, today, assistant, runs, signal } = options;
-  const scope = `project:${project.id}`;
+  const scope = agentScopeSchema.parse(`project:${project.id}`);
   const [wishes, allQuestions, extensions] = await Promise.all([
     wishList.read(vault),
     readQuestions(vault).catch(() => []),
@@ -161,9 +163,10 @@ export async function workOnGoal(options: {
     ...work.deliverables.map(({ title }) => title),
   ].join('\n');
   const brief = lastBrief(project, routine, runs);
-  const [{ context: preselected, reach }, research] = await Promise.all([
+  const [{ context: preselected, reach }, research, mail] = await Promise.all([
     projectContext(vault, assistant.account, assistant.key, project.id, about),
     readLibrary(vault, about),
+    readMail(vault, scope),
   ]);
   signal.throwIfAborted();
   const steps = stepLog(options.onSteps);
@@ -219,18 +222,19 @@ export async function workOnGoal(options: {
     : { pages: [] };
   for (const { title, url } of linked) steps.add('read', title || url);
 
+  // What the user wrote; nothing else reaches the search engine.
+  const typed = [
+    project.name,
+    ...project.deliverables.map(({ title }) => title),
+    routine.title,
+    routine.note,
+    ...earlier.map(({ answer }) => answer ?? ''),
+    ...work.history.map(({ feedback }) => feedback?.text ?? ''),
+  ];
   const { result, web, links } = await workInSteps({
     extensions: available,
     pages: linked,
-    // What the user wrote; nothing else reaches the search engine.
-    typed: [
-      project.name,
-      ...project.deliverables.map(({ title }) => title),
-      routine.title,
-      routine.note,
-      ...earlier.map(({ answer }) => answer ?? ''),
-      ...work.history.map(({ feedback }) => feedback?.text ?? ''),
-    ],
+    typed,
     fallback: project.name,
     desk,
     steps,
@@ -246,6 +250,7 @@ export async function workOnGoal(options: {
           ...found,
           work,
           ...(research && { library: research.library }),
+          ...(mail && { mail }),
           today,
         },
         signal,
@@ -304,6 +309,12 @@ export async function workOnGoal(options: {
             decidedAt: null,
           })),
         );
+      await recordMails(
+        vault,
+        result.emails,
+        { scope, chatId: routine.id, place: project.name },
+        { typed, pages: [...links, ...web] },
+      );
       const open = earlier.filter(({ answer }) => answer === null).length;
       await recordQuestions(
         vault,

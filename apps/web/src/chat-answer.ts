@@ -18,6 +18,7 @@ import { runAgent } from './assistant-api';
 import { questionsForAgent, recordQuestions } from './assistant-questions';
 import type { RunProgress, RunResult } from './assistant-runs';
 import type { PrivateVaultController } from './private-vault-controller';
+import { readMail, recordMails } from './mails';
 import { workInSteps } from './agent-loop';
 import { readPages, type ReadPage } from './read-links';
 import { webReaders, WebSearchProblem } from './web-search';
@@ -73,6 +74,7 @@ export const aboutQuestion = (question: string, typedBefore: string[]) =>
 /** What can be fetched while memory and documents are still being read. */
 export async function gatherForQuestion(options: {
   vault: PrivateVaultController | null;
+  scope: AgentScope;
   question: string;
   typedBefore: string[];
   signal: AbortSignal;
@@ -82,12 +84,13 @@ export async function gatherForQuestion(options: {
   const { vault, question, typedBefore, signal, progress, t } = options;
   const urls = linksInText(question);
   if (urls.length) progress.phase('reading');
-  const [ids, linked, research] = await Promise.all([
+  const [ids, linked, research, mail] = await Promise.all([
     extensionIds(vault).catch(() => []),
     linkedPages(vault, urls, signal, t),
     vault ? readLibrary(vault, aboutQuestion(question, typedBefore)) : null,
+    vault ? readMail(vault, options.scope) : null,
   ]);
-  return { ids, linked, research };
+  return { ids, linked, research, mail };
 }
 
 export async function answerInChat(options: {
@@ -96,6 +99,8 @@ export async function answerInChat(options: {
   vault: PrivateVaultController | null;
   scope: AgentScope;
   chatId: string;
+  /** The name of the project, course or assistant. */
+  place: string;
   question: string;
   /** Words the user typed; only these may reach a search engine. */
   typedBefore: string[];
@@ -120,7 +125,7 @@ export async function answerInChat(options: {
   const { account, encryptionKey, vault, scope, question, typedBefore } =
     options;
   const { context, sourceNames, signal, progress, t } = options;
-  const { ids, linked, research } = options.gathered;
+  const { ids, linked, research, mail } = options.gathered;
   const { steps } = progress;
   const otherMemory =
     scope === 'personal' ? startingMemory(options.memories) : [];
@@ -169,6 +174,7 @@ export async function answerInChat(options: {
           ...found,
           ...(history.length && { history }),
           ...(research && { library: research.library }),
+          ...(mail && { mail }),
           questions: questionsForAgent(options.questions),
         },
         signal,
@@ -198,6 +204,17 @@ export async function answerInChat(options: {
     );
   }
   signal.throwIfAborted();
+  // They wait for the user below the chat and on the overview.
+  if (vault)
+    await recordMails(
+      vault,
+      result.emails,
+      { scope, chatId: options.chatId, place: options.place },
+      {
+        typed: [...typedBefore, question],
+        pages: [...web, ...work.links],
+      },
+    );
   return {
     question,
     answer: result.answer,

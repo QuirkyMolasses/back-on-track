@@ -1,3 +1,4 @@
+import { AGENT_MAIL_NOTE } from '../../../packages/domain/src/mail';
 import { AGENT_BRIEF_NOTE } from '../../../packages/domain/src/agent-brief';
 import {
   AGENT_STEPS,
@@ -488,6 +489,7 @@ export async function runAssistantAgent(
             ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
             ...(body.context.form && { form: AGENT_FORM_NOTE }),
             ...(body.context.library && { library: AGENT_LIBRARY_NOTE }),
+            ...(body.context.mail && { mail: AGENT_MAIL_NOTE }),
             ...(body.context.contents && { brief: AGENT_BRIEF_NOTE }),
             ...(body.context.memoryPlaces && { memory: AGENT_MEMORY_NOTE }),
             ...(body.steps && { steps: AGENT_STEPS_NOTE }),
@@ -551,6 +553,8 @@ function agentResult(raw: string, body: AgentRequest, upstream: Upstream) {
       ...(result.data.search && { search: result.data.search }),
       ...(result.data.read?.length && { read: result.data.read }),
     }),
+    ...(body.context.mail &&
+      result.data.emails?.length && { emails: result.data.emails }),
     ...(body.context.canOpen &&
       result.data.open?.length && { open: result.data.open }),
     ...(body.context.contents &&

@@ -33,6 +33,7 @@ import { Overview } from './Overview';
 import { ProjectsPage } from './ProjectsPage';
 import { DailyReminderSettings } from './DailyReminderSettings';
 import { ExternalAgentRunner } from './ExternalAgent';
+import { MailRunner } from './Mails';
 import { DailyRoutineRunner } from './RoutineResults';
 import { StatisticsPage, StatisticsToggle } from './StatisticsPage';
 import { useFitness } from './useFitness';
@@ -484,6 +485,11 @@ function WorkspaceApp({
             }
           >
             <DailyRoutineRunner
+              projects={workspace.projects ?? []}
+              today={today}
+              t={t}
+            />
+            <MailRunner
               projects={workspace.projects ?? []}
               today={today}
               t={t}

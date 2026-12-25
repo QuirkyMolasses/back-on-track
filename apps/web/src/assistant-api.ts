@@ -292,6 +292,7 @@ export async function runAgent(
     nothingNew: result.nothingNew ?? false,
     open: result.open,
     brief: result.brief,
+    emails: result.emails ?? [],
     wishes: result.wishes ?? [],
     fields: result.fields ?? [],
   };

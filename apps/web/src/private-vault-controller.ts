@@ -171,6 +171,11 @@ export class PrivateVaultController {
       ...('privateKey' in row && { privateKey: '(hidden)' }),
       ...('studySecret' in row && { studySecret: '(hidden)' }),
     }));
+    if (tables.assistant_mailbox)
+      tables.assistant_mailbox = tables.assistant_mailbox.map((row) => ({
+        ...row,
+        password: '(hidden)',
+      }));
     return {
       tables,
       server: {

@@ -571,6 +571,66 @@ export const de = {
   briefNow: 'Jetzt nötig',
   briefLater: 'Später nötig',
   briefQuestions: 'Noch offen',
+  mailTitle: 'E-Mails an Behörden',
+  mailTo: 'An',
+  mailSubject: 'Betreff',
+  mailText: 'Text',
+  mailFoundOn: 'Adresse gefunden auf',
+  mailFromYou: 'Die Adresse ist von dir.',
+  mailFromReply: 'Adresse aus deinen früheren E-Mails.',
+  mailUnknownAddress:
+    'Woher diese Adresse stammt, ist nicht feststellbar. Prüfe sie, bevor du sendest.',
+  mailNoMailbox: 'Zum Senden braucht der Assistent zuerst ein Postfach.',
+  mailConnectLink: 'Einstellungen öffnen',
+  mailFrom:
+    'Wird von {address} gesendet. Du bist der Absender: Lies sie, bevor du sie erlaubst.',
+  mailAllow: 'Erlauben und senden',
+  mailDecline: 'Nicht senden',
+  mailSending: 'Wird gesendet…',
+  mailAgain: 'Noch einmal senden',
+  mailWasSent: 'Sie wurde gesendet',
+  mailSentTo: 'Gesendet an {address} am {date}.',
+  mailWaiting: 'Wartet auf Antwort.',
+  mailShowText: 'Deine E-Mail',
+  mailNoText: '(kein Text)',
+  mailFiles: 'Angehängte Dateien, im Postfach zu öffnen',
+  mailContinue: 'Mit dieser Antwort weitermachen',
+  mailContinueText:
+    'Auf die E-Mail „{subject}“ ist eine Antwort gekommen. Mach damit weiter.',
+  mailRead: 'Als gelesen markieren',
+  mailNotify: 'Eine Stelle hat auf die E-Mail deines Assistenten geantwortet.',
+  mailNoReplies: 'Antworten konnten nicht abgeholt werden.',
+  mailProblemLogin:
+    'Das Postfach hat die Anmeldung abgelehnt. Prüfe Adresse und App-Passwort und ob IMAP eingeschaltet ist.',
+  mailProblemRecipient:
+    'Der Mailserver nimmt diesen Empfänger nicht an. Sie wurde nicht gesendet.',
+  mailProblemRefused:
+    'Der Mailserver hat das abgelehnt. Es wurde nichts gesendet.',
+  mailProblemConnection:
+    'Der Mailserver war nicht erreichbar. Es wurde nichts gesendet.',
+  mailProblemUnsure:
+    'Die Verbindung brach beim Senden ab, die E-Mail kann also gesendet worden sein. Sieh im Ordner „Gesendet“ des Postfachs nach, bevor du sie noch einmal sendest.',
+  mailboxTitle: 'Postfach des Assistenten',
+  mailboxText:
+    'Mit einem eigenen Postfach kann der Assistent Behörden und anderen Stellen Fragen per E-Mail stellen. Er zeigt dir jede E-Mail zuerst; nur dein Klick sendet sie. Antworten kommen ins Projekt oder in den Chat zurück.',
+  mailboxName: 'Dein Name (Absender und Unterschrift)',
+  mailboxAddress: 'E-Mail-Adresse',
+  mailboxProvider: 'Anbieter',
+  mailboxPassword: 'App-Passwort',
+  mailboxHint:
+    'Nimm am besten eine eigene Adresse, nicht deine private. Benutze ein App-Passwort, nicht dein normales; es wird verschlüsselt gespeichert. Bei GMX und WEB.DE musst du POP3/IMAP zuerst in deren Einstellungen erlauben.',
+  mailboxGoogle:
+    'App-Passwort bei Google erstellen (braucht die Bestätigung in zwei Schritten)',
+  mailboxConnect: 'Testen und verbinden',
+  mailboxConnecting: 'Anmeldung läuft…',
+  mailboxConnected:
+    'Verbunden. Der Assistent kann jetzt E-Mails vorschlagen, die du senden kannst.',
+  mailboxIncomplete: 'Gib Name, Adresse, Anbieter und App-Passwort an.',
+  mailboxCheck: 'Jetzt nach Antworten sehen',
+  mailboxNothing: 'Keine neuen Antworten.',
+  mailboxRemove: 'Trennen',
+  mailboxRemoved:
+    'Getrennt. Das Passwort ist hier gelöscht; lösche das App-Passwort auch bei deinem Anbieter.',
   externalSteps: 'Was er getan hat ({count})',
   externalSources: 'Quellen ({count})',
   externalNotes: 'Notizen ({count})',
