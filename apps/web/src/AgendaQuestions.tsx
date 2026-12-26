@@ -8,6 +8,7 @@ import {
   deleteQuestion,
   useQuestions,
 } from './assistant-questions';
+import { isWorking } from './goal-work';
 import { continueRoutine } from './daily-routines';
 import { usePrivateVault } from './PrivateVault';
 import { errorText, type T } from './ui';
@@ -62,6 +63,8 @@ export function AgendaQuestions({
   const goOn = (question: AssistantQuestion) => {
     const { project, routine } = origin(question);
     if (!project || !routine || !assistantKey) return;
+    // The session at work gets the answer with its next step.
+    if (isWorking(routine.id)) return;
     const show = (phase: Work['phase']) =>
       setWork((current) => ({
         ...current,

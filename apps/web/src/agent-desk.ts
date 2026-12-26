@@ -59,12 +59,13 @@ export function agentDesk(options: {
   otherMemory: OtherMemory[];
   brief?: Brief;
 }) {
-  const { things, brief } = options;
+  let { things, brief } = options;
+  const fixed = things;
   let otherMemory = options.otherMemory;
   let opened: Opened = [];
   const handed = new Set(otherMemory.map(({ id }) => id));
-  const wanted = new Set(briefIds(brief));
-  const byId = new Map(things.map((thing) => [thing.id, thing]));
+  let wanted = new Set(briefIds(brief));
+  let byId = new Map(things.map((thing) => [thing.id, thing]));
   const memories = new Map(
     options.memories.map((memory) => [`memory:${short(memory.id)}`, memory]),
   );
@@ -134,10 +135,13 @@ export function agentDesk(options: {
       }));
     // Neither many researches nor many memories push the others out.
     const research = listed.filter(({ id }) => id.startsWith('research:'));
+    const notes = listed.filter(({ id }) => id.startsWith('note:'));
     const entries: Contents = [
-      ...listed.filter(({ id }) => !id.startsWith('research:')),
+      ...listed.filter(({ id }) => !/^(research|note):/.test(id)),
+      ...notes.slice(0, CONTENTS.entries / 4),
       ...remembered.slice(0, CONTENTS.entries / 2),
       ...research,
+      ...notes.slice(CONTENTS.entries / 4),
       ...remembered.slice(CONTENTS.entries / 2),
     ];
     // What the brief points to must not fall off the end of the list.
@@ -155,6 +159,16 @@ export function agentDesk(options: {
       false,
     ),
     open,
+    /** Its newest summary, also from the middle of long work. */
+    rewrite(next: Brief) {
+      brief = next;
+      wanted = new Set(briefIds(next));
+    },
+    /** Things that change while it works, besides those from the start. */
+    lay(changing: Openable[]) {
+      things = [...fixed, ...changing];
+      byId = new Map(things.map((thing) => [thing.id, thing]));
+    },
     available: () =>
       things.some(({ parts, shown = [] }) => shown.length < parts.length) ||
       [...memories.values()].some(({ id }) => !handed.has(id)),

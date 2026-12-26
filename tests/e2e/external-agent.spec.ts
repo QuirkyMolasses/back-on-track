@@ -457,3 +457,165 @@ test('a whole mail can be sent, is still known afterwards, and is never cut off'
     await backend.close();
   }
 });
+
+test('the assistant keeps linked notes that every later chat can use', async ({
+  context,
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    const asked: {
+      context: { knowledge: { total: number; notes: { text: string }[] } };
+    }[] = [];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: { available: true } });
+      const count = asked.push(route.request().postDataJSON());
+      return route.fulfill({
+        json: {
+          ...{ answer: `Answer ${count}.`, proposals: [] },
+          ...(count === 1 && {
+            notes: [
+              { title: 'Grant for own projects', text: 'Pays for six months.' },
+              {
+                title: 'Chair for algorithms',
+                text: 'Supervises own projects.',
+                links: [
+                  { to: 'Grant for own projects', why: 'can recommend you' },
+                ],
+              },
+            ],
+          }),
+        },
+      });
+    });
+    await openAssistant(page);
+    const input = page.getByLabel('Your question');
+    await input.fill('Research chances for me');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(page.getByText('Answer 1.')).toBeVisible();
+    expect(asked[0]!.context.knowledge.total).toBe(0);
+
+    await page.getByRole('button', { name: 'Knowledge', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('2 notes')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Chair for algorithms' }).click();
+    await page.screenshot({ path: testInfo.outputPath('knowledge.png') });
+    await dialog
+      .getByRole('button', { name: /^Grant for own projects.*recommend/ })
+      .click();
+    // The link is seen from its other end as well.
+    await expect(
+      dialog.getByRole('button', { name: /^Chair for algorithms/ }),
+    ).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+
+    // Another chat gets the note that fits, with its neighbour.
+    await page.getByRole('button', { name: 'New chat' }).first().click();
+    await input.fill('Who pays a grant?');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(page.getByText('Answer 2.')).toBeVisible();
+    expect(asked[1]!.context.knowledge.total).toBe(2);
+    expect(asked[1]!.context.knowledge.notes[0]!.text).toContain(
+      '← Chair for algorithms',
+    );
+  } finally {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await backend.close();
+  }
+});
+
+test('the assistant asks while it works and uses the answer without waiting for it', async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    await backend.db.query(
+      'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
+      [
+        fixtureAccount,
+        'Fixture',
+        'a'.repeat(32),
+        'fixture-token-hash',
+        '2099-01-01T00:00:00Z',
+      ],
+    );
+    await page.addInitScript(() => {
+      Object.assign(window, {
+        chrome: {
+          runtime: {
+            sendMessage: async (
+              _id: string,
+              request: { kind?: string; nonce: string },
+            ) =>
+              request.kind === 'back-on-track/web-search'
+                ? {
+                    ...{ version: 1, nonce: request.nonce, ok: true },
+                    results: [
+                      {
+                        title: 'Jobs',
+                        url: 'https://jobs.example.org/',
+                        text: 'Many jobs.',
+                      },
+                    ],
+                  }
+                : null,
+          },
+        },
+      });
+    });
+    const asked: {
+      context: {
+        added?: string[];
+        questions: { question: string; answer: string | null }[];
+      };
+    }[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: { available: true } });
+      const count = asked.push(route.request().postDataJSON());
+      if (count === 2) await held;
+      return route.fulfill({
+        json: {
+          ...{ answer: `Answer ${count}.`, proposals: [] },
+          ...(count === 1 && {
+            search: 'jobs',
+            questions: ['Which city do you prefer?'],
+          }),
+        },
+      });
+    });
+    await openAssistant(page);
+    await page.getByLabel('Your question').fill('Find jobs for me');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    // It asked, and is at work on the next step already.
+    const field = page.getByLabel('Answer: Which city do you prefer?');
+    await expect(field).toBeEnabled();
+    await expect.poll(() => asked.length).toBe(2);
+    await field.fill('Hamburg');
+    await page.getByRole('button', { name: 'Answer', exact: true }).click();
+    release();
+    await expect(page.getByText('Answer 3.')).toBeVisible();
+    expect(asked[2]!.context.added![0]).toContain('Hamburg');
+    // The question stays with the answer, once.
+    await expect(
+      page.getByText('Which city do you prefer?', { exact: true }),
+    ).toHaveCount(1);
+  } finally {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await backend.close();
+  }
+});

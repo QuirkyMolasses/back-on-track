@@ -585,6 +585,19 @@ export const de = {
   stepDocuments: 'Dokumente genutzt',
   stepLibrary: 'In den Recherchen des externen Agenten nachgesehen',
   stepFound: 'Gefunden',
+  stepNoted: 'Notiert',
+  knowledge: 'Wissen',
+  knowledgeHint:
+    'Notizen, die der Assistent beim Arbeiten schreibt, mit Verknüpfungen untereinander. Jeder Chat kann sie nutzen.',
+  knowledgeEmpty:
+    'Noch keine Notizen. Bitte den Assistenten, etwas zu recherchieren oder zu sammeln.',
+  knowledgeSearch: 'Notizen durchsuchen',
+  knowledgeCount: '{count} Notizen',
+  knowledgeLinks: 'Verknüpfungen',
+  knowledgeBack: 'Alle Notizen',
+  knowledgeUnlink: 'Verknüpfung entfernen',
+  knowledgeDelete: 'Notiz löschen',
+  knowledgeDeleteConfirm: 'Diese Notiz löschen?',
   stepRetry: 'Es kam keine vollständige Antwort, neuer Versuch',
   stepPart: 'Fertiger Teil',
   stepOpened: 'Geöffnet',
@@ -760,7 +773,7 @@ export const de = {
   assistantInfoLinks:
     'Steht ein Link in deiner Frage, öffnet die Browser-Erweiterung oder die Android-App ihn ohne deine Cookies und liest die Seite, auch PDF- und Word-Dateien.',
   assistantInfoWeb:
-    'Braucht eine Antwort aktuelle oder externe Informationen, entscheidet der Assistent selbst, im Web zu suchen: Die Browser-Erweiterung oder die Android-App sucht bei DuckDuckGo und liest die ersten drei Seiten, ohne deine Cookies. Reicht das nicht, sucht er weiter oder öffnet weitere Seiten, bevor er antwortet. In die Suche gelangen nur Wörter, die du im Chat selbst geschrieben hast, nie Erinnerungen oder Dokumente.',
+    'Braucht eine Antwort aktuelle oder externe Informationen, entscheidet der Assistent selbst, im Web zu suchen: Die Browser-Erweiterung oder die Android-App sucht bei DuckDuckGo und liest die ersten drei Seiten, ohne deine Cookies. Reicht das nicht, sucht er weiter oder öffnet weitere Seiten, bevor er antwortet. Wie lange er weitermacht, entscheidet er selbst; Stopp beendet es jederzeit, schon geschriebene Notizen bleiben. In die Suche gelangen nur Wörter, die du im Chat selbst geschrieben hast oder die auf den gelesenen öffentlichen Seiten stehen, nie etwas, das nur in Erinnerungen oder Dokumenten steht.',
   assistantInfoModel:
     'Frage, Erinnerungen, Dokumentstellen und Webseiten gehen an ein Sprachmodell. Es liest alles und schreibt die Antwort.',
   assistantInfoAnswer:
@@ -997,7 +1010,7 @@ export const de = {
   learnNewChat: 'Neuer Chat',
   learnYou: 'Du',
   learnPrivacy:
-    'Deine Frage, frühere Nachrichten dieses Chats, ausgewählte Dokumentauszüge und Gedächtniseinträge gehen beim Senden an den KI-Dienst. Dokumente und bestätigte Einträge werden in diesem Browser verschlüsselt gespeichert. Wenn das Web gebraucht wird, gehen nur von dir getippte Wörter an die Suchmaschine.',
+    'Deine Frage, frühere Nachrichten dieses Chats, ausgewählte Dokumentauszüge und Gedächtniseinträge gehen beim Senden an den KI-Dienst. Dokumente und bestätigte Einträge werden in diesem Browser verschlüsselt gespeichert. Wenn das Web gebraucht wird, gehen nur Wörter an die Suchmaschine, die du getippt hast oder die auf dafür gelesenen öffentlichen Seiten stehen.',
   learnChatHint:
     'Stelle eine Frage zum Kurs oder fasse ausgewählte Dokumente zusammen.',
   learnQuestionHint: 'Frage zum Kurs …',

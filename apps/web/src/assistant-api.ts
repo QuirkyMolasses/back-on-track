@@ -323,6 +323,7 @@ export async function runAgent(
     wishes: result.wishes ?? [],
     fields: result.fields ?? [],
     files: result.files ?? [],
+    notes: result.notes ?? [],
   };
 }
 

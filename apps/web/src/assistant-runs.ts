@@ -5,6 +5,7 @@
 import type { Brief } from '../../../packages/domain/src/agent-brief';
 import {
   stepLog,
+  storedSteps,
   type AgentStep,
   type StepLog,
 } from '../../../packages/domain/src/agent-steps';
@@ -59,6 +60,8 @@ export type Conversation = {
   addedRead: number;
   /** Something can be added now. */
   canAdd: boolean;
+  /** Asked by the assistant while it goes on working. */
+  asked: { id: string; text: string }[];
   /** What the assistant has done so far for the running question. */
   steps: AgentStep[];
   phase: RunPhase;
@@ -107,7 +110,7 @@ const subscribe = (listener: () => void) => {
 export const conversationKey = (account: string, scope: string) =>
   `${account}|${scope}`;
 
-const nothingAdded = { added: [], addedRead: 0, canAdd: false };
+const nothingAdded = { added: [], addedRead: 0, canAdd: false, asked: [] };
 function fresh(): Conversation {
   return {
     chatId: crypto.randomUUID(),
@@ -289,7 +292,9 @@ export function chatRecord(
       ...(turn.reply.questions?.length && {
         questions: turn.reply.questions,
       }),
-      ...(turn.reply.steps?.length && { steps: turn.reply.steps }),
+      ...(turn.reply.steps?.length && {
+        steps: storedSteps(turn.reply.steps),
+      }),
       // Only the last one counts; a few more show how it came about.
       ...(turn.reply.brief &&
         index >= kept.length - 5 && { brief: turn.reply.brief }),
@@ -303,6 +308,8 @@ export type RunProgress = {
   /** What is done for the answer, shown at once and kept with it. */
   steps: StepLog;
   additions: Additions & { open: () => void };
+  /** Shows what the agent asked while it goes on working. */
+  asked: (questions: { id: string; text: string }[]) => void;
 };
 export type RunResult = {
   question: string;
@@ -376,6 +383,9 @@ export async function runTurn(
   const active = () => !controller.signal.aborted;
   const progress: RunProgress = {
     steps,
+    asked: (asked) => {
+      if (active()) updateChat(chatId, { asked });
+    },
     additions: {
       open: () => {
         if (active()) updateChat(chatId, { canAdd: true });

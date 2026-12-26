@@ -804,3 +804,34 @@ main.assistant-main .page-footer {
 .written-documents small {
   flex: none;
 }
+
+/* The assistant's linked notes. */
+.knowledge ul {
+  display: grid;
+  gap: 4px;
+  max-height: 50vh;
+  margin: 8px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.knowledge li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.knowledge li .text-button {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.knowledge li small {
+  display: block;
+  color: var(--muted);
+}
+.knowledge a {
+  overflow-wrap: anywhere;
+}

@@ -64,6 +64,13 @@ For local extension use, build with `BOT_APP_ORIGIN=http://localhost:5173`. The 
 
 ILIAS features (synchronisation, file checks, local models) are off by default and hidden behind the **ILIAS-Funktionen** switch in the extension menu; while off, the extension refuses ILIAS commands from the website too. Once switched on, use **Dashboard lesen & synchronisieren**. Learning sync is manually triggered; enable daily file checks separately. The **Pomodoro** menu tracks actual study time and adds productivity statistics; see [Pomodoro](docs/pomodoro.md). **Habits** provides daily calendars, streaks and vacation freezes; see [Habits](docs/habits.md). Apply pending database migrations before publishing a website/Worker update. See [deployment](docs/worker-deployment.md), [local AI](docs/local-ai.md), [data security](docs/security.md), [security boundaries](docs/integration-security.md), [where things are](docs/architecture.md) and the [verification log](docs/integration-verification.md).
 
+## Design rules
+
+Two rules come before every feature:
+
+- **Privacy.** Content is encrypted in the browser before it is stored, and what the assistant reads leaves the device only for the request that needs it. What stands only in memory or documents never reaches a search engine. See [data security](docs/security.md).
+- **Architectural simplicity.** There is one agent. Every chat and every session works the same way, in the same code, with the same abilities; the only difference is the memory it can reach (`memoryAccess`). A new ability goes into the shared loop, never into one kind of chat, and a special mode, limit or second implementation needs a reason that this rule does not cover. See [the assistant](docs/assistant.md#projects-follow-up-questions-and-the-daily-check-in). Still open: the external agent has its own loop.
+
 ## Code boundaries
 
 | Area                                                      | Responsibility                                                                              |

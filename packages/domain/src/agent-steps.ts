@@ -21,7 +21,11 @@ export const agentStepSchema = z.strictObject({
   ]),
   text: z.string().max(AGENT_STEPS.chars),
 });
-export type AgentStep = z.infer<typeof agentStepSchema>;
+/** `noted` is only shown while it works: stored chats keep their format. */
+export type AgentStep =
+  z.infer<typeof agentStepSchema> | { kind: 'noted'; text: string };
+export const storedSteps = (steps: AgentStep[]) =>
+  steps.flatMap((step) => (step.kind === 'noted' ? [] : [step]));
 export const agentStepsSchema = z.array(agentStepSchema).max(AGENT_STEPS.count);
 
 /** Sent when the user sees the steps, whatever system prompt is set. */

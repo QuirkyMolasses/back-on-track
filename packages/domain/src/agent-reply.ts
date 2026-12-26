@@ -55,6 +55,8 @@ export function readAgentReply(
       ...(result.data.search && { search: result.data.search }),
       ...(result.data.read?.length && { read: result.data.read }),
     }),
+    ...(body.context.knowledge &&
+      result.data.notes?.length && { notes: result.data.notes }),
     ...(body.context.mail &&
       result.data.emails?.length && { emails: result.data.emails }),
     ...(body.context.canOpen &&

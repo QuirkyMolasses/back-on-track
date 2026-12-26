@@ -7,7 +7,10 @@ import {
   AGENT_LOOP,
   type AgentContext,
 } from '../../../packages/domain/src/agent';
+import type { WorkingQuestions } from './assistant-questions';
+import type { NoteBox } from './knowledge';
 import {
+  pageWords,
   searchQueryFrom,
   type WebSource,
 } from '../../../packages/domain/src/web-search';
@@ -17,6 +20,7 @@ import {
   type LinkedPage,
   type PageLink,
 } from '../../../packages/domain/src/web-links';
+import type { Brief } from '../../../packages/domain/src/agent-brief';
 import type { AgentDesk } from './agent-desk';
 import { searchWithExtension, WebSearchProblem } from './web-search';
 import type { runAgent } from './assistant-api';
@@ -43,6 +47,8 @@ type Found = Pick<
   | 'brief'
   | 'added'
   | 'unsent'
+  | 'knowledge'
+  | 'questions'
 >;
 type Pages = {
   pages: (LinkedPage & { links?: PageLink[] })[];
@@ -85,8 +91,18 @@ export async function workInSteps(options: {
   read: (urls: string[]) => Promise<Pages>;
   phase?: (phase: 'searching' | 'reading' | 'sending') => void;
   ask: (found: Found) => Promise<Reply>;
+  /** What it may ask without waiting for the answer. */
+  questions?: Pick<WorkingQuestions, 'ask' | 'current'> | null;
+  /** Its linked notes, which it may add to. */
+  notes?: NoteBox | null;
+  /** How long to wait after a failed request in long work. */
+  pause?: (attempt: number) => Promise<void>;
 }) {
-  const { extensions, desk, steps, signal, phase } = options;
+  const { extensions, desk, steps, signal, phase, notes, questions } = options;
+  const pause =
+    options.pause ??
+    ((attempt: number) =>
+      new Promise<void>((done) => setTimeout(done, attempt * 10_000)));
   let added: string[] = [];
   let unsent = '';
   let typed = options.typed;
@@ -94,13 +110,25 @@ export async function workInSteps(options: {
   const links = [...options.pages];
   const searched: string[] = [];
   const opened = new Set(links.map(({ url }) => url));
+  /** Every page seen, also those that made room for newer ones. */
+  const seen = new Set(opened);
+  const found = new Set<string>();
+  const learn = (pages: { url: string; title: string; text: string }[]) => {
+    for (const { url, title, text } of pages) {
+      seen.add(url);
+      for (const word of pageWords(`${title} ${text}`)) found.add(word);
+    }
+  };
+  learn(links);
+  /** What it is about right now, to pick the notes that fit. */
+  let about = '';
   let failure: WebSearchProblem | null = null;
   let problem = extensions.length ? '' : PROBLEMS.extension;
   let able = extensions.length > 0;
   let opens = true;
-  /** Nothing new came of the last reply. */
-  let stuck = false;
-  let limit: number = AGENT_LOOP.rounds;
+  let brief: Brief | undefined;
+  /** Replies in a row that brought nothing new. */
+  let idle = 0;
   if (desk.prepared.length) steps.add('opened', desk.prepared.join(', '));
   /** Only addresses from the user or from pages: none the agent made up. */
   const addresses = () => {
@@ -128,17 +156,21 @@ export async function workInSteps(options: {
       added = now;
       typed = [...options.typed, ...added];
       // Like a new question, it may need searches and pages of its own.
-      stuck = false;
+      idle = 0;
       opens = true;
-      limit = round - 1 + AGENT_LOOP.rounds;
     }
     const shownLinks = newest(links, AGENT_LOOP.pages).slice(-AGENT_LOOP.links);
     const shownWeb = newest(web, AGENT_LOOP.pages).slice(-AGENT_LOOP.web);
-    const list = [...addresses()].slice(0, AGENT_LOOP.addresses);
-    const canGoOn = able && !stuck && round < limit;
-    const canOpen = opens && round < limit && desk.available();
-    const result = await options.ask({
+    // The newest pages lead on; in short work all of them fit anyway.
+    const list = [...addresses()].slice(-AGENT_LOOP.addresses);
+    const canGoOn = able && idle < AGENT_LOOP.idle;
+    const known = notes?.look([about, ...typed].join('\n'));
+    if (known) desk.lay(known.things);
+    const canOpen = opens && desk.available();
+    const request: Found = {
       ...desk.context(),
+      ...(known && { knowledge: known.context }),
+      ...(questions && { questions: await questions.current() }),
       ...(added.length && { added }),
       ...(unsent && { unsent }),
       ...(canOpen && { canOpen: true as const }),
@@ -152,8 +184,29 @@ export async function workInSteps(options: {
           addresses: list.map(([url, text]) => ({ url, text })),
         }),
       ...(problem && { searchProblem: problem.slice(0, 500) }),
-    });
+    };
+    let result: Reply;
+    for (let attempt = 1; ; attempt++)
+      try {
+        result = await options.ask(request);
+        break;
+      } catch (error) {
+        signal.throwIfAborted();
+        // One failed request does not throw away long work.
+        if (round < 3 || attempt === 5) throw error;
+        steps.add('retry');
+        await pause(attempt);
+        signal.throwIfAborted();
+      }
     signal.throwIfAborted();
+    if (result.brief) desk.rewrite((brief = result.brief));
+    if (notes && result.notes?.length) {
+      const { titles, saved } = notes.save(result.notes, seen);
+      // The vault keeps what it could not send yet.
+      saved.catch(() => {});
+      if (titles.length) steps.add('noted', titles.join(', '));
+    }
+    about = `${result.answer}\n${result.notes?.map(({ title }) => title).join('\n') ?? ''}`;
     const wanted = (result.read ?? []).filter((url) => addresses().has(url));
     const online = canGoOn && (result.search || result.read?.length);
     if (!online && !(canOpen && result.open?.length)) {
@@ -164,13 +217,15 @@ export async function workInSteps(options: {
         continue;
       }
       return {
-        result,
+        // The newest summary counts, also one from the middle of the work.
+        result: { ...result, brief: result.brief ?? brief },
         web,
         links,
         failure: failure as WebSearchProblem | null,
         added,
       };
     }
+    if (result.questions?.length) questions?.ask(result.questions);
     if (canOpen && result.open?.length) {
       const found = desk.open(result.open);
       if (found.length) steps.add('opened', found.join(', '));
@@ -181,10 +236,15 @@ export async function workInSteps(options: {
     problem = '';
     let progressed = false;
     if (result.search) {
-      const query = searchQueryFrom(result.search, typed, options.fallback);
+      const query = searchQueryFrom(
+        result.search,
+        typed,
+        options.fallback,
+        found,
+      );
       // The same words again would find the same pages.
       if (searched.includes(query))
-        problem = `The app already searched for "${query}"; only words the user wrote can be searched.`;
+        problem = `The app already searched for "${query}"; only words the user wrote or that are on pages you read can be searched.`;
       else {
         searched.push(query);
         progressed = true;
@@ -192,10 +252,10 @@ export async function workInSteps(options: {
         steps.add('search', query);
         try {
           const pages = await searchWithExtension(extensions, query, signal);
-          const fresh = pages.filter(
-            ({ url }) => !web.some((page) => page.url === url),
-          );
+          const fresh = pages.filter(({ url }) => !seen.has(url));
+          learn(fresh);
           web.push(...fresh);
+          about += `\n${fresh.map(({ title }) => title).join('\n')}`;
           steps.add(
             'found',
             pages.map(({ title, url }) => title || url).join(', ') || '–',
@@ -215,7 +275,9 @@ export async function workInSteps(options: {
       urls.forEach((url) => opened.add(url));
       try {
         const { pages, failed: unread } = await options.read(urls);
+        learn(pages);
         links.push(...pages);
+        about += `\n${pages.map(({ title }) => title).join('\n')}`;
         for (const page of pages) {
           opened.add(page.url);
           steps.add('read', page.title || page.url);
@@ -230,8 +292,11 @@ export async function workInSteps(options: {
     } else if (result.read?.length && !wanted.length)
       problem ||=
         'These addresses were already read or are not in reference.addresses.';
-    // Nothing new came of it: the next reply has to be the answer.
-    if (!progressed) stuck = true;
+    // Going round in circles: after a few times it has to answer.
+    idle = progressed ? 0 : idle + 1;
+    // Hours of work must not fill the memory of the device.
+    web.splice(0, web.length - 60);
+    links.splice(0, links.length - 40);
     phase?.('sending');
   }
 }

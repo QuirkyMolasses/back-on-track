@@ -13,6 +13,7 @@ const labels = {
   part: 'stepPart',
   opened: 'stepOpened',
   trimmed: 'stepTrimmed',
+  noted: 'stepNoted',
 } as const satisfies Record<Exclude<AgentStep['kind'], 'thought'>, string>;
 
 /** What the assistant did: open while it works, folded under its answer. */

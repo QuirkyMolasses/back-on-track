@@ -26,6 +26,7 @@ export function fitContext(context: AgentContext, budget: number) {
         fitted.library.excerpts = cut(fitted.library.excerpts);
     },
     () => thin(fitted.otherMemory, 'last'),
+    () => thin(fitted.knowledge?.notes, 'last', 3),
     () => {
       fitted.global.documents = cut(fitted.global.documents);
     },

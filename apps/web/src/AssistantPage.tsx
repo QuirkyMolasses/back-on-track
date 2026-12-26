@@ -22,6 +22,7 @@ import {
   SquarePen,
   RotateCcw,
   Volume2,
+  Waypoints,
 } from 'lucide-react';
 import {
   askNotificationPermission,
@@ -60,6 +61,7 @@ import {
   TooLong,
   tooLong,
 } from './AddedMessages';
+import { KnowledgeNotes } from './KnowledgeNotes';
 import { AgentSteps } from './AgentSteps';
 import { Markdown, StreamingMarkdown } from './Markdown';
 import { ProjectProposalCard, QuestionCard } from './AssistantPlans';
@@ -324,6 +326,7 @@ function AssistantTurn({
         t('agentPersonalMemory'));
   const vault = usePrivateVault().controller;
   const [infoOpen, setInfoOpen] = useState(false);
+  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   // Answers finishing in this conversation need no notice while it is shown.
   // The open chat goes on where another device left it.
   useEffect(() => {
@@ -402,7 +405,7 @@ function AssistantTurn({
   useEffect(() => {
     const element = log.current;
     if (element && following.current) element.scrollTop = element.scrollHeight;
-  }, [turns, phase, proposals, draft, chat.steps, chat.added]);
+  }, [turns, phase, proposals, draft, chat.steps, chat.added, chat.asked]);
   useEffect(() => {
     if (!text && input.current) input.current.style.height = '';
   }, [text]);
@@ -811,6 +814,16 @@ function AssistantTurn({
           </div>
           <AddedMessages added={chat.added} read={chat.addedRead} t={t} />
           <AgentSteps live steps={chat.steps} t={t} />
+          {chat.asked.map(({ id, text }) => (
+            <QuestionCard
+              key={id}
+              text={text}
+              stored={questions.find((question) => question.id === id)}
+              disabled={false}
+              onAnswer={(answer) => reply(id, answer)}
+              t={t}
+            />
+          ))}
           {draft.text && (
             <div className="course-learn-message assistant">
               <strong className="sr-only">{t('assistantReply')}</strong>
@@ -913,6 +926,17 @@ function AssistantTurn({
               title={t('learnNewChat')}
             >
               <SquarePen size={17} />
+            </button>
+          )}
+          {vault && (
+            <button
+              type="button"
+              className="course-learn-icon"
+              onClick={() => setKnowledgeOpen(true)}
+              aria-label={t('knowledge')}
+              title={t('knowledge')}
+            >
+              <Waypoints size={17} />
             </button>
           )}
           <button
@@ -1156,6 +1180,11 @@ function AssistantTurn({
           </p>
         </div>
       </div>
+      {knowledgeOpen && (
+        <Modal title={t('knowledge')} onClose={() => setKnowledgeOpen(false)}>
+          <KnowledgeNotes confirm={confirm} t={t} />
+        </Modal>
+      )}
       {infoOpen && (
         <Modal
           title={t('assistantInfoTitle')}
