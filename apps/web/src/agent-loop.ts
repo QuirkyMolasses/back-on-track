@@ -28,7 +28,8 @@ import {
   type LinkedPage,
   type PageLink,
 } from '../../../packages/domain/src/web-links';
-import type { Brief } from '../../../packages/domain/src/agent-brief';
+import type { Brief, Opened } from '../../../packages/domain/src/agent-brief';
+import { ServiceDown } from './service-down';
 import { textParts, type AgentDesk } from './agent-desk';
 import { searchWithExtension, WebSearchProblem } from './web-search';
 import type { runAgent } from './assistant-api';
@@ -41,6 +42,29 @@ export type Additions = {
   close: () => boolean;
 };
 type Reply = Awaited<ReturnType<typeof runAgent>>;
+/** Everything at hand between two requests, to go on exactly there. */
+export type LoopState = {
+  web: WebSource[];
+  links: (LinkedPage & { links?: PageLink[] })[];
+  opened: string[];
+  seen: string[];
+  searched: string[];
+  found: string[];
+  looked: string[];
+  desk: Opened;
+  about: string;
+  problem: string;
+  unsent: string;
+  brief?: Brief;
+  writing: { title: string; sections: Section[] };
+  wrote: boolean;
+  idle: number;
+  endless: boolean;
+  report: Reply | null;
+  last: Reply;
+  kept: Pick<Reply, 'emails' | 'applications'>;
+  remembered: NoteChange[];
+};
 type Found = Pick<
   AgentContext,
   | 'web'
@@ -106,13 +130,21 @@ export async function workInSteps(options: {
   writing?: { title: string; sections: Section[] };
   /** Models it may choose from. */
   models?: ModelChoice | null;
-  /** Called with everything the user added so far. */
-  grown?: (added: string[]) => void;
   /** Called whenever there is more to lose. */
   progress?: (state: {
     brief?: Brief;
     writing: { title: string; sections: Section[] };
   }) => void;
+  /** Interrupted work it goes on with, and where its state is kept. */
+  resume?: LoopState;
+  /** It was begun before, even if there is no state of it. */
+  resumed?: boolean;
+  save?: (state: LoopState) => void;
+  /**
+   * Told why the AI service cannot be used, and null when it can again. Work
+   * that has begun then waits for it, however long that takes.
+   */
+  waiting?: (reason: string | null) => void;
   /** What it may ask without waiting for the answer. */
   questions?: Pick<WorkingQuestions, 'ask' | 'current'> | null;
   /** Its linked notes, which it may add to. */
@@ -130,19 +162,40 @@ export async function workInSteps(options: {
   const pause =
     options.pause ??
     ((attempt: number) =>
-      new Promise<void>((done) =>
-        setTimeout(done, Math.min(attempt * 5_000, 60_000)),
-      ));
+      new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          signal.removeEventListener('abort', done);
+          globalThis.removeEventListener?.('online', done);
+          resolve();
+        };
+        // After half an hour only every five minutes.
+        const timer = setTimeout(
+          done,
+          attempt > 30 ? 300_000 : Math.min(attempt * 5_000, 60_000),
+        );
+        signal.addEventListener('abort', done);
+        globalThis.addEventListener?.('online', done);
+      }));
+  const { resume } = options;
   let added: string[] = [];
-  let unsent = '';
+  let unsent = resume?.unsent ?? '';
   let typed = options.typed;
-  const web: WebSource[] = [];
-  const links = [...options.pages];
-  const searched: string[] = [];
-  const opened = new Set(links.map(({ url }) => url));
+  const web: WebSource[] = [...(resume?.web ?? [])];
+  const links = [
+    ...options.pages.filter(
+      ({ url }) => !resume?.links.some((known) => known.url === url),
+    ),
+    ...(resume?.links ?? []),
+  ];
+  const searched: string[] = [...(resume?.searched ?? [])];
+  const opened = new Set([
+    ...links.map(({ url }) => url),
+    ...(resume?.opened ?? []),
+  ]);
   /** Every page seen, also those that made room for newer ones. */
-  const seen = new Set(opened);
-  const found = new Set<string>();
+  const seen = new Set([...opened, ...(resume?.seen ?? [])]);
+  const found = new Set<string>(resume?.found);
   const learn = (pages: { url: string; title: string; text: string }[]) => {
     for (const { url, title, text } of pages) {
       seen.add(url);
@@ -151,29 +204,36 @@ export async function workInSteps(options: {
   };
   learn(links);
   /** What it is about right now, to pick the notes that fit. */
-  let about = '';
+  let about = resume?.about ?? '';
   let failure: WebSearchProblem | null = null;
-  let problem = extensions.length ? '' : PROBLEMS.extension;
+  let problem = extensions.length
+    ? (resume?.problem ?? '')
+    : PROBLEMS.extension;
   let able = extensions.length > 0;
   let opens = true;
-  let brief: Brief | undefined;
-  let writing = options.writing ?? { title: '', sections: [] };
-  let wrote = false;
+  let brief: Brief | undefined = resume?.brief;
+  let writing = resume?.writing ??
+    options.writing ?? { title: '', sections: [] };
+  let wrote = resume?.wrote ?? false;
   /** Everything opened so far, also what made room for newer things. */
-  const looked = new Set<string>();
+  const looked = new Set<string>(resume?.looked);
   /** Replies in a row that brought nothing new. */
-  let idle = 0;
-  let endless = false;
+  let idle = resume?.idle ?? 0;
+  let endless = resume?.endless ?? false;
   let over = false;
   /** The latest full answer in work without an end. */
-  let report: Reply | null = null;
-  let last: Reply | null = null;
+  let report: Reply | null = resume?.report ?? null;
+  let last: Reply | null = resume?.last ?? null;
   /** What it changed in its memory. */
-  let remembered: NoteChange[] = [];
+  let remembered: NoteChange[] = resume?.remembered ?? [];
   /** What came along with earlier reports. */
   const kept: Pick<Reply, 'emails' | 'applications'> = {
-    ...{ emails: [], applications: [] },
+    ...(resume?.kept ?? { emails: [], applications: [] }),
   };
+  if (resume) desk.restore(resume.desk);
+  if (brief) desk.rewrite(brief);
+  // There is something to keep already when the user stops it.
+  if (endless && last) options.endless?.();
   const together = <E>(first: E[] = [], second: E[] = []) => [
     ...new Map(
       [...first, ...second].map((entry) => [JSON.stringify(entry), entry]),
@@ -244,7 +304,6 @@ export async function workInSteps(options: {
       const now = options.additions?.take() ?? [];
       if (now.length > added.length) {
         added = now;
-        options.grown?.(added);
         typed = [...options.typed, ...added];
         // Like a new question, it may need searches and pages of its own.
         idle = 0;
@@ -258,6 +317,13 @@ export async function workInSteps(options: {
       ) {
         endless = true;
       }
+      if (last)
+        options.save?.({
+          ...{ web, links, searched, about, problem, unsent, brief, writing },
+          ...{ wrote, idle, endless, report, last, kept, remembered },
+          ...{ opened: [...opened], seen: [...seen], found: [...found] },
+          ...{ looked: [...looked], desk: desk.onDesk() },
+        });
       const on = endless && able;
       // Nothing new for a while: it goes on, but not at full speed.
       if (on && idle > AGENT_LOOP.idle) await pause(idle);
@@ -322,9 +388,12 @@ export async function workInSteps(options: {
         ...(problem && { searchProblem: problem.slice(0, 500) }),
       };
       let result: Reply;
+      const begun = Boolean(last ?? options.resumed);
+      let down = 0;
       for (let attempt = 1; ; attempt++)
         try {
           result = await options.ask(request);
+          if (down) options.waiting?.(null);
           break;
         } catch (error) {
           signal.throwIfAborted();
@@ -333,11 +402,21 @@ export async function workInSteps(options: {
             request.models = options.models.context();
             continue;
           }
+          // Nothing is wrong with the work: it goes on when the service is back.
+          if (begun && options.waiting && error instanceof ServiceDown) {
+            if (!down++) steps.add('retry');
+            options.waiting(error.message);
+            await pause(down);
+            signal.throwIfAborted();
+            if (over) throw new Error('Stopped');
+            attempt--;
+            continue;
+          }
           // One failed request does not throw away long work; a service that
           // is down is waited for: about an hour in work that only the user
           // ends, else a few minutes.
           // At its start only briefly, so that a real problem is shown.
-          const attempts = round > 2 ? (on ? 65 : 10) : on ? 5 : 1;
+          const attempts = round > 2 || resume ? (on ? 65 : 10) : on ? 5 : 1;
           if (attempt >= attempts) throw error;
           steps.add('retry');
           await pause(attempt);

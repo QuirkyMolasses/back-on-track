@@ -156,6 +156,11 @@ export function LiveTurn({
         </p>
       )}
       <AgentSteps live steps={chat.steps} t={t} />
+      {chat.waiting && (
+        <p className="alert warning" role="status">
+          {t('serviceWaiting')} ({chat.waiting})
+        </p>
+      )}
       {chat.asked.map(({ id, text }) => (
         <QuestionCard
           key={id}

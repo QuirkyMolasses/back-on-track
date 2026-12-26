@@ -36,6 +36,7 @@ type Sent = {
     models?: { current: string };
     library?: { excerpts: string; researches: unknown[] };
     writing?: { sections: { title: string }[] };
+    opened?: { title: string }[];
     memory: { total: number };
     memoryPlaces: { places: { id: string }[] };
     brief?: { goal: string };
@@ -271,6 +272,73 @@ test('interrupted work goes on by itself, and the assistant reads what came of i
     const { library } = sent.at(-1)!.context;
     expect(library!.excerpts).toContain('Glacier ions');
     expect(library!.researches).toHaveLength(1);
+  } finally {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await backend.close();
+  }
+});
+
+test('without the AI service the work waits, survives a reload and goes on with all it had', async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    const sent: Sent[] = [];
+    let down = false;
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: { available: true } });
+      if (down)
+        return route.fulfill({
+          status: 503,
+          json: { error: 'The assistant service denied access.' },
+        });
+      sent.push(route.request().postDataJSON());
+      down = sent.length === 2;
+      return route.fulfill({
+        json: [
+          {
+            answer: 'Noted.',
+            notes: [{ title: 'Studies physics', text: 'In Karlsruhe.' }],
+          },
+          { answer: 'Looking.', open: ['find:physics'] },
+        ][sent.length - 1] ?? { answer: 'Here is the result.' },
+      });
+    });
+    await openAssistant(page);
+    await page.getByLabel('Your question').fill('I study physics');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(page.getByText('Noted.')).toBeVisible();
+    await page.getByLabel('Your question').fill('Look into my notes');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    const waiting = page.getByText(/^The AI service cannot be used right now/);
+    await expect(waiting).toContainText('denied access');
+    await page.screenshot({ path: test.info().outputPath('waiting.png') });
+    // Written while nothing can be read.
+    await page.getByLabel('Your question').fill('Only the short version');
+    await page.getByRole('button', { name: 'Send while it works' }).click();
+    await page.waitForTimeout(1_000);
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Assistant', exact: true }).click();
+    await expect(waiting).toBeVisible({ timeout: 20_000 });
+    expect(sent).toHaveLength(2);
+    down = false;
+    await expect(page.getByText('Here is the result.')).toBeVisible({
+      timeout: 20_000,
+    });
+    expect(sent).toHaveLength(3);
+    expect(JSON.stringify(sent[2])).toContain('Only the short version');
+    expect(sent[2]!.context.opened).toMatchObject([
+      { title: 'Found for "physics"' },
+    ]);
+    await expect(waiting).toHaveCount(0);
   } finally {
     await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();

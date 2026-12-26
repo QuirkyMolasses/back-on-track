@@ -61,6 +61,8 @@ export type Conversation = {
   canAdd: boolean;
   /** Works until the user presses Stop, which then keeps the result. */
   endless: boolean;
+  /** Why the AI service cannot be used right now; the work waits for it. */
+  waiting: string;
   /** Asked by the assistant while it goes on working. */
   asked: { id: string; text: string }[];
   /** What the assistant has done so far for the running question. */
@@ -94,7 +96,12 @@ const shown = new Map<string, string>();
 /** Runs by chat id. */
 const runs = new Map<string, AbortController>();
 /** The Android app stays awake while a question is being answered. */
-const awake = () => keepAwake('answer', runs.size ? answering : null);
+const awake = () =>
+  keepAwake(
+    'answer',
+    // Not while it only waits for the service to come back.
+    [...runs.keys()].some((id) => !chat(id)?.waiting) ? answering : null,
+  );
 let notices: Notice[] = [];
 let version = 0;
 const listeners = new Set<() => void>();
@@ -115,6 +122,7 @@ const nothingAdded = {
   addedRead: 0,
   canAdd: false,
   asked: [],
+  waiting: '',
   endless: false,
 };
 function fresh(): Conversation {
@@ -315,7 +323,12 @@ export type RunProgress = {
   draft: (question: string, text: string) => void;
   /** What is done for the answer, shown at once and kept with it. */
   steps: StepLog;
-  additions: Additions & { open: () => void };
+  additions: Additions & {
+    open: () => void;
+    /** Called with all of them whenever the user adds one. */
+    watch: (listener: (added: string[]) => void) => void;
+  };
+  waiting: (reason: string | null) => void;
   /** Only the user ends this work; Stop then keeps what there is. */
   endless: () => void;
   ended: Promise<void>;
@@ -336,6 +349,7 @@ export type RunResult = {
 export const latestBrief = (turns: Turn[]) =>
   [...turns].reverse().find(({ reply }) => reply.brief)?.reply.brief;
 
+const watching = new Map<string, (added: string[]) => void>();
 /**
  * Adds a message to the question being answered. The assistant gets it with
  * its next step; an answer it is just writing is written once more.
@@ -350,6 +364,7 @@ export function addToTurn(
   const next = [...added, message];
   if (withAdded(draft.question, next).length > QUESTION_LIMIT) return 'full';
   updateChat(chatId, { added: next });
+  watching.get(chatId)?.(next);
   return 'added';
 }
 
@@ -401,7 +416,13 @@ export async function runTurn(
     asked: (asked) => {
       if (active()) updateChat(chatId, { asked });
     },
+    waiting: (reason) => {
+      if (!active()) return;
+      updateChat(chatId, { waiting: reason ?? '' });
+      awake();
+    },
     additions: {
+      watch: (listener) => watching.set(chatId, listener),
       open: () => {
         if (active()) updateChat(chatId, { canAdd: true });
       },
@@ -496,7 +517,10 @@ export async function runTurn(
     announce(key, chatId, options.scopeName, false);
   } finally {
     clearTimeout(flush);
-    if (endings.get(chatId) === end) endings.delete(chatId);
+    if (endings.get(chatId) === end) {
+      endings.delete(chatId);
+      watching.delete(chatId);
+    }
     // Only a run that is still registered (one that failed) is closed here;
     // a later question in the same chat is not touched.
     if (runs.get(chatId) === controller) {

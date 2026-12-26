@@ -17,7 +17,8 @@ vi.mock('../apps/web/src/web-search', async (original) => ({
 }));
 import { agentDesk } from '../apps/web/src/agent-desk';
 import { noteBox } from '../apps/web/src/memory';
-import { workInSteps } from '../apps/web/src/agent-loop';
+import { workInSteps, type LoopState } from '../apps/web/src/agent-loop';
+import { ServiceDown } from '../apps/web/src/service-down';
 import { WebSearchProblem } from '../apps/web/src/web-search';
 
 type Asked = Parameters<Parameters<typeof workInSteps>[0]['ask']>[0];
@@ -521,4 +522,72 @@ it('gives up after a few minutes when the service stays down', async () => {
     }),
   ).rejects.toThrow('Down');
   expect(calls).toBe(12);
+});
+
+it('waits for the service and goes on after a reload with everything it had', async () => {
+  search.mockResolvedValue([page('jobs')]);
+  const saved: LoopState[] = [];
+  const reasons: (string | null)[] = [];
+  const work = (
+    ask: (found: Asked, call: number) => object,
+    more: Partial<Parameters<typeof workInSteps>[0]> = {},
+  ) => {
+    let call = 0;
+    return workInSteps({
+      extensions: ['extension'],
+      ...{ pages: [], typed: ['Find jobs'], fallback: 'x', steps: stepLog() },
+      desk: agentDesk({
+        things: [{ id: 'document:cv', title: 'CV', parts: ['Knows Java'] }],
+      }),
+      signal: new AbortController().signal,
+      read: async () => ({ pages: [], failed: [] }),
+      pause: async () => {},
+      waiting: (reason) => void reasons.push(reason),
+      // As it is stored: nothing in it may be lost on the way.
+      save: (state) => void saved.push(JSON.parse(JSON.stringify(state))),
+      ask: async (found) => {
+        agentContextSchema.parse({ global: empty, project: empty, ...found });
+        return ask(found, ++call) as never;
+      },
+      ...more,
+    });
+  };
+  // Far more often than another failure would be tried again.
+  await work((_, call) => {
+    if (call === 1)
+      return {
+        ...{ answer: 'a', search: 'jobs', open: ['document:cv'] },
+        brief: { goal: 'Work', known: [], next: [], now: [], later: [] },
+      };
+    if (call < 100) throw new ServiceDown('No access');
+    return { answer: 'Done' };
+  });
+  expect(reasons.filter((reason) => reason === 'No access')).toHaveLength(98);
+  expect(reasons.at(-1)).toBeNull();
+
+  const asked: Asked[] = [];
+  const outcome = await work(
+    (found) => {
+      asked.push(found);
+      return asked.length === 1
+        ? { answer: 'b', search: 'jobs' }
+        : { answer: 'Done' };
+    },
+    { resume: saved[0]!, resumed: true },
+  );
+  expect(asked[0]).toMatchObject({
+    web: [{ title: 'jobs' }],
+    opened: [{ title: 'CV', text: 'Knows Java' }],
+    brief: { goal: 'Work' },
+  });
+  // It also knows what it searched, so nothing is done twice.
+  expect(search).toHaveBeenCalledTimes(1);
+  expect(outcome.web).toHaveLength(1);
+
+  // A question that never got going still shows the problem at once.
+  await expect(
+    work(() => {
+      throw new ServiceDown('No access');
+    }),
+  ).rejects.toThrow('No access');
 });

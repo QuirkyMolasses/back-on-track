@@ -8,7 +8,6 @@ import {
 } from '../../../packages/domain/src/agent-plans';
 import {
   chatHistory,
-  withAdded,
   type AgentContext,
   type AgentScope,
 } from '../../../packages/domain/src/agent';
@@ -33,7 +32,7 @@ import type { PendingWork } from '../../../packages/domain/src/pending-work';
 import type { ModelChoice } from './paid-models';
 import type { PrivateVaultController } from './private-vault-controller';
 import { readMail, recordMails } from './mails';
-import { workInSteps } from './agent-loop';
+import { workInSteps, type LoopState } from './agent-loop';
 import { readPages, type ReadPage } from './read-links';
 import { webReaders, WebSearchProblem } from './web-search';
 import type { T } from './ui';
@@ -142,6 +141,10 @@ export async function answerInChat(options: {
   models?: ModelChoice | null;
   /** Keeps the state of the work, to go on after an interruption. */
   keep?: (change: Partial<PendingWork>) => void;
+  /** Everything it had at hand when it was interrupted. */
+  resume?: LoopState;
+  resumed?: boolean;
+  save?: (state: LoopState) => void;
   /** What the agent noted with its last answer in this chat. */
   brief?: Brief;
   sourceNames: Map<number, string>;
@@ -187,7 +190,10 @@ export async function answerInChat(options: {
     writing: options.writing,
     models: options.models,
     progress: options.keep,
-    grown: (added) => options.keep?.({ question: withAdded(question, added) }),
+    resume: options.resume,
+    resumed: options.resumed,
+    save: options.save,
+    waiting: progress.waiting,
     additions: progress.additions,
     asked: question,
     ended: progress.ended,
