@@ -98,6 +98,8 @@ export function MailRunner({
   t: T;
 }) {
   const { controller, assistantKey } = usePrivateVault();
+  // Locked or signed out: nothing readable stays in memory.
+  useEffect(() => () => edits.clear(), [controller]);
   useEffect(() => {
     if (!controller) return;
     let looked = 0;
@@ -239,6 +241,14 @@ export function Mails({
   );
 }
 
+type Edit = Pick<AssistantMail, 'to' | 'subject' | 'body'>;
+/**
+ * What the user changed in drafts, by email. Kept outside the card: it may be
+ * built anew at any time, and must never go back to the first text unnoticed.
+ * Only in memory, and forgotten when the content is locked.
+ */
+const edits = new Map<string, Edit>();
+
 function Draft({
   mail,
   vault,
@@ -250,9 +260,18 @@ function Draft({
   address: string | null | undefined;
   t: T;
 }) {
-  const [to, setTo] = useState(mail.to);
-  const [subject, setSubject] = useState(mail.subject);
-  const [body, setBody] = useState(mail.body);
+  const [edit, setEdit] = useState<Edit>(
+    () =>
+      edits.get(mail.id) ?? {
+        ...{ to: mail.to, subject: mail.subject, body: mail.body },
+      },
+  );
+  const { to, subject, body } = edit;
+  const change = (part: Partial<Edit>) => {
+    const next = { ...edit, ...part };
+    edits.set(mail.id, next);
+    setEdit(next);
+  };
   const [working, setBusy] = useState(false);
   const [error, setError] = useState('');
   const stuck = isStuck(mail);
@@ -279,7 +298,7 @@ function Draft({
           type="email"
           value={to}
           disabled={busy || stuck}
-          onChange={(event) => setTo(event.target.value)}
+          onChange={(event) => change({ to: event.target.value })}
         />
       </label>
       {!changed && (
@@ -308,7 +327,7 @@ function Draft({
           value={subject}
           maxLength={200}
           disabled={busy || stuck}
-          onChange={(event) => setSubject(event.target.value)}
+          onChange={(event) => change({ subject: event.target.value })}
         />
       </label>
       <label className="field">
@@ -318,7 +337,7 @@ function Draft({
           value={body}
           maxLength={6_000}
           disabled={busy || stuck}
-          onChange={(event) => setBody(event.target.value)}
+          onChange={(event) => change({ body: event.target.value })}
         />
       </label>
       {address === null ? (
