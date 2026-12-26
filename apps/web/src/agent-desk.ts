@@ -207,6 +207,11 @@ export function agentDesk(options: {
     },
     elements,
     here,
+    /** What was opened so far, to go on after an interruption. */
+    onDesk: () => opened,
+    restore(earlier: Opened) {
+      opened = earlier;
+    },
     /** Things that change while it works, besides those from the start. */
     lay(changing: Openable[], notes = about) {
       about = notes;

@@ -529,6 +529,8 @@ export const en: Record<MessageKey, string> = {
   assistantSavingPreprompt: 'Saving encrypted preprompt…',
   assistantMessage: 'Your question',
   assistantSend: 'Send question',
+  serviceWaiting:
+    'The AI service cannot be used right now. Nothing is lost: the assistant goes on by itself as soon as it works again. You can reload or close the page; Stop ends it.',
   untilStopped:
     'It works until you press Stop. You then keep its report, and its notes are saved all along.',
   addedWaiting: 'It reads this at its next step.',

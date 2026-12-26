@@ -6,6 +6,7 @@ import {
   type PendingWork,
 } from '../../../packages/domain/src/pending-work';
 import type { PrivateVaultController } from './private-vault-controller';
+import { removeWorkState, saveWorkState, type WorkState } from './work-state';
 
 const PATH = '/api/assistant/pending';
 const prefix = (account: string) => `back-on-track:answering:${account}:`;
@@ -42,11 +43,17 @@ export const alone = <T>(
     ? (navigator.locks.request(prefix(account) + id, work) as Promise<T>)
     : work();
 
-/** Saves the state of the work while it grows, not with every step. */
+/**
+ * Saves the state of the work while it grows: in the vault now and then, and
+ * all of it on this device with every step.
+ */
 export function pendingKeeper(
   vault: PrivateVaultController,
   first: Omit<PendingWork, 'savedAt'>,
+  encryptionKey: CryptoKey,
 ) {
+  let keeping: Promise<unknown> = Promise.resolve();
+  let waiting: WorkState | null = null;
   let state = first;
   let savedAt = 0;
   let saving: Promise<unknown> = Promise.resolve();
@@ -84,18 +91,40 @@ export function pendingKeeper(
   markChat(vault.account, first.id, true);
   save();
   return {
-    update(change: Partial<PendingWork>) {
+    /** `now`: too important to wait for the next time. */
+    update(change: Partial<PendingWork>, now = false) {
       state = { ...state, ...change };
-      if (Date.now() - savedAt > 45_000) save();
+      if (now || Date.now() - savedAt > 45_000) save();
     },
-    /** `forget`: finished, stopped or failed; otherwise it goes on later. */
-    end(forget: boolean) {
+    keep(loop: WorkState['loop'], steps: WorkState['steps']) {
+      const idle = !waiting;
+      waiting = { form: 1, question: state.question, loop, steps };
+      // Steps that come while one is written are written as one.
+      if (idle)
+        keeping = keeping.then(async () => {
+          const next = waiting;
+          waiting = null;
+          if (next && !ended)
+            await saveWorkState(encryptionKey, vault.account, first.id, next)
+              // A full disk must not stop the work.
+              .catch(() => {});
+        });
+    },
+    /**
+     * `forget`: finished, stopped or failed; otherwise it goes on later. What
+     * failed can be asked again and then goes on where it was (`again`).
+     */
+    end(forget: boolean, again = false) {
       ended = true;
       document.removeEventListener('visibilitychange', hidden);
       window.removeEventListener('beforeunload', leave);
       window.removeEventListener('pagehide', leave);
       if (!forget || leaving) return;
       markChat(vault.account, first.id, false);
+      if (!again)
+        void keeping
+          .then(() => removeWorkState(vault.account, first.id))
+          .catch(() => {});
       void saving
         .then(() => vault.api(PATH, 'DELETE', { id: first.id }))
         .catch(() => {});

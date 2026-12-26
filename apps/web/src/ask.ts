@@ -9,6 +9,7 @@ import type { Brief } from '../../../packages/domain/src/agent-brief';
 import {
   memoryAccess,
   QUESTION_LIMIT,
+  withAdded,
   type AgentScope,
   type MemoryPlace,
 } from '../../../packages/domain/src/agent';
@@ -58,6 +59,7 @@ import {
 } from './pending-work';
 import type { PrivateVaultController } from './private-vault-controller';
 import type { T } from './ui';
+import { forgetOldStates, readWorkState, type WorkState } from './work-state';
 
 /** What a chat hands over of its documents. */
 export type Reach = {
@@ -136,6 +138,7 @@ export function ask(
     resumed?: {
       brief?: Brief;
       writing?: { title: string; sections: Section[] };
+      state?: WorkState;
     };
   },
 ) {
@@ -180,15 +183,33 @@ export function ask(
           if (question.length > QUESTION_LIMIT)
             throw new Error(tooLongText(question, t));
           if (vault && question.trim()) {
-            keeper = pendingKeeper(vault, {
-              ...{ id: chatId, scope, question },
-              ...options.resumed,
-            });
+            keeper = pendingKeeper(
+              vault,
+              {
+                ...{ id: chatId, scope, question },
+                ...(options.resumed?.brief && { brief: options.resumed.brief }),
+                ...(options.resumed?.writing && {
+                  writing: options.resumed.writing,
+                }),
+              },
+              encryptionKey,
+            );
+            // Also what it has not read yet survives a closed tab.
+            progress.additions.watch((added) =>
+              keeper?.update({ question: withAdded(question, added) }, true),
+            );
             signal.addEventListener('abort', () =>
               keeper?.end(signal.reason === STOPPED),
             );
           }
+          let begun = false;
           try {
+            // The same question after a failure goes on where it was.
+            const kept =
+              options.resumed?.state ??
+              (vault && (await readWorkState(encryptionKey, account, chatId)));
+            const state = kept?.question === question ? kept : null;
+            if (state) progress.steps.restore(state.steps);
             // Independent of each other: they run at once.
             const [reach, settings, gathered, models] = await Promise.all([
               options.reach(signal),
@@ -213,7 +234,11 @@ export function ask(
             const sections = lastDocument
               ? documentSections(lastDocument.markdown)
               : [];
+            begun = true;
             return await answerInChat({
+              resume: state?.loop,
+              resumed: Boolean(options.resumed),
+              save: (loop) => keeper?.keep(loop, progress.steps.list()),
               ...{ account, encryptionKey, vault, scope, chatId, question },
               ...{ typedBefore, sourceNames, gathered, signal, progress, t },
               place: scopeName,
@@ -254,8 +279,9 @@ export function ask(
               keep: (change) => keeper?.update(change),
             }).finally(() => models?.end());
           } catch (error) {
-            // Given back to the composer; only a closed tab goes on by itself.
-            if (!signal.aborted) keeper?.end(true);
+            // Given back to the composer; only a closed tab goes on by itself,
+            // and work that could not even be taken up again.
+            if (!signal.aborted) keeper?.end(begun || !options.resumed, true);
             throw error;
           }
         },
@@ -277,6 +303,7 @@ export async function resumeAnswers(
   void copyOldMemory(vault, encryptionKey, (notes) =>
     memoryList.save(vault, notes),
   );
+  void forgetOldStates(account).catch(() => {});
   for (const id of markedChats(account)) {
     if (resuming.has(id)) continue;
     resuming.add(id);
@@ -284,12 +311,13 @@ export async function resumeAnswers(
     void alone(account, id, async () => {
       const waiting = markedChats(account).includes(id) && vault.unlocked;
       if (!waiting) return null;
-      const [pending, chats, questions] = await Promise.all([
+      const [pending, chats, questions, state] = await Promise.all([
         readPending(vault),
         vault.api('/api/assistant/chats', 'GET') as Promise<{
           chats: Parameters<typeof openChat>[1][];
         }>,
         readQuestions(vault).catch(() => []),
+        readWorkState(encryptionKey, account, id),
       ]);
       const work = pending.find((item) => item.id === id);
       if (!work) {
@@ -299,6 +327,7 @@ export async function resumeAnswers(
       return {
         work,
         questions,
+        state,
         chat: chats.chats.find((chat) => chat.id === id) ?? {
           ...{ id, scope: work.scope, title: '', turns: [] },
           ...{ created_at: work.savedAt, updated_at: work.savedAt },
@@ -307,7 +336,7 @@ export async function resumeAnswers(
     })
       .then((found) => {
         if (!found || !vault.unlocked) return;
-        const { work, chat, questions } = found;
+        const { work, chat, questions, state } = found;
         const { scope } = work;
         const place = options.workspaces.find((item) => item.scope === scope);
         const key = `${account}|${scope}`;
@@ -328,7 +357,11 @@ export async function resumeAnswers(
             .filter((question) => all || question.scope === scope)
             .slice(0, AGENT_PLANS.questions),
           reach: () => readReach(account, encryptionKey, scope),
-          resumed: { ...(brief && { brief }), ...(writing && { writing }) },
+          resumed: {
+            ...(brief && { brief }),
+            ...(writing && { writing }),
+            ...(state && { state: { ...state, question: work.question } }),
+          },
         });
       })
       .catch(() => {})

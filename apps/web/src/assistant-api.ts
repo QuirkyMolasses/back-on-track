@@ -37,12 +37,16 @@ import {
   recordAssistantRequest,
 } from './assistant-store';
 
+import { isDown, ServiceDown } from './service-down';
+
 async function readReply(response: Response): Promise<unknown> {
   const reply: unknown = await response.json().catch(() => null);
   if (response.ok && reply) return reply;
   if (reply && typeof reply === 'object' && 'error' in reply)
-    throw new Error(String(reply.error));
-  throw new Error('The assistant backend is unavailable.');
+    throw new (isDown(response.status) ? ServiceDown : Error)(
+      String(reply.error),
+    );
+  throw new ServiceDown('The assistant backend is unavailable.');
 }
 
 export const assistantModelsSchema = z.object({
@@ -124,6 +128,9 @@ async function sendRecordedRequest(
           : ASSISTANT_CLIENT_TIMEOUT,
       ),
     ]),
+  }).catch((error: unknown) => {
+    signal.throwIfAborted();
+    throw new ServiceDown(errorText(error));
   });
 }
 

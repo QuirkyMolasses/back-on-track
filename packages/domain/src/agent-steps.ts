@@ -67,6 +67,12 @@ export function stepLog(changed: (steps: AgentStep[]) => void = () => {}) {
       open = false;
     },
     list: () => steps,
+    /** Goes on after the steps of interrupted work. */
+    restore(earlier: AgentStep[]) {
+      steps = [...earlier, ...steps].slice(-AGENT_STEPS.count);
+      open = false;
+      changed(steps);
+    },
   };
 }
 export type StepLog = ReturnType<typeof stepLog>;

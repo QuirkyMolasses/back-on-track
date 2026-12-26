@@ -544,6 +544,8 @@ export const de = {
   assistantSavingPreprompt: 'Anweisungen werden verschlüsselt gespeichert …',
   assistantMessage: 'Deine Frage',
   assistantSend: 'Frage senden',
+  serviceWaiting:
+    'Der KI-Dienst ist gerade nicht nutzbar. Nichts geht verloren: Der Assistent macht von selbst weiter, sobald er wieder geht. Du kannst die Seite neu laden oder schließen; Stopp beendet es.',
   untilStopped:
     'Er arbeitet, bis du auf Stopp drückst. Dann behältst du seinen Bericht; seine Notizen werden laufend gespeichert.',
   addedWaiting: 'Das liest er beim nächsten Schritt.',
