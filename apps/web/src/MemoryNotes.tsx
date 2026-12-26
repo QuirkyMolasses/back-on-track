@@ -1,13 +1,23 @@
 import { useState } from 'react';
-import { ArrowLeft, Pencil, Trash2, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  FileText,
+  MessageSquare,
+  Pencil,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   checkMemory,
   isBeginning,
+  isElement,
   MEMORY,
   type MemoryNote,
 } from '../../../packages/domain/src/memory';
 import type { AgentScope } from '../../../packages/domain/src/agent-scope';
+import type { AssistantChat } from '../../../packages/domain/src/assistant-chats';
 import { Markdown } from './Markdown';
+import { useMemoryElements } from './memory-elements';
 import { deleteNote, memoryList, useMemoryNotes } from './memory';
 import { usePrivateVault } from './PrivateVault';
 import { errorText, Field, type Confirm, type T } from './ui';
@@ -17,6 +27,8 @@ export function MemoryNotes({
   scope,
   placeName,
   onTidy,
+  onChat,
+  anyChat = false,
   confirm,
   t,
 }: {
@@ -24,11 +36,20 @@ export function MemoryNotes({
   placeName: (place: string) => string;
   /** Asks the assistant to go through all notes. */
   onTidy: () => void;
+  /** Opens a chat a note links to. */
+  onChat: (chat: AssistantChat) => void;
+  /** Also chats of other places; otherwise only this one's. */
+  anyChat?: boolean;
   confirm: Confirm;
   t: T;
 }) {
   const { controller } = usePrivateVault();
   const notes = useMemoryNotes(controller, scope);
+  const elements = useMemoryElements(
+    scope,
+    notes.map(({ place }) => place),
+    t,
+  );
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ title: string; text: string } | null>(
@@ -168,14 +189,39 @@ export function MemoryNotes({
           <ul>
             {note.links.flatMap(({ to, relation, why }) => {
               const other = byId.get(to);
-              return other
+              const element = elements.get(to);
+              const chat = element?.chat;
+              const name =
+                other?.title ?? element?.title ?? t('memoryElementGone');
+              const text = `→ ${relation}: ${why}`;
+              return other || isElement(to)
                 ? [
                     <li key={to}>
-                      {entry(other, `→ ${relation}: ${why}`)}
+                      {other ? (
+                        entry(other, text)
+                      ) : chat && (anyChat || chat.scope === scope) ? (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => onChat(chat)}
+                        >
+                          <strong>
+                            <MessageSquare size={14} /> {name}
+                          </strong>
+                          <small>{text}</small>
+                        </button>
+                      ) : (
+                        <div>
+                          <strong>
+                            <FileText size={14} /> {name}
+                          </strong>
+                          <small>{text}</small>
+                        </div>
+                      )}
                       <button
                         type="button"
                         className="icon-button"
-                        aria-label={`${t('knowledgeUnlink')}: ${other.title}`}
+                        aria-label={`${t('knowledgeUnlink')}: ${name}`}
                         title={t('knowledgeUnlink')}
                         onClick={() =>
                           memoryList

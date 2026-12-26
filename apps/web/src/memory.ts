@@ -9,11 +9,13 @@ import {
   MEMORY,
   memoryNoteSchema,
   noteKey,
+  notesAbout,
   noteTexts,
   pickForReview,
   rankNotes,
   withBeginning,
   type MemoryContext,
+  type MemoryElement,
   type MemoryNote,
   type NoteChange,
   type OfferedNote,
@@ -93,9 +95,9 @@ export function noteBox(
   ].filter(reach);
   return {
     /** The notes that fit best, and all of them to open. */
-    look(about: string) {
+    look(about: string, elements: MemoryElement[] = []) {
       const notes = inside();
-      const show = noteTexts(notes);
+      const show = noteTexts(notes, elements);
       const entry = (note: MemoryNote) => ({
         id: noteKey(note.id),
         title: note.title,
@@ -145,6 +147,8 @@ export function noteBox(
       };
       return {
         context,
+        /** The notes linked to a document, chat or research. */
+        about: notesAbout(notes),
         things: ranked.map(({ note }): Openable => ({
           id: noteKey(note.id),
           title:
@@ -156,9 +160,13 @@ export function noteBox(
       };
     },
     /** What changed; saving goes on behind the work. */
-    save(offered: OfferedNote[], pages: Set<string>) {
+    save(
+      offered: OfferedNote[],
+      pages: Set<string>,
+      elements: MemoryElement[] = [],
+    ) {
       const changes = changeNotes(offered, inside(), {
-        ...{ places, pages, place: own },
+        ...{ places, pages, elements, place: own },
         savedAt: new Date().toISOString(),
       });
       const notes = changes.map(({ after }) => after);

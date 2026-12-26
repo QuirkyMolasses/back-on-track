@@ -14,6 +14,7 @@ import { AssistantAccess } from './AssistantAccess';
 import {
   chatRecord,
   conversationKey,
+  openChat,
   newChat as startChat,
   runTurn,
   showConversation,
@@ -551,6 +552,10 @@ function LearningWorkspace({
             onTidy={() => {
               setKnowledgeOpen(false);
               send(false, t('memoryTidyTask'));
+            }}
+            onChat={(chat) => {
+              setKnowledgeOpen(false);
+              openChat(key, chat);
             }}
             confirm={confirm}
             t={t}

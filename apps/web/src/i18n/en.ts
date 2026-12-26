@@ -579,11 +579,12 @@ export const en: Record<MessageKey, string> = {
   memoryReset: 'Back to the first version',
   memoryResetConfirm: 'Put this note back to its first version?',
   knowledgeHint:
-    'What the assistant remembers, as linked notes. It saves and tidies them by itself. The first notes say who you are and how the memory is kept; you can change every note.',
+    'What the assistant remembers, as linked notes. It saves and tidies them by itself. They link to each other and to your documents and chats. The first notes say who you are and how the memory is kept; you can change every note.',
   knowledgeSearch: 'Search the notes',
   knowledgeCount: '{count} notes',
   knowledgeLinks: 'Links',
   knowledgeBack: 'All notes',
+  memoryElementGone: 'A document or chat that is not available here',
   knowledgeUnlink: 'Remove link',
   knowledgeDelete: 'Delete note',
   knowledgeDeleteConfirm: 'Delete this note?',
