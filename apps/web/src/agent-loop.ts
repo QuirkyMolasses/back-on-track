@@ -28,7 +28,7 @@ import {
   type PageLink,
 } from '../../../packages/domain/src/web-links';
 import type { Brief } from '../../../packages/domain/src/agent-brief';
-import type { AgentDesk } from './agent-desk';
+import { textParts, type AgentDesk } from './agent-desk';
 import { searchWithExtension, WebSearchProblem } from './web-search';
 import type { runAgent } from './assistant-api';
 
@@ -74,10 +74,6 @@ const PROBLEMS = {
     'The browser extension is not allowed to read websites yet; the user can allow it in the extension.',
   failed: 'The web could not be read this time.',
 } as const;
-
-/** A long text in parts that can be opened one by one. */
-const textParts = (text: string) =>
-  text.match(/[\s\S]{1,4500}(?:\n|$)|[\s\S]{1,4500}/g) ?? [text];
 
 /** The newest pages that fit; older ones make room. */
 function newest<P extends { text: string }>(pages: P[], room: number) {

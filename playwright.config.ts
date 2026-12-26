@@ -35,6 +35,7 @@ export default defineConfig({
         'assistant.spec.ts',
         'external-agent.spec.ts',
         'assistant-history.spec.ts',
+        'old-chats.spec.ts',
         'assistant-mail.spec.ts',
         'assistant-memory.spec.ts',
         'assistant-plans.spec.ts',

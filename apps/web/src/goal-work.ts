@@ -33,6 +33,7 @@ import { approvedAgentContext, startingExcerpts } from './course-context';
 import { readMail, recordMails } from './mails';
 import { workInSteps } from './agent-loop';
 import { readLibrary } from './agent-library';
+import { readOldChats } from './old-chats';
 import { applicationList, projectContext } from './applications';
 import { runAgent } from './assistant-api';
 import {
@@ -173,7 +174,7 @@ export async function workOnGoal(options: {
     ...work.deliverables.map(({ title }) => title),
   ].join('\n');
   const brief = lastBrief(project, routine, runs);
-  const [{ context: preselected, reach }, research, mail, notes] =
+  const [{ context: preselected, reach }, research, mail, notes, chats] =
     await Promise.all([
       projectContext(
         vault,
@@ -185,6 +186,7 @@ export async function workOnGoal(options: {
       readLibrary(vault, about),
       readMail(vault, scope),
       readNoteBox(vault, scope),
+      readOldChats(vault, scope),
     ]);
   signal.throwIfAborted();
   const steps = stepLog(options.onSteps);
@@ -202,6 +204,7 @@ export async function workOnGoal(options: {
     things: [
       ...openableDocuments(reach.excerpts, selected, reach.names, reach.ids),
       ...(research?.things ?? []),
+      ...chats,
     ],
     memories: rankMemory(reach.memories, about),
     otherMemory: [],

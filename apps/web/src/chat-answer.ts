@@ -20,6 +20,7 @@ import { agentDesk, type Openable } from './agent-desk';
 import { moveAgentMemory, startingMemory } from './agent-memory';
 import { recordApplications } from './applications';
 import { readNoteBox } from './knowledge';
+import { readOldChats } from './old-chats';
 import { readLibrary } from './agent-library';
 import { runAgent } from './assistant-api';
 import {
@@ -90,6 +91,7 @@ export const aboutQuestion = (question: string, typedBefore: string[]) =>
 export async function gatherForQuestion(options: {
   vault: PrivateVaultController | null;
   scope: AgentScope;
+  chatId: string;
   question: string;
   typedBefore: string[];
   signal: AbortSignal;
@@ -101,14 +103,15 @@ export async function gatherForQuestion(options: {
   progress.additions.open();
   const urls = linksInText(question);
   if (urls.length) progress.phase('reading');
-  const [ids, linked, research, mail, notes] = await Promise.all([
+  const [ids, linked, research, mail, notes, chats] = await Promise.all([
     extensionIds(vault).catch(() => []),
     linkedPages(vault, urls, signal, t),
     vault ? readLibrary(vault, aboutQuestion(question, typedBefore)) : null,
     vault ? readMail(vault, options.scope) : null,
     vault ? readNoteBox(vault, options.scope) : null,
+    vault ? readOldChats(vault, options.scope, options.chatId) : [],
   ]);
-  return { ids, linked, research, mail, notes };
+  return { ids, linked, research, mail, notes, chats };
 }
 
 export async function answerInChat(options: {
@@ -151,12 +154,12 @@ export async function answerInChat(options: {
   const { account, encryptionKey, vault, scope, question, typedBefore } =
     options;
   const { context, sourceNames, signal, progress, t } = options;
-  const { ids, linked, research, mail, notes } = options.gathered;
+  const { ids, linked, research, mail, notes, chats } = options.gathered;
   const { steps } = progress;
   const otherMemory =
     scope === 'personal' ? startingMemory(options.memories) : [];
   const desk = agentDesk({
-    things: [...options.things, ...(research?.things ?? [])],
+    things: [...options.things, ...(research?.things ?? []), ...chats],
     memories: options.memories,
     otherMemory,
     brief: options.brief,

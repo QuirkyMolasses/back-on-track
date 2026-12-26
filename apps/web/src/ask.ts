@@ -239,7 +239,8 @@ export function ask(
               options.reach(signal),
               readAgentSettings(account, encryptionKey),
               gatherForQuestion({
-                ...{ vault, scope, question, typedBefore, signal, progress, t },
+                ...{ vault, scope, chatId, question, typedBefore },
+                ...{ signal, progress, t },
               }),
               vault && mayUsePaid(scope) ? modelChoice(vault) : null,
               options.meanwhile?.(),
