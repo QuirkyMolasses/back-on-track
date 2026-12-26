@@ -8,6 +8,7 @@ import {
   readAgentSettings,
   readLastAgentRequest,
   recordAssistantRequest,
+  assistantDatabase,
   saveAgentSettings,
   unlockAssistant,
 } from '../apps/web/src/assistant-store';
@@ -64,5 +65,20 @@ it('keeps agent settings encrypted on the device and shows the last request sent
   expect(await readLastAgentRequest(account, key)).toMatchObject({
     createdAt: expect.any(String),
     request,
+  });
+  // Hours of work must not fill the device: only the newest copies stay.
+  for (let index = 0; index < 25; index++)
+    await recordAssistantRequest(account, key, {
+      ...request,
+      task: `Step ${index}`,
+    });
+  const db = await assistantDatabase();
+  const count = await new Promise<number>((resolve) => {
+    const all = db.transaction('requests').objectStore('requests').count();
+    all.onsuccess = () => resolve(all.result);
+  });
+  expect(count).toBe(20);
+  expect(await readLastAgentRequest(account, key)).toMatchObject({
+    request: { task: 'Step 24' },
   });
 });

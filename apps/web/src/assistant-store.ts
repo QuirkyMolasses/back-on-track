@@ -277,6 +277,13 @@ export async function readLastAgentRequest(account: string, key: CryptoKey) {
   };
 }
 
+/**
+ * Requests recorded since the page was opened. Long work sends hundreds of
+ * them, each with everything it carries, so only the newest are kept.
+ */
+const recorded: [string, string][] = [];
+const KEPT_REQUESTS = 20;
+
 export async function recordAssistantRequest(
   account: string,
   key: CryptoKey,
@@ -300,6 +307,10 @@ export async function recordAssistantRequest(
           await writeRecord('preferences', (store) =>
             store.put(id, lastAgentKey(account)),
           );
+        recorded.push([account, id]);
+        const old = recorded.splice(0, recorded.length - KEPT_REQUESTS);
+        for (const key of old)
+          await writeRecord('requests', (store) => store.delete(key));
       },
     ),
     decryptVault(key, scope, 1, payload) as Promise<{ request: unknown }>,
