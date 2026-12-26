@@ -184,7 +184,7 @@ export async function workOnGoal(options: {
       ),
       readLibrary(vault, about),
       readMail(vault, scope),
-      readNoteBox(vault),
+      readNoteBox(vault, scope),
     ]);
   signal.throwIfAborted();
   const steps = stepLog(options.onSteps);

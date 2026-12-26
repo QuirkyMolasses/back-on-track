@@ -17,7 +17,6 @@ import { AssistantDocumentCard } from './AssistantDocument';
 import {
   chatRecord,
   conversationKey,
-  latestBrief,
   newChat as startChat,
   addToTurn,
   runTurn,
@@ -27,7 +26,9 @@ import {
   useConversation,
 } from './assistant-runs';
 import { isWebNote, SourceLabel } from './AssistantReplyParts';
-import { chatsChanged, WorkspaceChats } from './ChatSidebar';
+import { ask } from './ask';
+import { chatsChanged } from './chats-changed';
+import { WorkspaceChats } from './ChatSidebar';
 import {
   AddedMessages,
   backToComposer,
@@ -48,26 +49,16 @@ import {
 } from './AgentMemoryPanel';
 import {
   agentScopeSchema,
-  memoryAccess,
   projectProposals,
   type AgentMemoryProposal,
 } from '../../../packages/domain/src/agent';
 import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
-import {
-  startingExcerpts,
-  packCourseContext,
-  approvedAgentContext,
-} from './course-context';
-import {
-  projectsForAgent,
-  type AssistantQuestion,
-} from '../../../packages/domain/src/agent-plans';
+import { packCourseContext, approvedAgentContext } from './course-context';
+import { type AssistantQuestion } from '../../../packages/domain/src/agent-plans';
 import type { Project } from '../../../packages/domain/src/index';
 import { QuestionCard } from './AssistantPlans';
 import { answerQuestion, useQuestions } from './assistant-questions';
 import { Mails } from './Mails';
-import { openableDocuments } from './agent-desk';
-import { aboutQuestion, answerInChat, gatherForQuestion } from './chat-answer';
 import { errorText, type Confirm, type T, Modal } from './ui';
 import './assistant.css';
 import './course-learn.css';
@@ -219,11 +210,23 @@ function LearningWorkspace({
     if (narrowScreen()) setSidebarOpen(false);
     if (!summarize && given === undefined) setQuestion('');
     setProblem('');
-    // Words typed in this chat; only these may reach a search engine.
-    const typedBefore = turns.flatMap(({ question }) =>
-      question && question !== t('learnSummaryPrompt') ? [question] : [],
-    );
-    const { chatId } = chat;
+    if (!summarize) {
+      ask(key, {
+        ...{ account, encryptionKey, vault, scope, t, today, projects },
+        scopeName: title ?? chatLabel,
+        workspaces: [{ scope, name: title ?? chatLabel }],
+        question: prompt,
+        questions: known,
+        reach: async (signal) => {
+          const [approved, documents] = await Promise.all([
+            memory.approved(),
+            sources.approved(signal),
+          ]);
+          return { approved, ...documents, memories: memory.reachable };
+        },
+      });
+      return;
+    }
     void runTurn(key, {
       question: prompt,
       recording: null,
@@ -239,68 +242,12 @@ function LearningWorkspace({
       },
       work: async (signal, progress) => {
         progress.draft(prompt, '');
-        const [
-          approved,
-          { sourceNames, sourceIds, excerpts },
-          settings,
-          gathered,
-        ] = await Promise.all([
-          memory.approved(),
-          sources.approved(signal),
-          readAgentSettings(account, encryptionKey),
-          summarize
-            ? null
-            : gatherForQuestion({
-                ...{ vault, scope, typedBefore, signal, progress, t },
-                question: prompt,
-              }),
-        ]);
-        if (gathered) {
-          const selected = startingExcerpts(
-            excerpts,
-            prompt,
-            sourceNames,
-            settings.contextLimit,
-          );
-          return answerInChat({
-            ...{ account, encryptionKey, vault, scope, chatId, typedBefore },
-            place: title ?? chatLabel,
-            earlier: turns.map(({ question, reply }) => ({
-              question: question ?? '',
-              answer: reply.text,
-            })),
-            ...{ sourceNames, gathered, signal, progress, t },
-            question: prompt,
-            context: {
-              ...approvedAgentContext(selected, approved),
-              memoryPlaces: memoryAccess(scope, t('agentGlobalMemory'), [
-                { scope, name: title ?? chatLabel },
-              ]),
-              today,
-              ...(projects.length && {
-                projects: projectsForAgent(projects, today),
-              }),
-            },
-            questions: known,
-            projects: scope.startsWith('project:')
-              ? [
-                  {
-                    id: scope.slice('project:'.length),
-                    name: title ?? chatLabel,
-                  },
-                ]
-              : [],
-            documents: selected.map(({ source }) => source),
-            things: openableDocuments(
-              excerpts,
-              selected,
-              sourceNames,
-              sourceIds,
-            ),
-            memories: memory.reachable(aboutQuestion(prompt, typedBefore)),
-            brief: latestBrief(turns),
-          });
-        }
+        const [approved, { sourceNames, excerpts }, settings] =
+          await Promise.all([
+            memory.approved(),
+            sources.approved(signal),
+            readAgentSettings(account, encryptionKey),
+          ]);
         // A summary only needs the documents themselves.
         const batches = packCourseContext(excerpts, settings.contextLimit);
         // Summary parts are independent requests; run a few at once and keep
@@ -763,7 +710,7 @@ function LearningWorkspace({
       </section>
       {knowledgeOpen && (
         <Modal title={t('knowledge')} onClose={() => setKnowledgeOpen(false)}>
-          <KnowledgeNotes confirm={confirm} t={t} />
+          <KnowledgeNotes scope={scope} confirm={confirm} t={t} />
         </Modal>
       )}
     </div>

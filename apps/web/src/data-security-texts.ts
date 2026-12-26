@@ -32,7 +32,7 @@ export const dataSecurityTexts: Record<
           'Jede Text-Anfrage bittet den Dienst ausdrücklich, nichts zu speichern. Ob er sich daran hält, können wir nicht prüfen.',
           'Routinen mit Webseiten fragen den Assistenten von selbst, wenn es dort etwas Neues gibt.',
           'E-Mails an Behörden schlägt der Assistent nur vor; gesendet wird erst mit deinem Klick. Das App-Passwort des Postfachs liegt verschlüsselt im Konto. Zum Senden und Abholen geht es kurz über unseren Server, der es weder speichert noch protokolliert. Antworten liest auch der KI-Dienst.',
-          'Der externe Agent kann, wenn du es erlaubst, Modelle anderer Firmen benutzen. Er bekommt nichts aus deinen Kursen und Projekten, nur seine eigenen Chats und Notizen. Dein Assistent kann seine Dokumente, Notizen, Quellen, Antworten und Erinnerungen lesen; was zu deiner Frage passt, geht mit ihr an den KI-Dienst.',
+          'Der externe Agent kann, wenn du es erlaubst, Modelle anderer Firmen benutzen. Er bekommt nichts aus deinen Kursen und Projekten, nur seine eigenen Chats und Notizen und was du ihm dort selbst gibst; das kann auch bei diesen Firmen ankommen. Alle anderen Chats können solche Modelle nicht benutzen. Dein Assistent kann seine Dokumente, Notizen, Quellen, Antworten und Erinnerungen lesen; was zu deiner Frage passt, geht mit ihr an den KI-Dienst.',
         ],
       },
       {
@@ -96,7 +96,7 @@ export const dataSecurityTexts: Record<
           'Every text request explicitly asks the service not to store anything. We cannot check whether it complies.',
           'Routines with websites ask the assistant by themselves when there is something new.',
           'The assistant only proposes emails to offices; your click sends them. The app password of the mailbox is stored encrypted in your account. For sending and fetching it briefly passes our server, which neither stores nor logs it. Answers are also read by the AI service.',
-          'If you allow it, the external agent can use models of other companies. It receives nothing from your courses and projects, only its own chats and notes. Your assistant can read its documents, notes, sources, answers and memory; the parts that fit your question go to the AI service with it.',
+          'If you allow it, the external agent can use models of other companies. It receives nothing from your courses and projects, only its own chats and notes and what you give it there yourself; that can reach those companies too. No other chat can use such models. Your assistant can read its documents, notes, sources, answers and memory; the parts that fit your question go to the AI service with it.',
         ],
       },
       {

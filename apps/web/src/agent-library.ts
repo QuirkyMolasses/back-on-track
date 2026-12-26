@@ -1,4 +1,7 @@
 // Picks from the external agent's work what fits the assistant's task.
+import { assistantChatSchema } from '../../../packages/domain/src/assistant-chats';
+import { asResearch } from '../../../packages/domain/src/external-archive';
+import { knowledgeOf, noteBox } from './knowledge';
 import { z } from 'zod';
 import {
   LIBRARY,
@@ -77,10 +80,34 @@ export function libraryFor(
 
 /** Never stops the assistant: without it, it answers from the rest. */
 export const readLibrary = (vault: PrivateVaultController, about: string) =>
-  vault
-    .api('/api/external', 'GET')
-    .then((raw) => {
+  Promise.all([
+    vault.api('/api/external', 'GET'),
+    vault.api('/api/assistant/chats', 'GET'),
+    knowledgeOf('external').read(vault),
+  ])
+    .then(([raw, recorded, notes]) => {
       const { chats, memory } = storedSchema.parse(raw);
-      return libraryFor(chats, memory, about);
+      const newer = z
+        .object({ chats: z.array(assistantChatSchema) })
+        .parse(recorded)
+        .chats.filter(({ scope }) => scope === 'external');
+      const moved = new Set(newer.map(({ id }) => id));
+      const found = libraryFor(
+        [...newer.map(asResearch), ...chats.filter(({ id }) => !moved.has(id))],
+        memory,
+        about,
+      );
+      const things = noteBox(vault, notes, 'external')
+        .look(about)
+        .things.slice(0, 40)
+        .map((thing) => ({ ...thing, id: `research:${thing.id}` }));
+      return found
+        ? { ...found, things: [...found.things, ...things] }
+        : things.length
+          ? {
+              library: { researches: [], excerpts: '', memory: '' },
+              ...{ used: [], things },
+            }
+          : null;
     })
     .catch(() => null);

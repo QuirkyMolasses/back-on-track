@@ -26,7 +26,13 @@ import {
   knowledgeContextSchema,
   offeredNoteSchema,
 } from './knowledge';
+import {
+  LONG_DOCUMENT,
+  offeredSectionSchema,
+  outlineSchema,
+} from './long-document';
 import { dateSchema } from './model';
+import { modelsContextSchema } from './paid-models';
 import {
   APPLICATIONS,
   applicationFormSchema,
@@ -163,13 +169,20 @@ export const chatHistory = (
  * Which memory a chat may reach; the only thing that differs between chats.
  * The assistant remembers globally and reaches every place. A project's or
  * course's chat has its own and the global one. The external agent has only
- * its own, in its own table, and is never given any of these.
+ * its own and is never given any of these.
  */
 export function memoryAccess(
   scope: AgentScope,
   globalName: string,
   workspaces: { scope: AgentScope; name: string }[],
 ): MemoryPlaces {
+  // Cut off from the rest: not even the names of other places.
+  if (scope === 'external')
+    return {
+      current: scope,
+      default: scope,
+      places: [{ id: scope, name: globalName.slice(0, 300) }],
+    };
   const assistant = scope === 'personal';
   return {
     current: scope,
@@ -244,6 +257,10 @@ export const agentContextSchema = z.strictObject({
   links: z.array(linkedPageSchema).max(AGENT_LOOP.links).optional(),
   /** An application form open in the user's browser, to be filled. */
   form: applicationFormSchema.optional(),
+  /** The long document being written. */
+  writing: outlineSchema.optional(),
+  /** Models it may choose from. */
+  models: modelsContextSchema.optional(),
   /** Applications can be handed over to be prepared. */
   canApply: z.literal(true).optional(),
   /** Today's date in the user's calendar, for deadlines. */
@@ -296,7 +313,7 @@ export const agentRequestSchema = z
   .strictObject({
     kind: z.literal('agent'),
     system: agentSettingsSchema.shape.systemPrompt,
-    instructions: z.string().max(4_000),
+    instructions: z.string().max(12_000),
     task: z.string().trim().min(1).max(QUESTION_LIMIT),
     context: agentContextSchema,
     // Provider-side storage stays off: requests contain private study data.
@@ -392,6 +409,11 @@ export const agentResultSchema = z.object({
   wishes: validItems(offeredWishSchema, GOAL.wishes),
   /** Values for the fields of reference.form. */
   fields: validItems(formValueSchema, APPLICATIONS.fields),
+  /** Parts of a long document. */
+  sections: validItems(offeredSectionSchema, LONG_DOCUMENT.perReply),
+  documentTitle: z.string().trim().max(200).optional().catch(undefined),
+  /** The model to go on with. */
+  model: z.string().max(200).optional().catch(undefined),
   /** Linked notes to keep. */
   notes: validItems(offeredNoteSchema, KNOWLEDGE.perReply),
   /** Documents for the file fields of reference.form. */

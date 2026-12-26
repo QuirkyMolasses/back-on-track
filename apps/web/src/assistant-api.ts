@@ -16,6 +16,7 @@ import {
 } from '../../../packages/domain/src/agent-reply';
 import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import { CONTEXT_BUDGET, fitContext } from './context-budget';
+import type { ModelChoice, Usage } from './paid-models';
 import { accountAccessToken } from './api-transport';
 import {
   AGENT_STREAM_TYPE,
@@ -25,6 +26,7 @@ import {
 } from '../../../packages/domain/src/agent-stream';
 import {
   AGENT_MAX_TOKENS,
+  AGENT_PROMPT,
   agentResultSchema,
   memoryMoves,
   projectProposals,
@@ -232,29 +234,33 @@ export async function runAgent(
   onText?: (text: string) => void,
   /** Notes the agent's approach and repeated requests for the user. */
   steps?: StepLog,
+  /** A chat cut off from the account has its own instructions and models. */
+  own?: { instructions: string; models: ModelChoice },
 ) {
   steps?.next();
   const [token, instructions, settings] = await Promise.all([
     accountAccessToken(account),
-    readPrepromptForSend(account, key),
+    own ? own.instructions : readPrepromptForSend(account, key),
     readAgentSettings(account, key),
   ]);
   let context = fitContext(wanted, budget);
   const ask = async (maxTokens: number) => {
     signal.throwIfAborted();
+    const size = JSON.stringify(context).length + instructions.length + 20_000;
+    const model = own ? own.models.model(size, maxTokens) : settings.model;
     const response = await sendRecordedRequest(
       account,
       key,
       token,
       {
         kind: 'agent',
-        system: settings.systemPrompt,
+        system: own ? AGENT_PROMPT : settings.systemPrompt,
         instructions,
         task,
         context,
         store: false,
         max_tokens: maxTokens,
-        ...(settings.model && { model: settings.model }),
+        ...(model && { model }),
         ...(onText &&
           settings.stream && {
             stream: true as const,
@@ -278,6 +284,7 @@ export async function runAgent(
               signal,
               onText,
               steps,
+              (usage, answered) => own?.models.charge(usage, size, answered),
             )
           : await readReply(response),
     );
@@ -324,6 +331,9 @@ export async function runAgent(
     fields: result.fields ?? [],
     files: result.files ?? [],
     notes: result.notes ?? [],
+    sections: result.sections ?? [],
+    documentTitle: result.documentTitle,
+    model: result.model,
   };
 }
 
@@ -334,8 +344,10 @@ export async function readModelStream(
   signal: AbortSignal,
   onText?: (text: string) => void,
   steps?: StepLog,
+  used?: (usage: Usage | null, answered: number) => void,
 ) {
   let raw = '';
+  let usage: Usage | null = null;
   let shown = '';
   let finish: string | null = null;
   let ended = false;
@@ -356,6 +368,12 @@ export async function readModelStream(
         break;
       }
       finish = piece.finish ?? finish;
+      if (piece.usage)
+        usage = {
+          input: piece.usage.prompt_tokens ?? 0,
+          output: piece.usage.completion_tokens ?? 0,
+          cost: piece.usage.cost ?? null,
+        };
       if (!piece.text) continue;
       raw += piece.text;
       if (raw.length > 200_000)
@@ -371,6 +389,7 @@ export async function readModelStream(
     problem = errorText(error);
   }
   signal.throwIfAborted();
+  if (raw || usage) used?.(usage, raw.length);
   if (/budget/i.test(problem))
     throw new Error('The credit for external models is used up or not set up.');
   if ((problem || (!finish && !ended)) && !wholeReply(raw))

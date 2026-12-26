@@ -1,15 +1,25 @@
 import { useState } from 'react';
 import { ArrowLeft, Trash2, X } from 'lucide-react';
 import type { KnowledgeNote } from '../../../packages/domain/src/knowledge';
-import { deleteNote, knowledgeList } from './knowledge';
+import type { AgentScope } from '../../../packages/domain/src/agent-scope';
+import { deleteNote, knowledgeOf } from './knowledge';
 import { Markdown } from './Markdown';
 import { usePrivateVault } from './PrivateVault';
 import { errorText, Field, type Confirm, type T } from './ui';
 
 /** The assistant's linked notes: search them, follow their links, correct them. */
-export function KnowledgeNotes({ confirm, t }: { confirm: Confirm; t: T }) {
+export function KnowledgeNotes({
+  scope,
+  confirm,
+  t,
+}: {
+  scope: AgentScope;
+  confirm: Confirm;
+  t: T;
+}) {
+  const list = knowledgeOf(scope);
   const { controller } = usePrivateVault();
-  const notes = knowledgeList.useList(controller);
+  const notes = list.useList(controller);
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -70,7 +80,7 @@ export function KnowledgeNotes({ confirm, t }: { confirm: Confirm; t: T }) {
                   aria-label={`${t('knowledgeUnlink')}: ${other.title}`}
                   title={t('knowledgeUnlink')}
                   onClick={() =>
-                    knowledgeList
+                    list
                       .save(controller, [
                         {
                           ...note,
@@ -103,7 +113,7 @@ export function KnowledgeNotes({ confirm, t }: { confirm: Confirm; t: T }) {
             onClick={() =>
               confirm(t('knowledgeDeleteConfirm'), () => {
                 setOpen(null);
-                deleteNote(controller, note.id).catch(failed);
+                deleteNote(controller, scope, note.id).catch(failed);
               })
             }
           >

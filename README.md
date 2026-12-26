@@ -69,7 +69,7 @@ ILIAS features (synchronisation, file checks, local models) are off by default a
 Two rules come before every feature:
 
 - **Privacy.** Content is encrypted in the browser before it is stored, and what the assistant reads leaves the device only for the request that needs it. What stands only in memory or documents never reaches a search engine. See [data security](docs/security.md).
-- **Architectural simplicity.** There is one agent. Every chat and every session works the same way, in the same code, with the same abilities; the only difference is the memory it can reach (`memoryAccess`). A new ability goes into the shared loop, never into one kind of chat, and a special mode, limit or second implementation needs a reason that this rule does not cover. See [the assistant](docs/assistant.md#projects-follow-up-questions-and-the-daily-check-in). Still open: the external agent has its own loop.
+- **Architectural simplicity.** There is one agent. Every chat and every session works the same way, in the same code, with the same abilities; the only difference is the memory it can reach (`memoryAccess`). A new ability goes into the shared loop, never into one kind of chat, and a special mode, limit or second implementation needs a reason that this rule does not cover. See [the assistant](docs/assistant.md#projects-follow-up-questions-and-the-daily-check-in). The two rules meet at models of other companies: they are allowed exactly where nothing private is in reach.
 
 ## Code boundaries
 

@@ -10,6 +10,7 @@ import {
 } from './assistant-store';
 import { courseFileTypes, extractCourseDocument } from './course-documents';
 import { documentExcerpts } from './course-context';
+import { documentPlace } from './document-place';
 import { WrittenDocuments } from './WrittenDocuments';
 import { errorText, type Confirm, type T } from './ui';
 
@@ -22,9 +23,7 @@ export function useAgentDocuments(
   confirm: Confirm,
   t: T,
 ) {
-  const documentScope = scope.startsWith('course:')
-    ? scope.slice('course:'.length)
-    : scope;
+  const documentScope = documentPlace(scope);
   const [documents, setDocuments] = useState<ScopedDocument[]>();
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState<'upload' | 'remove'>();
@@ -39,7 +38,9 @@ export function useAgentDocuments(
     lifetime.current = controller.signal;
     void Promise.all([
       listCourseDocuments(account, documentScope, encryptionKey),
-      listCourseDocuments(account, 'global', encryptionKey),
+      scope === 'external'
+        ? []
+        : listCourseDocuments(account, 'global', encryptionKey),
     ])
       .then(([project, global]) => {
         const saved: ScopedDocument[] = [
@@ -63,7 +64,7 @@ export function useAgentDocuments(
         if (!controller.signal.aborted) setError(errorText(failure));
       });
     return () => controller.abort();
-  }, [account, documentScope, encryptionKey, retry]);
+  }, [account, scope, documentScope, encryptionKey, retry]);
 
   async function run(
     phase: NonNullable<typeof busy>,
@@ -219,7 +220,10 @@ export function AgentDocuments({
           event.currentTarget.value = '';
         }}
       />
-      {(['project', 'global'] as const).map((target) => (
+      {(sources.scope === 'external'
+        ? (['project'] as const)
+        : (['project', 'global'] as const)
+      ).map((target) => (
         <div className="agent-documents" key={target}>
           <h3>
             {t(

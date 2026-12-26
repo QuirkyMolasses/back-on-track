@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { agentScopeSchema } from './agent';
 import { briefSchema } from './agent-brief';
 import { agentStepsSchema } from './agent-steps';
-import { agentDocumentSchema } from './agent-document';
+import { agentDocumentSchema, longDocument } from './agent-document';
 import { AGENT_PLANS, projectProposalSchema } from './agent-plans';
 
 /** Stored chat history is kept under this serialized size (oldest go first). */
@@ -54,6 +54,15 @@ export const assistantChatSchema = z
   })
   .strict();
 export type AssistantChat = z.infer<typeof assistantChatSchema>;
+
+/**
+ * Tabs opened before the external agent became a chat, or before long
+ * documents, drop chats they cannot read when they save. Such chats are kept
+ * in a table of their own, which those tabs do not know.
+ */
+export const newerChat = ({ scope, turns }: AssistantChat) =>
+  scope === 'external' ||
+  turns.some(({ document }) => document && longDocument(document));
 
 /** A chat's title: the start of its first question on one line. */
 export function chatTitle(question: string) {

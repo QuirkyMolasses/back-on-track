@@ -1,3 +1,9 @@
+import { pendingWorkSchema } from '../../../packages/domain/src/pending-work';
+import {
+  newerChat,
+  type AssistantChat,
+} from '../../../packages/domain/src/assistant-chats';
+import { longDocument } from '../../../packages/domain/src/agent-document';
 import {
   KNOWLEDGE,
   knowledgeNoteSchema,
@@ -422,9 +428,11 @@ export async function privateContentApi(
     );
   // Results of projects' routines, newest first; see keptRuns.
   if (route === '/api/routines/runs') {
+    // Long documents have a table of their own; see newerChat.
     const runs = database.rows('routine_runs');
+    const long = database.rows('routine_runs_long');
     const valid = () =>
-      runs.flatMap((row) => {
+      [...runs, ...long].flatMap((row) => {
         const run = routineRunSchema.safeParse(row);
         return run.success ? [run.data] : [];
       });
@@ -439,7 +447,10 @@ export async function privateContentApi(
         ...incoming,
         ...valid().filter(({ id }) => !ids.has(id)),
       ]);
-      runs.splice(0, runs.length, ...kept);
+      const isLong = ({ goal }: (typeof kept)[number]) =>
+        Boolean(goal?.document && longDocument(goal.document));
+      runs.splice(0, runs.length, ...kept.filter((run) => !isLong(run)));
+      long.splice(0, long.length, ...kept.filter(isLong));
       return { ok: true };
     }
   }
@@ -603,9 +614,11 @@ export async function privateContentApi(
     }
   }
   // The assistant's linked notes.
-  if (route === '/api/knowledge') {
+  if (route === '/api/knowledge' || route === '/api/knowledge/external') {
+    const table =
+      route === '/api/knowledge' ? 'knowledge_notes' : 'external_knowledge';
     const stored = () =>
-      database.peekRows('knowledge_notes').flatMap((row) => {
+      database.peekRows(table).flatMap((row) => {
         const note = knowledgeNoteSchema.safeParse(row);
         return note.success ? [note.data] : [];
       });
@@ -614,7 +627,7 @@ export async function privateContentApi(
       const incoming = z.array(knowledgeNoteSchema).min(1).max(50).parse(body);
       const ids = new Set(incoming.map(({ id }) => id));
       database.replace(
-        'knowledge_notes',
+        table,
         [...stored().filter(({ id }) => !ids.has(id)), ...incoming].slice(
           -KNOWLEDGE.notes,
         ),
@@ -624,7 +637,7 @@ export async function privateContentApi(
     if (method === 'DELETE') {
       const { id } = z.strictObject({ id: z.uuid() }).parse(body);
       database.replace(
-        'knowledge_notes',
+        table,
         stored()
           .filter((note) => note.id !== id)
           .map((note) => ({
@@ -637,46 +650,94 @@ export async function privateContentApi(
   }
   // Recorded assistant chats exist only inside the encrypted vault.
   if (route === '/api/assistant/chats') {
-    const chats = database.rows('assistant_chats');
-    if (method === 'GET')
+    const tables = ['assistant_chats', 'assistant_chats_newer'] as const;
+    const [older, newer] = tables.map((table) => {
+      const read = () =>
+        database.peekRows(table).flatMap((row) => {
+          const chat = assistantChatSchema.safeParse(row);
+          return chat.success ? [chat.data] : [];
+        });
       return {
-        chats: keepChats(
-          chats.flatMap((row) => {
-            const chat = assistantChatSchema.safeParse(row);
-            return chat.success ? [chat.data] : [];
-          }),
-        ),
+        read,
+        write: (chats: AssistantChat[]) =>
+          database.replace(table, keepChats(chats)),
       };
+    }) as [
+      { read: () => AssistantChat[]; write: (chats: AssistantChat[]) => void },
+      { read: () => AssistantChat[]; write: (chats: AssistantChat[]) => void },
+    ];
+    /** An older tab may have written to a chat that moved on. */
+    const all = () => {
+      const chats = new Map<string, AssistantChat>();
+      for (const chat of [...older.read(), ...newer.read()]) {
+        const known = chats.get(chat.id);
+        chats.set(
+          chat.id,
+          known
+            ? {
+                ...chat,
+                turns: mergeTurns(
+                  known.turns,
+                  chat.turns,
+                  ASSISTANT_CHAT_TURNS,
+                ),
+              }
+            : chat,
+        );
+      }
+      return [...chats.values()].sort((a, b) =>
+        b.updated_at.localeCompare(a.updated_at),
+      );
+    };
+    if (method === 'GET') return { chats: all() };
     if (method === 'PUT') {
       const chat = assistantChatSchema.parse(body);
-      const before = assistantChatSchema.safeParse(
-        chats.find((row) => row.id === chat.id),
-      );
-      if (before.success) {
-        chat.turns = mergeTurns(
-          before.data.turns,
-          chat.turns,
-          ASSISTANT_CHAT_TURNS,
-        );
-        if (before.data.updated_at > chat.updated_at)
-          chat.updated_at = before.data.updated_at;
+      const before = all().find(({ id }) => id === chat.id);
+      if (before) {
+        chat.turns = mergeTurns(before.turns, chat.turns, ASSISTANT_CHAT_TURNS);
+        if (before.updated_at > chat.updated_at)
+          chat.updated_at = before.updated_at;
       }
-      const kept = keepChats([
-        chat,
-        ...chats.flatMap((row) => {
-          const stored = assistantChatSchema.safeParse(row);
-          return stored.success && stored.data.id !== chat.id
-            ? [stored.data]
-            : [];
-        }),
-      ]);
-      chats.splice(0, chats.length, ...kept);
+      const [to, from] = newerChat(chat) ? [newer, older] : [older, newer];
+      const others = (chats: AssistantChat[]) =>
+        chats.filter(({ id }) => id !== chat.id);
+      to.write([chat, ...others(to.read())]);
+      if (from.read().some(({ id }) => id === chat.id))
+        from.write(others(from.read()));
       return { ok: true };
     }
     if (method === 'DELETE') {
       const { id } = z.object({ id: z.string().uuid() }).strict().parse(body);
-      const index = chats.findIndex((row) => row.id === id);
-      if (index >= 0) chats.splice(index, 1);
+      for (const table of [older, newer])
+        if (table.read().some((chat) => chat.id === id))
+          table.write(table.read().filter((chat) => chat.id !== id));
+      return { ok: true };
+    }
+  }
+  // Questions being answered, to go on after the tab was closed.
+  if (route === '/api/assistant/pending') {
+    const pending = () =>
+      database.peekRows('pending_work').flatMap((row) => {
+        const work = pendingWorkSchema.safeParse(row);
+        return work.success ? [work.data] : [];
+      });
+    if (method === 'GET') return { pending: pending() };
+    if (method === 'PUT') {
+      const work = pendingWorkSchema.parse(body);
+      database.replace('pending_work', [
+        work,
+        ...pending()
+          .filter(({ id }) => id !== work.id)
+          .slice(0, 19),
+      ]);
+      return { ok: true };
+    }
+    if (method === 'DELETE') {
+      const { id } = z.strictObject({ id: z.uuid() }).parse(body);
+      database.replace(
+        'pending_work',
+        pending().filter((work) => work.id !== id),
+      );
       return { ok: true };
     }
   }

@@ -32,7 +32,7 @@ import { translator } from './i18n';
 import { Overview } from './Overview';
 import { ProjectsPage } from './ProjectsPage';
 import { DailyReminderSettings } from './DailyReminderSettings';
-import { ExternalAgentRunner } from './ExternalAgent';
+import { AnswerRunner } from './AnswerRunner';
 import { MailRunner } from './Mails';
 import { DailyRoutineRunner } from './RoutineResults';
 import { StatisticsPage, StatisticsToggle } from './StatisticsPage';
@@ -494,7 +494,7 @@ function WorkspaceApp({
               today={today}
               t={t}
             />
-            <ExternalAgentRunner today={today} t={t} />
+            <AnswerRunner workspace={workspace} today={today} t={t} />
             <TourBanner t={t} />
             {pendingRequests > 0 && page !== 'settings' && (
               <div className="alert" role="status">
