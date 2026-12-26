@@ -77,6 +77,10 @@ export type Contact = z.infer<typeof contactSchema>;
 const contactsSchema = z.object({
   access: z.boolean(),
   installed: z.boolean(),
+  // Since version 8: whether Android passes notifications on right now, and
+  // whether Signal leaves the names out of them.
+  listening: z.boolean().optional(),
+  nameless: z.boolean().optional(),
   people: z.array(contactSchema),
   /** Others who wrote since the app started. */
   seen: z.array(z.string()),

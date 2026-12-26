@@ -82,6 +82,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         Notices.createChannels(this);
         Updater.plan(this);
+        SignalListener.reconnect(this);
         WakeLight.plan(this);
         WebView.setWebContentsDebuggingEnabled(Config.DEBUG);
         root = new FrameLayout(this);

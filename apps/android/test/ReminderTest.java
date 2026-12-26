@@ -95,12 +95,36 @@ final class ReminderTest {
         news.read(noon + MIN);
         same(news.announceAt(noon + MIN, 0, BERLIN), 0L);
         news.message(noon + 2 * MIN);
-        same(news.unheard, true);
+        same(news.unheard.size(), 1);
         news.answered(noon + 3 * MIN);
-        same(news.unheard, false);
+        same(news.unheard.size(), 0);
         news.message(noon + 4 * MIN);
+        // The alarm does not swallow what was held back.
         same(due(news, noon + 64 * MIN), Reminder.Action.ALARM);
-        same(news.unheard, false);
+        same(news.unheard.size(), 1);
+
+        // Every message counts, once, also when they overtake each other.
+        Reminder many = new Reminder("Gia");
+        many.message(noon);
+        many.message(noon + 2 * MIN);
+        same(many.message(noon + MIN), true);
+        same(many.message(noon + MIN), false);
+        same(many.message(noon + 2 * MIN), false);
+        same(many.unheard, java.util.List.of(noon, noon + 2 * MIN, noon + MIN));
+        same(many.lastMessage, noon + 2 * MIN);
+        same(many.message(noon - 60 * MIN), false); // Older than what is known.
+        // Signal took its notification away and shows it again: not read.
+        many.read(noon + 3 * MIN);
+        same(many.unheard.size(), 0);
+        many.message(noon + 2 * MIN);
+        same(many.read, false);
+        same(many.unheard.size(), 3);
+        same(due(many, noon + 60 * MIN), Reminder.Action.ALARM);
+        // After an answer nothing old comes back.
+        many.answered(noon + 61 * MIN);
+        many.message(noon + 2 * MIN);
+        same(many.unheard.size(), 0);
+        same(many.since, 0L);
 
         same(Reminder.key("\u2068Anna  M\u00fcller\u2069 "), "anna m\u00fcller");
 

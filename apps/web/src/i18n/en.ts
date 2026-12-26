@@ -810,8 +810,12 @@ export const en: Record<MessageKey, string> = {
   navMore: 'More',
   contactsTitle: 'Reminders for Signal',
   contactsText:
-    'When these people write to you in Signal, the phone tells you with a short sound, even when it is muted. During study time it waits until the time is up or paused. If a message waits too long, the phone rings loudly, even when it is silent. If you already read the message, it only asks quietly whether you answered.',
+    'When these people write to you in Signal, every message gets its own notification with a short sound, even when the phone is muted. During study time and quiet hours they wait and come right afterwards. If a message waits too long, the phone rings loudly, even when it is silent and its alarm volume is low. If you already read the message, it only asks quietly whether you answered.',
   contactsNotInstalled: 'Signal is not installed on this phone.',
+  contactsNameless:
+    'Signal hides names in its notifications, so nobody can be recognized. In Signal, open Settings → Notifications → Show and choose “Name only” or “Name and message”.',
+  contactsNotListening:
+    'Android is not passing Signal notifications on right now. If this message stays for more than a minute, switch the access for Back on Track off and on again.',
   contactsAccessTitle: 'The app cannot see Signal notifications yet',
   contactsAccessTry:
     'Tap “Open access” and switch on Back on Track. If that works, you are done.',
@@ -829,7 +833,7 @@ export const en: Record<MessageKey, string> = {
   contactsSeen: 'Wrote recently:',
   contactsTest: 'Test the loud alarm',
   contactsLimits:
-    'Names and times stay on this phone only; the app never reads the text. Signal must show names in notifications. Muted chats and groups do not count. Tap “Answered” after you replied, otherwise the phone asks.',
+    'Names and times stay on this phone only; the app never reads the text. Signal must show names in notifications. Muted chats and groups do not count. Tap “Answered” after you replied, otherwise the phone asks. Only “Do not disturb” with total silence also mutes alarms.',
   contactsAnswered: 'Answered',
   contactsWaitingSince: 'Unread, wrote {time}',
   contactsReadSince: 'Read, still open – wrote {time}',

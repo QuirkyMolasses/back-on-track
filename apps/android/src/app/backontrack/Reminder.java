@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * One picked person and whether an answer to them is due. Only rules, no
@@ -20,6 +22,10 @@ final class Reminder {
     private static final long REPEAT = 10 * MINUTE;
     private static final long SNOOZE = 15 * MINUTE;
     private static final int REPEATS = 3;
+    /** Messages remembered, to know those shown again. */
+    private static final int KNOWN = 50;
+    /** Messages can arrive in another order than they were sent. */
+    private static final long LATE = 10 * MINUTE;
 
     final String name;
     int minutes = 60;
@@ -38,8 +44,12 @@ final class Reminder {
     long next;
     int alarms;
     boolean read;
-    /** The latest message was not announced yet. */
-    boolean unheard;
+    /** The latest messages, and those of them not announced yet. */
+    final List<Long> known = new ArrayList<>();
+    final List<Long> unheard = new ArrayList<>();
+
+    /** Not announced when the chat seemed to be read. */
+    private List<Long> silenced = new ArrayList<>();
 
     Reminder(String name) {
         this.name = name;
@@ -47,9 +57,16 @@ final class Reminder {
 
     /** A message arrived. Messengers show the same one several times. */
     boolean message(long time) {
-        if (time <= lastMessage) return false;
-        lastMessage = time;
-        unheard = true;
+        if (known.contains(time) || time == lastMessage) {
+            // Still shown, so its notification went away without being read.
+            if (read && time == lastMessage && time > lastAnswer) unread();
+            return false;
+        }
+        if (time <= lastMessage - LATE) return false;
+        lastMessage = Math.max(lastMessage, time);
+        known.add(time);
+        if (known.size() > KNOWN) known.remove(0);
+        unheard.add(time);
         // Further messages do not restart the hour, unless the earlier ones
         // were read: then this is the next turn of the conversation.
         if (since == 0 || read) {
@@ -69,9 +86,18 @@ final class Reminder {
     void read(long now) {
         if (since == 0 || read) return;
         read = true;
-        unheard = false;
+        silenced = new ArrayList<>(unheard);
+        unheard.clear();
         // The alarm already rang: leave time to write before asking.
         if (alarms > 0) next = now + REPEAT;
+    }
+
+    /** Taken back: what was not announced before it was read is again. */
+    private void unread() {
+        read = false;
+        unheard.addAll(silenced);
+        silenced.clear();
+        if (next == 0) next = since + minutes * MINUTE;
     }
 
     void answered(long time) {
@@ -79,7 +105,8 @@ final class Reminder {
         next = 0;
         alarms = 0;
         read = false;
-        unheard = false;
+        unheard.clear();
+        silenced.clear();
         lastAnswer = Math.max(lastAnswer, time);
     }
 
@@ -102,7 +129,6 @@ final class Reminder {
             return Action.ASK;
         }
         alarms++;
-        unheard = false; // The alarm says it.
         next = alarms <= REPEATS ? now + REPEAT : 0;
         return Action.ALARM;
     }
@@ -113,11 +139,11 @@ final class Reminder {
     }
 
     /**
-     * When to announce the latest message: at once, but not during study time
+     * When to announce the new messages: at once, but not during study time
      * or quiet hours; 0 for nothing to announce.
      */
     long announceAt(long now, long studyUntil, ZoneId zone) {
-        return unheard ? awake(Math.max(now, studyUntil), zone) : 0;
+        return !unheard.isEmpty() ? awake(Math.max(now, studyUntil), zone) : 0;
     }
 
     /** `time`, or the end of the quiet hours it falls into. */

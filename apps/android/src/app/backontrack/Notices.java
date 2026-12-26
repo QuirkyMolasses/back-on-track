@@ -11,9 +11,11 @@ import android.media.RingtoneManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** System notifications, made on the phone itself: no Google service is involved. */
@@ -26,12 +28,18 @@ final class Notices {
     private static final String QUESTION = "question";
     /** What stays of an alarm that has finished ringing. */
     private static final String RANG = "rang";
-    /** Heard on a muted phone too. Android never changes the sound of a channel: a new one needs a new name. */
     private static final String MESSAGES = "messages-heard";
+    /** The same two without a sound of their own: Sound plays it. */
+    private static final String ALARM_SHOWN = "alarm-shown";
+    private static final String MESSAGES_SHOWN = "messages-shown";
     private static final int ID = 1;
     private static final int REMINDER = 3;
     private static final int UPDATE = 4;
     private static final int MESSAGE = 5;
+    /** Android shows at most 50 of an app. */
+    private static final int MOST = 10;
+    /** How soon ringing ends after its notification was touched. */
+    private static final long CHECK = 400L;
     private static final long[] SHAKE = {0, 900, 250, 900, 250, 900, 600, 400, 150, 400, 150,
         400, 150, 400, 600, 900, 250, 900, 250, 900, 600, 400, 150, 400, 150, 400, 150, 400};
 
@@ -39,7 +47,7 @@ final class Notices {
     private static final Map<String, Ringing> ringing = new HashMap<>();
     private static final Handler main = new Handler(Looper.getMainLooper());
 
-    private record Ringing(Runnable stop, PowerManager.WakeLock awake) {}
+    private record Ringing(Runnable check, PowerManager.WakeLock awake) {}
 
     private Notices() {}
 
@@ -88,6 +96,16 @@ final class Notices {
         messages.setVibrationPattern(new long[] {0, 300, 150, 300});
         messages.setBypassDnd(true);
         manager(context).createNotificationChannel(messages);
+        for (String[] shown : new String[][] {
+            {ALARM_SHOWN, context.getString(R.string.channel_alarm)},
+            {MESSAGES_SHOWN, context.getString(R.string.channel_messages)},
+        }) {
+            NotificationChannel quiet = new NotificationChannel(
+                    shown[0], shown[1], NotificationManager.IMPORTANCE_HIGH);
+            quiet.setSound(null, null);
+            quiet.setBypassDnd(true);
+            manager(context).createNotificationChannel(quiet);
+        }
     }
 
     static PendingIntent open(Context context, String path) {
@@ -117,26 +135,36 @@ final class Notices {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** A picked person wrote at this time. */
-    static void message(Context context, String name, long time) {
+    /** A picked person wrote at these times: one notification each, one sound. */
+    static void messages(Context context, String name, List<Long> times) {
         String key = Reminder.key(name);
-        manager(context).notify(key, MESSAGE, new Notification.Builder(context, MESSAGES)
-                .setSmallIcon(R.drawable.ic_notice)
-                .setColor(context.getColor(R.color.brand))
-                .setContentTitle(context.getString(R.string.message_title, name))
-                .setContentText(context.getString(R.string.message_text))
-                .setCategory(Notification.CATEGORY_MESSAGE)
-                .setWhen(time)
-                .setShowWhen(true)
-                .setContentIntent(messenger(context))
-                .setAutoCancel(true)
-                .setGroup("message:" + key)
-                .addAction(action(context, R.string.answered, Events.ANSWERED, name))
-                .build());
+        // Shown by itself if Android cannot play the sound the reliable way.
+        String channel = Sound.message(context, "message:" + key, new long[] {0, 300, 150, 300})
+                ? MESSAGES_SHOWN : MESSAGES;
+        for (long time : times.subList(Math.max(0, times.size() - MOST), times.size()))
+            manager(context).notify(key + "@" + time, MESSAGE,
+                    new Notification.Builder(context, channel)
+                            .setSmallIcon(R.drawable.ic_notice)
+                            .setColor(context.getColor(R.color.brand))
+                            .setContentTitle(context.getString(R.string.message_title, name))
+                            .setContentText(context.getString(R.string.message_text))
+                            .setCategory(Notification.CATEGORY_MESSAGE)
+                            .setWhen(time)
+                            .setShowWhen(true)
+                            .setContentIntent(messenger(context))
+                            .setAutoCancel(true)
+                            .setGroup("message:" + key + "@" + time)
+                            .addAction(action(context, R.string.answered, Events.ANSWERED, name))
+                            .build());
     }
 
     static void cancelMessage(Context context, String name) {
-        manager(context).cancel(Reminder.key(name), MESSAGE);
+        String key = Reminder.key(name);
+        for (StatusBarNotification shown : manager(context).getActiveNotifications())
+            // Before version 8 there was one per person, without a time.
+            if (shown.getId() == MESSAGE && shown.getTag() != null
+                    && (shown.getTag().equals(key) || shown.getTag().startsWith(key + "@")))
+                manager(context).cancel(shown.getTag(), MESSAGE);
     }
 
     /** Someone waits for an answer. Touching it opens the messenger. */
@@ -147,7 +175,8 @@ final class Notices {
                 : context.getString(R.string.hours, minutes / 60);
         String text = context.getString(
                 loud ? R.string.remind_text : R.string.question_text, waited);
-        Notification.Builder builder = new Notification.Builder(context, loud ? ALARM : QUESTION)
+        Notification.Builder builder = new Notification.Builder(
+                context, loud ? ALARM_SHOWN : QUESTION)
                 .setSmallIcon(R.drawable.ic_notice)
                 .setColor(context.getColor(R.color.brand))
                 .setContentTitle(context.getString(
@@ -169,31 +198,54 @@ final class Notices {
     /** Repeats sound and vibration for this long; then the notification stays, silent. */
     private static synchronized void ring(
             Context context, String key, Notification.Builder builder, int seconds) {
-        // Should the app be ended meanwhile, Android itself ends the ringing.
-        Notification alarm = builder.setTimeoutAfter((seconds + 5) * 1000L).build();
-        alarm.flags |= Notification.FLAG_INSISTENT;
+        boolean plays = Sound.alarm(context, "alarm:" + key, SHAKE);
+        // Should the app be ended meanwhile, Android itself takes it away.
+        builder.setTimeoutAfter((seconds + 5) * 1000L);
+        if (!plays) builder.setChannelId(ALARM);
+        Notification alarm = builder.build();
+        if (!plays) alarm.flags |= Notification.FLAG_INSISTENT;
         // The timer stands still while the processor sleeps.
         PowerManager.WakeLock awake = context.getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "backontrack:alarm");
         awake.acquire((seconds + 5) * 1000L);
-        Runnable stop = () -> {
-            synchronized (Notices.class) {
-                ringing.remove(key);
-                // Touched or swiped away while it rang: it does not come back.
-                boolean shown = false;
-                for (StatusBarNotification other : manager(context).getActiveNotifications())
-                    shown |= other.getId() == REMINDER && key.equals(other.getTag());
-                if (shown) {
+        long end = SystemClock.elapsedRealtime() + seconds * 1000L;
+        Runnable check = new Runnable() {
+            @Override
+            public void run() {
+                synchronized (Notices.class) {
+                    Ringing now = ringing.get(key);
+                    if (now == null || now.check() != this) return;
+                    // Touched or swiped away while it rang: it does not come back.
+                    boolean shown = shown(context, key);
+                    if (shown && SystemClock.elapsedRealtime() < end) {
+                        main.postDelayed(this, CHECK);
+                        return;
+                    }
+                    silence(context, key);
+                    if (!shown) return;
                     manager(context).cancel(key, REMINDER);
                     manager(context).notify(key, REMINDER,
                             builder.setChannelId(RANG).setTimeoutAfter(0).build());
                 }
             }
-            if (awake.isHeld()) awake.release();
         };
-        ringing.put(key, new Ringing(stop, awake));
+        ringing.put(key, new Ringing(check, awake));
         manager(context).notify(key, REMINDER, alarm);
-        main.postDelayed(stop, seconds * 1000L);
+        main.postDelayed(check, 2 * CHECK);
+    }
+
+    private static boolean shown(Context context, String key) {
+        for (StatusBarNotification other : manager(context).getActiveNotifications())
+            if (other.getId() == REMINDER && key.equals(other.getTag())) return true;
+        return false;
+    }
+
+    private static void silence(Context context, String key) {
+        Sound.stop(context, "alarm:" + key);
+        Ringing alarm = ringing.remove(key);
+        if (alarm == null) return;
+        main.removeCallbacks(alarm.check());
+        if (alarm.awake().isHeld()) alarm.awake().release();
     }
 
     private static Notification.Action action(Context context, int text, String event, String name) {
@@ -202,11 +254,7 @@ final class Notices {
     }
 
     static synchronized void cancelReminder(Context context, String name) {
-        Ringing alarm = ringing.remove(Reminder.key(name));
-        if (alarm != null) {
-            main.removeCallbacks(alarm.stop());
-            if (alarm.awake().isHeld()) alarm.awake().release();
-        }
+        silence(context, Reminder.key(name));
         manager(context).cancel(Reminder.key(name), REMINDER);
     }
 

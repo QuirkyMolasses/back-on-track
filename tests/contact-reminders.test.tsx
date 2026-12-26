@@ -25,6 +25,8 @@ const person = (name: string, fields = {}) => ({
 let state: {
   access: boolean;
   installed: boolean;
+  listening?: boolean;
+  nameless?: boolean;
   people: ReturnType<typeof person>[];
   seen: string[];
 };
@@ -151,4 +153,17 @@ it('names times in the largest fitting unit', () => {
   expect(ago(now + 5000, now, 'en')).toBe('this minute');
   expect(ago(now - 90 * 60_000, now, 'en')).toMatch(/hours? ago/);
   expect(ago(now - 86_400_000, now, 'en')).toBe('yesterday');
+});
+
+it('says why messages cannot be announced', () => {
+  state = { ...state, listening: false, nameless: true };
+  render(<ContactReminders locale="en" t={t} />);
+  expect(screen.getByText(/Signal hides names/)).toBeVisible();
+  expect(screen.getByText(/not passing Signal notifications/)).toBeVisible();
+  cleanup();
+  // Apps before version 8 do not say it.
+  state = { access: true, installed: true, people: [], seen: [] };
+  render(<ContactReminders locale="en" t={t} />);
+  expect(screen.queryByText(/Signal hides names/)).toBeNull();
+  expect(screen.queryByText(/not passing Signal/)).toBeNull();
 });
