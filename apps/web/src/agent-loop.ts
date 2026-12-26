@@ -221,11 +221,21 @@ export async function workInSteps(options: {
     for (const url of opened) known.delete(url);
     return known;
   };
-  const failed = (error: unknown) => {
+  /** Failures of the web in a row, in work without an end. */
+  let outages = 0;
+  const failed = async (error: unknown) => {
     signal.throwIfAborted();
     if (!(error instanceof WebSearchProblem)) throw error;
     failure = error;
     problem = PROBLEMS[error.reason];
+    // The extension may only be asleep or restarting: work without an end
+    // waits for it, about an hour, instead of ending there.
+    if (endless && ++outages < 65) {
+      problem = PROBLEMS.failed;
+      await pause(outages);
+      signal.throwIfAborted();
+      return;
+    }
     // Missing or not allowed: no use in trying again.
     if (error.reason !== 'failed') able = false;
   };
@@ -319,7 +329,9 @@ export async function workInSteps(options: {
           }
           // One failed request does not throw away long work; a service that
           // is down is waited for, about an hour.
-          if (round < 3 || attempt === 65) throw error;
+          // At its start only briefly, so that a real problem is shown.
+          const attempts = round > 2 ? 65 : on ? 5 : 1;
+          if (attempt >= attempts) throw error;
           steps.add('retry');
           await pause(attempt);
           signal.throwIfAborted();
@@ -408,6 +420,7 @@ export async function workInSteps(options: {
           steps.add('search', query);
           try {
             const pages = await searchWithExtension(extensions, query, signal);
+            outages = 0;
             const fresh = pages.filter(({ url }) => !seen.has(url));
             learn(fresh);
             web.push(...fresh);
@@ -419,8 +432,10 @@ export async function workInSteps(options: {
             if (!pages.length)
               problem = `The app searched the web for "${query}". It found no pages.`;
           } catch (error) {
-            failed(error);
             steps.add('found', '–');
+            await failed(error);
+            // The same search may work once the web is back.
+            if (endless) searched.pop();
           }
         }
       }
@@ -431,6 +446,7 @@ export async function workInSteps(options: {
         urls.forEach((url) => opened.add(url));
         try {
           const { pages, failed: unread } = await options.read(urls);
+          outages = 0;
           learn(pages);
           links.push(...pages);
           about += `\n${pages.map(({ title }) => title).join('\n')}`;
@@ -443,7 +459,8 @@ export async function workInSteps(options: {
               .map(({ url, reason }) => `${url} (${reason})`)
               .join(', ')}`;
         } catch (error) {
-          failed(error);
+          await failed(error);
+          if (endless) urls.forEach((url) => opened.delete(url));
         }
       } else if (result.read?.length && !wanted.length)
         problem ||=

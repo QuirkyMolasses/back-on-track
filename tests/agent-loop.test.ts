@@ -433,3 +433,42 @@ it('goes on after every report until the user stops it, and keeps the last one',
   const none = await run([{ search: 'jobs' }], []);
   expect(none.asked).toHaveLength(1);
 });
+
+it('survives an extension that is asleep and a failed first request when only the user ends it', async () => {
+  let searches = 0;
+  search.mockImplementation(async () => {
+    if (++searches <= 2) throw new WebSearchProblem('extension');
+    return [page(`p${searches}`)];
+  });
+  let calls = 0;
+  let stop = () => {};
+  const work = (asked: string, ended = new Promise<void>(() => {})) =>
+    workInSteps({
+      extensions: ['extension'],
+      ...{ pages: [], typed: [asked], fallback: 'jobs', asked, ended },
+      steps: stepLog(),
+      desk: agentDesk({ things: [], memories: [], otherMemory: [] }),
+      signal: new AbortController().signal,
+      read: async () => ({ pages: [], failed: [] }),
+      pause: async () => {},
+      ask: async (found) => {
+        calls++;
+        if (calls === 1) throw new Error('Busy');
+        if (calls >= 12) stop();
+        // Never told that this device cannot search at all.
+        expect(found.canSearch).toBe(true);
+        return { search: 'jobs', answer: `Answer ${calls}` } as never;
+      },
+    });
+  await work(
+    'Find jobs until I stop you',
+    new Promise<void>((resolve) => (stop = resolve)),
+  );
+  expect(calls).toBeGreaterThanOrEqual(12);
+  // The same words were searched again until they worked.
+  expect(searches).toBe(3);
+  // An ordinary question still shows a failed first request at once.
+  calls = 0;
+  await expect(work('Find jobs')).rejects.toThrow('Busy');
+  expect(calls).toBe(1);
+});
