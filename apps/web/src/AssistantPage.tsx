@@ -711,6 +711,11 @@ function AssistantTurn({
             <p>{draft.question}</p>
           </div>
           <AddedMessages added={chat.added} read={chat.addedRead} t={t} />
+          {chat.endless && (
+            <p className="course-learn-added" role="status">
+              {t('untilStopped')}
+            </p>
+          )}
           <AgentSteps live steps={chat.steps} t={t} />
           {chat.asked.map(({ id, text }) => (
             <QuestionCard

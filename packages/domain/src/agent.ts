@@ -257,6 +257,10 @@ export const agentContextSchema = z.strictObject({
   links: z.array(linkedPageSchema).max(AGENT_LOOP.links).optional(),
   /** An application form open in the user's browser, to be filled. */
   form: applicationFormSchema.optional(),
+  /** The user ends the work, not the agent. */
+  untilStopped: z.literal(true).optional(),
+  /** Its latest report in such work. */
+  report: z.string().max(24_000).optional(),
   /** The long document being written. */
   writing: outlineSchema.optional(),
   /** Models it may choose from. */

@@ -1,3 +1,4 @@
+import { UNTIL_STOPPED_NOTE } from '../../../packages/domain/src/until-stopped';
 import { KNOWLEDGE_NOTE } from '../../../packages/domain/src/knowledge';
 import { AGENT_MAIL_NOTE } from '../../../packages/domain/src/mail';
 import { AGENT_BRIEF_NOTE } from '../../../packages/domain/src/agent-brief';
@@ -508,6 +509,9 @@ export async function runAssistantAgent(
             ...(body.context.canApply && { applying: AGENT_APPLY_NOTE }),
             ...(body.context.library && { library: AGENT_LIBRARY_NOTE }),
             ...(body.context.knowledge && { knowledge: KNOWLEDGE_NOTE }),
+            ...(body.context.untilStopped && {
+              untilStopped: UNTIL_STOPPED_NOTE,
+            }),
             ...(body.context.mail && { mail: AGENT_MAIL_NOTE }),
             ...(body.context.contents && { brief: AGENT_BRIEF_NOTE }),
             ...(body.context.memoryPlaces && { memory: AGENT_MEMORY_NOTE }),
