@@ -595,11 +595,12 @@ export const de = {
   memoryReset: 'Zurück zur ersten Fassung',
   memoryResetConfirm: 'Diese Notiz auf ihre erste Fassung zurücksetzen?',
   knowledgeHint:
-    'Was der Assistent sich merkt, als verknüpfte Notizen. Er speichert und ordnet sie selbst. Die ersten Notizen sagen, wer du bist und wie das Gedächtnis geführt wird; du kannst jede Notiz ändern.',
+    'Was der Assistent sich merkt, als verknüpfte Notizen. Er speichert und ordnet sie selbst. Sie verweisen aufeinander und auf deine Dokumente und Chats. Die ersten Notizen sagen, wer du bist und wie das Gedächtnis geführt wird; du kannst jede Notiz ändern.',
   knowledgeSearch: 'Notizen durchsuchen',
   knowledgeCount: '{count} Notizen',
   knowledgeLinks: 'Verknüpfungen',
   knowledgeBack: 'Alle Notizen',
+  memoryElementGone: 'Dokument oder Chat, hier nicht verfügbar',
   knowledgeUnlink: 'Verknüpfung entfernen',
   knowledgeDelete: 'Notiz löschen',
   knowledgeDeleteConfirm: 'Diese Notiz löschen?',

@@ -5,6 +5,7 @@ import {
   assistantDatabase,
   unlockAssistant,
 } from '../apps/web/src/assistant-store';
+import { agentDesk } from '../apps/web/src/agent-desk';
 import { joinChanges, noteBox } from '../apps/web/src/memory';
 import { copyOldMemory, forgetOldMemory } from '../apps/web/src/old-memory';
 import { PrivateContentDatabase } from '../apps/web/src/private-content-db';
@@ -340,4 +341,48 @@ it('copies the memories of this browser once and forgets a deleted one', async (
   await forgetOldMemory(account, uuid(1));
   vi.stubGlobal('localStorage', undefined);
   expect((await copy()).map(({ id }) => id)).toEqual([uuid(2)]);
+});
+
+it('links notes to documents and chats like to other notes, from both sides', async () => {
+  const cv = { id: 'document:1234abcd', title: 'CV.pdf', parts: ['a', 'b'] };
+  const saved: MemoryNote[] = [];
+  const box = noteBox(
+    {
+      api: async (_: string, __: string, rows: never[]) => saved.push(...rows),
+    } as never,
+    [],
+  );
+  const desk = agentDesk({ things: [cv], chat: uuid(7) });
+  const here = `chat:${uuid(7).slice(0, 8)}`;
+  expect(desk.here).toBe(here);
+  const why = { relation: 'about', why: 'says so' };
+  const offer = offeredNoteSchema.parse({
+    ...{ title: 'Knows Java', text: 'Since 2024.' },
+    links: [
+      { to: `${cv.id}#2`, ...why },
+      { to: here, relation: 'source', why: 'told here' },
+      { to: 'document:made-up', ...why },
+    ],
+  });
+  const { changes } = box.save([offer], new Set(), desk.elements);
+  const made = changes[0]!.after;
+  expect(made.links.map(({ to }) => to)).toEqual([cv.id, here]);
+  const seen = box.look('Java', desk.elements);
+  expect(seen.context.notes[0]!.text).toContain(
+    `→ about CV.pdf (${cv.id}): says so`,
+  );
+  expect(seen.context.check.problems.join()).not.toContain('deleted');
+  // The document shows the note as soon as it is opened.
+  desk.lay([], seen.about);
+  desk.open([cv.id]);
+  expect(desk.context().opened![0]!.text).toContain('← Knows Java');
+  // Where it is out of reach, the link stays but is not shown.
+  const other = box.look('Java');
+  expect(JSON.stringify(other.context)).not.toContain(cv.id);
+  expect(other.context.check.problems.join()).not.toContain('deleted');
+  const cut = box.save(
+    [offeredNoteSchema.parse({ id: noteKey(made.id), unlink: [cv.id] })],
+    new Set(),
+  );
+  expect(cut.changes[0]!.after.links.map(({ to }) => to)).toEqual([here]);
 });

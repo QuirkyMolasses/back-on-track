@@ -22,6 +22,7 @@ import {
   chatRecord,
   closeConversations,
   conversationKey,
+  openChat,
   newChat,
   stopTurn,
   clearWantedScope,
@@ -926,6 +927,18 @@ function AssistantTurn({
               setKnowledgeOpen(false);
               send(t('memoryTidyTask'));
             }}
+            onChat={(chat) => {
+              setKnowledgeOpen(false);
+              // A chat of a removed workspace opens in the personal one.
+              const home =
+                chat.scope === 'external' ||
+                workspaces.some((place) => place.scope === chat.scope)
+                  ? chat.scope
+                  : 'personal';
+              openChat(conversationKey(account, home), chat);
+              onScope(home);
+            }}
+            anyChat
             confirm={confirm}
             t={t}
           />

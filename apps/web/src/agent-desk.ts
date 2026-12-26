@@ -10,7 +10,11 @@ import {
   type Opened,
 } from '../../../packages/domain/src/agent-brief';
 import type { AgentContext } from '../../../packages/domain/src/agent';
-import { matchScores } from '../../../packages/domain/src/memory';
+import {
+  isElement,
+  matchScores,
+  type MemoryElement,
+} from '../../../packages/domain/src/memory';
 
 export type Openable = {
   id: string;
@@ -52,9 +56,24 @@ export function openableDocuments(
   });
 }
 
-export function agentDesk(options: { things: Openable[]; brief?: Brief }) {
+export function agentDesk(options: {
+  things: Openable[];
+  brief?: Brief;
+  /** The chat it works in, which notes can link to before it is recorded. */
+  chat?: string;
+}) {
   let { things, brief } = options;
   const fixed = things;
+  const here = options.chat && `chat:${short(options.chat)}`;
+  /** What notes can link to. */
+  const elements: MemoryElement[] = [
+    ...(here && !fixed.some(({ id }) => id === here)
+      ? [{ id: here, title: 'This chat' }]
+      : []),
+    ...fixed.filter(({ id }) => isElement(id)),
+  ];
+  /** The notes linked to an element. */
+  let about: (id: string) => string[] = () => [];
   let opened: Opened = [];
   let wanted = new Set(briefIds(brief));
   let byId = new Map(things.map((thing) => [thing.id, thing]));
@@ -186,8 +205,11 @@ export function agentDesk(options: { things: Openable[]; brief?: Brief }) {
       brief = next;
       wanted = new Set(briefIds(next));
     },
+    elements,
+    here,
     /** Things that change while it works, besides those from the start. */
-    lay(changing: Openable[]) {
+    lay(changing: Openable[], notes = about) {
+      about = notes;
       things = [...fixed, ...changing];
       byId = new Map(things.map((thing) => [thing.id, thing]));
     },
@@ -195,7 +217,21 @@ export function agentDesk(options: { things: Openable[]; brief?: Brief }) {
       things.some(({ parts, shown = [] }) => shown.length < parts.length),
     context: (): Pick<AgentContext, 'contents' | 'opened' | 'brief'> => ({
       contents: contents(),
-      ...(opened.length && { opened }),
+      ...(opened.length && {
+        // Read anew each time: notes are written while it works.
+        opened: opened.map((entry) => {
+          const linked = about(entry.id.split('#')[0]!);
+          if (!linked.length || !isElement(entry.id)) return entry;
+          const notes = `\n\nLinked notes:\n${linked.join('\n')}`.slice(
+            0,
+            1_500,
+          );
+          return {
+            ...entry,
+            text: entry.text.slice(0, 5_000 - notes.length) + notes,
+          };
+        }),
+      }),
       ...(brief && { brief }),
     }),
   };

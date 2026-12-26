@@ -40,6 +40,7 @@ test('the assistant keeps its memory by itself and the user can take back, chang
             ...{ id: id(/motor/), place: `project:${project.id}` },
             links: [
               { to: 'Studies physics', relation: 'related', why: 'a course' },
+              { to: sent.memory!.here, relation: 'source', why: 'told here' },
             ],
           },
           { id: 'note:core-global', text: 'Studies **physics**.' },
@@ -121,7 +122,11 @@ test('the assistant keeps its memory by itself and the user can take back, chang
     await memory.getByText('Earlier versions').click();
     await expect(memory.getByText('Measured in May.')).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('note.png') });
-    await memory.getByRole('button', { name: 'All notes' }).click();
+    // The chat it comes from is linked like a note, and opens with a click.
+    await memory.getByRole('button', { name: /source: told here/ }).click();
+    await expect(memory).toHaveCount(0);
+    await expect(page.getByText('Reply 1', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Memory', exact: true }).click();
     await page.screenshot({ path: test.info().outputPath('memory.png') });
     await memory
       .getByRole('button', { name: 'Let the assistant tidy up' })

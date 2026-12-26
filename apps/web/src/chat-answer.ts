@@ -158,6 +158,7 @@ export async function answerInChat(options: {
   const desk = agentDesk({
     things: [...options.things, ...(research?.things ?? []), ...chats],
     brief: options.brief,
+    chat: options.chatId,
   });
   const documents = [...new Set(options.documents)].sort((a, b) => a - b);
   if (documents.length)

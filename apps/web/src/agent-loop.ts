@@ -268,22 +268,27 @@ export async function workInSteps(options: {
       // The newest pages lead on; in short work all of them fit anyway.
       const list = [...addresses()].slice(-AGENT_LOOP.addresses);
       const canGoOn = on || (able && idle < AGENT_LOOP.idle);
-      const known = notes?.look([about, ...typed].join('\n'));
+      const known = notes?.look([about, ...typed].join('\n'), desk.elements);
       if (round === 1 && known?.context.notes.length)
         steps.add('memory', String(known.context.notes.length));
-      desk.lay([
-        ...(known?.things ?? []),
-        ...writing.sections.map(({ title, markdown }, index) => ({
-          id: `section:${index + 1}`,
-          title: `§ ${title}`.slice(0, 160),
-          parts: textParts(markdown),
-        })),
-      ]);
+      desk.lay(
+        [
+          ...(known?.things ?? []),
+          ...writing.sections.map(({ title, markdown }, index) => ({
+            id: `section:${index + 1}`,
+            title: `§ ${title}`.slice(0, 160),
+            parts: textParts(markdown),
+          })),
+        ],
+        known?.about,
+      );
       const models = options.models?.context();
       const canOpen = opens && desk.available();
       const request: Found = {
         ...desk.context(),
-        ...(known && { memory: known.context }),
+        ...(known && {
+          memory: { ...known.context, ...(desk.here && { here: desk.here }) },
+        }),
         ...(models && { models }),
         ...(writing.sections.length && {
           writing: {
@@ -365,7 +370,11 @@ export async function workInSteps(options: {
       if (result.brief || result.sections?.length)
         options.progress?.({ ...(brief && { brief }), writing });
       if (notes && result.notes?.length) {
-        const { changes, saved } = notes.save(result.notes, seen);
+        const { changes, saved } = notes.save(
+          result.notes,
+          seen,
+          desk.elements,
+        );
         // The vault keeps what it could not send yet.
         saved.catch(() => {});
         remembered = joinChanges(remembered, changes);
