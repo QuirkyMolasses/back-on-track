@@ -66,6 +66,9 @@ public final class SignalListener extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         connected = true;
+        Question.watch(this);
+        // The screen may have gone on while Android had ended the app.
+        Question.show(this);
         // What arrived while the app was not listening, e.g. after an update.
         StatusBarNotification[] active = getActiveNotifications();
         if (active != null) for (StatusBarNotification shown : active) onNotificationPosted(shown);

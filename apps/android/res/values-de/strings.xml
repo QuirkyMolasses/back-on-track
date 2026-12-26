@@ -25,6 +25,10 @@
     <string name="hours">%1$d h</string>
     <string name="answered">Beantwortet</string>
     <string name="later">In 15 min erinnern</string>
+    <string name="ask_text">Die Nachricht kam vor %1$s.</string>
+    <string name="ask_yes">Ja, beantwortet</string>
+    <string name="ask_open">Signal öffnen</string>
+    <string name="ask_no">Noch nicht, weiter erinnern</string>
     <string name="update_title">Update für Back on Track</string>
     <string name="update_text">Zum Installieren antippen.</string>
     <string name="update_failed">Das Update hat nicht geklappt. Bitte später erneut versuchen.</string>

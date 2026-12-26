@@ -36,6 +36,7 @@ final class Notices {
     private static final int REMINDER = 3;
     private static final int UPDATE = 4;
     private static final int MESSAGE = 5;
+    private static final int ASKS = 6;
     /** Android shows at most 50 of an app. */
     private static final int MOST = 10;
     /** How soon ringing ends after its notification was touched. */
@@ -127,6 +128,26 @@ final class Notices {
                 .setContentIntent(open(context, path))
                 .setAutoCancel(true)
                 .build());
+    }
+
+    /** Opens the question over the lock screen, where the app may not do it itself. */
+    static void ask(Context context, String name, Intent question) {
+        PendingIntent open = PendingIntent.getActivity(context, 3, question,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        manager(context).notify(ASKS, new Notification.Builder(context, ALARM_SHOWN)
+                .setSmallIcon(R.drawable.ic_notice)
+                .setColor(context.getColor(R.color.brand))
+                .setContentTitle(context.getString(R.string.question_title, name))
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setContentIntent(open)
+                .setFullScreenIntent(open, true)
+                .setAutoCancel(true)
+                .setGroup("ask")
+                .build());
+    }
+
+    static void cancelAsk(Context context) {
+        manager(context).cancel(ASKS);
     }
 
     private static PendingIntent messenger(Context context) {

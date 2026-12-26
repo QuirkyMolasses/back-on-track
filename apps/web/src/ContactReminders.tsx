@@ -97,6 +97,18 @@ export function ContactReminders({ locale, t }: { locale: string; t: T }) {
           </button>
         </div>
       )}
+      {state.access && state.overlay === false && (
+        <div className="alert warning">
+          <p>{t('contactsOverlay')}</p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => openPhoneSettings('overlay')}
+          >
+            {t('contactsOverlayOpen')}
+          </button>
+        </div>
+      )}
       {!state.access && (
         <div className="alert warning contact-access">
           <strong>{t('contactsAccessTitle')}</strong>

@@ -26,20 +26,33 @@ final class ReminderTest {
         long noon = at(10, 12, 0);
         Reminder r = new Reminder("Anna");
 
-        // Unread: loud after an hour, repeated three times, then silent.
+        // Unread: loud after an hour, then after half of it, a quarter ...,
+        // and every five minutes in the end.
         same(r.message(noon), true);
         same(r.message(noon), false); // Shown again.
         r.message(noon + 30 * MIN);
         same(r.wakeUp(BERLIN), noon + 60 * MIN);
         same(due(r, noon + 59 * MIN), Reminder.Action.NONE);
-        for (int i = 0; i < 4; i++)
-            same(due(r, noon + (60 + 10 * i) * MIN), Reminder.Action.ALARM);
-        same(r.wakeUp(BERLIN), 0L);
-        same(due(r, noon + 300 * MIN), Reminder.Action.NONE);
+        long ring = noon + 60 * MIN;
+        for (long gap : new long[] {30 * MIN, 15 * MIN, 15 * MIN / 2, 5 * MIN, 5 * MIN, 5 * MIN}) {
+            same(due(r, ring), Reminder.Action.ALARM);
+            same(r.ask, true);
+            same(r.wakeUp(BERLIN), ring + gap);
+            ring += gap;
+        }
+        for (int i = 0; i < 40; i++, ring += 5 * MIN) same(due(r, ring), Reminder.Action.ALARM);
+        // "Not yet" leaves the next alarm where it is; later moves it once.
+        r.notYet(ring - 2 * MIN);
+        same(r.ask, false);
+        same(r.wakeUp(BERLIN), ring);
+        r.snooze(ring - MIN);
+        same(due(r, ring + 14 * MIN), Reminder.Action.ALARM);
+        same(r.wakeUp(BERLIN), ring + 19 * MIN);
 
         // Answered: over, until the next message.
-        r.answered(noon + 301 * MIN);
+        r.answered(ring + 15 * MIN);
         same(r.wakeUp(BERLIN), 0L);
+        same(r.ask, false);
         long three = at(10, 18, 0);
         r.message(three);
 
@@ -58,6 +71,10 @@ final class ReminderTest {
         r.read(three + 171 * MIN);
         same(due(r, three + 180 * MIN), Reminder.Action.NONE);
         same(due(r, three + 181 * MIN), Reminder.Action.ASK);
+        // Read but not answered, says the user: loud again.
+        r.notYet(three + 182 * MIN);
+        same(r.wakeUp(BERLIN), three + 212 * MIN);
+        same(due(r, three + 212 * MIN), Reminder.Action.ALARM);
 
         // Quiet hours, over midnight and within a day.
         Reminder night = new Reminder("Ben");

@@ -846,12 +846,15 @@ export const de = {
   navMore: 'Mehr',
   contactsTitle: 'Erinnerungen für Signal',
   contactsText:
-    'Schreiben dir diese Personen in Signal, bekommt jede Nachricht eine eigene Benachrichtigung mit kurzem Ton, auch wenn das Handy stumm ist. Während der Lernzeit und in der Ruhezeit warten sie und kommen gleich danach. Wartet eine Nachricht zu lange, klingelt das Handy laut, auch wenn es stumm und der Wecker leise gestellt ist. Hast du die Nachricht schon gelesen, fragt es nur leise, ob du geantwortet hast.',
+    'Schreiben dir diese Personen in Signal, bekommt jede Nachricht eine eigene Benachrichtigung mit kurzem Ton, auch wenn das Handy stumm ist. Während der Lernzeit und in der Ruhezeit warten sie und kommen gleich danach. Wartet eine Nachricht zu lange, klingelt das Handy laut, auch wenn es stumm und der Wecker leise gestellt ist. Es klingelt wieder nach der Hälfte dieser Zeit, dann nach einem Viertel und so weiter, bis hinunter zu alle 5 Minuten, bis du den Chat öffnest oder sagst, dass du geantwortet hast. Schaust du nach einem Alarm zum ersten Mal auf den Bildschirm, fragt es, ob du geantwortet hast. Hast du die Nachricht schon gelesen, fragt es nur leise, ob du geantwortet hast.',
   contactsNotInstalled: 'Signal ist auf diesem Handy nicht installiert.',
   contactsNameless:
     'Signal verbirgt Namen in seinen Benachrichtigungen, deshalb wird niemand erkannt. Öffne in Signal Einstellungen → Benachrichtigungen → Anzeigen und wähle „Nur Name“ oder „Name und Nachricht“.',
   contactsNotListening:
     'Android gibt Signal-Benachrichtigungen gerade nicht weiter. Bleibt dieser Hinweis länger als eine Minute, schalte den Zugriff für Back on Track aus und wieder ein.',
+  contactsOverlay:
+    'Um auf dem Bildschirm zu fragen, ob du geantwortet hast, muss die App über anderen Apps erscheinen dürfen. Sonst kommt nur eine Benachrichtigung.',
+  contactsOverlayOpen: 'Erlauben',
   contactsAccessTitle:
     'Die App darf Signal-Benachrichtigungen noch nicht sehen',
   contactsAccessTry:

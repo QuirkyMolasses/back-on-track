@@ -27,6 +27,7 @@ let state: {
   installed: boolean;
   listening?: boolean;
   nameless?: boolean;
+  overlay?: boolean;
   people: ReturnType<typeof person>[];
   seen: string[];
 };
@@ -156,14 +157,16 @@ it('names times in the largest fitting unit', () => {
 });
 
 it('says why messages cannot be announced', () => {
-  state = { ...state, listening: false, nameless: true };
+  state = { ...state, listening: false, nameless: true, overlay: false };
   render(<ContactReminders locale="en" t={t} />);
   expect(screen.getByText(/Signal hides names/)).toBeVisible();
   expect(screen.getByText(/not passing Signal notifications/)).toBeVisible();
+  expect(screen.getByText(/on top of other apps/)).toBeVisible();
   cleanup();
   // Apps before version 8 do not say it.
   state = { access: true, installed: true, people: [], seen: [] };
   render(<ContactReminders locale="en" t={t} />);
+  expect(screen.queryByText(/on top of other apps/)).toBeNull();
   expect(screen.queryByText(/Signal hides names/)).toBeNull();
   expect(screen.queryByText(/not passing Signal/)).toBeNull();
 });
