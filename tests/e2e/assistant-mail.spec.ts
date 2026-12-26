@@ -141,6 +141,13 @@ test('the assistant asks an office by email only after a yes, and goes on with t
     await unfold();
     await expect(box.getByText(/sent from helper@gmail\.com/)).toBeVisible();
     await box.getByLabel('Text').fill('How much is a new passport?');
+    // What was changed is still there after a look at another page.
+    await page.getByRole('button', { name: 'Assistant', exact: true }).click();
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    await unfold();
+    await expect(box.getByLabel('Text')).toHaveValue(
+      'How much is a new passport?',
+    );
     await page.screenshot({
       path: test.info().outputPath('draft.png'),
       fullPage: true,
