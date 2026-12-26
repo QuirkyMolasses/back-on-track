@@ -617,3 +617,85 @@ test('the assistant asks while it works and uses the answer without waiting for 
     await backend.close();
   }
 });
+
+test('work the user wants to end themselves goes on until Stop, which keeps the report', async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    await backend.db.query(
+      'insert into extension_connections(user_id,label,extension_id,token_hash,expires_at) values($1,$2,$3,$4,$5)',
+      [
+        fixtureAccount,
+        'Fixture',
+        'a'.repeat(32),
+        'fixture-token-hash',
+        '2099-01-01T00:00:00Z',
+      ],
+    );
+    await page.addInitScript(() => {
+      Object.assign(window, {
+        chrome: {
+          runtime: {
+            sendMessage: async (
+              _id: string,
+              request: { kind?: string; nonce: string },
+            ) =>
+              request.kind === 'back-on-track/web-search'
+                ? {
+                    ...{ version: 1, nonce: request.nonce, ok: true },
+                    results: [
+                      {
+                        title: 'Jobs',
+                        url: 'https://jobs.example.org/',
+                        text: 'Many jobs.',
+                      },
+                    ],
+                  }
+                : null,
+          },
+        },
+      });
+    });
+    let count = 0;
+    let slow = false;
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: { available: true } });
+      count++;
+      if (slow) await new Promise((resolve) => setTimeout(resolve, 60_000));
+      return route.fulfill({
+        json: { answer: `Report ${count}.`, proposals: [] },
+      });
+    });
+    await openAssistant(page);
+    const input = page.getByLabel('Your question');
+    await input.fill('Gather useful things until I stop you');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    // Every reply looks like the end, and still it goes on.
+    await expect.poll(() => count).toBeGreaterThanOrEqual(4);
+    await expect(
+      page.getByText('It works until you press Stop.'),
+    ).toBeVisible();
+    slow = true;
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: 'Stop generating' }).click();
+    // The report stays, although a request is still on its way.
+    await expect(
+      page.locator('.assistant-reply').getByText(/^Report \d+\.$/),
+    ).toBeVisible();
+    await expect(input).toHaveValue('');
+    await expect(page.getByText('It works until you press Stop.')).toHaveCount(
+      0,
+    );
+  } finally {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await backend.close();
+  }
+});

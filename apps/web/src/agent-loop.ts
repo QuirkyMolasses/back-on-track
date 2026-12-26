@@ -14,6 +14,7 @@ import {
 } from '../../../packages/domain/src/long-document';
 import type { ModelChoice } from './paid-models';
 import type { WorkingQuestions } from './assistant-questions';
+import { untilStopped } from '../../../packages/domain/src/until-stopped';
 import type { NoteBox } from './knowledge';
 import {
   pageWords,
@@ -56,6 +57,8 @@ type Found = Pick<
   | 'knowledge'
   | 'questions'
   | 'writing'
+  | 'untilStopped'
+  | 'report'
   | 'models'
 >;
 type Pages = {
@@ -118,6 +121,12 @@ export async function workInSteps(options: {
   questions?: Pick<WorkingQuestions, 'ask' | 'current'> | null;
   /** Its linked notes, which it may add to. */
   notes?: NoteBox | null;
+  /** What the user is asking now, to see whether only they end it. */
+  asked?: string;
+  /** Resolves when the user stops work that has no other end. */
+  ended?: Promise<void>;
+  /** Called when only the user ends it. */
+  endless?: () => void;
   /** How long to wait after a failed request in long work. */
   pause?: (attempt: number) => Promise<void>;
 }) {
@@ -156,6 +165,49 @@ export async function workInSteps(options: {
   let wrote = false;
   /** Replies in a row that brought nothing new. */
   let idle = 0;
+  let endless = false;
+  let over = false;
+  /** The latest full answer in work without an end. */
+  let report: Reply | null = null;
+  let last: Reply | null = null;
+  /** What came along with earlier reports. */
+  const kept: Pick<Reply, 'proposals' | 'moves' | 'emails' | 'applications'> = {
+    ...{ proposals: [], moves: [], emails: [], applications: [] },
+  };
+  const together = <E>(first: E[] = [], second: E[] = []) => [
+    ...new Map(
+      [...first, ...second].map((entry) => [JSON.stringify(entry), entry]),
+    ).values(),
+  ];
+  const keep = (reply: Reply) => {
+    kept.proposals = together(kept.proposals, reply.proposals);
+    kept.moves = together(kept.moves, reply.moves);
+    kept.emails = together(kept.emails, reply.emails);
+    kept.applications = together(kept.applications, reply.applications);
+  };
+  const outcome = (result: Reply) => ({
+    // The newest summary counts, also one from the middle of the work.
+    result: {
+      ...result,
+      ...(endless && kept),
+      brief: result.brief ?? brief,
+      ...(wrote &&
+        writing.sections.length && {
+          document: {
+            title: (
+              writing.title ||
+              writing.sections.find(({ title }) => title)?.title ||
+              'Document'
+            ).slice(0, 200),
+            markdown: joinSections(writing.title, writing.sections),
+          },
+        }),
+    },
+    web,
+    links,
+    failure: failure as WebSearchProblem | null,
+    added,
+  });
   if (desk.prepared.length) steps.add('opened', desk.prepared.join(', '));
   /** Only addresses from the user or from pages: none the agent made up. */
   const addresses = () => {
@@ -177,208 +229,240 @@ export async function workInSteps(options: {
     // Missing or not allowed: no use in trying again.
     if (error.reason !== 'failed') able = false;
   };
-  for (let round = 1; ; round++) {
-    const now = options.additions?.take() ?? [];
-    if (now.length > added.length) {
-      added = now;
-      options.grown?.(added);
-      typed = [...options.typed, ...added];
-      // Like a new question, it may need searches and pages of its own.
-      idle = 0;
-      opens = true;
-    }
-    const shownLinks = newest(links, AGENT_LOOP.pages).slice(-AGENT_LOOP.links);
-    const shownWeb = newest(web, AGENT_LOOP.pages).slice(-AGENT_LOOP.web);
-    // The newest pages lead on; in short work all of them fit anyway.
-    const list = [...addresses()].slice(-AGENT_LOOP.addresses);
-    const canGoOn = able && idle < AGENT_LOOP.idle;
-    const known = notes?.look([about, ...typed].join('\n'));
-    desk.lay([
-      ...(known?.things ?? []),
-      ...writing.sections.map(({ title, markdown }, index) => ({
-        id: `section:${index + 1}`,
-        title: `§ ${title}`.slice(0, 160),
-        parts: textParts(markdown),
-      })),
-    ]);
-    const models = options.models?.context();
-    const canOpen = opens && desk.available();
-    const request: Found = {
-      ...desk.context(),
-      ...(known && { knowledge: known.context }),
-      ...(models && { models }),
-      ...(writing.sections.length && {
-        writing: {
-          title: writing.title,
-          sections: writing.sections.map(({ title, markdown }) => ({
-            title,
-            words: markdown.split(/\s+/).filter(Boolean).length,
-            ends: markdown.slice(-200).replace(/\s+/g, ' '),
-          })),
-        },
-      }),
-      ...(questions && { questions: await questions.current() }),
-      ...(added.length && { added }),
-      ...(unsent && { unsent }),
-      ...(canOpen && { canOpen: true as const }),
-      ...(shownWeb.length && { web: shownWeb }),
-      ...(shownLinks.length && {
-        links: shownLinks.map(({ title, url, text }) => ({ title, url, text })),
-      }),
-      ...(canGoOn && { canSearch: true as const }),
-      ...(canGoOn &&
-        list.length && {
-          addresses: list.map(([url, text]) => ({ url, text })),
+  const loop = async (): Promise<ReturnType<typeof outcome>> => {
+    for (let round = 1; ; round++) {
+      if (over) throw new Error('Stopped');
+      const now = options.additions?.take() ?? [];
+      if (now.length > added.length) {
+        added = now;
+        options.grown?.(added);
+        typed = [...options.typed, ...added];
+        // Like a new question, it may need searches and pages of its own.
+        idle = 0;
+        opens = true;
+      }
+      // Without the web there is nothing to go on with.
+      if (
+        !endless &&
+        able &&
+        untilStopped([options.asked ?? '', ...added].join('\n'))
+      ) {
+        endless = true;
+      }
+      const on = endless && able;
+      // Nothing new for a while: it goes on, but not at full speed.
+      if (on && idle > AGENT_LOOP.idle) await pause(idle);
+      const shownLinks = newest(links, AGENT_LOOP.pages).slice(
+        -AGENT_LOOP.links,
+      );
+      const shownWeb = newest(web, AGENT_LOOP.pages).slice(-AGENT_LOOP.web);
+      // The newest pages lead on; in short work all of them fit anyway.
+      const list = [...addresses()].slice(-AGENT_LOOP.addresses);
+      const canGoOn = on || (able && idle < AGENT_LOOP.idle);
+      const known = notes?.look([about, ...typed].join('\n'));
+      desk.lay([
+        ...(known?.things ?? []),
+        ...writing.sections.map(({ title, markdown }, index) => ({
+          id: `section:${index + 1}`,
+          title: `§ ${title}`.slice(0, 160),
+          parts: textParts(markdown),
+        })),
+      ]);
+      const models = options.models?.context();
+      const canOpen = opens && desk.available();
+      const request: Found = {
+        ...desk.context(),
+        ...(known && { knowledge: known.context }),
+        ...(models && { models }),
+        ...(writing.sections.length && {
+          writing: {
+            title: writing.title,
+            sections: writing.sections.map(({ title, markdown }) => ({
+              title,
+              words: markdown.split(/\s+/).filter(Boolean).length,
+              ends: markdown.slice(-200).replace(/\s+/g, ' '),
+            })),
+          },
         }),
-      ...(problem && { searchProblem: problem.slice(0, 500) }),
-    };
-    let result: Reply;
-    for (let attempt = 1; ; attempt++)
-      try {
-        result = await options.ask(request);
-        break;
-      } catch (error) {
-        signal.throwIfAborted();
-        // When a paid model fails, the free one goes on.
-        if (options.models?.failed(error)) {
-          request.models = options.models.context();
+        ...(questions && { questions: await questions.current() }),
+        ...(added.length && { added }),
+        ...(unsent && { unsent }),
+        ...(on && { untilStopped: true as const }),
+        ...(on && report && { report: report.answer }),
+        ...(canOpen && { canOpen: true as const }),
+        ...(shownWeb.length && { web: shownWeb }),
+        ...(shownLinks.length && {
+          links: shownLinks.map(({ title, url, text }) => ({
+            title,
+            url,
+            text,
+          })),
+        }),
+        ...(canGoOn && { canSearch: true as const }),
+        ...(canGoOn &&
+          list.length && {
+            addresses: list.map(([url, text]) => ({ url, text })),
+          }),
+        ...(problem && { searchProblem: problem.slice(0, 500) }),
+      };
+      let result: Reply;
+      for (let attempt = 1; ; attempt++)
+        try {
+          result = await options.ask(request);
+          break;
+        } catch (error) {
+          signal.throwIfAborted();
+          // When a paid model fails, the free one goes on.
+          if (options.models?.failed(error)) {
+            request.models = options.models.context();
+            continue;
+          }
+          // One failed request does not throw away long work; a service that
+          // is down is waited for, about an hour.
+          if (round < 3 || attempt === 65) throw error;
+          steps.add('retry');
+          await pause(attempt);
+          signal.throwIfAborted();
+        }
+      signal.throwIfAborted();
+      if (over) throw new Error('Stopped');
+      // From here on there is something to keep when the user stops it.
+      if (endless && !last) options.endless?.();
+      last = result;
+      if (result.brief) desk.rewrite((brief = result.brief));
+      let working = false;
+      if (result.sections?.length || result.documentTitle) {
+        const sections = changeSections(
+          writing.sections,
+          result.sections ?? [],
+        );
+        working = JSON.stringify(sections) !== JSON.stringify(writing.sections);
+        writing = { title: result.documentTitle || writing.title, sections };
+        wrote = true;
+        if (working)
+          steps.add(
+            'wrote',
+            result.sections.map(({ title }) => title).join(', '),
+          );
+      }
+      if (result.model && options.models?.pick(result.model)) working = true;
+      if (result.brief || result.sections?.length)
+        options.progress?.({ ...(brief && { brief }), writing });
+      if (notes && result.notes?.length) {
+        const { titles, saved } = notes.save(result.notes, seen);
+        // The vault keeps what it could not send yet.
+        saved.catch(() => {});
+        if (titles.length) steps.add('noted', titles.join(', '));
+      }
+      about = `${result.answer}\n${result.notes?.map(({ title }) => title).join('\n') ?? ''}`;
+      const wanted = (result.read ?? []).filter((url) => addresses().has(url));
+      const online = canGoOn && (result.search || result.read?.length);
+      if (!online && !(canOpen && result.open?.length) && !working) {
+        if (on) {
+          // A report, not the end: the user decides about that.
+          report = result;
+          keep(result);
+          if (result.questions?.length) questions?.ask(result.questions);
+          idle++;
+          opens = true;
+          problem =
+            `You ended, but the user wants you to go on until they stop you. Take a new angle or topic now. Searched last: ${searched.slice(-12).join('; ')}`.slice(
+              0,
+              500,
+            );
+          phase?.('sending');
           continue;
         }
-        // One failed request does not throw away long work; a service that
-        // is down is waited for, about an hour.
-        if (round < 3 || attempt === 65) throw error;
-        steps.add('retry');
-        await pause(attempt);
-        signal.throwIfAborted();
+        // Something was added while this answer was written: once more.
+        if (options.additions && !options.additions.close()) {
+          unsent = result.answer.slice(0, 24_000);
+          phase?.('sending');
+          continue;
+        }
+        return outcome(result);
       }
-    signal.throwIfAborted();
-    if (result.brief) desk.rewrite((brief = result.brief));
-    let working = false;
-    if (result.sections?.length || result.documentTitle) {
-      const sections = changeSections(writing.sections, result.sections ?? []);
-      working = JSON.stringify(sections) !== JSON.stringify(writing.sections);
-      writing = { title: result.documentTitle || writing.title, sections };
-      wrote = true;
-      if (working)
-        steps.add(
-          'wrote',
-          result.sections.map(({ title }) => title).join(', '),
+      if (result.questions?.length) questions?.ask(result.questions);
+      if (canOpen && result.open?.length) {
+        const found = desk.open(result.open);
+        if (found.length) steps.add('opened', found.join(', '));
+        // Nothing there that it does not have already.
+        else opens = false;
+      }
+      if (!online) continue;
+      problem = '';
+      let progressed = false;
+      if (result.search) {
+        const query = searchQueryFrom(
+          result.search,
+          typed,
+          options.fallback,
+          found,
         );
-    }
-    if (result.model && options.models?.pick(result.model)) working = true;
-    if (result.brief || result.sections?.length)
-      options.progress?.({ ...(brief && { brief }), writing });
-    if (notes && result.notes?.length) {
-      const { titles, saved } = notes.save(result.notes, seen);
-      // The vault keeps what it could not send yet.
-      saved.catch(() => {});
-      if (titles.length) steps.add('noted', titles.join(', '));
-    }
-    about = `${result.answer}\n${result.notes?.map(({ title }) => title).join('\n') ?? ''}`;
-    const wanted = (result.read ?? []).filter((url) => addresses().has(url));
-    const online = canGoOn && (result.search || result.read?.length);
-    if (!online && !(canOpen && result.open?.length) && !working) {
-      // Something was added while this answer was written: once more.
-      if (options.additions && !options.additions.close()) {
-        unsent = result.answer.slice(0, 24_000);
-        phase?.('sending');
-        continue;
+        // The same words again would find the same pages.
+        if (searched.includes(query))
+          problem = `The app already searched for "${query}"; only words the user wrote or that are on pages you read can be searched.`;
+        else {
+          searched.push(query);
+          progressed = true;
+          phase?.('searching');
+          steps.add('search', query);
+          try {
+            const pages = await searchWithExtension(extensions, query, signal);
+            const fresh = pages.filter(({ url }) => !seen.has(url));
+            learn(fresh);
+            web.push(...fresh);
+            about += `\n${fresh.map(({ title }) => title).join('\n')}`;
+            steps.add(
+              'found',
+              pages.map(({ title, url }) => title || url).join(', ') || '–',
+            );
+            if (!pages.length)
+              problem = `The app searched the web for "${query}". It found no pages.`;
+          } catch (error) {
+            failed(error);
+            steps.add('found', '–');
+          }
+        }
       }
-      return {
-        // The newest summary counts, also one from the middle of the work.
-        result: {
-          ...result,
-          brief: result.brief ?? brief,
-          ...(wrote &&
-            writing.sections.length && {
-              document: {
-                title: (
-                  writing.title ||
-                  writing.sections.find(({ title }) => title)?.title ||
-                  'Document'
-                ).slice(0, 200),
-                markdown: joinSections(writing.title, writing.sections),
-              },
-            }),
-        },
-        web,
-        links,
-        failure: failure as WebSearchProblem | null,
-        added,
-      };
-    }
-    if (result.questions?.length) questions?.ask(result.questions);
-    if (canOpen && result.open?.length) {
-      const found = desk.open(result.open);
-      if (found.length) steps.add('opened', found.join(', '));
-      // Nothing there that it does not have already.
-      else opens = false;
-    }
-    if (!online) continue;
-    problem = '';
-    let progressed = false;
-    if (result.search) {
-      const query = searchQueryFrom(
-        result.search,
-        typed,
-        options.fallback,
-        found,
-      );
-      // The same words again would find the same pages.
-      if (searched.includes(query))
-        problem = `The app already searched for "${query}"; only words the user wrote or that are on pages you read can be searched.`;
-      else {
-        searched.push(query);
+      if (wanted.length && able) {
         progressed = true;
-        phase?.('searching');
-        steps.add('search', query);
+        phase?.('reading');
+        const urls = wanted.slice(0, WEB_LINKS.count);
+        urls.forEach((url) => opened.add(url));
         try {
-          const pages = await searchWithExtension(extensions, query, signal);
-          const fresh = pages.filter(({ url }) => !seen.has(url));
-          learn(fresh);
-          web.push(...fresh);
-          about += `\n${fresh.map(({ title }) => title).join('\n')}`;
-          steps.add(
-            'found',
-            pages.map(({ title, url }) => title || url).join(', ') || '–',
-          );
-          if (!pages.length)
-            problem = `The app searched the web for "${query}". It found no pages.`;
+          const { pages, failed: unread } = await options.read(urls);
+          learn(pages);
+          links.push(...pages);
+          about += `\n${pages.map(({ title }) => title).join('\n')}`;
+          for (const page of pages) {
+            opened.add(page.url);
+            steps.add('read', page.title || page.url);
+          }
+          if (unread.length)
+            problem = `Not readable: ${unread
+              .map(({ url, reason }) => `${url} (${reason})`)
+              .join(', ')}`;
         } catch (error) {
           failed(error);
-          steps.add('found', '–');
         }
-      }
+      } else if (result.read?.length && !wanted.length)
+        problem ||=
+          'These addresses were already read or are not in reference.addresses.';
+      // Going round in circles: after a few times it has to answer.
+      idle = progressed ? 0 : idle + 1;
+      // Hours of work must not fill the memory of the device.
+      web.splice(0, web.length - 60);
+      links.splice(0, links.length - 40);
+      phase?.('sending');
     }
-    if (wanted.length && able) {
-      progressed = true;
-      phase?.('reading');
-      const urls = wanted.slice(0, WEB_LINKS.count);
-      urls.forEach((url) => opened.add(url));
-      try {
-        const { pages, failed: unread } = await options.read(urls);
-        learn(pages);
-        links.push(...pages);
-        about += `\n${pages.map(({ title }) => title).join('\n')}`;
-        for (const page of pages) {
-          opened.add(page.url);
-          steps.add('read', page.title || page.url);
-        }
-        if (unread.length)
-          problem = `Not readable: ${unread
-            .map(({ url, reason }) => `${url} (${reason})`)
-            .join(', ')}`;
-      } catch (error) {
-        failed(error);
-      }
-    } else if (result.read?.length && !wanted.length)
-      problem ||=
-        'These addresses were already read or are not in reference.addresses.';
-    // Going round in circles: after a few times it has to answer.
-    idle = progressed ? 0 : idle + 1;
-    // Hours of work must not fill the memory of the device.
-    web.splice(0, web.length - 60);
-    links.splice(0, links.length - 40);
-    phase?.('sending');
-  }
+  };
+  const work = loop();
+  if (!options.ended) return work;
+  const stopped = options.ended.then(() => {
+    over = true;
+    // The latest report; before there is one, what it was doing.
+    return outcome((report ?? last)!);
+  });
+  work.catch(() => {});
+  return Promise.race([work, stopped]);
 }

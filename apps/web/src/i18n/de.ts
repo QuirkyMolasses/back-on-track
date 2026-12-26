@@ -544,6 +544,8 @@ export const de = {
   assistantSavingPreprompt: 'Anweisungen werden verschlüsselt gespeichert …',
   assistantMessage: 'Deine Frage',
   assistantSend: 'Frage senden',
+  untilStopped:
+    'Er arbeitet, bis du auf Stopp drückst. Dann behältst du seinen Bericht; seine Notizen werden laufend gespeichert.',
   addedWaiting: 'Das liest er beim nächsten Schritt.',
   addedSend: 'Senden, während er arbeitet',
   messageTooLong:

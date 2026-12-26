@@ -529,6 +529,8 @@ export const en: Record<MessageKey, string> = {
   assistantSavingPreprompt: 'Saving encrypted preprompt…',
   assistantMessage: 'Your question',
   assistantSend: 'Send question',
+  untilStopped:
+    'It works until you press Stop. You then keep its report, and its notes are saved all along.',
   addedWaiting: 'It reads this at its next step.',
   addedSend: 'Send while it works',
   messageTooLong:

@@ -60,6 +60,8 @@ export type Conversation = {
   addedRead: number;
   /** Something can be added now. */
   canAdd: boolean;
+  /** Works until the user presses Stop, which then keeps the result. */
+  endless: boolean;
   /** Asked by the assistant while it goes on working. */
   asked: { id: string; text: string }[];
   /** What the assistant has done so far for the running question. */
@@ -110,7 +112,13 @@ const subscribe = (listener: () => void) => {
 export const conversationKey = (account: string, scope: string) =>
   `${account}|${scope}`;
 
-const nothingAdded = { added: [], addedRead: 0, canAdd: false, asked: [] };
+const nothingAdded = {
+  added: [],
+  addedRead: 0,
+  canAdd: false,
+  asked: [],
+  endless: false,
+};
 function fresh(): Conversation {
   return {
     chatId: crypto.randomUUID(),
@@ -311,6 +319,9 @@ export type RunProgress = {
   /** What is done for the answer, shown at once and kept with it. */
   steps: StepLog;
   additions: Additions & { open: () => void };
+  /** Only the user ends this work; Stop then keeps what there is. */
+  endless: () => void;
+  ended: Promise<void>;
   /** Shows what the agent asked while it goes on working. */
   asked: (questions: { id: string; text: string }[]) => void;
 };
@@ -384,8 +395,13 @@ export async function runTurn(
       updateChat(chatId, { steps: list });
   });
   const active = () => !controller.signal.aborted;
+  let end = () => {};
   const progress: RunProgress = {
     steps,
+    endless: () => {
+      if (active()) updateChat(chatId, { endless: true });
+    },
+    ended: new Promise((resolve) => (end = resolve)),
     asked: (asked) => {
       if (active()) updateChat(chatId, { asked });
     },
@@ -422,6 +438,7 @@ export async function runTurn(
         }, 70);
     },
   };
+  endings.set(chatId, end);
   try {
     const result = await options.work(controller.signal, progress);
     controller.signal.throwIfAborted();
@@ -484,6 +501,7 @@ export async function runTurn(
     announce(key, chatId, options.scopeName, false);
   } finally {
     clearTimeout(flush);
+    if (endings.get(chatId) === end) endings.delete(chatId);
     // Only a run that is still registered (one that failed) is closed here;
     // a later question in the same chat is not touched.
     if (runs.get(chatId) === controller) {
@@ -500,9 +518,21 @@ export async function runTurn(
   }
 }
 
-/** Stops the answer of the chat on screen; returns what was asked. */
+/** Ends work without an end of its own, by chat. */
+const endings = new Map<string, () => void>();
+
+/**
+ * Stops the answer of the chat on screen; returns what was asked. Work that
+ * only the user ends is finished with what there is: nothing comes back.
+ */
 export function stopTurn(key: string) {
-  const { chatId, draft, added } = conversation(key);
+  const { chatId, draft, added, endless } = conversation(key);
+  const end = endings.get(chatId);
+  if (endless && end) {
+    updateChat(chatId, { endless: false });
+    end();
+    return null;
+  }
   runs.get(chatId)?.abort(STOPPED);
   runs.delete(chatId);
   awake();

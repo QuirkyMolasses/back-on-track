@@ -13,6 +13,7 @@ import {
   type KnowledgeNote,
 } from '../packages/domain/src/knowledge';
 import { stepLog } from '../packages/domain/src/agent-steps';
+import { untilStopped } from '../packages/domain/src/until-stopped';
 
 const search = vi.hoisted(() => vi.fn());
 vi.mock('../apps/web/src/web-search', async (original) => ({
@@ -358,4 +359,77 @@ it('asks while it works, goes on without waiting and uses a later answer', async
     [{ question: 'Which city?', answer: null }],
     [{ question: 'Which city?', answer: 'Hamburg' }],
   ]);
+});
+
+it('understands the wish to work until the user stops it', () => {
+  for (const wish of [
+    'work until I stop you and gather information about anything useful',
+    'dont stop until I prompt you to do so and keep gathering more',
+    'Research what could be useful, and keep going deeper until I stop you.',
+    'Do not stop on your own.',
+    'Recherchiere weiter, bis ich dich stoppe.',
+    'Hör nicht von selbst auf!',
+    'Ben durdurana kadar araştır',
+  ])
+    expect(untilStopped(wish), wish).toBe(true);
+  for (const other of [
+    'When does the library open today?',
+    'The bus does not stop here, how do I get to work?',
+    'Bis wann muss ich mich bewerben?',
+  ])
+    expect(untilStopped(other), other).toBe(false);
+});
+
+it('goes on after every report until the user stops it, and keeps the last one', async () => {
+  let count = 0;
+  search.mockImplementation(async () => [
+    { ...page(`p${++count}`), text: `topic${count + 1}` },
+  ]);
+  const asked: Asked[] = [];
+  const waited: number[] = [];
+  let stop = () => {};
+  const ended = new Promise<void>((resolve) => (stop = resolve));
+  const endless = vi.fn();
+  const reply = (index: number) =>
+    index === 0
+      ? { search: 'jobs', answer: 'Looking.' }
+      : index < 12
+        ? // The model thinks it is done, again and again.
+          { answer: `Report ${index}`, proposals: [{ text: 'same' }] }
+        : { search: `topic${count + 1}`, answer: 'Looking again.' };
+  const outcome = await workInSteps({
+    extensions: ['extension'],
+    ...{ pages: [], typed: ['Find jobs until I stop you'], fallback: 'jobs' },
+    asked: 'Find jobs until I stop you',
+    ...{ ended, endless, steps: stepLog() },
+    desk: agentDesk({ things: [], memories: [], otherMemory: [] }),
+    signal: new AbortController().signal,
+    read: async () => ({ pages: [], failed: [] }),
+    pause: async (idle) => void waited.push(idle),
+    ask: async (found) => {
+      agentContextSchema.parse({ global: empty, project: empty, ...found });
+      asked.push(found);
+      if (asked.length === 30) stop();
+      return reply(asked.length - 1) as never;
+    },
+  });
+  expect(asked.length).toBeGreaterThanOrEqual(30);
+  expect(asked.every(({ untilStopped }) => untilStopped)).toBe(true);
+  // It may search again after every report, and is told to go on.
+  expect(asked[5]!.canSearch).toBe(true);
+  expect(asked[5]!.searchProblem).toContain('until they stop you');
+  expect(asked[5]!.report).toBe('Report 4');
+  // Without anything new it slows down instead of ending.
+  expect(waited.length).toBeGreaterThan(3);
+  expect(endless).toHaveBeenCalledTimes(1);
+  expect(outcome.result).toMatchObject({
+    answer: 'Report 11',
+    proposals: [{ text: 'same' }],
+  });
+  const after = asked.length;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(asked.length).toBeLessThanOrEqual(after + 1);
+  // Without the web there is nothing to go on with: it answers.
+  const none = await run([{ search: 'jobs' }], []);
+  expect(none.asked).toHaveLength(1);
 });
