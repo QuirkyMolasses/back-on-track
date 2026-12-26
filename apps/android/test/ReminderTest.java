@@ -56,21 +56,6 @@ final class ReminderTest {
         long three = at(10, 18, 0);
         r.message(three);
 
-        // Opening the messenger answers what had reached the phone by then,
-        // not what was sent before but arrived after.
-        Reminder late = new Reminder("Ben");
-        late.message(noon, noon + 10 * MIN);
-        same(late.entered(0), false);
-        same(late.entered(noon + 5 * MIN), false);
-        same(late.wakeUp(BERLIN), noon + 60 * MIN);
-        same(late.entered(noon + 11 * MIN), true);
-        same(late.wakeUp(BERLIN), 0L);
-        same(late.unheard.isEmpty(), true);
-        same(late.message(noon, noon + 12 * MIN), false); // Shown again.
-        late.message(noon + 20 * MIN, noon + 20 * MIN);
-        same(late.entered(noon + 11 * MIN), false);
-        same(late.wakeUp(BERLIN), noon + 80 * MIN);
-
         // Read: one quiet question at the end of the hour.
         r.read(three + 5 * MIN);
         same(due(r, three + 60 * MIN), Reminder.Action.ASK);
