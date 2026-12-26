@@ -59,6 +59,31 @@ const escapes: Record<string, string> = {
   f: '\f',
 };
 
+const FORM =
+  /(?:^|\n)[ \t]*(?:`{3}(?:json)?\s*)?(\{\s*"(?:approach|answer|open|search|read|proposals)"\s*:)/i;
+
+/**
+ * The JSON object of a reply, without a fence or words around it: some models
+ * write a sentence before or after it. It may be unfinished. Null: only text.
+ */
+export function replyForm(raw: string): string | null {
+  const found = FORM.exec(raw);
+  if (!found) return null;
+  const form = raw.slice(found.index + found[0].length - found[1]!.length);
+  let depth = 0;
+  let quoted = false;
+  for (let index = 0; index < form.length; index++) {
+    const char = form[index];
+    if (quoted) {
+      if (char === '\\') index++;
+      else if (char === '"') quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === '{') depth++;
+    else if (char === '}' && --depth === 0) return form.slice(0, index + 1);
+  }
+  return form;
+}
+
 /**
  * The part of the answer that can already be shown, given the reply text so
  * far. The model returns `{"answer": "...", "proposals": [...]}`, possibly in
@@ -73,7 +98,11 @@ export function answerPreview(
   if (/^(?:`{1,3}(?:j(?:s(?:o(?:n)?)?)?)?)?$/i.test(start)) return '';
   const body = start.replace(/^`{3}(?:json)?\s*/i, '');
   if (!body) return '';
-  if (!body.startsWith('{')) return field === 'answer' ? body : '';
+  if (!body.startsWith('{')) {
+    const form = replyForm(body);
+    if (form) return answerPreview(form, field);
+    return field === 'answer' ? body : '';
+  }
   const key = (
     field === 'answer' ? /"answer"\s*:\s*"/ : /"approach"\s*:\s*"/
   ).exec(body);

@@ -7,7 +7,20 @@ import {
   projectProposals,
   type AgentRequest,
 } from './agent';
-import { answerPreview } from './agent-stream';
+import { answerPreview, replyForm } from './agent-stream';
+
+/** The form in a reply, also with a fence or words around it. */
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(
+      text.replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''),
+    );
+  } catch (error) {
+    const form = replyForm(text);
+    if (!form) throw error;
+    return JSON.parse(form);
+  }
+}
 
 const filled = (value: unknown) =>
   Array.isArray(value) ? value.length > 0 : Boolean(value);
@@ -54,9 +67,7 @@ export function readAgentReply(
   if (!text) return null;
   let value: unknown;
   try {
-    value = JSON.parse(
-      text.replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''),
-    );
+    value = parsed(text);
   } catch {
     // A reply that was cut off is unfinished JSON: only its answer is shown.
     const answer = answerPreview(text).trim();
@@ -125,12 +136,7 @@ export function readAgentReply(
 /** Whether a reply arrived up to its end, however the stream ended. */
 export function wholeReply(raw: string) {
   try {
-    JSON.parse(
-      raw
-        .trim()
-        .replace(/^\x60{3}(?:json)?\s*/i, '')
-        .replace(/\s*\x60{3}$/, ''),
-    );
+    parsed(raw.trim());
     return true;
   } catch {
     return false;

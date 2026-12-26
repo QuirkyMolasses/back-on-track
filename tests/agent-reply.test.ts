@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { ANSWER_LIMIT } from '../packages/domain/src/agent';
-import { readAgentReply } from '../packages/domain/src/agent-reply';
+import { readAgentReply, wholeReply } from '../packages/domain/src/agent-reply';
+import { answerPreview } from '../packages/domain/src/agent-stream';
 
 const empty = { documents: '', memory: [] };
 const read = (value: unknown, more: object = {}) =>
@@ -38,4 +39,35 @@ it('has the app ask again when there is nothing to use', () => {
     expect(read(nothing, all)).toBeNull();
   // A step that is not possible now is no answer either.
   expect(read({ search: 'jobs' })).toBeNull();
+});
+
+it('finds the form behind or before other words', () => {
+  const form = {
+    approach: 'I will open the "earlier" chat {first}.',
+    open: ['chat:13887c3d', 'note:aaf5381e'],
+    answer: 'Looking it up.',
+  };
+  const json = JSON.stringify(form, null, 2);
+  const body = {
+    context: { global: empty, project: empty, ...all },
+    steps: true,
+  } as never;
+  const words = "I'll pull up the earlier chat.";
+  for (const raw of [
+    `${words}\n\n${json}`,
+    `${words}\n\n\x60\x60\x60json\n${json}\n\x60\x60\x60`,
+    `${json}\n\n${words}`,
+    `${words}\n${json}\nOne moment.`,
+  ]) {
+    expect(readAgentReply(raw, body), raw).toMatchObject(form);
+    expect(wholeReply(raw)).toBe(true);
+    expect(answerPreview(raw)).toBe('Looking it up.');
+  }
+  // Broken off in the middle: never shown as raw text, and not complete.
+  const cut = `${words}\n\n${json.slice(0, 60)}`;
+  expect(wholeReply(cut)).toBe(false);
+  expect(answerPreview(cut)).toBe('');
+  // Text about JSON stays text.
+  const text = 'Use this:\n{"name": "x"}\nas the body.';
+  expect(readAgentReply(text, body)!.answer).toBe(text);
 });
