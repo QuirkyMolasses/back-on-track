@@ -228,6 +228,9 @@
 }
 
 .course-learn-log {
+  /* Labels for screen readers are placed within it: otherwise those of a
+     long chat make the whole page taller, and it scrolls out of view. */
+  position: relative;
   flex: 1;
   overflow-y: auto;
 }

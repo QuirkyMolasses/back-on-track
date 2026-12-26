@@ -45,6 +45,11 @@ test('an encrypted account keeps answered chats in its history', async ({
         });
         return;
       }
+      if (body.task.startsWith('Tell me a lot')) {
+        const answer = Array.from({ length: 80 }, (_, n) => `Line ${n + 1}.`);
+        await route.fulfill({ json: { answer: answer.join('\n\n') } });
+        return;
+      }
       await route.fulfill({
         json: { answer: 'Eigenvalues are scalars.' },
       });
@@ -178,6 +183,20 @@ test('an encrypted account keeps answered chats in its history', async ({
     await expect(
       page.getByRole('region', { name: 'Eigen notes' }),
     ).toBeVisible();
+
+    // However long the chat, only its messages scroll, not the page around.
+    for (const text of ['Tell me a lot', 'Tell me a lot more']) {
+      await question.fill(text);
+      await page.getByRole('button', { name: 'Send question' }).click();
+      await expect(page.getByText('Line 80.')).toHaveCount(
+        text.endsWith('more') ? 2 : 1,
+      );
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight,
+      ),
+    ).toBeLessThanOrEqual(0);
 
     // From any chat it can still be found, downloaded and kept.
     await chats.getByRole('button', { name: 'New chat' }).click();
