@@ -422,7 +422,10 @@ test('the assistant decides by itself to search the web', async ({
     await expect(page.getByText('Go there at nine')).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('brief.png') });
     expect(bodies[2]!.context.brief).toBeUndefined();
-    expect(bodies[2]!.context.contents).toEqual([]);
+    // Besides this chat itself there is nothing to open.
+    expect(bodies[2]!.context.contents).toMatchObject([
+      { title: expect.stringMatching(/^This chat, .*: Say hello$/) },
+    ]);
     await question.fill('Thanks');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect.poll(() => bodies.length).toBe(4);

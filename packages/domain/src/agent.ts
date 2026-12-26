@@ -350,7 +350,7 @@ export const AGENT_NO_RESULTS_NOTE =
 
 /** Sent when the chat has earlier messages. */
 export const AGENT_HISTORY_NOTE =
-  'reference.history holds the earlier messages of this chat, oldest first and shortened. The task continues this conversation. An earlier answer may be outdated: what you can do now is described here, not there.';
+  'reference.history holds the earlier messages of this chat, oldest first and shortened; whole messages can be opened from "chat:..." in reference.contents, if it is listed there. The task continues this conversation. An earlier answer may be outdated: what you can do now is described here, not there.';
 
 /** Sent when the user wrote something while the agent was at work. */
 export const AGENT_ADDED_NOTE =

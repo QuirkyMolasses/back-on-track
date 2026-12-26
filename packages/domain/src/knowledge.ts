@@ -90,26 +90,34 @@ export function noteText(note: KnowledgeNote, all: KnowledgeNote[]) {
     .slice(0, 5_000);
 }
 
+/** How well each text fits some words in small letters; 0 is not at all. */
+export function matchScores(
+  entries: { title: string; text: string }[],
+  words: string[],
+) {
+  const texts = entries.map(({ title, text }) => ({
+    title: title.toLowerCase(),
+    text: text.toLowerCase(),
+  }));
+  const scores = entries.map(() => 0);
+  for (const word of new Set(words)) {
+    const hits = texts.flatMap(({ title, text }, index) =>
+      title.includes(word) || text.includes(word) ? [index] : [],
+    );
+    // A word in most texts tells nothing.
+    const weight = Math.log((entries.length + 1) / (hits.length + 0.5));
+    for (const index of hits)
+      scores[index]! += weight * (texts[index]!.title.includes(word) ? 2 : 1);
+  }
+  return scores;
+}
+
 /** The notes that share the most telling words with a text, best first. */
 export function rankNotes(notes: KnowledgeNote[], about: string) {
   const wanted = [
     ...new Set(about.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)),
   ].slice(0, 120);
-  const texts = notes.map(({ title, text }) => ({
-    title: title.toLowerCase(),
-    text: text.toLowerCase(),
-  }));
-  const scores = notes.map(() => 0);
-  for (const word of wanted) {
-    const hits = texts.flatMap(({ title, text }, index) =>
-      title.includes(word) || text.includes(word) ? [index] : [],
-    );
-    // A word in most notes tells nothing.
-    const weight = Math.log((notes.length + 1) / (hits.length + 0.5));
-    if (weight <= 0) continue;
-    for (const index of hits)
-      scores[index]! += weight * (texts[index]!.title.includes(word) ? 2 : 1);
-  }
+  const scores = matchScores(notes, wanted);
   return notes
     .map((note, index) => ({ note, score: scores[index]! }))
     .sort(
