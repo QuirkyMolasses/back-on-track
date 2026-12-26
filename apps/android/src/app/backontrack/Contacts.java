@@ -40,7 +40,22 @@ final class Contacts {
         return context.getSharedPreferences("contacts", Context.MODE_PRIVATE);
     }
 
+    /** Everyone picked; who waited when the messenger was opened no longer does. */
     private static List<Reminder> read(Context context) {
+        List<Reminder> people = stored(context);
+        long first = 0;
+        for (Reminder person : people)
+            if (person.since > 0 && (first == 0 || person.arrived < first)) first = person.arrived;
+        long entered = first == 0 ? 0 : InMessenger.entered(context, first);
+        for (Reminder person : people)
+            if (person.entered(entered)) {
+                Notices.cancelReminder(context, person.name);
+                Notices.cancelMessage(context, person.name);
+            }
+        return people;
+    }
+
+    private static List<Reminder> stored(Context context) {
         List<Reminder> people = new ArrayList<>();
         try {
             JSONArray rows = new JSONArray(store(context).getString(PEOPLE, "[]"));
@@ -52,6 +67,7 @@ final class Contacts {
                 person.lastCall = row.optLong("lastCall");
                 person.lastAnswer = row.optLong("lastAnswer");
                 person.since = row.optLong("since");
+                person.arrived = row.optLong("arrived", person.since);
                 person.next = row.optLong("next");
                 person.alarms = row.optInt("alarms");
                 person.read = row.optBoolean("read");
@@ -91,6 +107,7 @@ final class Contacts {
                         .put("quietFrom", person.quietFrom).put("quietTo", person.quietTo)
                         .put("lastMessage", person.lastMessage).put("lastCall", person.lastCall)
                         .put("lastAnswer", person.lastAnswer).put("since", person.since)
+                        .put("arrived", person.arrived)
                         .put("next", person.next).put("alarms", person.alarms)
                         .put("read", person.read).put("ask", person.ask)
                         .put("known", new JSONArray(person.known))

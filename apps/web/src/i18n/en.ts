@@ -828,7 +828,7 @@ export const en: Record<MessageKey, string> = {
   navMore: 'More',
   contactsTitle: 'Reminders for Signal',
   contactsText:
-    'When these people write to you in Signal, every message gets its own notification with a short sound, even when the phone is muted. During study time and quiet hours they wait and come right afterwards. If a message waits too long, the phone rings loudly, but never during study time, even when it is silent and its alarm volume is low. It rings again after half that time, then a quarter and so on, down to every 5 minutes, until you open the chat or say you answered. The first time you look at the screen after an alarm, it asks whether you answered. If you already read the message, it only asks quietly whether you answered.',
+    'When these people write to you in Signal, every message gets its own notification with a short sound, even when the phone is muted. During study time and quiet hours they wait and come right afterwards. If a message waits too long, the phone rings loudly, but never during study time, even when it is silent and its alarm volume is low. It rings again after half that time, then a quarter and so on, down to every 5 minutes, until you open Signal or say you answered. The first time you look at the screen after an alarm, it asks whether you answered. Opening Signal counts as answered for everyone who wrote before. If you read the message on a computer, it only asks quietly whether you answered.',
   contactsNotInstalled: 'Signal is not installed on this phone.',
   contactsNameless:
     'Signal hides names in its notifications, so nobody can be recognized. In Signal, open Settings → Notifications → Show and choose “Name only” or “Name and message”.',
@@ -838,7 +838,7 @@ export const en: Record<MessageKey, string> = {
     'To ask on the screen whether you answered, the app must be allowed to appear on top of other apps. Without it you only get a notification.',
   contactsOverlayOpen: 'Allow it',
   contactsUsage:
-    'To stay silent while you are in Signal, the app needs to see which app is open (usage access). It only looks for Signal and stores nothing.',
+    'To stay silent while you are in Signal, and to count messages as answered once you open it, the app needs to see which app is open (usage access). It only looks for Signal and stores nothing.',
   contactsUsageOpen: 'Open usage access',
   contactsAccessTitle: 'The app cannot see Signal notifications yet',
   contactsAccessTry:
@@ -857,7 +857,7 @@ export const en: Record<MessageKey, string> = {
   contactsSeen: 'Wrote recently:',
   contactsTest: 'Test the loud alarm',
   contactsLimits:
-    'Names and times stay on this phone only; the app never reads the text. Signal must show names in notifications. Muted chats and groups do not count. Tap “Answered” after you replied, otherwise the phone asks. Only “Do not disturb” with total silence also mutes alarms.',
+    'Names and times stay on this phone only; the app never reads the text. Signal must show names in notifications. Muted chats and groups do not count. After replying on a computer, tap “Answered”, otherwise the phone asks. Only “Do not disturb” with total silence also mutes alarms.',
   contactsAnswered: 'Answered',
   contactsWaitingSince: 'Unread, wrote {time}',
   contactsReadSince: 'Read, still open – wrote {time}',
