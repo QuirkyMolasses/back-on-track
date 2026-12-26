@@ -505,7 +505,7 @@ public final class MainActivity extends Activity {
             return result == null ? "" : result;
         }
 
-        /** notifications, app, overlay or install: a screen of the phone's settings. */
+        /** notifications, app, overlay, usage or install: a screen of the phone's settings. */
         @JavascriptInterface
         public void openSettings(String screen) {
             Uri self = Uri.fromParts("package", getPackageName(), null);
@@ -514,6 +514,8 @@ public final class MainActivity extends Activity {
                 intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, self);
             else if ("overlay".equals(screen))
                 intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self);
+            else if ("usage".equals(screen))
+                intent = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, self);
             else if ("app".equals(screen))
                 intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self);
             else intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
