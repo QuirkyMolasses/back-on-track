@@ -107,7 +107,6 @@ test('prefixes typed questions and transcripts and encrypts each request before 
           await route.fulfill({
             json: {
               answer: spoken ? 'Reply to recording' : 'Reply to question',
-              proposals: [],
             },
           });
           return;
@@ -120,7 +119,7 @@ test('prefixes typed questions and transcripts and encrypts each request before 
             { type: 'text', text: 'Reply ' },
             { type: 'text', text: 'to ques' },
             { type: 'reset', text: 'Reply to question' },
-            { type: 'done', answer: 'Reply to question', proposals: [] },
+            { type: 'done', answer: 'Reply to question' },
           ]
             .map((event) => JSON.stringify(event) + '\n')
             .join(''),

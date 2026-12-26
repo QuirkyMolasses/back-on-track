@@ -6,12 +6,7 @@ import {
   memoryAccess,
   type AgentScope,
 } from '../packages/domain/src/agent';
-import {
-  knowledgeFor,
-  newNotes,
-  rankNotes,
-  type KnowledgeNote,
-} from '../packages/domain/src/knowledge';
+import type { MemoryNote } from '../packages/domain/src/memory';
 import { stepLog } from '../packages/domain/src/agent-steps';
 import { untilStopped } from '../packages/domain/src/until-stopped';
 
@@ -21,7 +16,7 @@ vi.mock('../apps/web/src/web-search', async (original) => ({
   searchWithExtension: search,
 }));
 import { agentDesk } from '../apps/web/src/agent-desk';
-import { noteBox } from '../apps/web/src/knowledge';
+import { noteBox } from '../apps/web/src/memory';
 import { workInSteps } from '../apps/web/src/agent-loop';
 import { WebSearchProblem } from '../apps/web/src/web-search';
 
@@ -31,13 +26,13 @@ const page = (name: string, size = 10) => ({
   url: `https://${name}.example.org/`,
   text: 'x'.repeat(size),
 });
-const empty = { documents: '', memory: [] };
+const empty = { documents: '' };
 
 /** Runs the loop with these replies; the last one is repeated. */
 async function run(
   replies: { search?: string; read?: string[]; open?: string[] }[],
   extensions = ['extension'],
-  desk = agentDesk({ things: [], memories: [], otherMemory: [] }),
+  desk = agentDesk({ things: [] }),
 ) {
   const asked: Asked[] = [];
   const read = vi.fn(async (urls: string[]) => ({
@@ -214,7 +209,7 @@ it('gives the agent what the user adds, also while the answer is written', async
       },
       close: () => (closed = added.length === read),
     },
-    desk: agentDesk({ things: [], memories: [], otherMemory: [] }),
+    desk: agentDesk({ things: [] }),
     steps: stepLog(),
     signal: new AbortController().signal,
     read: async () => ({ pages: [], failed: [] }),
@@ -243,10 +238,10 @@ it('gives the agent what the user adds, also while the answer is written', async
 
 it('keeps linked notes while it works and goes on after a failed request', async () => {
   vi.stubGlobal('window', new EventTarget());
-  const list: KnowledgeNote[] = [];
+  const list: MemoryNote[] = [];
   const box = noteBox(
     {
-      api: async (_: string, __: string, rows: KnowledgeNote[]) => {
+      api: async (_: string, __: string, rows: MemoryNote[]) => {
         list.push(...rows);
       },
     } as never,
@@ -256,7 +251,7 @@ it('keeps linked notes while it works and goes on after a failed request', async
   const asked: Asked[] = [];
   let failed = 0;
   const note = (title: string, links: object[] = []) => ({
-    ...{ title, text: `${title} text`, links },
+    ...{ title, text: `${title} text`, links, unlink: [] },
     sources: ['https://grants.example.org/', 'https://made.up/'],
   });
   const replies = [
@@ -266,16 +261,16 @@ it('keeps linked notes while it works and goes on after a failed request', async
       answer: 'Done',
       notes: [
         note('Job B', [
-          { to: 'grant a', why: 'pays for it' },
-          { to: 'Nothing', why: 'x' },
+          { to: 'grant a', relation: 'supports', why: 'pays for it' },
+          { to: 'Nothing', relation: '', why: 'x' },
         ]),
       ],
     },
   ];
-  await workInSteps({
+  const { remembered } = await workInSteps({
     extensions: ['extension'],
     ...{ pages: [], typed: ['Find jobs'], fallback: 'jobs', steps: stepLog() },
-    desk: agentDesk({ things: [], memories: [], otherMemory: [] }),
+    desk: agentDesk({ things: [] }),
     signal: new AbortController().signal,
     read: async () => ({ pages: [], failed: [] }),
     notes: box,
@@ -288,42 +283,19 @@ it('keeps linked notes while it works and goes on after a failed request', async
     },
   });
   expect(failed).toBe(2);
-  expect(asked[1]!.knowledge).toMatchObject({
+  expect(asked[1]!.memory).toMatchObject({
     total: 1,
     notes: [{ title: 'Grant A' }],
   });
   await vi.waitFor(() => expect(list).toHaveLength(2));
+  expect(remembered.map(({ after }) => after)).toEqual(list);
   const [first, second] = list;
   // Only a page that was really read counts as a source.
   expect(first!.sources).toEqual([]);
   expect(second!.sources).toEqual(['https://grants.example.org/']);
-  expect(second!.links).toEqual([{ to: first!.id, why: 'pays for it' }]);
-});
-
-it('rewrites a note with the same title and shows links from both ends', () => {
-  const at = '2026-12-26T10:00:00.000Z';
-  const offer = (title: string, text: string, to?: string) => ({
-    ...{ title, text, sources: [] },
-    links: to ? [{ to, why: 'leads to' }] : [],
-  });
-  const [a, b] = newNotes(
-    [offer('Alpha', 'graph algorithms', 'Beta'), offer('Beta', 'systems work')],
-    [],
-    new Set(),
-    at,
-  ) as [KnowledgeNote, KnowledgeNote];
-  expect(a.links).toEqual([{ to: b.id, why: 'leads to' }]);
-  const [changed] = newNotes(
-    [offer('alpha', 'better text')],
-    [a, b],
-    new Set(),
-    at,
-  );
-  expect(changed).toMatchObject({ id: a.id, text: 'better text' });
-  expect(changed!.links).toEqual(a.links);
-  const ranked = rankNotes([a, b], 'which systems');
-  expect(ranked[0]!.note.title).toBe('Beta');
-  expect(knowledgeFor([a, b], ranked).notes[0]!.text).toContain('← Alpha');
+  expect(second!.links).toEqual([
+    { to: first!.id, relation: 'supports', why: 'pays for it' },
+  ]);
 });
 
 it('asks while it works, goes on without waiting and uses a later answer', async () => {
@@ -339,7 +311,7 @@ it('asks while it works, goes on without waiting and uses a later answer', async
     extensions: ['extension'],
     ...{ pages: [], typed: ['Find jobs in Berlin'], fallback: 'jobs' },
     steps: stepLog(),
-    desk: agentDesk({ things: [], memories: [], otherMemory: [] }),
+    desk: agentDesk({ things: [] }),
     signal: new AbortController().signal,
     read: async () => ({ pages: [], failed: [] }),
     questions: {
@@ -402,7 +374,7 @@ it('goes on after every report until the user stops it, and keeps the last one',
     ...{ pages: [], typed: ['Find jobs until I stop you'], fallback: 'jobs' },
     asked: 'Find jobs until I stop you',
     ...{ ended, endless, steps: stepLog() },
-    desk: agentDesk({ things: [], memories: [], otherMemory: [] }),
+    desk: agentDesk({ things: [] }),
     signal: new AbortController().signal,
     read: async () => ({ pages: [], failed: [] }),
     pause: async (idle) => void waited.push(idle),
@@ -447,7 +419,7 @@ it('survives an extension that is asleep and a failed first request when only th
       extensions: ['extension'],
       ...{ pages: [], typed: [asked], fallback: 'jobs', asked, ended },
       steps: stepLog(),
-      desk: agentDesk({ things: [], memories: [], otherMemory: [] }),
+      desk: agentDesk({ things: [] }),
       signal: new AbortController().signal,
       read: async () => ({ pages: [], failed: [] }),
       pause: async () => {},

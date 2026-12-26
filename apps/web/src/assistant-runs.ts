@@ -10,8 +10,7 @@ import {
   type StepLog,
 } from '../../../packages/domain/src/agent-steps';
 import { useSyncExternalStore } from 'react';
-import type { MovedMemory } from './AgentMemoryPanel';
-import type { AgentMemoryProposal } from '../../../packages/domain/src/agent';
+import type { NoteChange } from '../../../packages/domain/src/memory';
 import type { AgentDocument } from '../../../packages/domain/src/agent-document';
 import type { ProjectProposal } from '../../../packages/domain/src/agent-plans';
 import {
@@ -68,9 +67,8 @@ export type Conversation = {
   steps: AgentStep[];
   phase: RunPhase;
   error: string;
-  proposals: AgentMemoryProposal[];
-  /** Memories the last answer moved, to undo it. */
-  moves: MovedMemory[];
+  /** What the last answer changed in the memory, to undo it. */
+  remembered: NoteChange[];
   /** Input of a failed run, handed back to the composer once. */
   failed: {
     question: string | null;
@@ -129,8 +127,7 @@ function fresh(): Conversation {
     steps: [],
     phase: 'idle',
     error: '',
-    proposals: [],
-    moves: [],
+    remembered: [],
     failed: null,
   };
 }
@@ -329,8 +326,7 @@ export type RunResult = {
   question: string;
   answer: string;
   sources: string[];
-  proposals: AgentMemoryProposal[];
-  moves?: MovedMemory[];
+  remembered?: NoteChange[];
   document?: AgentDocument;
   project?: ProjectProposal;
   questions?: { id: string; text: string }[];
@@ -461,8 +457,7 @@ export async function runTurn(
           },
         },
       ],
-      proposals: result.proposals,
-      moves: result.moves ?? [],
+      remembered: result.remembered ?? [],
       // The answer is complete: the next question may be asked while the
       // chat is still being saved.
       draft: null,

@@ -29,7 +29,6 @@ export const agentStreamEventSchema = z.discriminatedUnion('type', [
   z.looseObject({
     type: z.literal('done'),
     answer: z.string(),
-    proposals: z.array(z.unknown()),
   }),
   z.object({ type: z.literal('error'), error: z.string() }),
 ]);
@@ -72,7 +71,7 @@ export function replyForm(raw: string): string | null {
 
 /**
  * The part of the answer that can already be shown, given the reply text so
- * far. The model returns `{"answer": "...", "proposals": [...]}`, possibly in
+ * far. The model returns `{"answer": "...", "notes": [...]}`, possibly in
  * a ```json fence, or plain text. The result only grows as text arrives.
  */
 export function answerPreview(

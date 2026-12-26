@@ -92,18 +92,12 @@ test('keeps course documents encrypted and includes selected sources in summarie
         json: {
           approach: `Approach ${requests.length}`,
           answer: `Study reply ${requests.length} [Source 1]`,
-          proposals:
-            requests.length === 1
-              ? [
-                  { action: 'create', kind: 'preference', text: projectMemory },
-                  {
-                    action: 'create',
-                    scope: 'global',
-                    kind: 'fact',
-                    text: 'Injected global content',
-                  },
-                ]
-              : [],
+          ...(requests.length === 1 && {
+            notes: [
+              { title: 'Diagrams', type: 'preference', text: projectMemory },
+              { title: 'Formulas', text: 'For all.', place: 'global' },
+            ],
+          }),
         },
       });
     });
@@ -177,19 +171,14 @@ test('keeps course documents encrypted and includes selected sources in summarie
     expect(requests[0]!.system).toBe(AGENT_PROMPT);
     expect(requests[0]!.context.project.documents).toContain(firstText);
     expect(requests[0]!.context.project.documents).toContain(secondText);
-    expect(requests[0]!.context.global).toEqual({ documents: '', memory: [] });
-    await expect(page.getByText('Injected global content')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Save to project' }).click();
+    expect(requests[0]!.context.global).toEqual({ documents: '' });
+    // Saved at once, with an undo.
+    await page.getByText('Memory: 2 changed').click();
+    await expect(
+      page.getByRole('button', { name: 'Undo: Diagrams' }),
+    ).toBeVisible();
     if (narrow)
       await page.getByRole('button', { name: 'Open sidebar' }).click();
-    await page.getByText('Project memory', { exact: true }).click();
-    const projectEntry = page.getByRole('checkbox', { name: projectMemory });
-    await expect(projectEntry).toBeChecked();
-    await page.getByRole('button', { name: 'Promote to global' }).click();
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Cancel' })
-      .click();
 
     await page.getByRole('checkbox', { name: 'Interference.docx' }).uncheck();
     await sharedDocument.check();
@@ -208,16 +197,11 @@ test('keeps course documents encrypted and includes selected sources in summarie
     expect(requests[1]!.task).toBe(question);
     expect(requests[1]!.context.project.documents).toContain(firstText);
     expect(requests[1]!.context.project.documents).not.toContain(secondText);
-    expect(requests[1]!.context.project.memory).toEqual([
-      {
-        id: expect.any(String),
-        revision: 1,
-        kind: 'preference',
-        text: projectMemory,
-      },
-    ]);
+    expect(requests[1]!.context.memory).toMatchObject({
+      total: 2,
+      notes: [{ title: 'Diagrams' }, { title: 'Formulas' }],
+    });
     expect(requests[1]!.context.global.documents).toContain(globalText);
-    expect(requests[1]!.context.global.memory).toEqual([]);
     // The chat knows what was said in it before.
     expect(requests[1]!.context.history).toMatchObject([
       { answer: 'Study reply 1 [Source 1]' },
@@ -271,18 +255,6 @@ test('keeps course documents encrypted and includes selected sources in summarie
     expect(parts).toContain('Beginning of notes.');
     expect(parts).toContain('End of notes.');
     expect(requests).toHaveLength(4);
-    if (narrow)
-      await page.getByRole('button', { name: 'Open sidebar' }).click();
-    await page.getByRole('button', { name: 'Promote to global' }).click();
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Confirm' })
-      .click();
-    await page.getByText('Global memory', { exact: true }).click();
-    await expect(
-      page.getByRole('checkbox', { name: projectMemory }).last(),
-    ).toBeChecked();
-
     // The key kept on this device reopens the account without the password.
     // The reload keeps the Learn view that was open.
     await page.reload();
@@ -328,11 +300,6 @@ test('keeps course documents encrypted and includes selected sources in summarie
         .getByRole('listitem'),
     ).toHaveCount(0);
     await expect(sharedDocument).not.toBeChecked();
-    await page.getByText('Global memory', { exact: true }).click();
-    // What is global is used everywhere until it is unticked.
-    const shared = page.getByRole('checkbox', { name: projectMemory });
-    await expect(shared).toBeChecked();
-    await shared.uncheck();
     if (narrow)
       await page.getByRole('button', { name: 'Close sidebar' }).click();
     await page
@@ -341,12 +308,17 @@ test('keeps course documents encrypted and includes selected sources in summarie
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Study reply 5 [Source 1]')).toBeVisible();
     // Nothing of the first course: only its own place and the global one.
-    expect(requests[4]!.context).toEqual({
-      contents: [],
-      knowledge: { notes: [], total: 0 },
+    expect(JSON.stringify(requests[4]!.context)).not.toContain(projectMemory);
+    expect(requests[4]!.context).toMatchObject({
+      contents: [{ title: 'Formulas' }],
+      memory: {
+        ...{ total: 1, notes: [{ title: 'Formulas' }] },
+        pinned: [{ id: 'note:method-global' }, { id: 'note:core-global' }],
+        check: { review: [] },
+      },
       mail: { messages: [] },
-      project: { documents: '', memory: [] },
-      global: { documents: '', memory: [] },
+      project: { documents: '' },
+      global: { documents: '' },
       memoryPlaces: {
         current: `course:${second.id}`,
         default: `course:${second.id}`,
@@ -424,10 +396,10 @@ test('keeps course documents encrypted and includes selected sources in summarie
     ).toBeVisible();
     expect(requests[5]!.context.project.documents).toContain('soil moisture');
     expect(requests[5]!.context.project.documents).not.toContain(firstText);
-    expect(requests[5]!.context.global).toMatchObject({
-      documents: '',
-      memory: [{ text: projectMemory }],
-    });
+    expect(requests[5]!.context.global.documents).toBe('');
+    expect(JSON.stringify(requests[5]!.context.memory)).not.toContain(
+      projectMemory,
+    );
   } finally {
     await backend.close();
   }

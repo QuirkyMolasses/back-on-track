@@ -9,10 +9,8 @@ import type { Brief } from '../../../packages/domain/src/agent-brief';
 import {
   memoryAccess,
   QUESTION_LIMIT,
-  type AgentContext,
   type AgentScope,
   type MemoryPlace,
-  type OtherMemory,
 } from '../../../packages/domain/src/agent';
 import { NO_SPEECH } from '../../../packages/domain/src/assistant';
 import { tooLongText } from './AddedMessages';
@@ -35,25 +33,21 @@ import {
 } from './assistant-runs';
 import { readQuestions } from './assistant-questions';
 import {
-  approvedAgentMemory,
-  latestAgentMemory,
-  listAgentMemory,
-  rankMemory,
-} from './agent-memory';
-import {
   listCourseDocuments,
   readAgentSettings,
   readCourseDocumentForSend,
 } from './assistant-store';
 import { openableDocuments } from './agent-desk';
-import { aboutQuestion, answerInChat, gatherForQuestion } from './chat-answer';
+import { answerInChat, gatherForQuestion } from './chat-answer';
 import { chatsChanged } from './chats-changed';
 import {
-  approvedAgentContext,
+  documentContext,
   documentExcerpts,
   startingExcerpts,
 } from './course-context';
 import { documentPlace } from './document-place';
+import { memoryList } from './memory';
+import { copyOldMemory } from './old-memory';
 import { modelChoice } from './paid-models';
 import {
   alone,
@@ -65,17 +59,11 @@ import {
 import type { PrivateVaultController } from './private-vault-controller';
 import type { T } from './ui';
 
-/** What a chat hands over of its memory and documents. */
+/** What a chat hands over of its documents. */
 export type Reach = {
-  approved: {
-    global: AgentContext['global']['memory'];
-    project: AgentContext['project']['memory'];
-  };
   excerpts: ReturnType<typeof documentExcerpts>;
   sourceNames: Map<number, string>;
   sourceIds: Map<number, string>;
-  /** Everything else within reach, best match first. */
-  memories: (about: string) => OtherMemory[];
 };
 export type Place = { scope: string; name: string };
 
@@ -84,53 +72,20 @@ export async function readReach(
   account: string,
   key: CryptoKey,
   scope: AgentScope,
-  others: MemoryPlace[],
 ): Promise<Reach> {
-  const isolated = scope === 'external';
   const place = documentPlace(scope);
-  const [own, global, elsewhere, documents] = await Promise.all([
-    listAgentMemory(account, scope, key).then(latestAgentMemory),
-    isolated
-      ? []
-      : listAgentMemory(account, 'global', key).then(latestAgentMemory),
-    Promise.all(
-      others.map(async (other) =>
-        latestAgentMemory(await listAgentMemory(account, other, key)).map(
-          (entry) => ({ ...entry, place: other }),
-        ),
-      ),
+  const documents = await listCourseDocuments(account, place, key);
+  const texts = await Promise.all(
+    documents.map(({ id }) =>
+      readCourseDocumentForSend(account, place, key, id),
     ),
-    listCourseDocuments(account, place, key),
-  ]);
-  const [approved, texts] = await Promise.all([
-    approvedAgentMemory(account, scope, key, {
-      global: global.slice(0, 24),
-      project: own.slice(0, 24),
-    }),
-    Promise.all(
-      documents.map(({ id }) =>
-        readCourseDocumentForSend(account, place, key, id),
-      ),
-    ),
-  ]);
+  );
   return {
-    approved,
     excerpts: texts.flatMap((text, index) =>
       documentExcerpts(text, index + 1, 'project'),
     ),
     sourceNames: new Map(documents.map(({ name }, index) => [index + 1, name])),
     sourceIds: new Map(documents.map(({ id }, index) => [index + 1, id])),
-    memories: (about) =>
-      rankMemory(
-        [
-          ...elsewhere.flat(),
-          ...global
-            .slice(24)
-            .map((entry) => ({ ...entry, place: 'global' as const })),
-          ...own.slice(24).map((entry) => ({ ...entry, place: scope })),
-        ],
-        about,
-      ),
   };
 }
 
@@ -240,6 +195,9 @@ export function ask(
               readAgentSettings(account, encryptionKey),
               gatherForQuestion({
                 ...{ vault, scope, chatId, question, typedBefore },
+                places: options.workspaces.map(
+                  (place) => place.scope as MemoryPlace,
+                ),
                 ...{ signal, progress, t },
               }),
               vault && mayUsePaid(scope) ? modelChoice(vault) : null,
@@ -264,7 +222,7 @@ export function ask(
                 answer: reply.text,
               })),
               context: {
-                ...approvedAgentContext(selected, reach.approved),
+                ...documentContext(selected),
                 memoryPlaces: memoryAccess(
                   scope,
                   scope === 'external' ? scopeName : t('agentGlobalMemory'),
@@ -284,7 +242,6 @@ export function ask(
                 sourceNames,
                 sourceIds,
               ),
-              memories: reach.memories(aboutQuestion(question, typedBefore)),
               brief: options.resumed?.brief ?? latestBrief(turns),
               writing:
                 options.resumed?.writing ??
@@ -317,6 +274,9 @@ export async function resumeAnswers(
   > & { vault: PrivateVaultController; workspaces: Place[] },
 ) {
   const { account, encryptionKey, vault, t } = options;
+  void copyOldMemory(vault, encryptionKey, (notes) =>
+    memoryList.save(vault, notes),
+  );
   for (const id of markedChats(account)) {
     if (resuming.has(id)) continue;
     resuming.add(id);
@@ -367,15 +327,7 @@ export async function resumeAnswers(
           questions: questions
             .filter((question) => all || question.scope === scope)
             .slice(0, AGENT_PLANS.questions),
-          reach: () =>
-            readReach(
-              account,
-              encryptionKey,
-              scope,
-              all
-                ? options.workspaces.map((item) => item.scope as MemoryPlace)
-                : [],
-            ),
+          reach: () => readReach(account, encryptionKey, scope),
           resumed: { ...(brief && { brief }), ...(writing && { writing }) },
         });
       })

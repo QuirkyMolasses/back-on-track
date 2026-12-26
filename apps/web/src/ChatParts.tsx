@@ -1,15 +1,13 @@
 // What every chat looks like: a finished turn, the one being answered, what
 // waits for a decision afterwards, and the field to write in. The pages differ
 // in what stands around it.
-import { memo, type ReactNode, type RefObject } from 'react';
+import { memo, useState, type ReactNode, type RefObject } from 'react';
+import type { NoteChange } from '../../../packages/domain/src/memory';
+import { undoChange } from './memory';
+import type { PrivateVaultController } from './private-vault-controller';
 import { RotateCcw } from 'lucide-react';
 import type { AssistantQuestion } from '../../../packages/domain/src/agent-plans';
 import { AddedMessages } from './AddedMessages';
-import {
-  AgentProposals,
-  MovedMemories,
-  type useAgentMemory,
-} from './AgentMemoryPanel';
 import { AgentSteps } from './AgentSteps';
 import {
   updateConversation,
@@ -20,7 +18,7 @@ import { AssistantDocumentCard } from './AssistantDocument';
 import { QuestionCard } from './AssistantPlans';
 import { isWebNote, SourceLabel } from './AssistantReplyParts';
 import { Markdown, StreamingMarkdown } from './Markdown';
-import type { T } from './ui';
+import { errorText, type T } from './ui';
 
 function UserMessage({ text, t }: { text: string | null; t: T }) {
   return (
@@ -180,60 +178,67 @@ export function LiveTurn({
   );
 }
 
-/** Moved and proposed memories, to undo, save or dismiss. */
+/** What the last answer changed in the memory, each with an undo. */
 export function MemoryReview({
   conversationKey: key,
   chat,
-  memory,
-  placeName,
+  vault,
   busy,
-  children,
   t,
 }: {
   conversationKey: string;
   chat: Conversation;
-  memory: ReturnType<typeof useAgentMemory>;
-  placeName: (place: string) => string;
+  vault: PrivateVaultController | null;
   busy: boolean;
-  /** Between the two lists. */
-  children?: ReactNode;
   t: T;
 }) {
-  const disabled = busy || memory.saving;
-  const drop = (index: number) =>
-    updateConversation(key, (current) => ({
-      proposals: current.proposals.filter((_, position) => position !== index),
-    }));
+  const [undoing, setUndoing] = useState(false);
+  const [problem, setProblem] = useState('');
+  if (!vault || !chat.remembered.length) return null;
+  const undo = async (change: NoteChange) => {
+    setUndoing(true);
+    setProblem('');
+    try {
+      await undoChange(vault, change);
+      updateConversation(key, ({ remembered }) => ({
+        remembered: remembered.filter((other) => other !== change),
+      }));
+    } catch (failure) {
+      setProblem(errorText(failure));
+    } finally {
+      setUndoing(false);
+    }
+  };
   return (
-    <>
-      <MovedMemories
-        moves={chat.moves}
-        placeName={placeName}
-        t={t}
-        disabled={disabled}
-        onUndo={(move) =>
-          void memory.undo(move).then((undone) => {
-            if (undone)
-              updateConversation(key, (current) => ({
-                moves: current.moves.filter(({ id }) => id !== move.id),
-              }));
-          })
-        }
-      />
-      {children}
-      <AgentProposals
-        proposals={chat.proposals}
-        placeName={placeName}
-        t={t}
-        disabled={disabled}
-        onSave={(index) =>
-          void memory.save(chat.proposals[index]!).then((saved) => {
-            if (saved) drop(index);
-          })
-        }
-        onDismiss={drop}
-      />
-    </>
+    <details className="agent-remembered">
+      <summary>
+        {t('memoryChanged').replace('{count}', String(chat.remembered.length))}
+      </summary>
+      <ul className="agent-memory-list">
+        {chat.remembered.map((change) => (
+          <li key={change.after.id}>
+            <p>{change.after.title}</p>
+            <small>
+              {t(change.before ? 'memoryEdited' : 'memoryNew')}
+            </small>{' '}
+            <button
+              type="button"
+              className="text-button"
+              disabled={busy || undoing}
+              aria-label={`${t('memoryUndo')}: ${change.after.title}`}
+              onClick={() => void undo(change)}
+            >
+              {t('memoryUndo')}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {problem && (
+        <p className="alert error" role="alert">
+          {problem}
+        </p>
+      )}
+    </details>
   );
 }
 

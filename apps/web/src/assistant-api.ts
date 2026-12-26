@@ -28,8 +28,6 @@ import {
   AGENT_PROMPT,
   ANSWER_LIMIT,
   agentResultSchema,
-  memoryMoves,
-  projectProposals,
   type AgentContext,
   type AgentRequest,
 } from '../../../packages/domain/src/agent';
@@ -311,12 +309,6 @@ export async function runAgent(
   if (result.approach) steps?.thought(result.approach);
   return {
     ...result,
-    proposals: projectProposals(result.proposals, context.project.memory, {
-      global: context.global.memory,
-      places: context.memoryPlaces,
-      others: context.otherMemory,
-    }),
-    moves: memoryMoves(result.proposals, context),
     // Lists that every caller may go through.
     questions: result.questions ?? [],
     applications: result.applications ?? [],

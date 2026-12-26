@@ -1,5 +1,5 @@
 import { UNTIL_STOPPED_NOTE } from '../../../packages/domain/src/until-stopped';
-import { KNOWLEDGE_NOTE } from '../../../packages/domain/src/knowledge';
+import { MEMORY_NOTE } from '../../../packages/domain/src/memory';
 import { AGENT_MAIL_NOTE } from '../../../packages/domain/src/mail';
 import { AGENT_BRIEF_NOTE } from '../../../packages/domain/src/agent-brief';
 import {
@@ -28,7 +28,7 @@ import {
   AGENT_HISTORY_NOTE,
   AGENT_LINKS_NOTE,
   AGENT_NO_RESULTS_NOTE,
-  AGENT_MEMORY_NOTE,
+  MEMORY_PLACES_NOTE,
   type AgentRequest,
 } from '../../../packages/domain/src/agent';
 import {
@@ -509,13 +509,14 @@ export async function runAssistantAgent(
             ...(body.context.form && { form: AGENT_FORM_NOTE }),
             ...(body.context.canApply && { applying: AGENT_APPLY_NOTE }),
             ...(body.context.library && { library: AGENT_LIBRARY_NOTE }),
-            ...(body.context.knowledge && { knowledge: KNOWLEDGE_NOTE }),
+            ...(body.context.memory && { memory: MEMORY_NOTE }),
             ...(body.context.untilStopped && {
               untilStopped: UNTIL_STOPPED_NOTE,
             }),
             ...(body.context.mail && { mail: AGENT_MAIL_NOTE }),
             ...(body.context.contents && { brief: AGENT_BRIEF_NOTE }),
-            ...(body.context.memoryPlaces && { memory: AGENT_MEMORY_NOTE }),
+            ...(body.context.memory &&
+              body.context.memoryPlaces && { places: MEMORY_PLACES_NOTE }),
             ...(body.steps && { steps: AGENT_STEPS_NOTE }),
             output: AGENT_DOCUMENT_NOTE,
             ...(body.context.contents && { longDocuments: LONG_DOCUMENT_NOTE }),
@@ -550,7 +551,7 @@ export async function runAssistantAgent(
   return streamAgentReply(upstream, body);
 }
 
-/** Checks the complete model reply and keeps only valid memory proposals. */
+/** Checks the complete model reply and keeps only what the request allows. */
 function agentResult(raw: string, body: AgentRequest, upstream: Upstream) {
   const text = raw.trim();
   if (!text) throw emptyReply(upstream);

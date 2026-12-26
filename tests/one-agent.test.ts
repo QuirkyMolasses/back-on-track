@@ -25,7 +25,7 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 const at = '2026-12-26T10:00:00.000Z';
-const empty = { documents: '', memory: [] };
+const empty = { documents: '' };
 type Asked = Parameters<Parameters<typeof workInSteps>[0]['ask']>[0];
 
 async function run(
@@ -35,7 +35,7 @@ async function run(
   const asked: Asked[] = [];
   const outcome = await workInSteps({
     ...{ extensions: [], pages: [], typed: ['Write'], fallback: 'Write' },
-    desk: agentDesk({ things: [], memories: [], otherMemory: [] }),
+    desk: agentDesk({ things: [] }),
     steps: stepLog(),
     signal: new AbortController().signal,
     read: async () => ({ pages: [], failed: [] }),

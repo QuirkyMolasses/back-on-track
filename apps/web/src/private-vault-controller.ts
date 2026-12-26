@@ -80,7 +80,7 @@ const sameCiphertext = (a: Ciphertext, b: Ciphertext) =>
   a.version === b.version && a.iv === b.iv && a.data === b.data;
 /** Reads that never change anything, so several can share one sync. */
 const PLAIN_READ =
-  /^\/api\/(assistant|routines|applications|external|knowledge)\b/;
+  /^\/api\/(assistant|routines|applications|external|memory)\b/;
 // Saving study time is safe to repeat and answers with the whole study
 // history. A receipt of every checkpoint (one each 15 seconds) once made up
 // nearly all of the account's stored data.

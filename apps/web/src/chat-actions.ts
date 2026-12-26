@@ -3,7 +3,6 @@
 import type { AssistantQuestion } from '../../../packages/domain/src/agent-plans';
 import { QUESTION_LIMIT } from '../../../packages/domain/src/agent';
 import { tooLong } from './AddedMessages';
-import type { useAgentMemory } from './AgentMemoryPanel';
 import type { useAgentDocuments } from './AgentDocuments';
 import type { Reach } from './ask';
 import { answerQuestion } from './assistant-questions';
@@ -13,17 +12,9 @@ import { errorText, type T } from './ui';
 
 /** What the page shows as chosen is what the question may use. */
 export const chosenReach =
-  (
-    memory: ReturnType<typeof useAgentMemory>,
-    sources: ReturnType<typeof useAgentDocuments>,
-  ) =>
-  async (signal: AbortSignal): Promise<Reach> => {
-    const [approved, documents] = await Promise.all([
-      memory.approved(),
-      sources.approved(signal),
-    ]);
-    return { approved, ...documents, memories: memory.reachable };
-  };
+  (sources: ReturnType<typeof useAgentDocuments>) =>
+  (signal: AbortSignal): Promise<Reach> =>
+    sources.approved(signal);
 
 /** Sends what is in the composer, or adds it to the running answer. */
 export function submitMessage(options: {

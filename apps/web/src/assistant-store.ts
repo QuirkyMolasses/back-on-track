@@ -6,6 +6,7 @@ import {
   agentSettingsSchema,
   AGENT_OLD_DEFAULT_MAX_TOKENS,
   DEFAULT_AGENT_SETTINGS,
+  isOldAgentPrompt,
   type AgentSettings,
 } from '../../../packages/domain/src/agent';
 import {
@@ -233,6 +234,8 @@ export async function readAgentSettings(
   // The old default answer length is too short for written documents.
   if (merged.maxTokens === AGENT_OLD_DEFAULT_MAX_TOKENS)
     merged.maxTokens = DEFAULT_AGENT_SETTINGS.maxTokens;
+  if (isOldAgentPrompt(merged.systemPrompt))
+    merged.systemPrompt = DEFAULT_AGENT_SETTINGS.systemPrompt;
   return agentSettingsSchema.catch(DEFAULT_AGENT_SETTINGS).parse(merged);
 }
 

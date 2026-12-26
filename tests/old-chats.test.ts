@@ -28,7 +28,6 @@ const chat = (
 const desk = (chats: AssistantChat[], scope: AssistantChat['scope']) =>
   agentDesk({
     things: chatThings(chats, scope),
-    ...{ memories: [], otherMemory: [] },
   });
 
 it('reaches only the chats of the places a chat may read', () => {
@@ -92,7 +91,7 @@ it('finds words in chats the table of contents has no room for', () => {
   expect(AGENT_BRIEF_NOTE).toContain('find:');
 });
 
-it('leaves room for documents and memories next to many chats', () => {
+it('leaves room for documents and notes next to many chats', () => {
   const chats = Array.from({ length: 200 }, (_, index) =>
     chat(index, 'personal', [['a', 'b']]),
   );
@@ -101,18 +100,12 @@ it('leaves room for documents and memories next to many chats', () => {
       { id: 'document:1', title: 'CV', parts: ['x'] },
       ...chatThings(chats, 'personal'),
       { id: 'research:1/1', title: 'Research', parts: ['x'] },
+      { id: 'note:33333333', title: 'Likes tea', parts: ['x'] },
     ],
-    memories: [
-      {
-        id: '33333333-3333-4333-8333-333333333333',
-        ...{ kind: 'fact', text: 'Likes tea', revision: 1, place: 'global' },
-      } as never,
-    ],
-    otherMemory: [],
   });
   const ids = table.context().contents!.map(({ id }) => id);
   expect(ids).toEqual(
-    expect.arrayContaining(['document:1', 'research:1/1', 'memory:33333333']),
+    expect.arrayContaining(['document:1', 'research:1/1', 'note:33333333']),
   );
 });
 

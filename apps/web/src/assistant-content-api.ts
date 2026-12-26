@@ -26,9 +26,10 @@ import {
 } from '../../../packages/domain/src/external-agent';
 import { GOAL, wishSchema } from '../../../packages/domain/src/goal-work';
 import {
-  KNOWLEDGE,
-  knowledgeNoteSchema,
-} from '../../../packages/domain/src/knowledge';
+  MEMORY,
+  memoryNote,
+  memoryNoteSchema,
+} from '../../../packages/domain/src/memory';
 import {
   assistantMailSchema,
   MAIL,
@@ -44,6 +45,17 @@ import type { PrivateContentDatabase } from './private-content-db';
 
 type Row = Record<string, unknown>;
 const oneId = z.strictObject({ id: z.uuid() });
+/** What the assistant noted before December 2026, in either of its forms. */
+const earlierNoteSchema = z.strictObject({
+  id: z.string().min(1).max(60),
+  title: z.string().min(1).max(140).optional(),
+  text: z.string().min(1).max(MEMORY.text),
+  links: z
+    .array(z.strictObject({ to: z.string(), why: z.string().max(200) }))
+    .optional(),
+  sources: z.array(z.string().max(2_000)).max(3).optional(),
+  savedAt: z.iso.datetime(),
+});
 
 /**
  * One table of the assistant. What is written here goes through `write`: rows
@@ -213,23 +225,46 @@ export function assistantContentApi(
       return { ok: true };
     }
   }
-  // The assistant's linked notes.
-  if (route === '/api/knowledge' || route === '/api/knowledge/external') {
-    const table =
-      route === '/api/knowledge' ? 'knowledge_notes' : 'external_knowledge';
-    const notes = tableOf(database, table, knowledgeNoteSchema);
-    if (method === 'GET') return { notes: notes.read() };
-    if (method === 'PUT') {
-      const incoming = z.array(knowledgeNoteSchema).min(1).max(50).parse(body);
-      notes.write(
-        [...without(notes.read(), incoming), ...incoming].slice(
-          -KNOWLEDGE.notes,
+  // The assistant's memory. Notes from before it was one are read along until
+  // they are changed; their tables stay for the version that wrote them.
+  if (route === '/api/memory') {
+    const notes = tableOf(database, 'memory_notes', memoryNoteSchema);
+    const earlier = [
+      { place: 'global' as const, table: 'knowledge_notes' },
+      { place: 'external' as const, table: 'external_knowledge' },
+      { place: 'external' as const, table: 'external_memory' },
+    ].map(({ place, table }) => ({
+      place,
+      rows: tableOf(database, table, earlierNoteSchema),
+    }));
+    if (method === 'GET') {
+      const all = new Map(
+        earlier.flatMap(({ place, rows }) =>
+          rows
+            .read()
+            .map(({ id, title, text, links = [], sources = [], savedAt }) => [
+              id,
+              memoryNote({
+                ...{ id, place, text, sources, savedAt },
+                title: (title ?? text.replace(/\s+/g, ' ')).slice(0, 140),
+                type: 'finding',
+                links: links.map((link) => ({ ...link, relation: 'related' })),
+              }),
+            ]),
         ),
       );
+      for (const note of notes.read()) all.set(note.id, note);
+      return { notes: [...all.values()] };
+    }
+    if (method === 'PUT') {
+      const incoming = z.array(memoryNoteSchema).min(1).max(50).parse(body);
+      const all = [...without(notes.read(), incoming), ...incoming];
+      if (all.length > MEMORY.notes) throw new Error('The memory is full.');
+      notes.write(all);
       return { ok: true };
     }
     if (method === 'DELETE') {
-      const { id } = oneId.parse(body);
+      const { id } = z.strictObject({ id: z.string().max(60) }).parse(body);
       notes.write(
         without(notes.read(), [{ id }]).map((note) => ({
           ...note,
@@ -237,6 +272,17 @@ export function assistantContentApi(
         })),
         id,
       );
+      for (const { rows } of earlier)
+        if (rows.read().some((row) => row.id === id))
+          rows.write(
+            without(rows.read(), [{ id }]).map((row) => ({
+              ...row,
+              ...(row.links && {
+                links: row.links.filter(({ to }) => to !== id),
+              }),
+            })),
+            id,
+          );
       return { ok: true };
     }
   }

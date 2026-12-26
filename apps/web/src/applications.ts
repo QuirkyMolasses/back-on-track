@@ -22,11 +22,7 @@ import {
   type OfferedApplication,
 } from '../../../packages/domain/src/applications';
 import { agentScopeSchema } from '../../../packages/domain/src/agent';
-import {
-  approvedAgentMemory,
-  latestAgentMemory,
-  listAgentMemory,
-} from './agent-memory';
+import { readNoteBox } from './memory';
 import { runAgent } from './assistant-api';
 import { questionsForAgent, readQuestions } from './assistant-questions';
 import {
@@ -36,7 +32,7 @@ import {
   readCourseFile,
 } from './assistant-store';
 import {
-  approvedAgentContext,
+  documentContext,
   contextForQuestion,
   documentExcerpts,
 } from './course-context';
@@ -89,23 +85,18 @@ export async function projectContext(
   about: string,
 ) {
   const scope = agentScopeSchema.parse(`project:${projectId}`);
-  const [documents, revisions, everywhere, settings, questions] =
-    await Promise.all([
-      listCourseDocuments(account, scope, key),
-      listAgentMemory(account, scope, key),
-      listAgentMemory(account, 'global', key),
-      readAgentSettings(account, key),
-      readQuestions(vault).catch(() => []),
-    ]);
+  const [documents, notes, settings, questions] = await Promise.all([
+    listCourseDocuments(account, scope, key),
+    readNoteBox(vault, scope),
+    readAgentSettings(account, key),
+    readQuestions(vault).catch(() => []),
+  ]);
   const texts = await Promise.all(
     documents.map(({ id }) =>
       readCourseDocumentForSend(account, scope, key, id),
     ),
   );
-  const memory = await approvedAgentMemory(account, scope, key, {
-    global: latestAgentMemory(everywhere).slice(0, 24),
-    project: latestAgentMemory(revisions).slice(0, 24),
-  });
+  const memory = notes?.look(about).context;
   const excerpts = texts.flatMap((text, index) =>
     documentExcerpts(text, index + 1, 'project'),
   );
@@ -116,30 +107,18 @@ export async function projectContext(
       limit: settings.contextLimit,
       names: new Map(documents.map(({ name }, index) => [index + 1, name])),
       ids: new Map(documents.map(({ id }, index) => [index + 1, id])),
-      memories: [
-        ...latestAgentMemory(revisions)
-          .slice(24)
-          .map((entry) => ({ ...entry, place: scope })),
-        ...latestAgentMemory(everywhere)
-          .slice(24)
-          .map((entry) => ({ ...entry, place: 'global' as const })),
-      ],
-      memory,
     },
-    known:
-      documents.length > 0 ||
-      memory.project.length > 0 ||
-      memory.global.length > 0,
+    known: documents.length > 0 || Boolean(memory?.notes.length),
     context: {
-      ...approvedAgentContext(
+      ...documentContext(
         contextForQuestion(
           excerpts,
           about,
           new Map(documents.map(({ name }, index) => [index + 1, name])),
           settings.contextLimit,
         ),
-        memory,
       ),
+      ...(memory && { memory }),
       // Only what belongs to this project; other chats stay out of the form.
       questions: questionsForAgent(
         questions.filter((question) => question.scope === scope),

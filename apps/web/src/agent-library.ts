@@ -1,7 +1,7 @@
 // Picks from the external agent's work what fits the assistant's task.
 import { assistantChatSchema } from '../../../packages/domain/src/assistant-chats';
 import { asResearch } from '../../../packages/domain/src/external-archive';
-import { knowledgeOf, noteBox } from './knowledge';
+import { memoryList, noteBox } from './memory';
 import { z } from 'zod';
 import {
   LIBRARY,
@@ -83,7 +83,7 @@ export const readLibrary = (vault: PrivateVaultController, about: string) =>
   Promise.all([
     vault.api('/api/external', 'GET'),
     vault.api('/api/assistant/chats', 'GET'),
-    knowledgeOf('external').read(vault),
+    memoryList.read(vault),
   ])
     .then(([raw, recorded, notes]) => {
       const { chats, memory } = storedSchema.parse(raw);

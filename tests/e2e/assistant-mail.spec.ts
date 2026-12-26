@@ -60,7 +60,6 @@ test('the assistant asks an office by email only after a yes, and goes on with t
           contexts.length === 1
             ? {
                 answer: 'An email is waiting for your yes.',
-                proposals: [],
                 emails: [
                   {
                     ...{
@@ -72,7 +71,7 @@ test('the assistant asks an office by email only after a yes, and goes on with t
                   },
                 ],
               }
-            : { answer: 'So it costs 30 euros.', proposals: [] },
+            : { answer: 'So it costs 30 euros.' },
       });
     });
 

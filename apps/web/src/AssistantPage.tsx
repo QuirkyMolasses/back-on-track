@@ -40,7 +40,7 @@ import { synthesizeAssistantReply } from './assistant-api';
 import { recordMicrophone } from './assistant-audio';
 import { courseFileTypes } from './course-documents';
 import { backToComposer, TooLong, tooLong } from './AddedMessages';
-import { KnowledgeNotes } from './KnowledgeNotes';
+import { MemoryNotes } from './MemoryNotes';
 import { answerCard, chosenReach, submitMessage } from './chat-actions';
 import { ChatTurn, LiveTurn, MemoryReview, MessageField } from './ChatParts';
 import { CreditBar } from './ExternalSettings';
@@ -58,7 +58,6 @@ import {
 } from './assistant-store';
 import { errorText, Field, Modal, type Confirm, type T } from './ui';
 import { AssistantAccess } from './AssistantAccess';
-import { useAgentMemory } from './AgentMemoryPanel';
 import {
   agentScopeSchema,
   type AgentScope,
@@ -265,14 +264,6 @@ function AssistantTurn({
   t: T;
   confirm: Confirm;
 }) {
-  // The general assistant knows every memory; a project's chat only its own
-  // and the global ones.
-  const memory = useAgentMemory(
-    account,
-    scope,
-    encryptionKey,
-    scope === 'personal' ? workspaces.map((workspace) => workspace.scope) : [],
-  );
   const external = scope === 'external';
   const questions = useQuestions(usePrivateVault().controller).filter(
     (question) => !external || question.scope === scope,
@@ -280,7 +271,7 @@ function AssistantTurn({
   const sources = useAgentDocuments(account, scope, encryptionKey, confirm, t);
   const key = conversationKey(account, scope);
   const chat = useConversation(key);
-  const { turns, draft, proposals } = chat;
+  const { turns, draft, remembered } = chat;
   const placeName = (place: string) =>
     place === 'global'
       ? t('agentGlobalMemory')
@@ -327,8 +318,7 @@ function AssistantTurn({
   >('idle');
   const phase: 'idle' | keyof typeof phaseStatus =
     localPhase !== 'idle' ? localPhase : chat.phase;
-  const ready =
-    memory.ready && !memory.saving && sources.ready && !sources.busy;
+  const ready = sources.ready && !sources.busy;
   const [localError, setError] = useState('');
   const error = localError || chat.error;
   // A failed question comes back to the composer so it can be resent.
@@ -367,7 +357,7 @@ function AssistantTurn({
   useEffect(() => {
     const element = log.current;
     if (element && following.current) element.scrollTop = element.scrollHeight;
-  }, [turns, phase, proposals, draft, chat.steps, chat.added, chat.asked]);
+  }, [turns, phase, remembered, draft, chat.steps, chat.added, chat.asked]);
   useEffect(() => {
     if (!text && input.current) input.current.style.height = '';
   }, [text]);
@@ -441,7 +431,7 @@ function AssistantTurn({
       workspaces: external ? [] : workspaces,
       question: typed,
       questions: known,
-      reach: chosenReach(memory, sources),
+      reach: chosenReach(sources),
       meanwhile: async () => {
         if (!typedPreprompt.trim()) return;
         await saveAssistantPreprompt(account, encryptionKey, typedPreprompt);
@@ -640,17 +630,10 @@ function AssistantTurn({
     <MemoryReview
       conversationKey={key}
       chat={chat}
-      memory={memory}
-      placeName={placeName}
+      vault={vault}
       busy={busy}
       t={t}
-    >
-      {memory.error && (
-        <p className="alert error" role="alert">
-          {memory.error}
-        </p>
-      )}
-    </MemoryReview>
+    />
   );
   return (
     <>
@@ -936,7 +919,16 @@ function AssistantTurn({
       </div>
       {knowledgeOpen && (
         <Modal title={t('knowledge')} onClose={() => setKnowledgeOpen(false)}>
-          <KnowledgeNotes scope={scope} confirm={confirm} t={t} />
+          <MemoryNotes
+            scope={scope}
+            placeName={placeName}
+            onTidy={() => {
+              setKnowledgeOpen(false);
+              send(t('memoryTidyTask'));
+            }}
+            confirm={confirm}
+            t={t}
+          />
         </Modal>
       )}
       {infoOpen && (
@@ -963,10 +955,7 @@ function AssistantTurn({
             savedPreprompt={savedPreprompt}
             onSavePreprompt={(value) => void changePreprompt(value)}
             sources={sources}
-            memory={memory}
-            placeName={placeName}
             busy={busy}
-            confirm={confirm}
             t={t}
           />
         </Modal>
