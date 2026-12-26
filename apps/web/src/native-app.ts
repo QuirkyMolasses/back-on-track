@@ -38,7 +38,7 @@ type Bridge = {
   browse?(id: string, url: string): void;
   downloaded?(id: string): string;
 };
-export type PhoneScreen = 'notifications' | 'app' | 'install';
+export type PhoneScreen = 'notifications' | 'app' | 'install' | 'overlay';
 const bridge = () =>
   (globalThis as { BackOnTrackAndroid?: Bridge }).BackOnTrackAndroid;
 
@@ -81,6 +81,8 @@ const contactsSchema = z.object({
   // whether Signal leaves the names out of them.
   listening: z.boolean().optional(),
   nameless: z.boolean().optional(),
+  /** Since version 9: whether the question may open over other apps. */
+  overlay: z.boolean().optional(),
   people: z.array(contactSchema),
   /** Others who wrote since the app started. */
   seen: z.array(z.string()),

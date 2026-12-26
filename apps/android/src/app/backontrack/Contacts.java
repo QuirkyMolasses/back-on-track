@@ -27,6 +27,9 @@ final class Contacts {
     /** Other names seen since the app started, to pick from; never stored. */
     private static final Deque<String> seen = new ArrayDeque<>();
 
+    /** Whom the alarm was tried out for; nothing is waiting then. */
+    private static String trial;
+
     interface Change {
         void apply(Reminder person);
     }
@@ -52,6 +55,7 @@ final class Contacts {
                 person.next = row.optLong("next");
                 person.alarms = row.optInt("alarms");
                 person.read = row.optBoolean("read");
+                person.ask = row.optBoolean("ask");
                 times(row.optJSONArray("known"), person.known);
                 times(row.optJSONArray("news"), person.unheard);
                 // Written before version 8, which knows every message.
@@ -88,7 +92,8 @@ final class Contacts {
                         .put("lastMessage", person.lastMessage).put("lastCall", person.lastCall)
                         .put("lastAnswer", person.lastAnswer).put("since", person.since)
                         .put("next", person.next).put("alarms", person.alarms)
-                        .put("read", person.read).put("known", new JSONArray(person.known))
+                        .put("read", person.read).put("ask", person.ask)
+                        .put("known", new JSONArray(person.known))
                         .put("news", new JSONArray(person.unheard)));
         } catch (JSONException impossible) {
             throw new IllegalStateException(impossible);
@@ -171,6 +176,22 @@ final class Contacts {
         for (Reminder person : read(context))
             if (Reminder.key(person.name).equals(Reminder.key(name))) rings = person;
         Notices.remind(context, name, true, 60, rings.seconds);
+        trial = name;
+        Question.show(context);
+    }
+
+    /** Whom an alarm rang for since the screen last asked. */
+    static synchronized List<Reminder> toAsk(Context context) {
+        List<Reminder> asked = new ArrayList<>();
+        for (Reminder person : read(context)) if (person.ask && person.since > 0) asked.add(person);
+        if (trial != null) asked.add(new Reminder(trial));
+        return asked;
+    }
+
+    /** The question was seen; it comes back with the next alarm. */
+    static synchronized void asked(Context context, Reminder person) {
+        if (person.since == 0) trial = null;
+        else change(context, person.name, now -> now.ask = false);
     }
 
     static synchronized void saw(CharSequence name) {
@@ -185,13 +206,17 @@ final class Contacts {
     static synchronized void remind(Context context) {
         List<Reminder> people = read(context);
         long now = System.currentTimeMillis();
+        boolean rang = false;
         for (Reminder person : people) {
             Reminder.Action action = person.due(now, ZoneId.systemDefault());
             if (action == Reminder.Action.NONE) continue;
             Notices.remind(context, person.name, action == Reminder.Action.ALARM,
                     (now - person.since) / Reminder.MINUTE, person.seconds);
+            rang |= action == Reminder.Action.ALARM;
         }
         write(context, people, true);
+        Question.watch(context);
+        if (rang) Question.show(context);
     }
 
     /** The page's list of people with their settings; times are kept. */
@@ -240,6 +265,7 @@ final class Contacts {
                     .put("access", SignalListener.allowed(context))
                     .put("listening", SignalListener.listening())
                     .put("nameless", SignalListener.nameless())
+                    .put("overlay", android.provider.Settings.canDrawOverlays(context))
                     .put("installed", installed)
                     .put("people", json(read(context)))
                     .put("seen", new JSONArray(seen));

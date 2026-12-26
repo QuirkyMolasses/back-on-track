@@ -12,16 +12,18 @@ import java.util.List;
  * Android: tested by apps/android/test/ReminderTest.java.
  *
  * The phone sees messages arrive and be read, but never an answer that was
- * written in the messenger. An unread message ends in the loud alarm, a read
- * one in a quiet question.
+ * written in the messenger. An unread message ends in the loud alarm, which
+ * comes back sooner each time, a read one in a quiet question.
  */
 final class Reminder {
     enum Action { NONE, ALARM, ASK }
 
     static final long MINUTE = 60_000L;
-    private static final long REPEAT = 10 * MINUTE;
+    /** The alarm comes back after half the wait, a quarter ... down to this. */
+    private static final long SOONEST = 5 * MINUTE;
+    /** Time to write after the chat was opened. */
+    private static final long WRITING = 10 * MINUTE;
     private static final long SNOOZE = 15 * MINUTE;
-    private static final int REPEATS = 3;
     /** Messages remembered, to know those shown again. */
     private static final int KNOWN = 50;
     /** Messages can arrive in another order than they were sent. */
@@ -44,6 +46,8 @@ final class Reminder {
     long next;
     int alarms;
     boolean read;
+    /** An alarm rang, and the screen has not asked about it yet. */
+    boolean ask;
     /** The latest messages, and those of them not announced yet. */
     final List<Long> known = new ArrayList<>();
     final List<Long> unheard = new ArrayList<>();
@@ -74,6 +78,7 @@ final class Reminder {
             next = time + minutes * MINUTE;
             alarms = 0;
             read = false;
+            ask = false;
         }
         return true;
     }
@@ -89,7 +94,7 @@ final class Reminder {
         silenced = new ArrayList<>(unheard);
         unheard.clear();
         // The alarm already rang: leave time to write before asking.
-        if (alarms > 0) next = now + REPEAT;
+        if (alarms > 0) next = now + WRITING;
     }
 
     /** Taken back: what was not announced before it was read is again. */
@@ -105,6 +110,7 @@ final class Reminder {
         next = 0;
         alarms = 0;
         read = false;
+        ask = false;
         unheard.clear();
         silenced.clear();
         lastAnswer = Math.max(lastAnswer, time);
@@ -113,7 +119,23 @@ final class Reminder {
     void snooze(long now) {
         if (since == 0) return;
         next = now + SNOOZE;
-        alarms = 0;
+        ask = false;
+    }
+
+    /** The user says it is not answered: the alarms go on, also when it was read. */
+    void notYet(long now) {
+        ask = false;
+        if (since == 0) return;
+        if (read) {
+            read = false;
+            next = 0;
+        }
+        if (next <= now) next = now + gap();
+    }
+
+    /** From one alarm to the next. */
+    private long gap() {
+        return Math.max(SOONEST, (minutes * MINUTE) >> Math.min(alarms, 20));
     }
 
     /** What to do now; moves on to the next time. */
@@ -129,7 +151,8 @@ final class Reminder {
             return Action.ASK;
         }
         alarms++;
-        next = alarms <= REPEATS ? now + REPEAT : 0;
+        next = now + gap();
+        ask = true;
         return Action.ALARM;
     }
 

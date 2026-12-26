@@ -26,6 +26,10 @@
     <string name="hours">%1$d h</string>
     <string name="answered">Answered</string>
     <string name="later">Remind me in 15 min</string>
+    <string name="ask_text">The message came %1$s ago.</string>
+    <string name="ask_yes">Yes, answered</string>
+    <string name="ask_open">Open Signal</string>
+    <string name="ask_no">Not yet, keep reminding me</string>
     <string name="update_title">Update for Back on Track</string>
     <string name="update_text">Tap to install it.</string>
     <string name="update_failed">The update did not work. Please try again later.</string>

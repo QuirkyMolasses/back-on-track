@@ -825,12 +825,15 @@ export const en: Record<MessageKey, string> = {
   navMore: 'More',
   contactsTitle: 'Reminders for Signal',
   contactsText:
-    'When these people write to you in Signal, every message gets its own notification with a short sound, even when the phone is muted. During study time and quiet hours they wait and come right afterwards. If a message waits too long, the phone rings loudly, even when it is silent and its alarm volume is low. If you already read the message, it only asks quietly whether you answered.',
+    'When these people write to you in Signal, every message gets its own notification with a short sound, even when the phone is muted. During study time and quiet hours they wait and come right afterwards. If a message waits too long, the phone rings loudly, even when it is silent and its alarm volume is low. It rings again after half that time, then a quarter and so on, down to every 5 minutes, until you open the chat or say you answered. The first time you look at the screen after an alarm, it asks whether you answered. If you already read the message, it only asks quietly whether you answered.',
   contactsNotInstalled: 'Signal is not installed on this phone.',
   contactsNameless:
     'Signal hides names in its notifications, so nobody can be recognized. In Signal, open Settings → Notifications → Show and choose “Name only” or “Name and message”.',
   contactsNotListening:
     'Android is not passing Signal notifications on right now. If this message stays for more than a minute, switch the access for Back on Track off and on again.',
+  contactsOverlay:
+    'To ask on the screen whether you answered, the app must be allowed to appear on top of other apps. Without it you only get a notification.',
+  contactsOverlayOpen: 'Allow it',
   contactsAccessTitle: 'The app cannot see Signal notifications yet',
   contactsAccessTry:
     'Tap “Open access” and switch on Back on Track. If that works, you are done.',
