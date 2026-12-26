@@ -699,7 +699,7 @@ export const en: Record<MessageKey, string> = {
   assistantMicError:
     'The microphone could not record. Check its permission and try again.',
   assistantEmptyRecording: 'No sound was recorded. Try again.',
-  assistantRecording: 'Recording · up to 30 seconds',
+  assistantRecording: 'Recording · as long as you like',
   assistantOpeningMic: 'Waiting for microphone access…',
   extensionPairTitle: 'Connect this browser',
   extensionPairText:

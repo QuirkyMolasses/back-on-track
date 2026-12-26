@@ -19,9 +19,7 @@ export async function recordMicrophone(
       const stop = () => {
         if (recorder.state === 'recording') recorder.stop();
       };
-      const timer = window.setTimeout(stop, ASSISTANT_RECORDING_SECONDS * 1000);
       function cleanup() {
-        window.clearTimeout(timer);
         signal.removeEventListener('abort', abort);
       }
       function abort() {
@@ -54,12 +52,42 @@ export async function recordMicrophone(
   }
 }
 
-export async function recordingAsWav(recording: Blob) {
-  const maxFrames = ASSISTANT_SAMPLE_RATE * ASSISTANT_RECORDING_SECONDS;
-  const context = new OfflineAudioContext(1, maxFrames, ASSISTANT_SAMPLE_RATE);
-  const decoded = await context.decodeAudioData(await recording.arrayBuffer());
-  const count = Math.min(decoded.length, maxFrames);
-  const pcm = decoded.getChannelData(0);
+/**
+ * Where to cut a long recording: pieces of at most `most` frames, each ending
+ * at the quietest moment of its last third, so that no word is cut in two.
+ */
+export function quietCuts(
+  pcm: Float32Array,
+  most = ASSISTANT_SAMPLE_RATE * ASSISTANT_RECORDING_SECONDS,
+  window = Math.round(ASSISTANT_SAMPLE_RATE / 5),
+): [number, number][] {
+  const pieces: [number, number][] = [];
+  let start = 0;
+  while (pcm.length - start > most) {
+    let end = start + most;
+    let least = Infinity;
+    for (
+      let at = start + Math.floor((most * 2) / 3);
+      at + window <= start + most;
+      at += Math.max(1, Math.floor(window / 2))
+    ) {
+      let loudness = 0;
+      for (let index = at; index < at + window; index++)
+        loudness += Math.abs(pcm[index]!);
+      if (loudness < least) {
+        least = loudness;
+        end = at + Math.floor(window / 2);
+      }
+    }
+    pieces.push([start, end]);
+    start = end;
+  }
+  pieces.push([start, pcm.length]);
+  return pieces;
+}
+
+function wavOf(pcm: Float32Array) {
+  const count = pcm.length;
   const bytes = new Uint8Array(44 + count * 2);
   const wav = new DataView(bytes.buffer);
   bytes.set(new TextEncoder().encode('RIFF'), 0);
@@ -80,4 +108,17 @@ export async function recordingAsWav(recording: Blob) {
   }
   const base64 = vaultEncode(bytes).replaceAll('-', '+').replaceAll('_', '/');
   return base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+}
+
+/** A recording of any length as short WAV files, in order. */
+export async function recordingAsWavs(recording: Blob) {
+  // Only decodes; the length given here limits nothing.
+  const context = new OfflineAudioContext(1, 1, ASSISTANT_SAMPLE_RATE);
+  const decoded = await context.decodeAudioData(await recording.arrayBuffer());
+  const pcm = decoded.getChannelData(0);
+  return quietCuts(pcm).map(
+    ([start, end]) =>
+      () =>
+        wavOf(pcm.subarray(start, end)),
+  );
 }

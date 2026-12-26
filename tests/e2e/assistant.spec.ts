@@ -155,7 +155,7 @@ test('prefixes typed questions and transcripts and encrypts each request before 
 
     await page.getByRole('button', { name: 'Record', exact: true }).click();
     await expect(
-      page.getByRole('status').filter({ hasText: 'Recording · up to' }),
+      page.getByRole('status').filter({ hasText: 'Recording · as long' }),
     ).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Stop recording' }),

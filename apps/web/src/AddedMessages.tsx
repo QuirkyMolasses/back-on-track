@@ -36,12 +36,15 @@ export const AddedWaiting = ({ t }: { t: T }) => (
 
 export const tooLong = (text: string) => text.trim().length > QUESTION_LIMIT;
 
+export const tooLongText = (text: string, t: T) =>
+  t('messageTooLong')
+    .replace('{count}', text.trim().length.toLocaleString())
+    .replace('{limit}', QUESTION_LIMIT.toLocaleString());
+
 /** Says so instead of cutting off the end of a pasted text. */
 export const TooLong = ({ text, t }: { text: string; t: T }) =>
   tooLong(text) ? (
     <p className="alert error course-learn-error" role="alert">
-      {t('messageTooLong')
-        .replace('{count}', text.trim().length.toLocaleString())
-        .replace('{limit}', QUESTION_LIMIT.toLocaleString())}
+      {tooLongText(text, t)}
     </p>
   ) : null;

@@ -8,11 +8,14 @@ import {
 import type { Brief } from '../../../packages/domain/src/agent-brief';
 import {
   memoryAccess,
+  QUESTION_LIMIT,
   type AgentContext,
   type AgentScope,
   type MemoryPlace,
   type OtherMemory,
 } from '../../../packages/domain/src/agent';
+import { NO_SPEECH } from '../../../packages/domain/src/assistant';
+import { tooLongText } from './AddedMessages';
 import type { Project } from '../../../packages/domain/src/index';
 import type { Section } from '../../../packages/domain/src/long-document';
 import {
@@ -20,7 +23,7 @@ import {
   LONG_DOCUMENT,
 } from '../../../packages/domain/src/long-document';
 import { mayUsePaid } from '../../../packages/domain/src/paid-models';
-import { recordingAsWav } from './assistant-audio';
+import { recordingAsWavs } from './assistant-audio';
 import { transcribeAssistantRecording } from './assistant-api';
 import {
   chatRecord,
@@ -146,6 +149,25 @@ export type Asking = {
   t: T;
 };
 
+/** The text of a recording, piece by piece; silent pieces are left out. */
+export async function transcript(
+  recording: Blob,
+  transcribe: (wav: string) => Promise<string>,
+) {
+  const texts: string[] = [];
+  let silent: unknown;
+  for (const piece of await recordingAsWavs(recording))
+    try {
+      texts.push((await transcribe(piece())).trim());
+    } catch (error) {
+      if (!(error instanceof Error && error.message === NO_SPEECH)) throw error;
+      silent = error;
+    }
+  const text = texts.filter(Boolean).join(' ');
+  if (!text && silent) throw silent;
+  return text;
+}
+
 /** Asks in the chat a workspace shows; the work outlives every page. */
 export function ask(
   key: string,
@@ -192,18 +214,16 @@ export function ask(
         work: async (signal, progress) => {
           let question = typed ?? '';
           if (options.question instanceof Blob) {
-            const wav = await recordingAsWav(options.question);
-            signal.throwIfAborted();
-            question = await transcribeAssistantRecording(
-              account,
-              encryptionKey,
-              wav,
-              signal,
+            question = await transcript(options.question, (wav) =>
+              transcribeAssistantRecording(account, encryptionKey, wav, signal),
             );
             signal.throwIfAborted();
             progress.phase('sending');
           }
           progress.draft(question, '');
+          // Handed back to be shortened, instead of losing its end.
+          if (question.length > QUESTION_LIMIT)
+            throw new Error(tooLongText(question, t));
           if (vault && question.trim()) {
             keeper = pendingKeeper(vault, {
               ...{ id: chatId, scope, question },
