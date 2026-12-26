@@ -310,30 +310,23 @@ export async function runAgent(
     }
   if (result.approach) steps?.thought(result.approach);
   return {
-    answer: result.answer,
+    ...result,
     proposals: projectProposals(result.proposals, context.project.memory, {
       global: context.global.memory,
       places: context.memoryPlaces,
       others: context.otherMemory,
     }),
     moves: memoryMoves(result.proposals, context),
-    document: result.document,
-    project: result.project,
+    // Lists that every caller may go through.
     questions: result.questions ?? [],
-    search: result.search,
-    read: result.read,
     applications: result.applications ?? [],
-    nothingNew: result.nothingNew ?? false,
-    open: result.open,
-    brief: result.brief,
     emails: result.emails ?? [],
     wishes: result.wishes ?? [],
     fields: result.fields ?? [],
     files: result.files ?? [],
     notes: result.notes ?? [],
     sections: result.sections ?? [],
-    documentTitle: result.documentTitle,
-    model: result.model,
+    nothingNew: result.nothingNew ?? false,
   };
 }
 

@@ -1,5 +1,6 @@
 // Reads a complete reply of the model. The browser does this; the Worker only
 // where the reply was not streamed, or for tabs opened before.
+import type { z } from 'zod';
 import {
   agentResultSchema,
   ANSWER_LIMIT,
@@ -22,8 +23,52 @@ function parsed(text: string): unknown {
   }
 }
 
+type Result = z.infer<typeof agentResultSchema>;
+type Request = Pick<AgentRequest, 'context' | 'steps'>;
+/**
+ * What a reply may bring besides its answer and proposals. The one place that
+ * says when a field counts and whether the work goes on with it. A new field
+ * of agentResultSchema does not compile until it is entered here.
+ */
+const FIELDS: Record<
+  Exclude<keyof Result, 'answer' | 'proposals'>,
+  {
+    /** Whether this request allows it; always when left out. */
+    when?: (request: Request) => unknown;
+    /** Enough for a reply, also without an answer. */
+    step?: true;
+  }
+> = {
+  approach: { when: ({ steps }) => steps },
+  open: { when: ({ context }) => context.canOpen, step: true },
+  search: { when: ({ context }) => context.canSearch, step: true },
+  read: { when: ({ context }) => context.canSearch, step: true },
+  sections: { step: true },
+  documentTitle: {},
+  document: { step: true },
+  project: {},
+  questions: {},
+  model: { when: ({ context }) => context.models },
+  notes: { when: ({ context }) => context.knowledge },
+  emails: { when: ({ context }) => context.mail },
+  brief: { when: ({ context }) => context.contents },
+  wishes: { when: ({ context }) => context.work },
+  applications: { when: offersAllowed },
+  nothingNew: { when: offersAllowed },
+  fields: { when: ({ context }) => context.form, step: true },
+  files: { when: ({ context }) => context.form },
+};
+function offersAllowed({ context }: Request) {
+  return context.links?.length || context.work || context.canApply;
+}
+
 const filled = (value: unknown) =>
   Array.isArray(value) ? value.length > 0 : Boolean(value);
+/** The fields of a reply that hold something this request allows. */
+const allowed = (reply: Record<string, unknown>, request: Request) =>
+  Object.entries(FIELDS).filter(
+    ([name, { when }]) => filled(reply[name]) && (!when || when(request)),
+  );
 
 /**
  * Models do not always keep to the format. What can be used is used: a reply
@@ -31,11 +76,11 @@ const filled = (value: unknown) =>
  */
 function usable(
   value: unknown,
-  { context }: Pick<AgentRequest, 'context'>,
+  request: Request,
 ): Record<string, unknown> | null {
-  if (typeof value === 'string') return usable({ answer: value }, { context });
+  if (typeof value === 'string') return usable({ answer: value }, request);
   if (Array.isArray(value))
-    return value.length === 1 ? usable(value[0], { context }) : null;
+    return value.length === 1 ? usable(value[0], request) : null;
   if (!value || typeof value !== 'object') return null;
   const reply = value as Record<string, unknown>;
   const text = (
@@ -45,12 +90,7 @@ function usable(
         ? reply.answer
         : ''
   ).trim();
-  const goesOn =
-    (context.canOpen && filled(reply.open)) ||
-    (context.canSearch && (filled(reply.search) || filled(reply.read))) ||
-    filled(reply.sections) ||
-    (context.form && filled(reply.fields)) ||
-    filled(reply.document);
+  const goesOn = allowed(reply, request).some(([, { step }]) => step);
   const answer = text || (goesOn ? '…' : '');
   return answer ? { ...reply, answer: answer.slice(0, ANSWER_LIMIT) } : null;
 }
@@ -59,10 +99,7 @@ function usable(
  * Checks a reply and keeps only what this request allows. null: there is no
  * answer in it.
  */
-export function readAgentReply(
-  raw: string,
-  body: Pick<AgentRequest, 'context' | 'steps'>,
-) {
+export function readAgentReply(raw: string, body: Request) {
   const text = raw.trim();
   if (!text) return null;
   let value: unknown;
@@ -80,8 +117,6 @@ export function readAgentReply(
   if (!result?.success) return null;
   return {
     answer: result.data.answer,
-    ...(body.steps &&
-      result.data.approach && { approach: result.data.approach }),
     proposals: [
       ...projectProposals(result.data.proposals, body.context.project.memory, {
         global: body.context.global.memory,
@@ -92,44 +127,12 @@ export function readAgentReply(
         ({ action, id, revision, to }) => ({ action, id, revision, to }),
       ),
     ],
-    ...(result.data.document && { document: result.data.document }),
-    ...(result.data.project && { project: result.data.project }),
-    ...(result.data.questions?.length && {
-      questions: result.data.questions,
-    }),
-    ...(body.context.canSearch && {
-      ...(result.data.search && { search: result.data.search }),
-      ...(result.data.read?.length && { read: result.data.read }),
-    }),
-    ...(result.data.sections?.length && { sections: result.data.sections }),
-    ...(result.data.documentTitle && {
-      documentTitle: result.data.documentTitle,
-    }),
-    ...(body.context.models &&
-      result.data.model && { model: result.data.model }),
-    ...(body.context.knowledge &&
-      result.data.notes?.length && { notes: result.data.notes }),
-    ...(body.context.mail &&
-      result.data.emails?.length && { emails: result.data.emails }),
-    ...(body.context.canOpen &&
-      result.data.open?.length && { open: result.data.open }),
-    ...(body.context.contents &&
-      result.data.brief && { brief: result.data.brief }),
-    ...(body.context.work && {
-      ...(result.data.wishes?.length && { wishes: result.data.wishes }),
-    }),
-    ...((body.context.links?.length ||
-      body.context.work ||
-      body.context.canApply) && {
-      ...(result.data.applications?.length && {
-        applications: result.data.applications,
-      }),
-      ...(result.data.nothingNew && { nothingNew: true }),
-    }),
-    ...(body.context.form &&
-      result.data.fields && { fields: result.data.fields }),
-    ...(body.context.form &&
-      result.data.files?.length && { files: result.data.files }),
+    ...(Object.fromEntries(
+      allowed(result.data, body).map(([name]) => [
+        name,
+        result.data[name as keyof typeof FIELDS],
+      ]),
+    ) as Partial<Pick<Result, keyof typeof FIELDS>>),
   };
 }
 

@@ -40,10 +40,11 @@ npm run build:worker:check
 
 ## Working with git
 
-- `main` is what runs live. Nothing is committed to it directly.
+- `main` is what runs live and is fully checked. Nothing is committed to it directly. While a release is being checked, the live site is one pull request ahead.
 - Every change gets its own short branch from the newest `main`, named after what it does (`assistant-email`, `fix-empty-reply`).
-- A pull request to `main` starts the check (**Verify**: types, lint, formatting, all tests, builds). Merge when it is green, then delete the branch and start the next one from `main`. A merged branch is never used again.
-- Deploy from `main`. If something went live earlier, merge its pull request the same day.
+- A pull request to `main` starts the check (**Verify**: types, lint, formatting, all tests, builds). It is merged when it is green (`release:settle` does that), then delete the branch and start the next one from `main`. A merged branch is never used again.
+- **Live first, full check afterwards.** With a pull request open, `npm run release` runs the quick checks (types, lint, formatting, unit tests, builds), deploys the branch, and compares the live site with the build. `npm run release:settle` then waits for GitHub: green is merged; red brings back the version that was live before, while branch and pull request stay to go on with. One release at a time. Database changes (`supabase/`) are the exception: a rollback cannot undo them, so they go live by hand after a green check.
+- **A rollback loses no data.** The assistant's tables keep entries this version cannot read (`tableOf` in `apps/web/src/assistant-content-api.ts`); they show again once the change is back. Stored formats are strict so that such entries are recognized. Tabs from before this rule still drop them, so new formats keep going into tables of their own.
 - Files that tools write (`supabase/.temp`, `.wrangler`, builds, test results) are ignored and never committed.
 
 ## Build and install
@@ -69,7 +70,7 @@ ILIAS features (synchronisation, file checks, local models) are off by default a
 Two rules come before every feature:
 
 - **Privacy.** Content is encrypted in the browser before it is stored, and what the assistant reads leaves the device only for the request that needs it. What stands only in memory or documents never reaches a search engine. See [data security](docs/security.md).
-- **Architectural simplicity.** There is one agent. Every chat and every session works the same way, in the same code, with the same abilities; the only difference is the memory it can reach (`memoryAccess`). A new ability goes into the shared loop, never into one kind of chat, and a special mode, limit or second implementation needs a reason that this rule does not cover. See [the assistant](docs/assistant.md#projects-follow-up-questions-and-the-daily-check-in). The two rules meet at models of other companies: they are allowed exactly where nothing private is in reach.
+- **Architectural simplicity.** There is one agent. Every chat and every session works the same way, in the same code, with the same abilities; the only difference is the memory it can reach (`memoryAccess`). A new ability goes into the shared loop, never into one kind of chat, what a reply of the model may contain is defined once (`agentResultSchema` and `FIELDS` in `agent-reply.ts`), and a special mode, limit or second implementation needs a reason that this rule does not cover. See [the assistant](docs/assistant.md#projects-follow-up-questions-and-the-daily-check-in). The two rules meet at models of other companies: they are allowed exactly where nothing private is in reach.
 
 ## Code boundaries
 

@@ -45,12 +45,43 @@ import type { PrivateContentDatabase } from './private-content-db';
 type Row = Record<string, unknown>;
 const oneId = z.strictObject({ id: z.uuid() });
 
-/** The rows this version understands. */
-const readable = <T>(rows: readonly Readonly<Row>[], schema: z.ZodType<T>) =>
-  rows.flatMap((row) => {
-    const parsed = schema.safeParse(row);
-    return parsed.success ? [parsed.data] : [];
-  });
+/**
+ * One table of the assistant. What is written here goes through `write`: rows
+ * this version cannot read, saved by a newer one that was taken back or by a
+ * newer tab, stay as they are until a version that knows them returns.
+ */
+function tableOf<T>(
+  database: PrivateContentDatabase,
+  table: string,
+  schema: z.ZodType<T>,
+) {
+  const sorted = () => {
+    const read: T[] = [];
+    const unread: Row[] = [];
+    for (const row of database.peekRows(table)) {
+      const parsed = schema.safeParse(row);
+      if (parsed.success) read.push(parsed.data);
+      else unread.push(row as Row);
+    }
+    return { read, unread };
+  };
+  return {
+    read: () => sorted().read,
+    /** Everything readable from now on; `gone` is deleted in any form. */
+    write(rows: T[], gone?: string) {
+      const ids = new Set([gone, ...rows.map((row) => (row as Row).id)]);
+      database.replace(table, [
+        ...(rows as Row[]),
+        ...sorted()
+          .unread.filter(({ id }) => id === undefined || !ids.has(id as string))
+          .slice(0, UNREAD),
+      ]);
+    },
+  };
+}
+/** Unreadable rows kept per table, so that they cannot pile up for ever. */
+const UNREAD = 500;
+
 /** The entries that `changed` does not bring in a newer form. */
 const without = <T extends { id: string }>(
   entries: T[],
@@ -110,22 +141,18 @@ function listApi(
   const time = (entry: Entry) => String((entry as Entry & Row)[by]);
   const newest = (entries: Entry[]) =>
     entries.sort((a, b) => time(b).localeCompare(time(a)));
-  const stored = () => readable(database.peekRows(table), schema);
-  if (method === 'GET') return { [field]: newest(stored()) };
+  const rows = tableOf(database, table, schema);
+  if (method === 'GET') return { [field]: newest(rows.read()) };
   if (method === 'PUT') {
     const incoming = z.array(schema).min(1).max(50).parse(body);
-    database.replace(
-      table,
-      newest([...incoming, ...without(stored(), incoming)]).slice(0, kept),
+    rows.write(
+      newest([...incoming, ...without(rows.read(), incoming)]).slice(0, kept),
     );
     return { ok: true };
   }
   if (method === 'DELETE' && deletable) {
     const { id } = oneId.parse(body);
-    database.replace(
-      table,
-      database.peekRows(table).filter((row) => row.id !== id) as Row[],
-    );
+    rows.write(without(rows.read(), [{ id }]), id);
     return { ok: true };
   }
   return null;
@@ -143,9 +170,9 @@ export function assistantContentApi(
   // Results of projects' routines, newest first; see keptRuns.
   if (route === '/api/routines/runs') {
     // Long documents have a table of their own; see newerChat.
-    const runs = database.rows('routine_runs');
-    const long = database.rows('routine_runs_long');
-    const valid = () => readable([...runs, ...long], routineRunSchema);
+    const runs = tableOf(database, 'routine_runs', routineRunSchema);
+    const long = tableOf(database, 'routine_runs_long', routineRunSchema);
+    const valid = () => [...runs.read(), ...long.read()];
     if (method === 'GET')
       return {
         runs: valid().sort((a, b) => b.ranAt.localeCompare(a.ranAt)),
@@ -155,27 +182,21 @@ export function assistantContentApi(
       const kept = keptRuns([...incoming, ...without(valid(), incoming)]);
       const isLong = ({ goal }: (typeof kept)[number]) =>
         Boolean(goal?.document && longDocument(goal.document));
-      runs.splice(0, runs.length, ...kept.filter((run) => !isLong(run)));
-      long.splice(0, long.length, ...kept.filter(isLong));
+      runs.write(kept.filter((run) => !isLong(run)));
+      long.write(kept.filter(isLong));
       return { ok: true };
     }
   }
   // The text each watched page had at its last check, to find what is new.
   if (route === '/api/routines/pages') {
-    const pages = database.rows('routine_pages');
-    if (method === 'GET')
-      return {
-        pages: readable(pages, routinePageSchema),
-      };
+    const pages = tableOf(database, 'routine_pages', routinePageSchema);
+    if (method === 'GET') return { pages: pages.read() };
     if (method === 'PUT') {
       const incoming = z.array(routinePageSchema).min(1).max(3).parse(body);
-      for (const page of incoming) {
-        const index = pages.findIndex((row) => row.id === page.id);
-        if (index >= 0) pages.splice(index, 1, page);
-        else pages.push(page);
-      }
       // Pages of removed tasks are not kept forever.
-      if (pages.length > 200) pages.splice(0, pages.length - 200);
+      pages.write(
+        [...without(pages.read(), incoming), ...incoming].slice(-200),
+      );
       return { ok: true };
     }
   }
@@ -196,40 +217,37 @@ export function assistantContentApi(
   if (route === '/api/knowledge' || route === '/api/knowledge/external') {
     const table =
       route === '/api/knowledge' ? 'knowledge_notes' : 'external_knowledge';
-    const stored = () =>
-      readable(database.peekRows(table), knowledgeNoteSchema);
-    if (method === 'GET') return { notes: stored() };
+    const notes = tableOf(database, table, knowledgeNoteSchema);
+    if (method === 'GET') return { notes: notes.read() };
     if (method === 'PUT') {
       const incoming = z.array(knowledgeNoteSchema).min(1).max(50).parse(body);
-      database.replace(
-        table,
-        [...without(stored(), incoming), ...incoming].slice(-KNOWLEDGE.notes),
+      notes.write(
+        [...without(notes.read(), incoming), ...incoming].slice(
+          -KNOWLEDGE.notes,
+        ),
       );
       return { ok: true };
     }
     if (method === 'DELETE') {
       const { id } = oneId.parse(body);
-      database.replace(
-        table,
-        stored()
-          .filter((note) => note.id !== id)
-          .map((note) => ({
-            ...note,
-            links: note.links.filter(({ to }) => to !== id),
-          })),
+      notes.write(
+        without(notes.read(), [{ id }]).map((note) => ({
+          ...note,
+          links: note.links.filter(({ to }) => to !== id),
+        })),
+        id,
       );
       return { ok: true };
     }
   }
   // Recorded chats, also those older tabs cannot read; see newerChat.
   if (route === '/api/assistant/chats') {
-    const stored = (table: string) => ({
-      read: () => readable(database.peekRows(table), assistantChatSchema),
-      write: (chats: AssistantChat[]) =>
-        database.replace(table, keepChats(chats)),
-    });
-    const older = stored('assistant_chats');
-    const newer = stored('assistant_chats_newer');
+    const older = tableOf(database, 'assistant_chats', assistantChatSchema);
+    const newer = tableOf(
+      database,
+      'assistant_chats_newer',
+      assistantChatSchema,
+    );
     /** An older tab may have written to a chat that moved on. */
     const all = () => {
       const chats = new Map<string, AssistantChat>();
@@ -263,90 +281,81 @@ export function assistantContentApi(
           chat.updated_at = before.updated_at;
       }
       const [to, from] = newerChat(chat) ? [newer, older] : [older, newer];
-      const others = (chats: AssistantChat[]) =>
-        chats.filter(({ id }) => id !== chat.id);
-      to.write([chat, ...others(to.read())]);
+      to.write(keepChats([chat, ...without(to.read(), [chat])]));
       if (from.read().some(({ id }) => id === chat.id))
-        from.write(others(from.read()));
+        from.write(keepChats(without(from.read(), [chat])));
       return { ok: true };
     }
     if (method === 'DELETE') {
       const { id } = oneId.parse(body);
       for (const table of [older, newer])
-        if (table.read().some((chat) => chat.id === id))
-          table.write(table.read().filter((chat) => chat.id !== id));
+        table.write(keepChats(without(table.read(), [{ id }])), id);
       return { ok: true };
     }
   }
   // Questions being answered, to go on after the tab was closed.
   if (route === '/api/assistant/pending') {
-    const pending = () =>
-      readable(database.peekRows('pending_work'), pendingWorkSchema);
-    if (method === 'GET') return { pending: pending() };
+    const pending = tableOf(database, 'pending_work', pendingWorkSchema);
+    if (method === 'GET') return { pending: pending.read() };
     if (method === 'PUT') {
       const work = pendingWorkSchema.parse(body);
-      database.replace('pending_work', [
-        work,
-        ...pending()
-          .filter(({ id }) => id !== work.id)
-          .slice(0, 19),
-      ]);
+      pending.write([work, ...without(pending.read(), [work]).slice(0, 19)]);
       return { ok: true };
     }
     if (method === 'DELETE') {
       const { id } = oneId.parse(body);
-      database.replace(
-        'pending_work',
-        pending().filter((work) => work.id !== id),
-      );
+      pending.write(without(pending.read(), [{ id }]), id);
       return { ok: true };
     }
   }
   // The external agent's settings, and what it had before it became a chat.
   if (route === '/api/external') {
-    const read = <T>(table: string, schema: z.ZodType<T>) =>
-      readable(database.peekRows(table), schema);
-    const chats = () => read('external_chats', externalChatSchema);
-    const memory = () => read('external_memory', externalMemorySchema);
+    const chats = tableOf(database, 'external_chats', externalChatSchema);
+    const memory = tableOf(database, 'external_memory', externalMemorySchema);
+    const settings = tableOf(
+      database,
+      'external_settings',
+      externalSettingsSchema,
+    );
     if (method === 'GET')
       return {
-        chats: keepExternalChats(chats()),
-        memory: memory(),
-        settings: read('external_settings', externalSettingsSchema)[0] ?? null,
+        chats: keepExternalChats(chats.read()),
+        memory: memory.read(),
+        settings: settings.read()[0] ?? null,
       };
     if (method === 'PUT') {
       const change = externalChangeSchema.parse(body);
       if (change.chat || change.deleteChat) {
         const id = change.chat?.id ?? change.deleteChat;
-        const before = chats().find((chat) => chat.id === change.chat?.id);
+        const before = chats.read().find((chat) => chat.id === change.chat?.id);
         if (change.chat && before)
           change.chat.turns = mergeTurns(
             before.turns,
             change.chat.turns,
             EXTERNAL.turns,
           );
-        database.replace(
-          'external_chats',
+        chats.write(
           keepExternalChats([
             ...(change.chat ? [change.chat] : []),
-            ...chats().filter((chat) => chat.id !== id),
+            ...chats.read().filter((chat) => chat.id !== id),
           ]),
+          change.deleteChat,
         );
       }
       if (change.remember || change.forget)
-        database.replace(
-          'external_memory',
+        memory.write(
           [
-            ...memory().filter(
-              ({ id }) =>
-                !change.forget?.includes(id) &&
-                !change.remember?.some((entry) => entry.id === id),
-            ),
+            ...memory
+              .read()
+              .filter(
+                ({ id }) =>
+                  !change.forget?.includes(id) &&
+                  !change.remember?.some((entry) => entry.id === id),
+              ),
             ...(change.remember ?? []),
           ].slice(-EXTERNAL.memories),
         );
-      if (change.settings)
-        database.replace('external_settings', [change.settings]);
+      if (change.settings) settings.write([change.settings]);
       return { ok: true };
     }
   }

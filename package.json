@@ -21,6 +21,8 @@
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run build",
     "test:supabase:live": "node scripts/verify-supabase.mjs",
     "dev:worker": "wrangler dev --port 8787 --var APP_ORIGIN:http://localhost:5173",
+    "release": "node scripts/release.mjs",
+    "release:settle": "node scripts/release.mjs settle",
     "deploy": "npm run build && wrangler deploy",
     "generate:push-keys": "node scripts/generate-push-keys.mjs",
     "build:worker:check": "WRANGLER_SEND_METRICS=false wrangler deploy --dry-run --outdir /tmp/back-on-track-worker-dry-run",

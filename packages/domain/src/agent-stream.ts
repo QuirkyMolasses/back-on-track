@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { agentResultSchema } from './agent';
 
 /**
  * Streamed agent replies arrive as newline-delimited JSON events:
@@ -24,28 +25,11 @@ export const agentStreamEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('reset'), text: z.string() }),
   /** The agent's note on its approach so far; only sent when asked for. */
   z.object({ type: z.literal('thought'), text: z.string() }),
-  z.object({
+  /** The checked reply; the browser reads it with agentResultSchema. */
+  z.looseObject({
     type: z.literal('done'),
     answer: z.string(),
-    approach: z.unknown().optional(),
     proposals: z.array(z.unknown()),
-    document: z.unknown().optional(),
-    project: z.unknown().optional(),
-    questions: z.unknown().optional(),
-    search: z.unknown().optional(),
-    read: z.unknown().optional(),
-    applications: z.unknown().optional(),
-    nothingNew: z.unknown().optional(),
-    open: z.unknown().optional(),
-    brief: z.unknown().optional(),
-    emails: z.unknown().optional(),
-    wishes: z.unknown().optional(),
-    fields: z.unknown().optional(),
-    files: z.unknown().optional(),
-    notes: z.unknown().optional(),
-    sections: z.unknown().optional(),
-    documentTitle: z.unknown().optional(),
-    model: z.unknown().optional(),
   }),
   z.object({ type: z.literal('error'), error: z.string() }),
 ]);
@@ -59,8 +43,10 @@ const escapes: Record<string, string> = {
   f: '\f',
 };
 
-const FORM =
-  /(?:^|\n)[ \t]*(?:`{3}(?:json)?\s*)?(\{\s*"(?:approach|answer|open|search|read|proposals)"\s*:)/i;
+/** A JSON object that begins a line with a field of a reply. */
+const FORM = new RegExp(
+  `(?:^|\\n)[ \\t]*(?:\`{3}(?:json)?\\s*)?(\\{\\s*"(?:${Object.keys(agentResultSchema.shape).join('|')})"\\s*:)`,
+);
 
 /**
  * The JSON object of a reply, without a fence or words around it: some models
