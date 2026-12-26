@@ -37,6 +37,7 @@ const FIELDS: Record<
   open: { when: ({ context }) => context.canOpen, step: true },
   search: { when: ({ context }) => context.canSearch, step: true },
   read: { when: ({ context }) => context.canSearch, step: true },
+  stop: { when: ({ context }) => context.untilStopped },
   sections: { step: true },
   documentTitle: {},
   document: { step: true },

@@ -138,9 +138,9 @@ final class Reminder {
         return Math.max(SOONEST, (minutes * MINUTE) >> Math.min(alarms, 20));
     }
 
-    /** What to do now; moves on to the next time. */
-    Action due(long now, ZoneId zone) {
-        if (since == 0 || next == 0 || now < next) return Action.NONE;
+    /** What to do now, not during study time; moves on to the next time. */
+    Action due(long now, long studyUntil, ZoneId zone) {
+        if (since == 0 || next == 0 || now < Math.max(next, studyUntil)) return Action.NONE;
         long awake = awake(now, zone);
         if (awake > now) {
             next = awake;
@@ -162,11 +162,11 @@ final class Reminder {
     }
 
     /**
-     * When to announce the new messages: at once, but not during study time
-     * or quiet hours; 0 for nothing to announce.
+     * When to announce the new messages: at once, but not during quiet hours;
+     * 0 for nothing to announce. Study time is up to Contacts.
      */
-    long announceAt(long now, long studyUntil, ZoneId zone) {
-        return !unheard.isEmpty() ? awake(Math.max(now, studyUntil), zone) : 0;
+    long announceAt(long now, ZoneId zone) {
+        return !unheard.isEmpty() ? awake(now, zone) : 0;
     }
 
     /** `time`, or the end of the quiet hours it falls into. */

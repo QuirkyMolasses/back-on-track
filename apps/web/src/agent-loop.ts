@@ -159,6 +159,8 @@ export async function workInSteps(options: {
   let brief: Brief | undefined;
   let writing = options.writing ?? { title: '', sections: [] };
   let wrote = false;
+  /** Everything opened so far, also what made room for newer things. */
+  const looked = new Set<string>();
   /** Replies in a row that brought nothing new. */
   let idle = 0;
   let endless = false;
@@ -327,9 +329,10 @@ export async function workInSteps(options: {
             continue;
           }
           // One failed request does not throw away long work; a service that
-          // is down is waited for, about an hour.
+          // is down is waited for: about an hour in work that only the user
+          // ends, else a few minutes.
           // At its start only briefly, so that a real problem is shown.
-          const attempts = round > 2 ? 65 : on ? 5 : 1;
+          const attempts = round > 2 ? (on ? 65 : 10) : on ? 5 : 1;
           if (attempt >= attempts) throw error;
           steps.add('retry');
           await pause(attempt);
@@ -350,6 +353,8 @@ export async function workInSteps(options: {
         working = JSON.stringify(sections) !== JSON.stringify(writing.sections);
         writing = { title: result.documentTitle || writing.title, sections };
         wrote = true;
+        // Changed parts are worth opening again.
+        if (working) looked.clear();
         if (working)
           steps.add(
             'wrote',
@@ -371,7 +376,7 @@ export async function workInSteps(options: {
       const wanted = (result.read ?? []).filter((url) => addresses().has(url));
       const online = canGoOn && (result.search || result.read?.length);
       if (!online && !(canOpen && result.open?.length) && !working) {
-        if (on) {
+        if (on && !result.stop) {
           // A report, not the end: the user decides about that.
           report = result;
           keep(result);
@@ -397,7 +402,13 @@ export async function workInSteps(options: {
       if (result.questions?.length) questions?.ask(result.questions);
       if (canOpen && result.open?.length) {
         const found = desk.open(result.open);
-        if (found.length) steps.add('opened', found.join(', '));
+        if (found.length) {
+          steps.add('opened', found.join(', '));
+          // The same few things in turns: after a few times it has to answer.
+          if (found.some((title) => !looked.has(title))) idle = 0;
+          else if (++idle >= AGENT_LOOP.idle) opens = false;
+          found.forEach((title) => looked.add(title));
+        }
         // Nothing there that it does not have already.
         else opens = false;
       }

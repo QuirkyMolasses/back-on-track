@@ -366,6 +366,8 @@ export const agentResultSchema = z.object({
   /** Parts of a long document. */
   sections: validItems(offeredSectionSchema, LONG_DOCUMENT.perReply),
   documentTitle: z.string().trim().max(200).optional().catch(undefined),
+  /** Why work that only the user ends is over after all. */
+  stop: z.string().trim().max(500).optional().catch(undefined),
   /** The model to go on with. */
   model: z.string().max(200).optional().catch(undefined),
   /** New and changed notes of its memory. */

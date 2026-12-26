@@ -341,6 +341,8 @@ it('understands the wish to work until the user stops it', () => {
     'Do not stop on your own.',
     'Recherchiere weiter, bis ich dich stoppe.',
     'Hör nicht von selbst auf!',
+    'Such weiter, bis ich dir schreibe.',
+    'Mach weiter bis ich es dir sage',
     'Ben durdurana kadar araştır',
   ])
     expect(untilStopped(wish), wish).toBe(true);
@@ -348,6 +350,8 @@ it('understands the wish to work until the user stops it', () => {
     'When does the library open today?',
     'The bus does not stop here, how do I get to work?',
     'Bis wann muss ich mich bewerben?',
+    'Mach einen Lernplan, bis ich die Klausur schreibe.',
+    'Was fehlt noch, bis ich mein Studium beende?',
   ])
     expect(untilStopped(other), other).toBe(false);
 });
@@ -443,4 +447,78 @@ it('survives an extension that is asleep and a failed first request when only th
   calls = 0;
   await expect(work('Find jobs')).rejects.toThrow('Busy');
   expect(calls).toBe(1);
+});
+
+it('ends work without an end when the user never asked for it or has had enough', async () => {
+  search.mockResolvedValue([page('jobs')]);
+  const asked: Asked[] = [];
+  const messages: string[] = [];
+  const outcome = await workInSteps({
+    extensions: ['extension'],
+    ...{ pages: [], typed: ['Find jobs until I stop you'], fallback: 'jobs' },
+    asked: 'Find jobs until I stop you',
+    ...{ ended: new Promise<void>(() => {}), steps: stepLog() },
+    additions: { take: () => [...messages], close: () => true },
+    desk: agentDesk({ things: [] }),
+    signal: new AbortController().signal,
+    read: async () => ({ pages: [], failed: [] }),
+    pause: async () => {},
+    ask: async (found) => {
+      asked.push(found);
+      if (asked.length === 3) messages.push('That is enough, thanks');
+      return (
+        found.added
+          ? { answer: 'All of it', stop: 'The user has had enough' }
+          : { answer: `Report ${asked.length}` }
+      ) as never;
+    },
+  });
+  expect(asked).toHaveLength(4);
+  expect(outcome.result.answer).toBe('All of it');
+});
+
+it('has to answer when it only opens the same things in turns', async () => {
+  // Too large to stay on the desk together, so each looks new again.
+  const things = Array.from({ length: 40 }, (_, index) => ({
+    id: `document:${index}`,
+    title: `Book ${index}`,
+    parts: ['x'.repeat(4_900)],
+  }));
+  let count = 0;
+  const steps = stepLog();
+  await workInSteps({
+    extensions: [],
+    ...{ pages: [], typed: ['Compare'], fallback: 'x', steps },
+    desk: agentDesk({ things }),
+    signal: new AbortController().signal,
+    read: async () => ({ pages: [], failed: [] }),
+    ask: async () => {
+      if (++count > 200) throw new Error('Runs without an end');
+      return { answer: 'a', open: [`document:${count % 40}`] } as never;
+    },
+  });
+  // Every book once, then a few repeats.
+  expect(count).toBeGreaterThanOrEqual(40);
+  expect(count).toBeLessThan(50);
+});
+
+it('gives up after a few minutes when the service stays down', async () => {
+  search.mockResolvedValue([page('jobs')]);
+  let calls = 0;
+  await expect(
+    workInSteps({
+      extensions: ['extension'],
+      ...{ pages: [], typed: ['jobs one two'], fallback: 'x' },
+      steps: stepLog(),
+      desk: agentDesk({ things: [] }),
+      signal: new AbortController().signal,
+      read: async () => ({ pages: [], failed: [] }),
+      pause: async () => {},
+      ask: async () => {
+        if (++calls > 2) throw new Error('Down');
+        return { search: calls === 1 ? 'one' : 'two', answer: '' } as never;
+      },
+    }),
+  ).rejects.toThrow('Down');
+  expect(calls).toBe(12);
 });

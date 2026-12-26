@@ -825,7 +825,7 @@ export const en: Record<MessageKey, string> = {
   navMore: 'More',
   contactsTitle: 'Reminders for Signal',
   contactsText:
-    'When these people write to you in Signal, every message gets its own notification with a short sound, even when the phone is muted. During study time and quiet hours they wait and come right afterwards. If a message waits too long, the phone rings loudly, even when it is silent and its alarm volume is low. It rings again after half that time, then a quarter and so on, down to every 5 minutes, until you open the chat or say you answered. The first time you look at the screen after an alarm, it asks whether you answered. If you already read the message, it only asks quietly whether you answered.',
+    'When these people write to you in Signal, every message gets its own notification with a short sound, even when the phone is muted. During study time and quiet hours they wait and come right afterwards. If a message waits too long, the phone rings loudly, but never during study time, even when it is silent and its alarm volume is low. It rings again after half that time, then a quarter and so on, down to every 5 minutes, until you open the chat or say you answered. The first time you look at the screen after an alarm, it asks whether you answered. If you already read the message, it only asks quietly whether you answered.',
   contactsNotInstalled: 'Signal is not installed on this phone.',
   contactsNameless:
     'Signal hides names in its notifications, so nobody can be recognized. In Signal, open Settings → Notifications → Show and choose “Name only” or “Name and message”.',
