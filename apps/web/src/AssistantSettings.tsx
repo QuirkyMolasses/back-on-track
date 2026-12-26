@@ -4,9 +4,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ASSISTANT_PREPROMPT_LIMIT } from '../../../packages/domain/src/assistant';
 import { assistantModels, type AssistantModels } from './assistant-api';
 import { readPrepromptForSend } from './assistant-store';
-import { Field, type Confirm, type T } from './ui';
+import { Field, type T } from './ui';
 import { AgentRequestSettings, LastAgentRequest } from './AgentRequestSettings';
-import { AgentMemoryPanel, useAgentMemory } from './AgentMemoryPanel';
 import { type AgentScope } from '../../../packages/domain/src/agent';
 import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
 
@@ -22,10 +21,7 @@ export function AssistantSettings({
   savedPreprompt,
   onSavePreprompt,
   sources,
-  memory,
-  placeName,
   busy,
-  confirm,
   t,
 }: {
   account: string;
@@ -38,10 +34,7 @@ export function AssistantSettings({
   savedPreprompt: boolean;
   onSavePreprompt: (value: string) => void;
   sources: ReturnType<typeof useAgentDocuments>;
-  memory: ReturnType<typeof useAgentMemory>;
-  placeName: (place: string) => string;
   busy: boolean;
-  confirm: Confirm;
   t: T;
 }) {
   const vault = usePrivateVault().controller;
@@ -175,13 +168,6 @@ export function AssistantSettings({
         <h3>{t('assistantKnowledgeSection')}</h3>
         <p className="subtle">{t('assistantMemoryMode')}</p>
         <AgentDocuments sources={sources} disabled={busy} t={t} />
-        <AgentMemoryPanel
-          memory={memory}
-          placeName={placeName}
-          confirm={confirm}
-          busy={busy}
-          t={t}
-        />
       </section>
     </div>
   );

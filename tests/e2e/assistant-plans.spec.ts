@@ -41,7 +41,6 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
         await route.fulfill({
           json: {
             answer: 'Then start with the CV.',
-            proposals: [],
             questions: ['When can you start?'],
           },
         });
@@ -49,7 +48,6 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
         await route.fulfill({
           json: {
             answer: 'Here is a plan for your application.',
-            proposals: [],
             project: {
               name: 'Internship application',
               startDate: today,
@@ -321,7 +319,6 @@ test('the assistant decides by itself to search the web', async ({
           ? {
               approach: 'The opening hours are on the library page.',
               answer: 'The library opens at 9:00.',
-              proposals: [],
               brief: {
                 goal: 'Visit the library',
                 next: ['Go there at nine'],
@@ -331,10 +328,9 @@ test('the assistant decides by itself to search the web', async ({
             ? {
                 approach: 'Opening hours change, so I look them up.',
                 answer: 'Looking up the opening hours.',
-                proposals: [],
                 search: 'city library opening hours private-memory-word',
               }
-            : { answer: 'Hello!', proposals: [] },
+            : { answer: 'Hello!' },
       });
     });
 
@@ -459,11 +455,11 @@ test('a new chat can start while another is still being answered', async ({
       if (body.task.startsWith('Slow')) {
         await slowAnswer;
         await route.fulfill({
-          json: { answer: 'The slow answer.', proposals: [] },
+          json: { answer: 'The slow answer.' },
         });
       } else
         await route.fulfill({
-          json: { answer: 'The quick answer.', proposals: [] },
+          json: { answer: 'The quick answer.' },
         });
     });
 
@@ -605,15 +601,14 @@ test('an old project chat gets the abilities added since', async ({
       await route.fulfill({
         json:
           bodies.length === 1
-            ? { answer: 'I have no search tool here.', proposals: [] }
+            ? { answer: 'I have no search tool here.' }
             : web
               ? {
                   answer: 'The harbour cafe is hiring.',
-                  proposals: [],
                   questions: ['When can you start?'],
                 }
               : searchProblem
-                ? { answer: 'The search found nothing.', proposals: [] }
+                ? { answer: 'The search found nothing.' }
                 : { answer: 'One moment.', proposals: [], search: 'jobs' },
       });
     });

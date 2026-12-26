@@ -6,7 +6,7 @@ import { fixtureAccount, startWorkspaceBackend } from './workspace-backend';
 
 const password = 'E2E encryption passphrase 2026';
 
-test('the assistant remembers globally and moves memories where they belong', async ({
+test('the assistant keeps its memory by itself and the user can take back, change and tidy it', async ({
   context,
   page,
 }) => {
@@ -27,25 +27,26 @@ test('the assistant remembers globally and moves memories where they belong', as
         return route.fulfill({ json: { available: true } });
       const sent = route.request().postDataJSON().context as AgentContext;
       contexts.push(sent);
-      const motor = sent.global.memory.find(({ text }) => /motor/.test(text));
+      const id = (words: RegExp) =>
+        sent.contents!.find(({ title }) => words.test(title))?.id;
+      const notes = [
+        [
+          { title: 'Studies physics', text: 'In Karlsruhe.' },
+          { title: 'The motor is 12 V', text: 'Measured in May.' },
+          { title: 'Likes jokes', text: 'A guess.' },
+        ],
+        [
+          {
+            ...{ id: id(/motor/), place: `project:${project.id}` },
+            links: [
+              { to: 'Studies physics', relation: 'related', why: 'a course' },
+            ],
+          },
+          { id: 'note:core-global', text: 'Studies **physics**.' },
+        ],
+      ][contexts.length - 1];
       return route.fulfill({
-        json: {
-          answer: `Reply ${contexts.length}`,
-          proposals:
-            contexts.length === 1
-              ? [
-                  { action: 'create', kind: 'fact', text: 'Studies physics' },
-                  { action: 'create', kind: 'fact', text: 'The motor is 12 V' },
-                ]
-              : contexts.length === 2
-                ? [
-                    {
-                      ...{ action: 'move', id: motor!.id },
-                      ...{ revision: 1, to: `project:${project.id}` },
-                    },
-                  ]
-                : [],
-        },
+        json: { answer: `Reply ${contexts.length}`, ...(notes && { notes }) },
       });
     });
     await page.goto('/#settings');
@@ -76,64 +77,57 @@ test('the assistant remembers globally and moves memories where they belong', as
       await expect(page.getByText(reply, { exact: true })).toBeVisible();
     };
 
-    // The general assistant saves to global memory without being told.
+    // Saved without asking; what is wrong is taken back.
     await ask('Remember this');
-    const save = page.getByRole('button', { name: 'Save to: Global memory' });
-    await expect(save).toHaveCount(2);
-    await save.first().click();
-    await expect(save).toHaveCount(1);
-    await save.click();
-    await expect(save).toHaveCount(0);
+    await page.getByText('Memory: 3 changed').click();
+    await page.getByRole('button', { name: 'Undo: Likes jokes' }).click();
+    await expect(page.getByText('Memory: 2 changed')).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('saved.png') });
 
-    await ask('Tidy up');
-    expect(contexts[1]!.global.memory.map(({ text }) => text).sort()).toEqual([
-      'Studies physics',
-      'The motor is 12 V',
-    ]);
-    expect(contexts[1]!.otherMemory).toBeUndefined();
-    const moved = page.getByRole('region', {
-      name: 'Memories put in their place',
-    });
-    await expect(moved).toContainText('Global memory → Robot arm');
-    await page.screenshot({ path: test.info().outputPath('moved.png') });
-    await moved.getByRole('button', { name: 'Undo' }).click();
-    await expect(moved).toHaveCount(0);
+    await ask('Where does the motor belong?');
+    expect(contexts[1]!.memory!.total).toBe(2);
+    expect(JSON.stringify(contexts[1])).not.toContain('Likes jokes');
+    await expect(page.getByText('Memory: 2 changed')).toBeVisible();
 
-    // Undone, moved again, and the project's chat then knows both.
-    contexts.pop();
-    await page.getByLabel('Your question').fill('Tidy up again');
-    await page.getByRole('button', { name: 'Send question' }).click();
-    await expect(moved).toBeVisible();
-    await page.getByRole('button', { name: 'Assistant settings' }).click();
+    // The project's chat knows its own note and the global ones.
     const settings = page.getByRole('dialog', { name: 'Assistant settings' });
-    await settings
-      .getByRole('combobox', { name: /^Active project/ })
-      .selectOption(`project:${project.id}`);
-    await settings.getByRole('button', { name: 'Close' }).click();
-    await ask('What do you know?');
-    expect(contexts[2]!.otherMemory).toBeUndefined();
-    expect(contexts[2]!.global.memory).toMatchObject([
-      { text: 'Studies physics' },
-    ]);
-    expect(contexts[2]!.project.memory).toMatchObject([
-      { text: 'The motor is 12 V' },
-    ]);
-    expect(contexts[2]!.memoryPlaces!.default).toBe(`project:${project.id}`);
-
-    // The general assistant still knows what the project remembers.
-    await page.getByRole('button', { name: 'Assistant settings' }).click();
-    await settings
-      .getByRole('combobox', { name: /^Active project/ })
-      .selectOption('personal');
-    await settings
-      .getByText('Memory of projects and courses', { exact: true })
-      .click();
-    await expect(settings.getByText('The motor is 12 V')).toBeVisible();
-    await settings.getByRole('button', { name: 'Close' }).click();
+    const open = async (scope: string) => {
+      await page.getByRole('button', { name: 'Assistant settings' }).click();
+      await settings
+        .getByRole('combobox', { name: /^Active project/ })
+        .selectOption(scope);
+      await settings.getByRole('button', { name: 'Close' }).click();
+    };
+    await open(`project:${project.id}`);
     await ask('Which motor do I use?');
-    expect(contexts[3]!.otherMemory).toMatchObject([
-      { place: `project:${project.id}`, text: 'The motor is 12 V' },
-    ]);
+    expect(contexts[2]!.memory).toMatchObject({
+      notes: [{ title: 'The motor is 12 V' }, { title: 'Studies physics' }],
+      pinned: [{}, { text: expect.stringContaining('Studies **physics**.') }],
+    });
+    expect(contexts[2]!.memory!.notes[0]!.text).toContain(
+      '→ related Studies physics',
+    );
+
+    // The user changes a note and can go back to what it said.
+    await open('personal');
+    await page.getByRole('button', { name: 'Memory', exact: true }).click();
+    const memory = page.getByRole('dialog', { name: 'Memory' });
+    await memory.getByRole('button', { name: /^The motor is 12 V/ }).click();
+    await expect(memory.getByText('Robot arm')).toBeVisible();
+    await memory.getByRole('button', { name: 'Edit' }).click();
+    await memory.getByLabel('Text (Markdown)').fill('Replaced by 24 V.');
+    await memory.getByRole('button', { name: 'Save' }).click();
+    await expect(memory.getByText('Replaced by 24 V.')).toBeVisible();
+    await memory.getByText('Earlier versions').click();
+    await expect(memory.getByText('Measured in May.')).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('note.png') });
+    await memory.getByRole('button', { name: 'All notes' }).click();
+    await page.screenshot({ path: test.info().outputPath('memory.png') });
+    await memory
+      .getByRole('button', { name: 'Let the assistant tidy up' })
+      .click();
+    await expect(page.getByText('Reply 4', { exact: true })).toBeVisible();
+    expect(JSON.stringify(contexts[3]!.memory)).toContain('24 V');
   } finally {
     await backend.close();
   }

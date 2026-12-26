@@ -7,8 +7,8 @@ import { EMPTY_REPLY } from '../packages/domain/src/agent-stream';
 import { stepLog } from '../packages/domain/src/agent-steps';
 
 const context = {
-  global: { documents: '', memory: [] },
-  project: { documents: '', memory: [] },
+  global: { documents: '' },
+  project: { documents: '' },
 };
 const text = (content: string) => ({ choices: [{ delta: { content } }] });
 const end = (finish_reason: string) => ({
@@ -48,7 +48,9 @@ it('decodes the stream of the model and keeps only what was allowed', async () =
   const lines = [
     { choices: [{ delta: { reasoning_content: 'private' } }] },
     text('{"approach": "I compare.", "answer": "Größe '),
-    text('zählt.", "search": "size", "open": ["x"], "proposals": []}'),
+    text(
+      'zählt.", "search": "size", "open": ["x"], "notes": [{"title": "Title", "text": "Text"}]}',
+    ),
     end('stop'),
     'done',
   ];
@@ -62,7 +64,6 @@ it('decodes the stream of the model and keeps only what was allowed', async () =
   // It may search here, but nothing can be opened.
   expect(result).toEqual({
     ...{ answer: 'Größe zählt.', approach: 'I compare.', search: 'size' },
-    proposals: [],
   });
   expect(shown.at(-1)).toBe('Größe zählt.');
   expect(steps.list()).toEqual([{ kind: 'thought', text: 'I compare.' }]);

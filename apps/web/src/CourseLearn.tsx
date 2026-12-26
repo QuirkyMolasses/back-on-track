@@ -27,18 +27,14 @@ import { ask } from './ask';
 import { chatsChanged } from './chats-changed';
 import { WorkspaceChats } from './ChatSidebar';
 import { backToComposer, TooLong, tooLong } from './AddedMessages';
-import { KnowledgeNotes } from './KnowledgeNotes';
+import { MemoryNotes } from './MemoryNotes';
+import { joinChanges, readNoteBox } from './memory';
 import { usePrivateVault } from './PrivateVault';
 import { readAgentSettings } from './assistant-store';
 import { runAgent } from './assistant-api';
-import { AgentMemoryPanel, useAgentMemory } from './AgentMemoryPanel';
-import {
-  agentScopeSchema,
-  projectProposals,
-  type AgentMemoryProposal,
-} from '../../../packages/domain/src/agent';
+import { agentScopeSchema } from '../../../packages/domain/src/agent';
 import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
-import { packCourseContext, approvedAgentContext } from './course-context';
+import { packCourseContext, documentContext } from './course-context';
 import { type AssistantQuestion } from '../../../packages/domain/src/agent-plans';
 import type { Project } from '../../../packages/domain/src/index';
 import { useQuestions } from './assistant-questions';
@@ -120,7 +116,6 @@ function LearningWorkspace({
     kind === 'course' ? 'learnQuestionHint' : 'agentProjectQuestion',
   );
   const sources = useAgentDocuments(account, scope, encryptionKey, confirm, t);
-  const memory = useAgentMemory(account, scope, encryptionKey);
   // Shared with the Assistant page: the same chats, recorded in the vault,
   // and an answer goes on when this view is closed.
   const vault = usePrivateVault().controller;
@@ -189,7 +184,7 @@ function LearningWorkspace({
       ? t('learnSummaryPrompt')
       : (given ?? question).trim();
     if (!prompt || (summarize && !sources.selected.length)) return;
-    if (busy || !sources.ready || !memory.ready || memory.saving) return;
+    if (busy || !sources.ready) return;
     // On narrow screens the sidebar is a drawer over the chat; reveal the answer.
     if (narrowScreen()) setSidebarOpen(false);
     if (!summarize && given === undefined) setQuestion('');
@@ -201,7 +196,7 @@ function LearningWorkspace({
         workspaces: [{ scope, name: title ?? chatLabel }],
         question: prompt,
         questions: known,
-        reach: chosenReach(memory, sources),
+        reach: chosenReach(sources),
       });
       return;
     }
@@ -220,20 +215,18 @@ function LearningWorkspace({
       },
       work: async (signal, progress) => {
         progress.draft(prompt, '');
-        const [approved, { sourceNames, excerpts }, settings] =
-          await Promise.all([
-            memory.approved(),
-            sources.approved(signal),
-            readAgentSettings(account, encryptionKey),
-          ]);
+        const [notes, { sourceNames, excerpts }, settings] = await Promise.all([
+          vault ? readNoteBox(vault, scope) : null,
+          sources.approved(signal),
+          readAgentSettings(account, encryptionKey),
+        ]);
         // A summary only needs the documents themselves.
         const batches = packCourseContext(excerpts, settings.contextLimit);
         // Summary parts are independent requests; run a few at once and keep
         // their answers in document order, also while they stream.
         const parts = batches.map(() => '');
         const { steps } = progress;
-        const remembered = approved.global.length + approved.project.length;
-        if (remembered) steps.add('memory', String(remembered));
+        const memory = notes?.look([...sourceNames.values()].join('\n'));
         const named = [
           ...new Set(batches.flat().map(({ source }) => source)),
         ].map((source) => sourceNames.get(source));
@@ -244,7 +237,10 @@ function LearningWorkspace({
             account,
             encryptionKey,
             batches.length > 1 ? t('learnSummaryPartPrompt') : prompt,
-            approvedAgentContext(batch, approved),
+            {
+              ...documentContext(batch),
+              ...(memory && { memory: memory.context }),
+            },
             signal,
             () => progress.phase('waiting'),
             (text) => {
@@ -260,9 +256,12 @@ function LearningWorkspace({
           });
         });
         const answers = results.map(({ answer }) => answer);
-        const suggestions: AgentMemoryProposal[] = results.flatMap(
-          ({ proposals }) => proposals,
+        // Together, so that parts do not note the same thing twice.
+        const noted = notes?.save(
+          results.flatMap((result) => result.notes),
+          new Set(),
         );
+        noted?.saved.catch(() => {});
         const citations = [
           ...new Set(
             batches.flatMap((batch) => batch.map(({ source }) => source)),
@@ -272,7 +271,7 @@ function LearningWorkspace({
         return {
           question: prompt,
           answer: answers.join('\n\n'),
-          proposals: projectProposals(suggestions, approved.project),
+          remembered: joinChanges([], noted?.changes ?? []),
           // A summary in parts has no single document.
           ...(results.length === 1 &&
             results[0]!.document && { document: results[0]!.document }),
@@ -338,8 +337,7 @@ function LearningWorkspace({
           disabled={
             !question.trim() ||
             tooLong(question) ||
-            (!sending &&
-              (!sources.ready || busy || !memory.ready || memory.saving))
+            (!sending && (!sources.ready || busy))
           }
         >
           <ArrowUp size={18} />
@@ -400,9 +398,7 @@ function LearningWorkspace({
         <button
           type="button"
           className="course-learn-nav"
-          disabled={
-            !sources.selected.length || busy || !memory.ready || memory.saving
-          }
+          disabled={!sources.selected.length || busy}
           onClick={() => send(true)}
         >
           <BookOpen size={16} />
@@ -423,7 +419,6 @@ function LearningWorkspace({
           {sourcesLabel}
         </h2>
         <AgentDocuments sources={sources} disabled={sending} t={t} />
-        <AgentMemoryPanel memory={memory} confirm={confirm} busy={busy} t={t} />
       </aside>
       <section className="course-learn-chat">
         <header className="course-learn-topbar">
@@ -493,7 +488,7 @@ function LearningWorkspace({
                 questions={questions}
                 answering={!busy || sending}
                 again={turn.question !== t('learnSummaryPrompt')}
-                againDisabled={busy || !memory.ready || memory.saving}
+                againDisabled={busy}
                 onSave={(file) => sources.upload([file], 'project')}
                 onAnswer={reply}
                 onAgain={(asked) => send(false, asked)}
@@ -531,8 +526,7 @@ function LearningWorkspace({
             <MemoryReview
               conversationKey={key}
               chat={chat}
-              memory={memory}
-              placeName={placeName}
+              vault={vault}
               busy={busy}
               t={t}
             />
@@ -551,7 +545,16 @@ function LearningWorkspace({
       </section>
       {knowledgeOpen && (
         <Modal title={t('knowledge')} onClose={() => setKnowledgeOpen(false)}>
-          <KnowledgeNotes scope={scope} confirm={confirm} t={t} />
+          <MemoryNotes
+            scope={scope}
+            placeName={placeName}
+            onTidy={() => {
+              setKnowledgeOpen(false);
+              send(false, t('memoryTidyTask'));
+            }}
+            confirm={confirm}
+            t={t}
+          />
         </Modal>
       )}
     </div>

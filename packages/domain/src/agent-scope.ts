@@ -8,3 +8,9 @@ export const agentScopeSchema = z.union([
   z.templateLiteral([z.enum(['project', 'course']), ':', z.uuid()]),
 ]);
 export type AgentScope = z.infer<typeof agentScopeSchema>;
+/** Where a memory can live: with a workspace, or used in all of them. */
+export const memoryPlaceSchema = z.union([
+  z.literal('global'),
+  agentScopeSchema,
+]);
+export type MemoryPlace = z.infer<typeof memoryPlaceSchema>;

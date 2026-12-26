@@ -26,11 +26,10 @@ import {
 } from '../packages/domain/src/agent';
 import { assistantChatSchema } from '../packages/domain/src/assistant-chats';
 
-const empty = { documents: '', memory: [] };
+const empty = { documents: '' };
 const base: AgentContext = { global: empty, project: empty };
-const memory = (id: string, text: string) => ({
-  ...{ id: `${id}0000000-0000-4000-8000-000000000000`, revision: 1 },
-  ...{ kind: 'fact' as const, place: 'global' as const, text },
+const note = (id: string, title: string): Openable => ({
+  ...{ id: `note:${id}0000000`, title, parts: [title] },
 });
 const cv: Openable = {
   ...{ id: 'document:cv', title: 'CV', parts: ['one', 'two', 'three'] },
@@ -63,25 +62,26 @@ it('reads what the model wrote and keeps what is usable', () => {
 
 it('opens what the brief needs now and lists the rest', () => {
   const desk = agentDesk({
-    things: [cv],
-    memories: [memory('a', 'Wants 60k'), memory('b', 'Likes tea')],
-    otherMemory: [],
+    things: [cv, note('a', 'Wants 60k'), note('b', 'Likes tea')],
     brief: brief(['document:cv#2', 'document:cv#1', 'memory:a0000000']),
   });
-  // Part 1 is in the reference already.
+  // Part 1 is in the reference already; older briefs say "memory".
   expect(desk.prepared).toEqual(['CV (2)', 'Wants 60k']);
   const context = desk.context();
   agentContextSchema.parse({ ...base, ...context });
-  expect(context.opened).toMatchObject([{ id: 'document:cv#2', text: 'two' }]);
-  expect(context.otherMemory).toMatchObject([{ text: 'Wants 60k' }]);
+  expect(context.opened).toMatchObject([
+    { id: 'document:cv#2', text: 'two' },
+    { id: 'note:a0000000#1', text: 'Wants 60k' },
+  ]);
   expect(context.contents).toEqual([
     { id: 'document:cv', title: 'CV', parts: 3, shown: '1' },
-    { id: 'memory:b0000000', title: 'global: Likes tea' },
+    { id: 'note:a0000000', title: 'Wants 60k' },
+    { id: 'note:b0000000', title: 'Likes tea' },
   ]);
   // Nothing the chat was not given can be opened, nor the same twice.
   expect(
     desk.open([
-      'memory:c0000000',
+      'note:c0000000',
       'document:x',
       'document:cv#9',
       'document:cv#2',
@@ -94,15 +94,13 @@ it('keeps the contents within limits and what the brief points to in it', () => 
     ...{ id: `research:r/${index}`, title: 't'.repeat(100), parts: ['x'] },
   }));
   const desk = agentDesk({
-    things: many,
-    memories: [memory('a', 'Remember me')],
-    otherMemory: [],
+    things: [...many, note('a', 'Remember me')],
     brief: brief([], ['research:r/899']),
   });
   const { contents } = desk.context();
   agentContextSchema.parse({ ...base, contents });
   expect(contents![0]!.id).toBe('research:r/899');
-  expect(contents!.some(({ id }) => id.startsWith('memory:'))).toBe(true);
+  expect(contents!.some(({ id }) => id.startsWith('note:'))).toBe(true);
   expect(JSON.stringify(contents).length).toBeLessThan(2 * CONTENTS.chars);
 });
 
@@ -138,7 +136,7 @@ it('opens things without any web access and stops when nothing is new', async ()
   ];
   await workInSteps({
     ...{ extensions: [], pages: [], typed: [], fallback: '', steps },
-    desk: agentDesk({ things: [cv], memories: [], otherMemory: [] }),
+    desk: agentDesk({ things: [cv] }),
     signal: new AbortController().signal,
     read: async () => ({ pages: [], failed: [] }),
     ask: async (found) => {
@@ -159,8 +157,8 @@ it('opens things without any web access and stops when nothing is new', async ()
 
 it('drops the least important first and never the brief', () => {
   const full: AgentContext = {
-    global: { documents: 'g'.repeat(30_000), memory: [] },
-    project: { documents: 'p'.repeat(30_000), memory: [] },
+    global: { documents: 'g'.repeat(30_000) },
+    project: { documents: 'p'.repeat(30_000) },
     history: [{ question: 'q', answer: 'a'.repeat(2_000) }],
     web: Array.from({ length: 6 }, (_, index) => ({
       ...{ title: 'w', url: `https://e.org/${index}`, text: 'w'.repeat(9_000) },

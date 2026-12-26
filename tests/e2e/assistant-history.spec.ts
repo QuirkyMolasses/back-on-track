@@ -36,7 +36,6 @@ test('an encrypted account keeps answered chats in its history', async ({
         await route.fulfill({
           json: {
             answer: 'Here are your **notes**.',
-            proposals: [],
             document: {
               title: 'Eigen notes',
               markdown:
@@ -47,7 +46,7 @@ test('an encrypted account keeps answered chats in its history', async ({
         return;
       }
       await route.fulfill({
-        json: { answer: 'Eigenvalues are scalars.', proposals: [] },
+        json: { answer: 'Eigenvalues are scalars.' },
       });
     });
     await page.goto('/#settings');

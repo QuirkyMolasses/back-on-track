@@ -11,15 +11,13 @@ import {
   withAdded,
   type AgentContext,
   type AgentScope,
-  type OtherMemory,
 } from '../../../packages/domain/src/agent';
 import { linksInText } from '../../../packages/domain/src/web-links';
-import type { MovedMemory } from './AgentMemoryPanel';
 import type { Brief } from '../../../packages/domain/src/agent-brief';
 import { agentDesk, type Openable } from './agent-desk';
-import { moveAgentMemory, startingMemory } from './agent-memory';
 import { recordApplications } from './applications';
-import { readNoteBox } from './knowledge';
+import { readNoteBox } from './memory';
+import type { MemoryPlace } from '../../../packages/domain/src/agent-scope';
 import { readOldChats } from './old-chats';
 import { readLibrary } from './agent-library';
 import { runAgent } from './assistant-api';
@@ -94,6 +92,8 @@ export async function gatherForQuestion(options: {
   chatId: string;
   question: string;
   typedBefore: string[];
+  /** Places it may sort notes into. */
+  places: MemoryPlace[];
   signal: AbortSignal;
   progress: RunProgress;
   t: T;
@@ -108,7 +108,7 @@ export async function gatherForQuestion(options: {
     linkedPages(vault, urls, signal, t),
     vault ? readLibrary(vault, aboutQuestion(question, typedBefore)) : null,
     vault ? readMail(vault, options.scope) : null,
-    vault ? readNoteBox(vault, options.scope) : null,
+    vault ? readNoteBox(vault, options.scope, options.places) : null,
     vault ? readOldChats(vault, options.scope, options.chatId) : [],
   ]);
   return { ids, linked, research, mail, notes, chats };
@@ -127,16 +127,15 @@ export async function answerInChat(options: {
   typedBefore: string[];
   /** This chat so far. */
   earlier: { question: string; answer: string }[];
-  /** Memory, documents, places, plans: what this chat may see. */
+  /** Documents, places, plans: what this chat may see. */
   context: AgentContext;
   /** Earlier questions of the assistant this chat may see. */
   questions: AssistantQuestion[];
   documents: number[];
   /** Projects an application can belong to. */
   projects: { id: string; name: string }[];
-  /** Documents and memories within reach (agent-desk.ts). */
+  /** Documents within reach (agent-desk.ts). */
   things: Openable[];
-  memories: OtherMemory[];
   /** The long document it goes on with. */
   writing?: { title: string; sections: Section[] };
   /** The models it may choose from, where that is allowed. */
@@ -156,19 +155,10 @@ export async function answerInChat(options: {
   const { context, sourceNames, signal, progress, t } = options;
   const { ids, linked, research, mail, notes, chats } = options.gathered;
   const { steps } = progress;
-  const otherMemory =
-    scope === 'personal' ? startingMemory(options.memories) : [];
   const desk = agentDesk({
     things: [...options.things, ...(research?.things ?? []), ...chats],
-    memories: options.memories,
-    otherMemory,
     brief: options.brief,
   });
-  const remembered =
-    context.global.memory.length +
-    context.project.memory.length +
-    otherMemory.length;
-  if (remembered) steps.add('memory', String(remembered));
   const documents = [...new Set(options.documents)].sort((a, b) => a - b);
   if (documents.length)
     steps.add(
@@ -248,15 +238,6 @@ export async function answerInChat(options: {
               : 'assistantWebFailed',
         ) + (failure.detail ? ` (${failure.detail})` : '')
       : '';
-  const moved: MovedMemory[] = [];
-  for (const move of result.moves) {
-    signal.throwIfAborted();
-    // One that changed meanwhile simply stays where it is.
-    await moveAgentMemory(account, encryptionKey, move).then(
-      (undo) => moved.push({ ...move, undo }),
-      () => {},
-    );
-  }
   signal.throwIfAborted();
   // Prepared in the background; the overview asks before anything is sent.
   if (vault && result.applications.length)
@@ -289,8 +270,7 @@ export async function answerInChat(options: {
   return {
     question,
     answer: result.answer,
-    proposals: result.proposals,
-    moves: moved,
+    remembered: work.remembered,
     ...(result.brief && { brief: result.brief }),
     ...(result.document && { document: result.document }),
     ...(result.project && { project: result.project }),

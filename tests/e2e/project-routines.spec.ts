@@ -92,7 +92,6 @@ test('a project checks websites daily and leaves the news and reminders on the o
             summaries.length === 1
               ? '- Backend intern at Initech'
               : `- **Data engineer at Acme** (new) https://jobs.example.org/${'x'.repeat(200)}`,
-          proposals: [],
         },
       });
     });
@@ -339,7 +338,6 @@ test('a found job is prepared with an adapted CV after one yes and sent after a 
         json: body.context.form
           ? {
               answer: 'Please add your salary.',
-              proposals: [],
               fields: [
                 { id: 0, value: 'Kim Example' },
                 { id: 42, value: 'no such field' },
@@ -357,7 +355,6 @@ test('a found job is prepared with an adapted CV after one yes and sent after a 
           : body.task.includes('CV adapted to this posting')
             ? {
                 answer: 'Adapted.',
-                proposals: [],
                 document: {
                   title: 'CV Kim Example',
                   markdown: '# Kim Example\n\n## Skills\n\n- Rust',
@@ -366,7 +363,6 @@ test('a found job is prepared with an adapted CV after one yes and sent after a 
             : asked.length === 1
               ? {
                   answer: 'Nothing else is new.',
-                  proposals: [],
                   nothingNew: true,
                   applications: [
                     {
@@ -383,7 +379,6 @@ test('a found job is prepared with an adapted CV after one yes and sent after a 
                 }
               : {
                   answer: 'Nothing relevant.',
-                  proposals: [],
                   nothingNew: true,
                 },
       });
@@ -604,7 +599,6 @@ test('a daily task asks on the overview and goes on once everything is answered'
               requests.length === 1
                 ? 'One job, but I am not sure.'
                 : 'Initech in Karlsruhe fits.',
-            proposals: [],
             questions: asked,
           },
         });
@@ -799,12 +793,11 @@ test('the assistant works on a goal, learns from feedback and says what it is mi
         requests.length <= 2
           ? {
               answer: 'Looking it up.',
-              proposals: [],
               search: ['Acme secret-from-memory', 'Acme internship'][
                 web.length
               ],
             }
-          : { proposals: [], ...sessions[requests.length - 3] };
+          : { ...sessions[requests.length - 3] };
       await route.fulfill({
         contentType: 'application/x-ndjson',
         body: `${JSON.stringify({ type: 'done', ...reply })}\n`,

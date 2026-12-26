@@ -1,13 +1,7 @@
 // Reads a complete reply of the model. The browser does this; the Worker only
 // where the reply was not streamed, or for tabs opened before.
 import type { z } from 'zod';
-import {
-  agentResultSchema,
-  ANSWER_LIMIT,
-  memoryMoves,
-  projectProposals,
-  type AgentRequest,
-} from './agent';
+import { agentResultSchema, ANSWER_LIMIT, type AgentRequest } from './agent';
 import { answerPreview, replyForm } from './agent-stream';
 
 /** The form in a reply, also with a fence or words around it. */
@@ -26,12 +20,12 @@ function parsed(text: string): unknown {
 type Result = z.infer<typeof agentResultSchema>;
 type Request = Pick<AgentRequest, 'context' | 'steps'>;
 /**
- * What a reply may bring besides its answer and proposals. The one place that
+ * What a reply may bring besides its answer. The one place that
  * says when a field counts and whether the work goes on with it. A new field
  * of agentResultSchema does not compile until it is entered here.
  */
 const FIELDS: Record<
-  Exclude<keyof Result, 'answer' | 'proposals'>,
+  Exclude<keyof Result, 'answer'>,
   {
     /** Whether this request allows it; always when left out. */
     when?: (request: Request) => unknown;
@@ -49,7 +43,7 @@ const FIELDS: Record<
   project: {},
   questions: {},
   model: { when: ({ context }) => context.models },
-  notes: { when: ({ context }) => context.knowledge },
+  notes: { when: ({ context }) => context.memory },
   emails: { when: ({ context }) => context.mail },
   brief: { when: ({ context }) => context.contents },
   wishes: { when: ({ context }) => context.work },
@@ -109,7 +103,7 @@ export function readAgentReply(raw: string, body: Request) {
     // A reply that was cut off is unfinished JSON: only its answer is shown.
     const answer = answerPreview(text).trim();
     if (!answer) return null;
-    return { answer: answer.slice(0, ANSWER_LIMIT), proposals: [] };
+    return { answer: answer.slice(0, ANSWER_LIMIT) };
   }
   // Without anything to use, the app asks again like after an empty reply.
   const reply = usable(value, body);
@@ -117,16 +111,6 @@ export function readAgentReply(raw: string, body: Request) {
   if (!result?.success) return null;
   return {
     answer: result.data.answer,
-    proposals: [
-      ...projectProposals(result.data.proposals, body.context.project.memory, {
-        global: body.context.global.memory,
-        places: body.context.memoryPlaces,
-        others: body.context.otherMemory,
-      }),
-      ...memoryMoves(result.data.proposals, body.context).map(
-        ({ action, id, revision, to }) => ({ action, id, revision, to }),
-      ),
-    ],
     ...(Object.fromEntries(
       allowed(result.data, body).map(([name]) => [
         name,

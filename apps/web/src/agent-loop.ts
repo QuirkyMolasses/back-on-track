@@ -1,7 +1,7 @@
 // The one way the assistant works, in every chat and in goal sessions: it is
 // asked, may search the web, open pages or things from its table of contents,
 // and is asked again with what was found, until it answers. What differs between chats is only the memory
-// they may reach (memoryAccess in packages/domain/src/agent.ts).
+// they may reach (inReach in packages/domain/src/memory.ts).
 import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import {
   AGENT_LOOP,
@@ -15,7 +15,8 @@ import {
 import type { ModelChoice } from './paid-models';
 import type { WorkingQuestions } from './assistant-questions';
 import { untilStopped } from '../../../packages/domain/src/until-stopped';
-import type { NoteBox } from './knowledge';
+import { joinChanges, type NoteBox } from './memory';
+import type { NoteChange } from '../../../packages/domain/src/memory';
 import {
   pageWords,
   searchQueryFrom,
@@ -50,11 +51,10 @@ type Found = Pick<
   | 'canOpen'
   | 'contents'
   | 'opened'
-  | 'otherMemory'
   | 'brief'
   | 'added'
   | 'unsent'
-  | 'knowledge'
+  | 'memory'
   | 'questions'
   | 'writing'
   | 'untilStopped'
@@ -166,9 +166,11 @@ export async function workInSteps(options: {
   /** The latest full answer in work without an end. */
   let report: Reply | null = null;
   let last: Reply | null = null;
+  /** What it changed in its memory. */
+  let remembered: NoteChange[] = [];
   /** What came along with earlier reports. */
-  const kept: Pick<Reply, 'proposals' | 'moves' | 'emails' | 'applications'> = {
-    ...{ proposals: [], moves: [], emails: [], applications: [] },
+  const kept: Pick<Reply, 'emails' | 'applications'> = {
+    ...{ emails: [], applications: [] },
   };
   const together = <E>(first: E[] = [], second: E[] = []) => [
     ...new Map(
@@ -176,8 +178,6 @@ export async function workInSteps(options: {
     ).values(),
   ];
   const keep = (reply: Reply) => {
-    kept.proposals = together(kept.proposals, reply.proposals);
-    kept.moves = together(kept.moves, reply.moves);
     kept.emails = together(kept.emails, reply.emails);
     kept.applications = together(kept.applications, reply.applications);
   };
@@ -203,6 +203,7 @@ export async function workInSteps(options: {
     links,
     failure: failure as WebSearchProblem | null,
     added,
+    remembered,
   });
   if (desk.prepared.length) steps.add('opened', desk.prepared.join(', '));
   /** Only addresses from the user or from pages: none the agent made up. */
@@ -266,6 +267,8 @@ export async function workInSteps(options: {
       const list = [...addresses()].slice(-AGENT_LOOP.addresses);
       const canGoOn = on || (able && idle < AGENT_LOOP.idle);
       const known = notes?.look([about, ...typed].join('\n'));
+      if (round === 1 && known?.context.notes.length)
+        steps.add('memory', String(known.context.notes.length));
       desk.lay([
         ...(known?.things ?? []),
         ...writing.sections.map(({ title, markdown }, index) => ({
@@ -278,7 +281,7 @@ export async function workInSteps(options: {
       const canOpen = opens && desk.available();
       const request: Found = {
         ...desk.context(),
-        ...(known && { knowledge: known.context }),
+        ...(known && { memory: known.context }),
         ...(models && { models }),
         ...(writing.sections.length && {
           writing: {
@@ -357,12 +360,14 @@ export async function workInSteps(options: {
       if (result.brief || result.sections?.length)
         options.progress?.({ ...(brief && { brief }), writing });
       if (notes && result.notes?.length) {
-        const { titles, saved } = notes.save(result.notes, seen);
+        const { changes, saved } = notes.save(result.notes, seen);
         // The vault keeps what it could not send yet.
         saved.catch(() => {});
+        remembered = joinChanges(remembered, changes);
+        const titles = joinChanges([], changes).map(({ after }) => after.title);
         if (titles.length) steps.add('noted', titles.join(', '));
       }
-      about = `${result.answer}\n${result.notes?.map(({ title }) => title).join('\n') ?? ''}`;
+      about = `${result.answer}\n${result.notes?.map(({ title = '' }) => title).join('\n') ?? ''}`;
       const wanted = (result.read ?? []).filter((url) => addresses().has(url));
       const online = canGoOn && (result.search || result.read?.length);
       if (!online && !(canOpen && result.open?.length) && !working) {

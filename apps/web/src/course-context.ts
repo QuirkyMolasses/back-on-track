@@ -3,21 +3,18 @@ import type { AgentContext } from '../../../packages/domain/src/agent';
 
 type Excerpt = { text: string; scope: 'global' | 'project'; source: number };
 
-export function approvedAgentContext(
+/** The documents of a request; everything else is added to them. */
+export function documentContext(
   excerpts: Excerpt[],
-  memory: {
-    global: AgentContext['global']['memory'];
-    project: AgentContext['project']['memory'];
-  },
-): AgentContext {
+): Pick<AgentContext, 'global' | 'project'> {
   const documents = (scope: Excerpt['scope']) =>
     excerpts
       .filter((part) => part.scope === scope)
       .map(({ text }) => text)
       .join('\n\n');
   return {
-    global: { documents: documents('global'), memory: memory.global },
-    project: { documents: documents('project'), memory: memory.project },
+    global: { documents: documents('global') },
+    project: { documents: documents('project') },
   };
 }
 

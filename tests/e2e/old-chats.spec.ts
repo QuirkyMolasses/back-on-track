@@ -31,7 +31,7 @@ test('a new chat finds and reads what was said in an old one', async ({
       );
       return route.fulfill({
         json: {
-          ...{ answer: `Answer ${count}.`, proposals: [] },
+          ...{ answer: `Answer ${count}.` },
           ...(count === 2 && { open: ['find:landlord'] }),
           ...(count === 3 && { open: [old!.id] }),
         },

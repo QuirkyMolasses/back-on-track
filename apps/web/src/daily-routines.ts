@@ -132,8 +132,8 @@ async function askAssistant(options: {
     assistant.key,
     routineSummaryTask(project, routine, options.continued),
     {
-      global: { documents: '', memory: [] },
-      project: { documents: '', memory: [] },
+      global: { documents: '' },
+      project: { documents: '' },
       links: options.fresh.map((page) => ({
         title: page.title,
         url: page.url,

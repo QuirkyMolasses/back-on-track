@@ -25,8 +25,8 @@ export function fitContext(context: AgentContext, budget: number) {
       if (fitted.library)
         fitted.library.excerpts = cut(fitted.library.excerpts);
     },
-    () => thin(fitted.otherMemory, 'last'),
-    () => thin(fitted.knowledge?.notes, 'last', 3),
+    () => thin(fitted.memory?.check.review, 'last'),
+    () => thin(fitted.memory?.notes, 'last', 3),
     () => {
       fitted.global.documents = cut(fitted.global.documents);
     },
@@ -43,7 +43,7 @@ export function fitContext(context: AgentContext, budget: number) {
     () => thin(fitted.history, 'first', 1),
     () => thin(fitted.projects, 'last'),
   ];
-  // Brief, task and the chat's own memory always stay.
+  // Brief, task and the pinned notes always stay.
   for (const step of steps) if (excess() > 0) step();
   // What was cut is no longer there; the agent can open it.
   const cutAway = (['global', 'project'] as const).some(

@@ -9,12 +9,8 @@ import {
   type Contents,
   type Opened,
 } from '../../../packages/domain/src/agent-brief';
-import {
-  OTHER_MEMORY,
-  type AgentContext,
-  type OtherMemory,
-} from '../../../packages/domain/src/agent';
-import { matchScores } from '../../../packages/domain/src/knowledge';
+import type { AgentContext } from '../../../packages/domain/src/agent';
+import { matchScores } from '../../../packages/domain/src/memory';
 
 export type Openable = {
   id: string;
@@ -56,37 +52,19 @@ export function openableDocuments(
   });
 }
 
-export function agentDesk(options: {
-  things: Openable[];
-  /** Memories within reach, the best matching first. */
-  memories: OtherMemory[];
-  /** Those of them that are handed over from the start. */
-  otherMemory: OtherMemory[];
-  brief?: Brief;
-}) {
+export function agentDesk(options: { things: Openable[]; brief?: Brief }) {
   let { things, brief } = options;
   const fixed = things;
-  let otherMemory = options.otherMemory;
   let opened: Opened = [];
-  const handed = new Set(otherMemory.map(({ id }) => id));
   let wanted = new Set(briefIds(brief));
   let byId = new Map(things.map((thing) => [thing.id, thing]));
-  const memories = new Map(
-    options.memories.map((memory) => [`memory:${short(memory.id)}`, memory]),
-  );
-
   /** Searches with words nothing contains, in a row. */
   let misses = 0;
   /** Where words stand in everything within reach, best match first. */
   function find(words: string) {
-    const places = [
-      ...things.flatMap(({ id, title, parts }) =>
-        parts.map((text, index) => ({ id: `${id}#${index + 1}`, title, text })),
-      ),
-      ...[...memories].map(([id, memory]) => ({
-        ...{ id, title: memory.place, text: memory.text },
-      })),
-    ];
+    const places = things.flatMap(({ id, title, parts }) =>
+      parts.map((text, index) => ({ id: `${id}#${index + 1}`, title, text })),
+    );
     const wanted = words.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [];
     const scores = matchScores(places, wanted);
     const hits = places
@@ -135,20 +113,11 @@ export function agentDesk(options: {
         found.push(`"${words}" (${hits.length})`);
         continue;
       }
-      const [id = '', number] = wish.trim().split('#');
-      const memory =
-        memories.get(id) ??
-        (id.startsWith('memory:')
-          ? memories.get(`memory:${short(id.slice(7))}`)
-          : undefined);
-      if (memory) {
-        if (handed.has(memory.id)) continue;
-        handed.add(memory.id);
-        // First, so that they are the last to make room.
-        otherMemory = [memory, ...otherMemory].slice(0, OTHER_MEMORY.entries);
-        found.push(title(memory.text).slice(0, 80));
-        continue;
-      }
+      // Briefs from before call the notes memories.
+      const [id = '', number] = wish
+        .trim()
+        .replace(/^memory:/i, 'note:')
+        .split('#');
       const thing = byId.get(id);
       const part = Number(number ?? 1);
       const text = thing?.parts[part - 1];
@@ -185,24 +154,16 @@ export function agentDesk(options: {
             : shown.join(', ').slice(0, 200),
       }),
     }));
-    const remembered = [...memories]
-      .filter(([, memory]) => !handed.has(memory.id))
-      .map(([id, memory]) => ({
-        id,
-        title: title(`${memory.place}: ${memory.text}`).slice(0, 100),
-      }));
-    // Neither many researches nor many memories push the others out.
+    // Neither many researches nor many notes push the others out.
     const research = listed.filter(({ id }) => id.startsWith('research:'));
     const notes = listed.filter(({ id }) => id.startsWith('note:'));
     const chats = listed.filter(({ id }) => id.startsWith('chat:'));
     const entries: Contents = [
       ...listed.filter(({ id }) => !/^(research|note|chat):/.test(id)),
       ...chats.slice(0, CONTENTS.chats),
-      ...notes.slice(0, CONTENTS.entries / 4),
-      ...remembered.slice(0, CONTENTS.entries / 2),
+      ...notes.slice(0, CONTENTS.entries / 2),
       ...research,
-      ...notes.slice(CONTENTS.entries / 4),
-      ...remembered.slice(CONTENTS.entries / 2),
+      ...notes.slice(CONTENTS.entries / 2),
       ...chats.slice(CONTENTS.chats),
     ];
     // What the brief points to must not fall off the end of the list.
@@ -231,15 +192,10 @@ export function agentDesk(options: {
       byId = new Map(things.map((thing) => [thing.id, thing]));
     },
     available: () =>
-      things.some(({ parts, shown = [] }) => shown.length < parts.length) ||
-      [...memories.values()].some(({ id }) => !handed.has(id)),
-    context: (): Pick<
-      AgentContext,
-      'contents' | 'opened' | 'otherMemory' | 'brief'
-    > => ({
+      things.some(({ parts, shown = [] }) => shown.length < parts.length),
+    context: (): Pick<AgentContext, 'contents' | 'opened' | 'brief'> => ({
       contents: contents(),
       ...(opened.length && { opened }),
-      ...(otherMemory.length && { otherMemory }),
       ...(brief && { brief }),
     }),
   };

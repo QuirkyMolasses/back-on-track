@@ -55,8 +55,8 @@ const request = (stream: boolean, steps = false) =>
         instructions: '',
         task: 'Explain.',
         context: {
-          global: { documents: '', memory: [] },
-          project: { documents: '', memory: [] },
+          global: { documents: '' },
+          project: { documents: '' },
         },
         store: false,
         max_tokens: 2_000,
@@ -96,7 +96,7 @@ async function events(response: Response) {
     .map((line) => agentStreamEventSchema.parse(JSON.parse(line)));
 }
 
-it('relays the answer while the model writes it and checks proposals at the end', async () => {
+it('relays the answer while the model writes it and checks the rest at the end', async () => {
   const account = crypto.randomUUID();
   const forwarded: unknown[] = [];
   vi.stubGlobal(
@@ -109,9 +109,8 @@ it('relays the answer while the model writes it and checks proposals at the end'
       return sse([
         '{"answer": "Light ',
         'bends',
-        ' [Source 1].", "proposals": [',
-        '{"action":"create","kind":"fact","text":"Confirmed"},',
-        '{"action":"create","kind":"fact","scope":"global","text":"x"}]}',
+        ' [Source 1].", "document": {"title": "T", "markdown": "# T"},',
+        '"notes": [{"title":"No memory here","text":"x"}]}',
       ]);
     },
   );
@@ -126,11 +125,11 @@ it('relays the answer while the model writes it and checks proposals at the end'
       .map((event) => event.text)
       .join(''),
   ).toBe('Light bends [Source 1].');
-  // Proposals are never streamed; the final event carries only valid ones.
+  // Only the answer is streamed; the final event carries what is allowed.
   expect(received.at(-1)).toEqual({
     type: 'done',
     answer: 'Light bends [Source 1].',
-    proposals: [{ action: 'create', kind: 'fact', text: 'Confirmed' }],
+    document: { title: 'T', markdown: '# T' },
   });
 });
 
@@ -185,11 +184,11 @@ it('reports a dropped stream as an error event and keeps whole replies working',
   const whole = await worker.fetch(request(true), env(account), {
     waitUntil: vi.fn(),
   });
-  expect(await whole.json()).toEqual({ answer: 'Whole reply', proposals: [] });
+  expect(await whole.json()).toEqual({ answer: 'Whole reply' });
   const plain = await worker.fetch(request(false), env(account), {
     waitUntil: vi.fn(),
   });
-  expect(await plain.json()).toEqual({ answer: 'Whole reply', proposals: [] });
+  expect(await plain.json()).toEqual({ answer: 'Whole reply' });
 });
 
 it('uses the changed system prompt, reply length and model, but only allowed models', async () => {
@@ -221,8 +220,8 @@ it('uses the changed system prompt, reply length and model, but only allowed mod
           instructions: '',
           task: 'Explain.',
           context: {
-            global: { documents: '', memory: [] },
-            project: { documents: '', memory: [] },
+            global: { documents: '' },
+            project: { documents: '' },
           },
           store: false,
           max_tokens: 2_000,
@@ -299,7 +298,7 @@ it('says why a reply was empty and shows only the answer of a cut one', async ()
   const text = (content: string) => ({ choices: [{ delta: { content } }] });
   expect(
     await last(text('{"answer": "Half an ans'), end('length')),
-  ).toMatchObject({ type: 'done', answer: 'Half an ans', proposals: [] });
+  ).toMatchObject({ type: 'done', answer: 'Half an ans' });
   expect(await last(text('{"ans'), end('length'))).toMatchObject({
     error: EMPTY_REPLY.NO_ROOM,
   });

@@ -2,7 +2,7 @@
 // gathers what the assistant knows, lets it search the web in rounds, and
 // stores the result, its notebook, questions and wishes in the vault.
 import { storedSteps } from '../../../packages/domain/src/agent-steps';
-import { readNoteBox } from './knowledge';
+import { readNoteBox } from './memory';
 import type { Project, Routine } from '../../../packages/domain/src/index';
 import {
   GOAL,
@@ -28,8 +28,7 @@ import {
 } from '../../../packages/domain/src/applications';
 import { agentScopeSchema } from '../../../packages/domain/src/agent-scope';
 import { agentDesk, openableDocuments } from './agent-desk';
-import { rankMemory } from './agent-memory';
-import { approvedAgentContext, startingExcerpts } from './course-context';
+import { documentContext, startingExcerpts } from './course-context';
 import { readMail, recordMails } from './mails';
 import { workInSteps } from './agent-loop';
 import { readLibrary } from './agent-library';
@@ -197,7 +196,7 @@ export async function workOnGoal(options: {
     reach.limit,
   );
   const context = {
-    ...approvedAgentContext(selected, reach.memory),
+    ...documentContext(selected),
     questions: preselected.questions,
   };
   const desk = agentDesk({
@@ -206,13 +205,8 @@ export async function workOnGoal(options: {
       ...(research?.things ?? []),
       ...chats,
     ],
-    memories: rankMemory(reach.memories, about),
-    otherMemory: [],
     brief,
   });
-  const remembered =
-    context.global.memory.length + context.project.memory.length;
-  if (remembered) steps.add('memory', String(remembered));
   if (research?.used.length) steps.add('library', research.used.join(', '));
 
   const available = canReadWeb() ? extensions : [];

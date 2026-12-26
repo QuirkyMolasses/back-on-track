@@ -1,0 +1,173 @@
+// The assistant's memory in the encrypted vault, and what a chat gets of it
+// while it works (packages/domain/src/memory.ts).
+import { useMemo } from 'react';
+import {
+  changeNotes,
+  checkMemory,
+  inReach,
+  isChange,
+  MEMORY,
+  memoryNoteSchema,
+  noteKey,
+  noteTexts,
+  pickForReview,
+  rankNotes,
+  withBeginning,
+  type MemoryContext,
+  type MemoryNote,
+  type NoteChange,
+  type OfferedNote,
+} from '../../../packages/domain/src/memory';
+import type {
+  AgentScope,
+  MemoryPlace,
+} from '../../../packages/domain/src/agent-scope';
+import { textParts, type Openable } from './agent-desk';
+import { forgetOldMemory, oldMemoryCopied } from './old-memory';
+import type { PrivateVaultController } from './private-vault-controller';
+import { vaultList } from './vault-list';
+
+const PATH = '/api/memory';
+export const memoryList = vaultList(
+  PATH,
+  'notes',
+  memoryNoteSchema,
+  () => null,
+);
+/** All notes a workspace reaches, kept current. */
+export function useMemoryNotes(
+  vault: PrivateVaultController | null,
+  scope: AgentScope,
+) {
+  const stored = memoryList.useList(vault);
+  return useMemo(
+    () => withBeginning(stored).filter(({ place }) => inReach(scope)(place)),
+    [stored, scope],
+  );
+}
+export async function deleteNote(vault: PrivateVaultController, id: string) {
+  await vault.api(PATH, 'DELETE', { id });
+  await forgetOldMemory(vault.account, id);
+}
+/** Takes back what an answer changed, unless it was changed again since. */
+export async function undoChange(
+  vault: PrivateVaultController,
+  { before, after }: NoteChange,
+) {
+  const now = (await memoryList.read(vault)).find(({ id }) => id === after.id);
+  // Read the same way, so that the order of the fields does not matter.
+  if (JSON.stringify(now) !== JSON.stringify(memoryNoteSchema.parse(after)))
+    throw new Error('This note was changed meanwhile.');
+  if (before) await memoryList.save(vault, [before]);
+  else await deleteNote(vault, after.id);
+}
+
+/** Changes of one note after each other are one change. */
+export function joinChanges(first: NoteChange[], second: NoteChange[]) {
+  const all = new Map(first.map((change) => [change.after.id, change]));
+  for (const change of second)
+    all.set(change.after.id, {
+      before: all.has(change.after.id)
+        ? all.get(change.after.id)!.before
+        : change.before,
+      after: change.after,
+    });
+  return [...all.values()].filter(isChange);
+}
+
+/** The notes as one chat sees them; those it writes are added at once. */
+export function noteBox(
+  vault: PrivateVaultController,
+  stored: MemoryNote[],
+  scope: AgentScope = 'personal',
+  /** Projects and courses it may write to besides its own. */
+  others: MemoryPlace[] = [],
+) {
+  const all = new Map(withBeginning(stored).map((note) => [note.id, note]));
+  const reach = inReach(scope);
+  const inside = () => [...all.values()].filter(({ place }) => reach(place));
+  const review = pickForReview(inside(), Date.now()).map(({ id }) => id);
+  const own: MemoryPlace = scope === 'personal' ? 'global' : scope;
+  const places = [
+    ...new Set<MemoryPlace>([own, 'global', scope, ...others]),
+  ].filter(reach);
+  return {
+    /** The notes that fit best, and all of them to open. */
+    look(about: string) {
+      const notes = inside();
+      const show = noteTexts(notes);
+      const entry = (note: MemoryNote) => ({
+        id: noteKey(note.id),
+        title: note.title,
+        text: show(note).slice(0, MEMORY.entry),
+      });
+      const room = (limit: number) => {
+        let left = limit;
+        return ({ text }: { text: string }) => (left -= text.length) >= 0;
+      };
+      const ranked = rankNotes(
+        notes.filter(({ pinned }) => !pinned),
+        about,
+      );
+      const { errors, warnings } = checkMemory(notes, (id) => all.has(id));
+      const context: MemoryContext = {
+        total: ranked.length,
+        pinned: notes
+          .filter(({ pinned }) => pinned)
+          // The method first: it must not be the one that finds no room.
+          .sort(
+            (a, b) =>
+              Number(b.type === 'method') - Number(a.type === 'method') ||
+              a.id.localeCompare(b.id),
+          )
+          .slice(0, 40)
+          .map(entry)
+          .filter(room(MEMORY.pinned)),
+        notes: ranked
+          // Those that fit first; the newest fill the room that is left.
+          .filter(({ note }) => note.status === 'current')
+          .slice(0, MEMORY.shown)
+          .map(({ note }) => entry(note))
+          .filter(room(MEMORY.chars)),
+        check: {
+          problems: [...errors, ...warnings]
+            .slice(0, MEMORY.problems)
+            .map((problem) => problem.slice(0, 700)),
+          review: review.flatMap((id) => all.get(id) ?? []).map(entry),
+        },
+      };
+      return {
+        context,
+        things: ranked.map(({ note }): Openable => ({
+          id: noteKey(note.id),
+          title:
+            note.status === 'replaced'
+              ? `${note.title} (replaced)`.slice(-160)
+              : note.title.slice(0, 160),
+          parts: textParts(show(note)),
+        })),
+      };
+    },
+    /** What changed; saving goes on behind the work. */
+    save(offered: OfferedNote[], pages: Set<string>) {
+      const changes = changeNotes(offered, inside(), {
+        ...{ places, pages, place: own },
+        savedAt: new Date().toISOString(),
+      });
+      const notes = changes.map(({ after }) => after);
+      for (const note of notes) all.set(note.id, note);
+      return { changes, saved: memoryList.save(vault, notes) };
+    },
+  };
+}
+export type NoteBox = ReturnType<typeof noteBox>;
+export const readNoteBox = (
+  vault: PrivateVaultController,
+  scope: AgentScope,
+  others: MemoryPlace[] = [],
+) =>
+  oldMemoryCopied(vault)
+    .then(() => memoryList.read(vault))
+    .then((notes) => noteBox(vault, notes, scope, others))
+    // Never stops the assistant, and never writes over what it cannot read.
+    .catch(() => null);

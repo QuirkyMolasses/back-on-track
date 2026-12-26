@@ -36,7 +36,7 @@ type Sent = {
     models?: { current: string };
     library?: { excerpts: string; researches: unknown[] };
     writing?: { sections: { title: string }[] };
-    knowledge: { total: number };
+    memory: { total: number };
     memoryPlaces: { places: { id: string }[] };
     brief?: { goal: string };
   };
@@ -91,7 +91,7 @@ test('the external agent is a chat like the others with its own memory and paid 
         return route.fulfill({ json: { available: true } });
       const reply = replies[sent.push(route.request().postDataJSON()) - 1];
       return reply
-        ? route.fulfill({ json: { proposals: [], ...reply } })
+        ? route.fulfill({ json: { ...reply } })
         : route.fulfill({
             status: 402,
             json: {
@@ -122,7 +122,7 @@ test('the external agent is a chat like the others with its own memory and paid 
     expect(sent[3]!.context.writing!.sections).toMatchObject([
       { title: '1 Introduction' },
     ]);
-    expect(sent[3]!.context.knowledge.total).toBe(1);
+    expect(sent[3]!.context.memory.total).toBe(1);
     // The refused models are not offered again.
     expect(sent[2]!.context.models).toBeUndefined();
     // Nothing of the account reaches it, not even names of places.
@@ -163,7 +163,7 @@ test('the external agent is a chat like the others with its own memory and paid 
     await send.click();
     await expect(log).toContainText('Private answer.');
     expect(sent[5]!.context.models).toBeUndefined();
-    expect(sent[5]!.context.knowledge.total).toBe(0);
+    expect(sent[5]!.context.memory.total).toBe(0);
     expect(sent[5]!.instructions).not.toContain('haiku');
     await page.getByRole('button', { name: 'External agent' }).click();
     const list = page.getByRole('button', { name: 'Show chats' });
@@ -205,7 +205,6 @@ test('interrupted work goes on by itself, and the assistant reads what came of i
       const first = count === 1;
       return route.fulfill({
         json: {
-          proposals: [],
           ...(sent.at(-1)!.task.includes('What is in')
             ? { answer: 'It says ions.' }
             : first || written < 2
@@ -301,7 +300,7 @@ test('messages sent while an answer is coming change it, in both agents', async 
       const count = asked.push(route.request().postDataJSON());
       if ([1, 3, 4].includes(count)) await held();
       return route.fulfill({
-        json: { answer: `Answer ${count}.`, proposals: [] },
+        json: { answer: `Answer ${count}.` },
       });
     });
     await page.route('**/api/assistant/external', (route) =>
@@ -426,7 +425,7 @@ test('a whole mail can be sent, is still known afterwards, and is never cut off'
         return route.fulfill({ json: { available: true } });
       const count = asked.push(route.request().postDataJSON());
       return route.fulfill({
-        json: { answer: `Answer ${count}.`, proposals: [] },
+        json: { answer: `Answer ${count}.` },
       });
     });
     await openAssistant(page);
@@ -468,7 +467,7 @@ test('the assistant keeps linked notes that every later chat can use', async ({
     await seedWorkspace(backend, fixtureAccount, workspace);
     await connectBrowser(context, backend);
     const asked: {
-      context: { knowledge: { total: number; notes: { text: string }[] } };
+      context: { memory: { total: number; notes: { text: string }[] } };
     }[] = [];
     await page.route('**/api/assistant{,/agent}', async (route) => {
       if (route.request().method() === 'GET')
@@ -476,7 +475,7 @@ test('the assistant keeps linked notes that every later chat can use', async ({
       const count = asked.push(route.request().postDataJSON());
       return route.fulfill({
         json: {
-          ...{ answer: `Answer ${count}.`, proposals: [] },
+          ...{ answer: `Answer ${count}.` },
           ...(count === 1 && {
             notes: [
               { title: 'Grant for own projects', text: 'Pays for six months.' },
@@ -484,7 +483,10 @@ test('the assistant keeps linked notes that every later chat can use', async ({
                 title: 'Chair for algorithms',
                 text: 'Supervises own projects.',
                 links: [
-                  { to: 'Grant for own projects', why: 'can recommend you' },
+                  {
+                    ...{ to: 'Grant for own projects', relation: 'supports' },
+                    why: 'can recommend you',
+                  },
                 ],
               },
             ],
@@ -497,11 +499,11 @@ test('the assistant keeps linked notes that every later chat can use', async ({
     await input.fill('Research chances for me');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Answer 1.')).toBeVisible();
-    expect(asked[0]!.context.knowledge.total).toBe(0);
+    expect(asked[0]!.context.memory.total).toBe(0);
 
-    await page.getByRole('button', { name: 'Knowledge', exact: true }).click();
+    await page.getByRole('button', { name: 'Memory', exact: true }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText('2 notes')).toBeVisible();
+    await expect(dialog.getByText('4 notes')).toBeVisible();
     await dialog.getByRole('button', { name: 'Chair for algorithms' }).click();
     await page.screenshot({ path: testInfo.outputPath('knowledge.png') });
     await dialog
@@ -518,8 +520,8 @@ test('the assistant keeps linked notes that every later chat can use', async ({
     await input.fill('Who pays a grant?');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Answer 2.')).toBeVisible();
-    expect(asked[1]!.context.knowledge.total).toBe(2);
-    expect(asked[1]!.context.knowledge.notes[0]!.text).toContain(
+    expect(asked[1]!.context.memory.total).toBe(2);
+    expect(asked[1]!.context.memory.notes[0]!.text).toContain(
       '← Chair for algorithms',
     );
   } finally {
@@ -588,7 +590,7 @@ test('the assistant asks while it works and uses the answer without waiting for 
       if (count === 2) await held;
       return route.fulfill({
         json: {
-          ...{ answer: `Answer ${count}.`, proposals: [] },
+          ...{ answer: `Answer ${count}.` },
           ...(count === 1 && {
             search: 'jobs',
             questions: ['Which city do you prefer?'],
@@ -671,7 +673,7 @@ test('work the user wants to end themselves goes on until Stop, which keeps the 
       count++;
       if (slow) await new Promise((resolve) => setTimeout(resolve, 60_000));
       return route.fulfill({
-        json: { answer: `Report ${count}.`, proposals: [] },
+        json: { answer: `Report ${count}.` },
       });
     });
     await openAssistant(page);

@@ -138,8 +138,7 @@
 }
 
 .course-learn-sources > p,
-.course-learn-sources .agent-documents,
-.course-learn-sources .agent-memory {
+.course-learn-sources .agent-documents {
   margin-inline: 10px;
 }
 
@@ -149,8 +148,7 @@
   line-height: 1.5;
 }
 
-.agent-documents h3,
-.agent-proposals h3 {
+.agent-documents h3 {
   margin: 12px 0 6px;
   color: var(--muted);
   font-size: 14px;
@@ -412,21 +410,16 @@
   padding-bottom: 48px;
 }
 
-.agent-memory,
-.agent-proposals {
-  margin-top: 16px;
-}
-
-.agent-memory > summary {
-  padding: 8px 0;
+.agent-remembered > summary {
   color: var(--muted);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.agent-proposals {
-  padding: 14px 16px;
+.agent-remembered {
+  margin-top: 16px;
+  padding: 10px 16px;
   border: 1px solid var(--border);
   border-radius: 16px;
 }

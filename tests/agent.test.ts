@@ -9,12 +9,6 @@ import {
 } from '../packages/domain/src/web-search';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
-  approvedAgentMemory,
-  listAgentMemory,
-  promoteProjectMemory,
-  saveProjectMemory,
-} from '../apps/web/src/agent-memory';
-import {
   openAccountAssistant,
   readCourseDocumentForSend,
   saveCourseDocument,
@@ -29,7 +23,6 @@ import {
   AGENT_LINKS_NOTE,
   agentRequestSchema,
   agentScopeSchema,
-  type AgentScope,
 } from '../packages/domain/src/agent';
 import {
   createVaultKey,
@@ -40,112 +33,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 const project = () => agentScopeSchema.parse(`project:${crypto.randomUUID()}`);
 const signal = () => new AbortController().signal;
-const preference = (text: string) => ({
-  action: 'create' as const,
-  kind: 'preference' as const,
-  text,
-});
 
-it('binds revisions to their project and requires a separate promotion to global', async () => {
-  const account = crypto.randomUUID();
-  const key = await unlockAssistant(account, 'storage test password');
-  const first = project();
-  const second = project();
-  const original = await saveProjectMemory(
-    account,
-    first,
-    key,
-    preference('Use diagrams'),
-    signal(),
-  );
-  const correction = {
-    action: 'revise' as const,
-    id: original.id,
-    revision: 1,
-    text: 'Use diagrams with captions',
-  };
-  await expect(
-    saveProjectMemory(account, second, key, correction, signal()),
-  ).rejects.toThrow('active project');
-  await expect(
-    saveProjectMemory(
-      account,
-      'global' as AgentScope,
-      key,
-      preference('Invalid global write'),
-      signal(),
-    ),
-  ).rejects.toThrow();
-  await expect(
-    approvedAgentMemory(account, second, key, {
-      project: [original],
-      global: [],
-    }),
-  ).rejects.toThrow('approved memory changed');
-  await expect(
-    promoteProjectMemory(account, second, key, original.id, 1, signal()),
-  ).rejects.toThrow('project memory changed');
-  expect(await listAgentMemory(account, 'global', key)).toEqual([]);
-  expect(await listAgentMemory(account, second, key)).toEqual([]);
-
-  const attempts = await Promise.allSettled([
-    saveProjectMemory(account, first, key, correction, signal()),
-    saveProjectMemory(account, first, key, correction, signal()),
-  ]);
-  expect(attempts.map(({ status }) => status).sort()).toEqual([
-    'fulfilled',
-    'rejected',
-  ]);
-  const revisions = await listAgentMemory(account, first, key);
-  expect(revisions.map(({ revision, text }) => [revision, text])).toEqual([
-    [2, correction.text],
-    [1, original.text],
-  ]);
-  await expect(
-    approvedAgentMemory(account, first, key, {
-      project: [original],
-      global: [],
-    }),
-  ).rejects.toThrow();
-  expect(await listAgentMemory(account, 'global', key)).toEqual([]);
-  await expect(
-    promoteProjectMemory(account, first, key, original.id, 1, signal()),
-  ).rejects.toThrow();
-  const promoted = await promoteProjectMemory(
-    account,
-    first,
-    key,
-    original.id,
-    2,
-    signal(),
-  );
-  expect(
-    await approvedAgentMemory(account, second, key, {
-      project: [],
-      global: [promoted],
-    }),
-  ).toEqual({
-    project: [],
-    global: [
-      {
-        id: original.id,
-        revision: 1,
-        kind: 'preference',
-        text: correction.text,
-      },
-    ],
-  });
-  expect(await listAgentMemory(account, first, key)).toEqual(revisions);
-  await expect(
-    listAgentMemory(
-      account,
-      first,
-      await unlockAssistant(crypto.randomUUID(), 'another test password'),
-    ),
-  ).rejects.toThrow('authenticated');
-});
-
-it('preserves existing encrypted documents and memory when linking the account password', async () => {
+it('preserves existing encrypted documents when linking the account password', async () => {
   const account = crypto.randomUUID();
   const scope = project();
   const previous = 'previous assistant password';
@@ -157,13 +46,6 @@ it('preserves existing encrypted documents and memory when linking the account p
     key,
     'Example.txt',
     'Local document',
-    signal(),
-  );
-  const memory = await saveProjectMemory(
-    account,
-    scope,
-    key,
-    preference('Use tables'),
     signal(),
   );
   const root = await createVaultKey(account, accountPassword);
@@ -186,28 +68,10 @@ it('preserves existing encrypted documents and memory when linking the account p
   await expect(
     readCourseDocumentForSend(account, project(), linked, file.id),
   ).rejects.toThrow();
-  expect(await listAgentMemory(account, scope, linked)).toEqual([memory]);
 });
 
-it('includes the same approved project memory when switching HTTPS providers', async () => {
+it('sends the same request to any HTTPS provider and keeps notes only where allowed', async () => {
   const account = crypto.randomUUID();
-  const first = project();
-  const second = project();
-  const key = await unlockAssistant(account, 'swappable test password');
-  const kept = await saveProjectMemory(
-    account,
-    first,
-    key,
-    preference('Use dimensional analysis'),
-    signal(),
-  );
-  const other = await saveProjectMemory(
-    account,
-    second,
-    key,
-    preference('Use only other-project material'),
-    signal(),
-  );
   const env: Env = {
     ASSETS: { fetch: vi.fn() },
     APP_ORIGIN: 'https://app.example',
@@ -230,25 +94,7 @@ it('includes the same approved project memory when switching HTTPS providers', a
             message: {
               content: JSON.stringify({
                 answer: 'Agent answer',
-                proposals: [
-                  {
-                    action: 'revise',
-                    id: other.id,
-                    revision: 1,
-                    text: 'Cross-project write',
-                  },
-                  {
-                    action: 'create',
-                    kind: 'fact',
-                    scope: 'global',
-                    text: 'Global write',
-                  },
-                  {
-                    action: 'create',
-                    kind: 'decision',
-                    text: 'Confirmed example decision',
-                  },
-                ],
+                notes: [{ title: 'A decision', text: 'Confirmed' }],
               }),
             },
           },
@@ -257,21 +103,14 @@ it('includes the same approved project memory when switching HTTPS providers', a
     },
   );
   for (const provider of ['first', 'second']) {
-    const memory = await approvedAgentMemory(account, first, key, {
-      project: [kept],
-      global: [],
-    });
     const body = agentRequestSchema.parse({
       kind: 'agent',
       system: AGENT_PROMPT,
       instructions: 'Be concise.',
       task: 'Explain this result.',
       context: {
-        global: { documents: '', memory: memory.global },
-        project: {
-          documents: '[Source 1]\nApproved excerpt',
-          memory: memory.project,
-        },
+        global: { documents: '' },
+        project: { documents: '[Source 1]\nApproved excerpt' },
       },
       store: false,
       max_tokens: 2_000,
@@ -295,13 +134,6 @@ it('includes the same approved project memory when switching HTTPS providers', a
     );
     expect(await response.json()).toEqual({
       answer: 'Agent answer',
-      proposals: [
-        {
-          action: 'create',
-          kind: 'decision',
-          text: 'Confirmed example decision',
-        },
-      ],
     });
     const forwarded = calls.at(-1)!;
     expect(forwarded.url).toBe(
@@ -331,9 +163,6 @@ it('includes the same approved project memory when switching HTTPS providers', a
     });
   }
   expect(calls).toHaveLength(2);
-  expect(await listAgentMemory(account, 'global', key)).toEqual([]);
-  expect(await listAgentMemory(account, second, key)).toEqual([other]);
-  expect(await listAgentMemory(account, first, key)).toEqual([kept]);
 });
 
 it('marks web pages as untrusted when they reach the model', async () => {
@@ -394,7 +223,6 @@ it('marks web pages as untrusted when they reach the model', async () => {
   );
   expect(await response.json()).toEqual({
     answer: 'From the web',
-    proposals: [],
   });
   const sent = (await calls[0]!.json()) as {
     messages: { content: string }[];
@@ -437,7 +265,6 @@ it('passes linked pages and returns a written document', async () => {
             message: {
               content: JSON.stringify({
                 answer: 'Here are your notes.',
-                proposals: [],
                 document,
               }),
             },
@@ -475,7 +302,6 @@ it('passes linked pages and returns a written document', async () => {
   );
   expect(await response.json()).toEqual({
     answer: 'Here are your notes.',
-    proposals: [],
     document,
   });
   const sent = (await calls[0]!.json()) as {
