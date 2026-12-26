@@ -132,7 +132,8 @@ final class Contacts {
                     Reminder.Action action = person.due(now, studyUntil, zone);
                     if (action != Reminder.Action.NONE)
                         Notices.remind(context, person.name, action == Reminder.Action.ALARM,
-                                (now - person.since) / Reminder.MINUTE, person.seconds);
+                                (now - person.since) / Reminder.MINUTE, person.seconds,
+                                InMessenger.now(context));
                     rang |= action == Reminder.Action.ALARM;
                 } else again = elsewhere ? Math.min(studyUntil, now + RECHECK) : studyUntil;
                 if (again > 0 && (first == 0 || again < first)) first = again;
@@ -188,7 +189,7 @@ final class Contacts {
         Reminder rings = new Reminder(name);
         for (Reminder person : read(context))
             if (Reminder.key(person.name).equals(Reminder.key(name))) rings = person;
-        Notices.remind(context, name, true, 60, rings.seconds);
+        Notices.remind(context, name, true, 60, rings.seconds, false);
         trial = name;
         Question.show(context);
     }
@@ -270,6 +271,7 @@ final class Contacts {
                     .put("listening", SignalListener.listening())
                     .put("nameless", SignalListener.nameless())
                     .put("overlay", android.provider.Settings.canDrawOverlays(context))
+                    .put("usage", InMessenger.allowed(context))
                     .put("installed", installed)
                     .put("people", json(read(context)))
                     .put("seen", new JSONArray(seen));

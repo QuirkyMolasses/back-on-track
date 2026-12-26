@@ -837,6 +837,9 @@ export const en: Record<MessageKey, string> = {
   contactsOverlay:
     'To ask on the screen whether you answered, the app must be allowed to appear on top of other apps. Without it you only get a notification.',
   contactsOverlayOpen: 'Allow it',
+  contactsUsage:
+    'To stay silent while you are in Signal, the app needs to see which app is open (usage access). It only looks for Signal and stores nothing.',
+  contactsUsageOpen: 'Open usage access',
   contactsAccessTitle: 'The app cannot see Signal notifications yet',
   contactsAccessTry:
     'Tap “Open access” and switch on Back on Track. If that works, you are done.',

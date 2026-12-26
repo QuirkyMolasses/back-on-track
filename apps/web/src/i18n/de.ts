@@ -858,6 +858,9 @@ export const de = {
   contactsOverlay:
     'Um auf dem Bildschirm zu fragen, ob du geantwortet hast, muss die App über anderen Apps erscheinen dürfen. Sonst kommt nur eine Benachrichtigung.',
   contactsOverlayOpen: 'Erlauben',
+  contactsUsage:
+    'Um still zu bleiben, während du in Signal bist, muss die App sehen, welche App offen ist (Nutzungszugriff). Sie achtet nur auf Signal und speichert nichts.',
+  contactsUsageOpen: 'Nutzungszugriff öffnen',
   contactsAccessTitle:
     'Die App darf Signal-Benachrichtigungen noch nicht sehen',
   contactsAccessTry:

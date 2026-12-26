@@ -160,7 +160,9 @@ final class Notices {
     static void messages(Context context, String name, List<Long> times) {
         String key = Reminder.key(name);
         // Shown by itself if Android cannot play the sound the reliable way.
-        String channel = Sound.message(context, "message:" + key, new long[] {0, 300, 150, 300})
+        // Whoever is in the messenger sees it, and needs no sound.
+        String channel = InMessenger.now(context)
+                || Sound.message(context, "message:" + key, new long[] {0, 300, 150, 300})
                 ? MESSAGES_SHOWN : MESSAGES;
         for (long time : times.subList(Math.max(0, times.size() - MOST), times.size()))
             manager(context).notify(key + "@" + time, MESSAGE,
@@ -188,9 +190,12 @@ final class Notices {
                 manager(context).cancel(shown.getTag(), MESSAGE);
     }
 
-    /** Someone waits for an answer. Touching it opens the messenger. */
+    /**
+     * Someone waits for an answer. Touching it opens the messenger. `silent`: a
+     * loud one is only shown.
+     */
     static void remind(Context context, String name, boolean loud, long minutes,
-            int seconds) {
+            int seconds, boolean silent) {
         String waited = minutes < 120
                 ? context.getString(R.string.minutes, minutes)
                 : context.getString(R.string.hours, minutes / 60);
@@ -212,7 +217,7 @@ final class Notices {
                 .addAction(action(context, R.string.later, Events.LATER, name));
         // A repeated alarm has to ring again, not only change its text.
         cancelReminder(context, name);
-        if (loud) ring(context.getApplicationContext(), Reminder.key(name), builder, seconds);
+        if (loud && !silent) ring(context.getApplicationContext(), Reminder.key(name), builder, seconds);
         else manager(context).notify(Reminder.key(name), REMINDER, builder.build());
     }
 
