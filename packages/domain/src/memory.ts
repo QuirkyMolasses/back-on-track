@@ -295,15 +295,21 @@ export function checkMemory(
 ) {
   const byId = new Map(notes.map((note) => [note.id, note]));
   const back = backLinks(notes);
+  const byKey = new Map(notes.map((note) => [noteKey(note.id), note]));
   const reached = new Set<string>();
   const next = notes.filter(({ pinned }) => pinned);
   for (let note = next.pop(); note; note = next.pop()) {
     if (reached.has(note.id)) continue;
     reached.add(note.id);
-    for (const { to } of note.links) {
-      const other = byId.get(to);
-      if (other) next.push(other);
-    }
+    // Whoever reads a note can go on along everything shown with it: its
+    // links, the links that lead to it, and notes named in its text.
+    next.push(
+      ...note.links.flatMap(({ to }) => byId.get(to) ?? []),
+      ...(back.get(note.id) ?? []).map(({ from }) => from),
+      ...(note.text.match(/note:[\w-]+/g) ?? []).flatMap(
+        (key) => byKey.get(key) ?? [],
+      ),
+    );
   }
   const errors: string[] = [];
   const warnings: string[] = [];

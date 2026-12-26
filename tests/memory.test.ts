@@ -200,6 +200,41 @@ it('names what is wrong with the notes', () => {
   ]);
 });
 
+it('reaches notes the way a reader does: along links from both sides and ids in a text', () => {
+  const link = (n: number) => ({ to: uuid(n), relation: 'r', why: 'w' });
+  const notes = [
+    note(1, { pinned: true, text: `Jobs → ${noteKey(uuid(3))}.` }),
+    // Links to the pinned note, which shows it too.
+    note(2, { links: [link(1)] }),
+    note(3, { place: project, links: [link(4)] }),
+    note(4, { place: project }),
+    // These two only know each other.
+    note(5, { links: [link(6)] }),
+    note(6),
+  ];
+  expect(checkMemory(notes, () => true)).toEqual({
+    errors: [],
+    warnings: [
+      expect.stringMatching(/Note 5.*not reachable/),
+      expect.stringMatching(/Note 6.*not reachable/),
+    ],
+  });
+});
+
+it('says how many problems a cut list leaves out', () => {
+  const alone = (count: number) =>
+    context(
+      Array.from({ length: count }, (_, index) =>
+        note(1, { id: `alone${index}`, title: `Alone ${index}` }),
+      ),
+      'personal',
+    ).check.problems;
+  expect(alone(10).join()).not.toContain('more like these');
+  expect(alone(10)).toHaveLength(10);
+  expect(alone(25)).toHaveLength(10);
+  expect(alone(25).at(-1)).toContain('And 16 more');
+});
+
 it('picks notes for a review, the longest unseen more often', () => {
   const time = Date.parse(now);
   const fresh = note(1, { reviewedAt: now });
