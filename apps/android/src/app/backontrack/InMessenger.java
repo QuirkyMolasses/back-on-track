@@ -13,6 +13,7 @@ import java.util.Set;
 
 /**
  * Whether the messenger is on the screen right now: then nothing has to sound.
+ * And when it was last opened: then what waited counts as answered.
  * Android tells it only with the user's permission; of other apps nothing is
  * looked at.
  */
@@ -20,6 +21,10 @@ final class InMessenger {
     private static final long BACK = 12 * 60 * Reminder.MINUTE;
     /** UsageEvents.Event.ACTIVITY_STOPPED, named since Android 10. */
     private static final int STOPPED = 23;
+
+    /** UsageEvents.Event.KEYGUARD_SHOWN and _HIDDEN, told since Android 9. */
+    private static final int LOCKED = 17;
+    private static final int UNLOCKED = 18;
 
     private InMessenger() {}
 
@@ -50,5 +55,39 @@ final class InMessenger {
                 open.remove(screen);
         }
         return !open.isEmpty();
+    }
+
+    /**
+     * When it was last opened after `since`; 0 for not at all or not known. A
+     * call that shows over the lock screen is not opening it.
+     */
+    static long entered(Context context, long since) {
+        if (!allowed(context)) return 0;
+        UsageEvents events = context.getSystemService(UsageStatsManager.class)
+                .queryEvents(since, System.currentTimeMillis());
+        if (events == null) return 0;
+        long entered = 0;
+        boolean told = false;
+        boolean locked = false;
+        boolean open = false;
+        UsageEvents.Event event = new UsageEvents.Event();
+        while (events.getNextEvent(event)) {
+            int type = event.getEventType();
+            if (type == LOCKED || type == UNLOCKED) {
+                // The first word is that it is unlocked: until then it was not.
+                if (type == UNLOCKED && !told) entered = 0;
+                told = true;
+                locked = type == LOCKED;
+                if (!locked && open) entered = event.getTimeStamp();
+            } else if (Arrays.asList(Contacts.MESSENGERS).contains(event.getPackageName())) {
+                if (type == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                    open = true;
+                    if (!locked) entered = event.getTimeStamp();
+                } else if (type == UsageEvents.Event.MOVE_TO_BACKGROUND || type == STOPPED)
+                    open = false;
+            }
+        }
+        if (!told && context.getSystemService(KeyguardManager.class).isKeyguardLocked()) return 0;
+        return entered;
     }
 }
