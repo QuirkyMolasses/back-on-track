@@ -138,10 +138,7 @@ export const mailReplySchema = z.strictObject({
 });
 export type MailReply = z.infer<typeof mailReplySchema>;
 
-export const mailScopeSchema = z.union([
-  agentScopeSchema,
-  z.literal('external'),
-]);
+export const mailScopeSchema = agentScopeSchema;
 export const assistantMailSchema = z.strictObject({
   id: z.uuid(),
   scope: mailScopeSchema,

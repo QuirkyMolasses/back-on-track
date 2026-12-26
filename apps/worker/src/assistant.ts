@@ -8,6 +8,11 @@ import {
 import { z } from 'zod';
 import { AGENT_DOCUMENT_NOTE } from '../../../packages/domain/src/agent-document';
 import { AGENT_PLANNING_NOTE } from '../../../packages/domain/src/agent-plans';
+import { LONG_DOCUMENT_NOTE } from '../../../packages/domain/src/long-document';
+import {
+  mayUsePaid,
+  PAID_MODELS_NOTE,
+} from '../../../packages/domain/src/paid-models';
 import { AGENT_LIBRARY_NOTE } from '../../../packages/domain/src/agent-library';
 import { AGENT_WORK_NOTE } from '../../../packages/domain/src/goal-work';
 import {
@@ -461,8 +466,18 @@ export async function runAssistantAgent(
   body: AgentRequest,
   signal: AbortSignal,
   allowedModels: string[] = [provider.model],
+  /** Whether this is a paid model of another company that may be used. */
+  isPaid: (model: string) => Promise<boolean> = async () => false,
 ) {
-  if (body.model !== undefined && !allowedModels.includes(body.model))
+  const other = body.model !== undefined && !allowedModels.includes(body.model);
+  // Never for a chat that can hold anything private.
+  if (
+    other &&
+    !(
+      mayUsePaid(body.context.memoryPlaces?.current ?? 'personal') &&
+      (await isPaid(body.model!))
+    )
+  )
     throw new ApiError(400, 'This model is not available for the assistant.');
   const upstream = await requestProvider(
     provider,
@@ -472,6 +487,7 @@ export async function runAssistantAgent(
       store: body.store,
       max_tokens: body.max_tokens,
       ...(body.stream && { stream: true }),
+      ...(other && body.raw && { stream_options: { include_usage: true } }),
       messages: [
         { role: 'system', content: body.system },
         {
@@ -500,6 +516,8 @@ export async function runAssistantAgent(
             ...(body.context.memoryPlaces && { memory: AGENT_MEMORY_NOTE }),
             ...(body.steps && { steps: AGENT_STEPS_NOTE }),
             output: AGENT_DOCUMENT_NOTE,
+            ...(body.context.contents && { longDocuments: LONG_DOCUMENT_NOTE }),
+            ...(body.context.models && { models: PAID_MODELS_NOTE }),
             planning: AGENT_PLANNING_NOTE,
             task: body.task,
             reference: body.context,

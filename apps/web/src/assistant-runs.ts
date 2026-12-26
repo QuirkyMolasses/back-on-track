@@ -302,6 +302,9 @@ export function chatRecord(
   };
 }
 
+/** Why a run ended: the user stopped it, unlike a lock or a closed tab. */
+export const STOPPED = new DOMException('Stopped', 'AbortError');
+
 export type RunProgress = {
   phase: (phase: RunPhase) => void;
   draft: (question: string, text: string) => void;
@@ -358,9 +361,9 @@ export async function runTurn(
     /** Records the updated chat in the encrypted history. */
     record: (current: Conversation) => Promise<void>;
   },
-) {
   // The run stays with this chat even if another one is shown meanwhile.
-  const chatId = conversation(key).chatId;
+  chatId = conversation(key).chatId,
+) {
   if (runs.has(chatId)) return;
   const controller = new AbortController();
   runs.set(chatId, controller);
@@ -500,7 +503,7 @@ export async function runTurn(
 /** Stops the answer of the chat on screen; returns what was asked. */
 export function stopTurn(key: string) {
   const { chatId, draft, added } = conversation(key);
-  runs.get(chatId)?.abort();
+  runs.get(chatId)?.abort(STOPPED);
   runs.delete(chatId);
   awake();
   updateChat(chatId, {

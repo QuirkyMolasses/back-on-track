@@ -1,14 +1,7 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUp,
+  Bot,
   Telescope,
   PanelLeftOpen,
   Paperclip,
@@ -30,10 +23,8 @@ import {
   chatRecord,
   closeConversations,
   conversationKey,
-  latestBrief,
   newChat,
   addToTurn,
-  runTurn,
   stopTurn,
   clearWantedScope,
   showConversation,
@@ -48,12 +39,8 @@ import { onVaultContent } from './vault-changes';
 import { z } from 'zod';
 import { assistantChatSchema } from '../../../packages/domain/src/assistant-chats';
 import { QUESTION_LIMIT } from '../../../packages/domain/src/agent';
-import {
-  synthesizeAssistantReply,
-  transcribeAssistantRecording,
-} from './assistant-api';
-import { aboutQuestion, answerInChat, gatherForQuestion } from './chat-answer';
-import { recordMicrophone, recordingAsWav } from './assistant-audio';
+import { synthesizeAssistantReply } from './assistant-api';
+import { recordMicrophone } from './assistant-audio';
 import { courseFileTypes } from './course-documents';
 import {
   AddedMessages,
@@ -62,19 +49,19 @@ import {
   tooLong,
 } from './AddedMessages';
 import { KnowledgeNotes } from './KnowledgeNotes';
+import { CreditBar } from './ExternalSettings';
+import { ask } from './ask';
 import { AgentSteps } from './AgentSteps';
 import { Markdown, StreamingMarkdown } from './Markdown';
 import { ProjectProposalCard, QuestionCard } from './AssistantPlans';
 import { answerQuestion, useQuestions } from './assistant-questions';
 import {
   projectFromProposal,
-  projectsForAgent,
   type AssistantQuestion,
   type ProjectProposal,
 } from '../../../packages/domain/src/agent-plans';
 import { AssistantDocumentCard } from './AssistantDocument';
 import {
-  readAgentSettings,
   hasAssistantPreprompt,
   saveAssistantPreprompt,
 } from './assistant-store';
@@ -87,7 +74,6 @@ import {
 } from './AgentMemoryPanel';
 import {
   agentScopeSchema,
-  memoryAccess,
   type AgentScope,
 } from '../../../packages/domain/src/agent';
 import type { Project, Workspace } from '../../../packages/domain/src/index';
@@ -95,12 +81,10 @@ import { useAgentDocuments } from './AgentDocuments';
 import {
   ChatSidebar,
   chatListOpenByDefault,
-  chatsChanged,
   rememberChatList,
 } from './ChatSidebar';
+import { chatsChanged } from './chats-changed';
 import { Mails } from './Mails';
-import { openableDocuments } from './agent-desk';
-import { approvedAgentContext, startingExcerpts } from './course-context';
 import { AssistantSettings } from './AssistantSettings';
 import {
   AssistantInfo,
@@ -111,12 +95,6 @@ import {
 import './course-learn.css';
 import './assistant.css';
 
-// Loaded when it is first opened, so the assistant itself starts faster.
-const ExternalAgent = lazy(() =>
-  import('./ExternalAgent').then((module) => ({
-    default: module.ExternalAgent,
-  })),
-);
 const AGENT_CHOICE = 'back-on-track:assistant-agent';
 
 export function AssistantPage({
@@ -137,14 +115,20 @@ export function AssistantPage({
   /** Adds a project to the workspace; false if it could not be saved. */
   onCreateProject: (project: Project) => boolean;
 }) {
-  const [external, setExternal] = useState(
-    () => localStorage.getItem(AGENT_CHOICE) === 'external',
+  const [selected, select] = useState(
+    () =>
+      wantedScope() ??
+      (localStorage.getItem(AGENT_CHOICE) === 'external'
+        ? 'external'
+        : 'personal'),
   );
-  const chooseAgent = (choice: boolean) => {
-    localStorage.setItem(AGENT_CHOICE, choice ? 'external' : 'assistant');
-    setExternal(choice);
+  const setSelected = (scope: string) => {
+    localStorage.setItem(
+      AGENT_CHOICE,
+      scope === 'external' ? 'external' : 'assistant',
+    );
+    select(scope);
   };
-  const [selected, setSelected] = useState(() => wantedScope() ?? 'personal');
   useEffect(clearWantedScope, []);
   // Kept here so the dialog stays open when switching scope remounts the turn.
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -164,7 +148,10 @@ export function AssistantPage({
   const active = [...projects, ...courses].find(
     ({ scope }) => scope === selected,
   );
-  const scope = agentScopeSchema.parse(active?.scope ?? 'personal');
+  const external = selected === 'external';
+  const scope = agentScopeSchema.parse(
+    external ? 'external' : (active?.scope ?? 'personal'),
+  );
   const scopeOptions = (
     <>
       <option value="personal">{t('agentPersonal')}</option>
@@ -191,63 +178,53 @@ export function AssistantPage({
   return (
     <div className="assistant-page">
       <AssistantAccess account={account} onSettings={onSettings} t={t}>
-        {(id, encryptionKey, onLock) =>
-          external ? (
-            <Suspense fallback={<p role="status">…</p>}>
-              <ExternalAgent
+        {(id, encryptionKey, onLock) => (
+          <div className={`assistant-layout${chatsOpen ? ' chats-open' : ''}`}>
+            {chatsOpen && (
+              <ChatSidebar
                 account={id}
-                today={today}
-                onAssistant={() => chooseAgent(false)}
-                confirm={confirm}
-                t={t}
-              />
-            </Suspense>
-          ) : (
-            <div
-              className={`assistant-layout${chatsOpen ? ' chats-open' : ''}`}
-            >
-              {chatsOpen && (
-                <ChatSidebar
-                  account={id}
-                  scope={scope}
-                  scopeNames={
-                    new Map(
-                      [...projects, ...courses].map(({ scope, name }) => [
-                        scope,
-                        name,
-                      ]),
-                    )
-                  }
-                  onScope={setSelected}
-                  onClose={() => showChats(false)}
-                  t={t}
-                  confirm={confirm}
-                />
-              )}
-              <AssistantTurn
-                key={scope}
-                chatsOpen={chatsOpen}
-                onChatsOpen={() => showChats(true)}
                 scope={scope}
-                scopeName={active?.name ?? t('agentPersonal')}
-                scopeOptions={scopeOptions}
+                scopeNames={
+                  new Map(
+                    [...projects, ...courses].map(({ scope, name }) => [
+                      scope,
+                      name,
+                    ]),
+                  )
+                }
                 onScope={setSelected}
-                settingsOpen={settingsOpen}
-                onSettingsOpen={setSettingsOpen}
-                onExternal={() => chooseAgent(true)}
-                account={id}
-                encryptionKey={encryptionKey}
+                onClose={() => showChats(false)}
                 t={t}
-                onLock={onLock}
                 confirm={confirm}
-                projects={workspace.projects ?? []}
-                workspaces={[...projects, ...courses]}
-                today={today}
-                onCreateProject={onCreateProject}
               />
-            </div>
-          )
-        }
+            )}
+            <AssistantTurn
+              key={scope}
+              chatsOpen={chatsOpen}
+              onChatsOpen={() => showChats(true)}
+              scope={scope}
+              scopeName={
+                external
+                  ? t('externalAgent')
+                  : (active?.name ?? t('agentPersonal'))
+              }
+              scopeOptions={scopeOptions}
+              onScope={setSelected}
+              settingsOpen={settingsOpen}
+              onSettingsOpen={setSettingsOpen}
+              onExternal={() => setSelected(external ? 'personal' : 'external')}
+              account={id}
+              encryptionKey={encryptionKey}
+              t={t}
+              onLock={onLock}
+              confirm={confirm}
+              projects={workspace.projects ?? []}
+              workspaces={[...projects, ...courses]}
+              today={today}
+              onCreateProject={onCreateProject}
+            />
+          </div>
+        )}
       </AssistantAccess>
     </div>
   );
@@ -298,7 +275,7 @@ function AssistantTurn({
   onScope: (scope: string) => void;
   settingsOpen: boolean;
   onSettingsOpen: (open: boolean) => void;
-  /** Switches to the external agent. */
+  /** Switches between the assistant and the external agent. */
   onExternal: () => void;
   account: string;
   encryptionKey: CryptoKey;
@@ -314,7 +291,10 @@ function AssistantTurn({
     encryptionKey,
     scope === 'personal' ? workspaces.map((workspace) => workspace.scope) : [],
   );
-  const questions = useQuestions(usePrivateVault().controller);
+  const external = scope === 'external';
+  const questions = useQuestions(usePrivateVault().controller).filter(
+    (question) => !external || question.scope === scope,
+  );
   const sources = useAgentDocuments(account, scope, encryptionKey, confirm, t);
   const key = conversationKey(account, scope);
   const chat = useConversation(key);
@@ -461,118 +441,36 @@ function AssistantTurn({
 
   function send(voice?: Blob | string, known: AssistantQuestion[] = questions) {
     if (phase !== 'idle' || !ready) return;
-    const typed = typeof voice === 'string' ? voice : text;
-    if (!(voice instanceof Blob) && !typed.trim()) return;
+    const typed = voice ?? text;
+    if (typeof typed === 'string' && !typed.trim()) return;
     askNotificationPermission();
     const typedPreprompt = preprompt;
     // The composer empties right away; a failed run hands the input back.
     if (voice !== undefined) setRecording(null);
     else setText('');
     setError('');
-    const recordTo = vault;
-    // Words the user typed in this chat; only these may reach a search engine.
-    const typedBefore = turns.flatMap(({ question }) =>
-      question ? [question] : [],
-    );
-    // What the assistant knows about plans, as of sending.
-    const askedOn = today;
-    const knownProjects = projects;
-    const earlierQuestions = known;
-    const chatId = chat.chatId;
-    const memoryPlaces = memoryAccess(
-      scope,
-      t('agentGlobalMemory'),
-      workspaces.map((workspace) => ({
-        scope: agentScopeSchema.parse(workspace.scope),
-        name: workspace.name,
-      })),
-    );
-    const brief = latestBrief(turns);
-    const earlier = turns.map(({ question, reply }) => ({
-      question: question ?? '',
-      answer: reply.text,
-    }));
-    void runTurn(key, {
-      question: voice instanceof Blob ? null : typed,
-      recording: voice instanceof Blob ? voice : null,
-      scopeName,
-      // Accounts keep chats in their encrypted vault; signed-out local use
-      // (no vault) keeps them only on screen.
-      record: async (current) => {
-        if (!recordTo) return;
-        await recordTo.api(
-          '/api/assistant/chats',
-          'PUT',
-          chatRecord(scope, current),
-        );
-        chatsChanged();
-      },
-      work: async (signal, progress) => {
-        let question = typed;
-        if (voice instanceof Blob) {
-          const wav = await recordingAsWav(voice);
-          signal.throwIfAborted();
-          question = await transcribeAssistantRecording(
-            account,
-            encryptionKey,
-            wav,
-            signal,
-          );
-          signal.throwIfAborted();
-          progress.phase('sending');
-        }
-        progress.draft(question, '');
-        // Saving the instructions, gathering memory and documents, opening
-        // links and checking for the extension are independent: they run at once.
-        const [
-          ,
-          approved,
-          { sourceNames, sourceIds, excerpts },
-          settings,
-          gathered,
-        ] = await Promise.all([
-          typedPreprompt.trim()
-            ? saveAssistantPreprompt(account, encryptionKey, typedPreprompt)
-            : undefined,
-          memory.approved(),
-          sources.approved(signal),
-          readAgentSettings(account, encryptionKey),
-          gatherForQuestion({
-            ...{ question, scope, typedBefore, signal, progress, t },
-            vault: recordTo,
-          }),
-        ]);
-        if (typedPreprompt.trim()) {
-          setSavedPreprompt(true);
-          setPreprompt('');
-        }
-        const selected = startingExcerpts(
-          excerpts,
-          question,
-          sourceNames,
-          settings.contextLimit,
-        );
-        return answerInChat({
-          ...{ account, encryptionKey, scope, chatId, question, typedBefore },
-          place: scopeName,
-          earlier,
-          ...{ sourceNames, gathered, signal, progress, t },
-          vault: recordTo,
-          context: {
-            ...approvedAgentContext(selected, approved),
-            memoryPlaces,
-            today: askedOn,
-            projects: projectsForAgent(knownProjects, askedOn),
-          },
-          questions: earlierQuestions,
-          projects: knownProjects.filter(
+    ask(key, {
+      ...{ account, encryptionKey, vault, scope, scopeName, t, today },
+      projects: external
+        ? []
+        : projects.filter(
             ({ id }) => scope === 'personal' || scope === `project:${id}`,
           ),
-          documents: selected.map(({ source }) => source),
-          things: openableDocuments(excerpts, selected, sourceNames, sourceIds),
-          memories: memory.reachable(aboutQuestion(question, typedBefore)),
-          brief,
-        });
+      workspaces: external ? [] : workspaces,
+      question: typed,
+      questions: known,
+      reach: async (signal) => {
+        const [approved, documents] = await Promise.all([
+          memory.approved(),
+          sources.approved(signal),
+        ]);
+        return { approved, ...documents, memories: memory.reachable };
+      },
+      meanwhile: async () => {
+        if (!typedPreprompt.trim()) return;
+        await saveAssistantPreprompt(account, encryptionKey, typedPreprompt);
+        setSavedPreprompt(true);
+        setPreprompt('');
       },
     });
   }
@@ -904,15 +802,16 @@ function AssistantTurn({
             </button>
           )}
           <h1 className="assistant-title">
-            {t('assistant')}
-            <span>{scopeName}</span>
+            {external ? scopeName : t('assistant')}
+            <span>{external ? t('externalSubtitle') : scopeName}</span>
           </h1>
           <button
             type="button"
             className="secondary agent-switch"
             onClick={onExternal}
           >
-            <Telescope size={15} /> {t('externalAgent')}
+            {external ? <Bot size={15} /> : <Telescope size={15} />}{' '}
+            {t(external ? 'externalToAssistant' : 'externalAgent')}
           </button>
           {turns.length > 0 && (
             <button
@@ -971,6 +870,7 @@ function AssistantTurn({
             <Lock size={16} />
           </button>
         </header>
+        {external && vault && <CreditBar vault={vault} t={t} />}
         <div
           ref={log}
           onScroll={(event) => {
@@ -1094,7 +994,7 @@ function AssistantTurn({
               <textarea
                 ref={input}
                 rows={1}
-                placeholder={t('assistantEmpty')}
+                placeholder={t(external ? 'externalEmpty' : 'assistantEmpty')}
                 value={text}
                 onChange={(event) => {
                   setText(event.target.value);
@@ -1176,13 +1076,19 @@ function AssistantTurn({
             </button>
           </form>
           <p className="course-learn-hint">
-            {canRecord ? t('assistantPrivacy') : t('assistantMicUnavailable')}
+            {t(
+              external
+                ? 'externalHint'
+                : canRecord
+                  ? 'assistantPrivacy'
+                  : 'assistantMicUnavailable',
+            )}
           </p>
         </div>
       </div>
       {knowledgeOpen && (
         <Modal title={t('knowledge')} onClose={() => setKnowledgeOpen(false)}>
-          <KnowledgeNotes confirm={confirm} t={t} />
+          <KnowledgeNotes scope={scope} confirm={confirm} t={t} />
         </Modal>
       )}
       {infoOpen && (

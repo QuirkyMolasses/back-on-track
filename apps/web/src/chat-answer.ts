@@ -8,6 +8,7 @@ import {
 } from '../../../packages/domain/src/agent-plans';
 import {
   chatHistory,
+  withAdded,
   type AgentContext,
   type AgentScope,
   type OtherMemory,
@@ -27,6 +28,10 @@ import {
   recordQuestions,
 } from './assistant-questions';
 import type { RunProgress, RunResult } from './assistant-runs';
+import { EXTERNAL_PREPROMPT } from '../../../packages/domain/src/external-agent';
+import type { Section } from '../../../packages/domain/src/long-document';
+import type { PendingWork } from '../../../packages/domain/src/pending-work';
+import type { ModelChoice } from './paid-models';
 import type { PrivateVaultController } from './private-vault-controller';
 import { readMail, recordMails } from './mails';
 import { workInSteps } from './agent-loop';
@@ -101,7 +106,7 @@ export async function gatherForQuestion(options: {
     linkedPages(vault, urls, signal, t),
     vault ? readLibrary(vault, aboutQuestion(question, typedBefore)) : null,
     vault ? readMail(vault, options.scope) : null,
-    vault ? readNoteBox(vault) : null,
+    vault ? readNoteBox(vault, options.scope) : null,
   ]);
   return { ids, linked, research, mail, notes };
 }
@@ -129,6 +134,12 @@ export async function answerInChat(options: {
   /** Documents and memories within reach (agent-desk.ts). */
   things: Openable[];
   memories: OtherMemory[];
+  /** The long document it goes on with. */
+  writing?: { title: string; sections: Section[] };
+  /** The models it may choose from, where that is allowed. */
+  models?: ModelChoice | null;
+  /** Keeps the state of the work, to go on after an interruption. */
+  keep?: (change: Partial<PendingWork>) => void;
   /** What the agent noted with its last answer in this chat. */
   brief?: Brief;
   sourceNames: Map<number, string>;
@@ -179,6 +190,10 @@ export async function answerInChat(options: {
     pages: linked.pages,
     typed: [...typedBefore, question],
     fallback: question,
+    writing: options.writing,
+    models: options.models,
+    progress: options.keep,
+    grown: (added) => options.keep?.({ question: withAdded(question, added) }),
     additions: progress.additions,
     notes,
     desk,
@@ -207,6 +222,13 @@ export async function answerInChat(options: {
         () => progress.phase('waiting'),
         (answer) => progress.draft(question, answer),
         steps,
+        options.models
+          ? {
+              instructions:
+                options.models.settings.preprompt ?? EXTERNAL_PREPROMPT,
+              models: options.models,
+            }
+          : undefined,
       ),
   });
   // Without any page from the web, the answer says why.

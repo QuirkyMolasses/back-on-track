@@ -29,10 +29,24 @@ async function openAssistant(page: Page) {
   await page.getByRole('button', { name: 'Assistant', exact: true }).click();
 }
 
-test('the external agent works in steps with its own memory, shows the credit and knows nothing of the app', async ({
+type Sent = {
+  model?: string;
+  instructions: string;
+  context: {
+    models?: { current: string };
+    library?: { excerpts: string; researches: unknown[] };
+    writing?: { sections: { title: string }[] };
+    knowledge: { total: number };
+    memoryPlaces: { places: { id: string }[] };
+    brief?: { goal: string };
+  };
+};
+
+test('the external agent is a chat like the others with its own memory and paid models', async ({
   context,
   page,
 }, testInfo) => {
+  test.setTimeout(60_000);
   const backend = await startWorkspaceBackend();
   try {
     const workspace = emptyWorkspace();
@@ -40,109 +54,121 @@ test('the external agent works in steps with its own memory, shows the credit an
     workspace.courses = [fixtureCourse({ name: 'Secret course name' })];
     await seedWorkspace(backend, fixtureAccount, workspace);
     await connectBrowser(context, backend);
-    await page.route('**/api/assistant', (route) =>
-      route.fulfill({ json: { available: true } }),
-    );
-    const steps: { system: string; prompt: string; model?: string }[] = [];
-    const replies = [
-      'I start with the outline.\n<remember>Studies chemistry</remember><document title="Battery thesis"/><section title="1 Introduction">Solid electrolytes</section><model id="alias.complex-claude"/>',
-      null, // the paid model is refused: no credit
-      '<append title="1 Introduction">matter.</append>',
-      'The thesis **is ready**.<done/>',
-      'Second answer.<done/>',
-    ];
-    await page.route('**/api/assistant/external', async (route) => {
-      if (route.request().method() === 'GET')
-        return route.fulfill({
-          json: {
-            local: 'alias.complex-local',
-            models: [{ id: 'alias.complex-claude', input: 4.4, output: 22 }],
-            credit: {
-              limit: 5,
-              spent: 1.25,
-              remaining: 3.75,
-              resetAt: '2027-01-01T00:00:00Z',
-            },
+    await page.route('**/api/assistant/external', (route) =>
+      route.fulfill({
+        json: {
+          local: 'alias.complex-local',
+          models: [{ id: 'alias.complex-claude', input: 4.4, output: 22 }],
+          credit: {
+            ...{ limit: 5, spent: 1.25, remaining: 3.75 },
+            resetAt: '2027-01-01T00:00:00Z',
           },
-        });
-      const body = route.request().postDataJSON();
-      const reply = replies[steps.push(body) - 1];
-      if (reply === null)
-        return route.fulfill({ status: 402, json: { error: 'No credit' } });
-      return route.fulfill({
-        contentType: 'text/event-stream',
-        body: [
-          { choices: [{ delta: { reasoning_content: 'hidden' } }] },
-          { choices: [{ delta: { content: reply } }] },
-          { choices: [{ delta: {}, finish_reason: 'stop' }] },
-        ]
-          .map((event) => `data: ${JSON.stringify(event)}\n\n`)
-          .join(''),
-      });
+        },
+      }),
+    );
+    const sent: Sent[] = [];
+    const replies = [
+      {
+        answer: 'I start with the outline.',
+        documentTitle: 'Battery thesis',
+        sections: [{ title: '1 Introduction', markdown: 'Solid electrolytes' }],
+        notes: [{ title: 'Cells crack', text: 'Under pressure.' }],
+        model: 'alias.complex-claude',
+      },
+      null, // the paid model is refused
+      {
+        answer: 'More.',
+        sections: [
+          { title: '1 Introduction', markdown: 'matter.', append: true },
+        ],
+      },
+      { answer: 'The thesis **is ready**.' },
+      { answer: 'Second answer.' },
+      { answer: 'Private answer.' },
+    ];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: { available: true } });
+      const reply = replies[sent.push(route.request().postDataJSON()) - 1];
+      return reply
+        ? route.fulfill({ json: { proposals: [], ...reply } })
+        : route.fulfill({
+            status: 402,
+            json: {
+              error: 'The credit for external models is used up or not set up.',
+            },
+          });
     });
-
     await openAssistant(page);
     await page.getByRole('button', { name: 'External agent' }).click();
     const status = page.locator('.external-status');
     await expect(status).toContainText('$3.75 of $5.00 left');
     await expect(status).toContainText('local (free)');
-
-    await page.getByLabel('Your question').fill('Write a battery thesis');
-    await page.getByRole('button', { name: 'Send question' }).click();
+    const input = page.getByLabel('Your question');
+    const send = page.getByRole('button', { name: 'Send question' });
+    await input.fill('Write a battery thesis');
+    await send.click();
     const log = page.getByRole('log');
     await expect(log).toContainText('The thesis is ready.');
     const document = page.getByRole('region', { name: 'Battery thesis' });
     await expect(document).toContainText('Solid electrolytes matter.');
-    expect(steps).toHaveLength(4);
-    expect(steps.map(({ model }) => model)).toEqual([
+    expect(sent.map(({ model }) => model)).toEqual([
       undefined,
       'alias.complex-claude',
       undefined,
       undefined,
     ]);
-    expect(steps[0]!.system).toContain('independent senior researcher');
-    // The refused model is not offered again; what was learned is.
-    expect(steps[2]!.prompt).toContain('No external model can be used now');
-    expect(steps[2]!.prompt).toContain('Studies chemistry');
-    expect(JSON.stringify(steps)).not.toContain('Secret course name');
+    expect(sent[0]!.instructions).toContain('independent senior researcher');
+    expect(sent[3]!.context.writing!.sections).toMatchObject([
+      { title: '1 Introduction' },
+    ]);
+    expect(sent[3]!.context.knowledge.total).toBe(1);
+    // The refused models are not offered again.
+    expect(sent[2]!.context.models).toBeUndefined();
+    // Nothing of the account reaches it, not even names of places.
+    expect(JSON.stringify(sent)).not.toContain('Secret course name');
+    expect(sent[0]!.context.memoryPlaces.places.map(({ id }) => id)).toEqual([
+      'external',
+    ]);
     await page.screenshot({
       path: testInfo.outputPath('external-agent.png'),
       fullPage: true,
     });
 
-    // The instructions are visible and can be changed.
-    await page.getByRole('button', { name: 'External agent settings' }).click();
+    // Its instructions are its own and can be changed.
+    await page.getByRole('button', { name: 'Assistant settings' }).click();
     const settings = page.getByRole('dialog');
     const preprompt = settings.getByLabel('Preprompt', { exact: true });
     await expect(preprompt).toHaveValue(/Take the lead/);
-    await expect(settings).toContainText('Studies chemistry');
     await preprompt.fill('Only write haiku.');
-    await settings.getByRole('button', { name: /^Save/ }).click();
+    await settings.getByRole('button', { name: /^Save/ }).first().click();
     await expect(
       settings.getByRole('button', { name: 'Restore the original' }),
     ).toBeVisible();
     await settings.getByRole('button', { name: 'Close' }).click();
-
-    // A new chat still has the memory, not the other chat.
     await page
       .getByRole('button', { name: 'New chat', exact: true })
       .first()
       .click();
-    await page.getByLabel('Your question').fill('Another topic');
-    await page.getByRole('button', { name: 'Send question' }).click();
+    await input.fill('Another topic');
+    await send.click();
     await expect(log).toContainText('Second answer.');
-    expect(steps[4]!.system).toContain('Only write haiku.');
-    expect(steps[4]!.system).not.toContain('independent senior researcher');
-    expect(steps[4]!.prompt).toContain('Studies chemistry');
-    expect(steps[4]!.prompt).not.toContain('Solid electrolytes');
+    expect(sent[4]!.instructions).toBe('Only write haiku.');
 
-    // Back to the assistant: its chats do not contain the agent's.
+    // The assistant has other chats, other notes and no paid models.
     await page.getByRole('button', { name: 'To the assistant' }).click();
     await expect(page.getByText('Write a battery thesis')).toHaveCount(0);
+    await expect(status).toHaveCount(0);
+    await input.fill('Say something');
+    await send.click();
+    await expect(log).toContainText('Private answer.');
+    expect(sent[5]!.context.models).toBeUndefined();
+    expect(sent[5]!.context.knowledge.total).toBe(0);
+    expect(sent[5]!.instructions).not.toContain('haiku');
     await page.getByRole('button', { name: 'External agent' }).click();
-    // Phones start with the list of chats closed.
     const list = page.getByRole('button', { name: 'Show chats' });
     if (await list.isVisible()) await list.click();
+    await expect(page.getByText('Say something')).toHaveCount(0);
     await page.getByRole('button', { name: /^Write a battery thesis/ }).click();
     await expect(document).toContainText('Solid electrolytes matter.');
   } finally {
@@ -151,7 +177,7 @@ test('the external agent works in steps with its own memory, shows the credit an
   }
 });
 
-test('the external agent goes on by itself until it is finished, and the assistant reads its work', async ({
+test('interrupted work goes on by itself, and the assistant reads what came of it', async ({
   context,
   page,
 }) => {
@@ -162,84 +188,77 @@ test('the external agent goes on by itself until it is finished, and the assista
     workspace.preferences.locale = 'en';
     await seedWorkspace(backend, fixtureAccount, workspace);
     await connectBrowser(context, backend);
-    const steps: { prompt: string }[] = [];
-    let hold = false;
-    let release = () => {};
-    const replies = [
-      'I will write the introduction next.', // announced, not done
-      503, // the service is busy
-      '<section title="1 Introduction">Glacier ions</section>',
-      ...Array.from(
-        { length: 62 },
-        (_, index) => `<append title="1 Introduction">Part ${index}.</append>`,
-      ),
-      '<note>Cells crack</note>All chapters are written.<done/>',
-    ];
-    await page.route('**/api/assistant/external', async (route) => {
-      if (route.request().method() === 'GET')
-        return route.fulfill({
-          json: { local: 'local-model', models: [], credit: null },
-        });
-      const reply = replies[steps.push(route.request().postDataJSON()) - 1];
-      if (hold && steps.length > 10)
-        await new Promise<void>((resolve) => (release = resolve));
-      if (typeof reply !== 'string')
-        return route.fulfill({
-          status: reply ?? 500,
-          json: { error: 'The service is busy' },
-        });
-      return route.fulfill({
-        contentType: 'text/event-stream',
-        body: [
-          { choices: [{ delta: { content: reply } }] },
-          { choices: [{ delta: {}, finish_reason: 'stop' }] },
-        ]
-          .map((event) => `data: ${JSON.stringify(event)}\n\n`)
-          .join(''),
-      });
-    });
-    const asked: {
-      library: { excerpts: string; researches: unknown[] };
-    }[] = [];
+    await page.route('**/api/assistant/external', (route) =>
+      route.fulfill({
+        json: { local: 'local-model', models: [], credit: null },
+      }),
+    );
+    const sent: (Sent & { task: string })[] = [];
+    let hold = true;
     await page.route('**/api/assistant{,/agent}', async (route) => {
       if (route.request().method() === 'GET')
         return route.fulfill({ json: { available: true } });
-      asked.push(route.request().postDataJSON().context);
+      const count = sent.push(route.request().postDataJSON());
+      // The tab is closed while this one is on its way.
+      if (hold && count === 2) return;
+      const written = sent.at(-1)!.context.writing?.sections.length ?? 0;
+      const first = count === 1;
       return route.fulfill({
-        json: { answer: 'It says ions.', proposals: [] },
+        json: {
+          proposals: [],
+          ...(sent.at(-1)!.task.includes('What is in')
+            ? { answer: 'It says ions.' }
+            : first || written < 2
+              ? {
+                  answer: 'Writing.',
+                  sections: [
+                    {
+                      title: first ? '1 Introduction' : '2 Method',
+                      markdown: first ? 'Glacier ions' : 'Radar',
+                    },
+                  ],
+                  brief: { goal: 'A glacier thesis', known: [], next: ['2'] },
+                }
+              : { answer: 'All chapters are written.' }),
+        },
       });
     });
     await openAssistant(page);
     await page.getByRole('button', { name: 'External agent' }).click();
-    hold = true;
     await page.getByLabel('Your question').fill('Write a glacier thesis');
     await page.getByRole('button', { name: 'Send question' }).click();
-    const log = page.getByRole('log');
-    await expect(log).toContainText('No answer, trying again');
-    await expect.poll(() => steps.length, { timeout: 20_000 }).toBe(11);
-    expect(steps[1]!.prompt).toContain('Your last reply had no tag');
-
-    // The tab is closed in the middle; the task goes on without a click,
-    // although another page is open.
+    await expect.poll(() => sent.length, { timeout: 20_000 }).toBe(2);
+    // What a browser does before it may end a page.
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'hidden',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(3_000);
     hold = false;
-    const interrupted = steps.length;
+    // Another page is open, and nobody clicks anything.
     await page.goto('/#overview');
     await page.reload();
-    release();
     await expect
-      .poll(() => steps.length, { timeout: 30_000 })
-      .toBe(replies.length);
-    expect(steps[interrupted]!.prompt).toContain('You were interrupted');
-    expect(steps[interrupted]!.prompt).toContain('Write a glacier thesis');
+      .poll(() => sent.length, { timeout: 30_000 })
+      .toBeGreaterThanOrEqual(4);
+    expect(sent[2]!.task).toBe('Write a glacier thesis');
+    expect(sent[2]!.context.writing!.sections).toMatchObject([
+      { title: '1 Introduction' },
+    ]);
+    expect(sent[2]!.context.brief!.goal).toBe('A glacier thesis');
 
-    // The page opens with that task, asked only once.
+    // The page opens with that task, asked only once and finished.
     await page.getByRole('button', { name: 'Assistant', exact: true }).click();
+    const log = page.getByRole('log');
     await expect(log).toContainText('All chapters are written.');
+    await expect(log).toContainText('Glacier ions');
+    await expect(log).toContainText('Radar');
     await expect(log.locator('.course-learn-message.user')).toHaveCount(1);
-    await expect(
-      page.getByRole('button', { name: 'Continue', exact: true }),
-    ).toHaveCount(0);
-    // Finished work is not started again.
+    const done = sent.length;
+    await page.waitForTimeout(1_500);
     await page.reload();
     await page.getByRole('button', { name: 'Assistant', exact: true }).click();
     await page.getByRole('button', { name: 'To the assistant' }).click();
@@ -248,14 +267,11 @@ test('the external agent goes on by itself until it is finished, and the assista
       .fill('What is in my glacier thesis?');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('It says ions.')).toBeVisible();
-    const { library } = asked[0]!;
-    expect(library.excerpts).toContain('Cells crack');
-    expect(library.researches).toHaveLength(1);
-    await page.getByText('Course documents', { exact: true }).click();
-    await expect(
-      page.getByText('External agent: Write a glacier thesis'),
-    ).toBeVisible();
-    expect(steps).toHaveLength(replies.length);
+    // Finished work was not started again.
+    expect(sent).toHaveLength(done + 1);
+    const { library } = sent.at(-1)!.context;
+    expect(library!.excerpts).toContain('Glacier ions');
+    expect(library!.researches).toHaveLength(1);
   } finally {
     await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
@@ -283,32 +299,14 @@ test('messages sent while an answer is coming change it, in both agents', async 
       if (route.request().method() === 'GET')
         return route.fulfill({ json: { available: true } });
       const count = asked.push(route.request().postDataJSON());
-      if (count !== 2) await held();
+      if ([1, 3, 4].includes(count)) await held();
       return route.fulfill({
         json: { answer: `Answer ${count}.`, proposals: [] },
       });
     });
-    const prompts: string[] = [];
-    await page.route('**/api/assistant/external', async (route) => {
-      if (route.request().method() === 'GET')
-        return route.fulfill({
-          json: { local: 'local', models: [], credit: null },
-        });
-      const count = prompts.push(route.request().postDataJSON().prompt);
-      if (count === 1) await held();
-      const event = {
-        choices: [
-          {
-            delta: { content: `Report ${count}.<done/>` },
-            finish_reason: 'stop',
-          },
-        ],
-      };
-      return route.fulfill({
-        contentType: 'text/event-stream',
-        body: `data: ${JSON.stringify(event)}\n\n`,
-      });
-    });
+    await page.route('**/api/assistant/external', (route) =>
+      route.fulfill({ json: { local: 'local', models: [], credit: null } }),
+    );
     await openAssistant(page);
     const input = page.getByLabel('Your question');
     const log = page.getByRole('log');
@@ -343,15 +341,15 @@ test('messages sent while an answer is coming change it, in both agents', async 
     await page.getByRole('button', { name: 'External agent' }).click();
     await input.fill('Write a report');
     await page.getByRole('button', { name: 'Send question' }).click();
-    await expect.poll(() => prompts.length).toBe(1);
+    await expect.poll(() => asked.length).toBe(4);
     await input.fill('Only about Europe');
     await add.click();
     await expect(waiting).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('added-external.png') });
     release();
-    await expect(log).toContainText('Report 2.');
+    await expect(log).toContainText('Answer 5.');
     await expect(log).toContainText('Only about Europe');
-    expect(prompts[1]).toContain('New from the user');
+    expect(asked[4]!.context.added).toEqual(['Only about Europe']);
   } finally {
     await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();

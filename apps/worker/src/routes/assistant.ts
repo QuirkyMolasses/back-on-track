@@ -30,7 +30,7 @@ import {
 } from '../../../../packages/domain/src/external-agent';
 import { mailRequestSchema } from '../../../../packages/domain/src/mail';
 import { handleMail } from '../mail';
-import { externalStatus, runExternalStep } from '../external';
+import { externalModels, externalStatus, runExternalStep } from '../external';
 import { ApiError } from '../env';
 import {
   jsonBody,
@@ -100,6 +100,10 @@ export const assistantRoutes: Routes<RouteContext> = {
         agentRequestSchema.parse(await jsonBody(request, AGENT_REQUEST_LIMIT)),
         request.signal,
         agentModelChoices(env),
+        async (model) =>
+          (await externalModels(assistantAgentProvider(env), env)).some(
+            ({ id }) => id === model,
+          ),
       ),
     ),
   },

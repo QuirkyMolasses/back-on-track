@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import { externalChatSchema } from '../../../packages/domain/src/external-agent';
+import { archivedChat } from '../../../packages/domain/src/external-archive';
+import type { PrivateVaultController } from './private-vault-controller';
+import { CHATS_CHANGED, chatsChanged } from './chats-changed';
+import { useMemo, useEffect, useState } from 'react';
 import {
   History,
   Loader2,
@@ -27,9 +31,6 @@ import { followVault } from './vault-changes';
 import { errorText, type Confirm, type T } from './ui';
 
 /** Sent when a chat was saved or deleted, so the list reads it again. */
-export const CHATS_CHANGED = 'back-on-track:assistant-chats-changed';
-export const chatsChanged = () =>
-  window.dispatchEvent(new Event(CHATS_CHANGED));
 
 /** Whether the chat list is open; remembered on this device. */
 const CHATS_OPEN = 'back-on-track:assistant-chats-open';
@@ -42,9 +43,17 @@ export const rememberChatList = (open: boolean) =>
   localStorage.setItem(CHATS_OPEN, String(open));
 
 /** The recorded chats, kept current; also those open here. */
+/** Deletes a chat, also one from before the external agent became a chat. */
+async function deleteChat(vault: PrivateVaultController, chat: AssistantChat) {
+  if (chat.scope === 'external')
+    await vault.api('/api/external', 'PUT', { deleteChat: chat.id });
+  await vault.api('/api/assistant/chats', 'DELETE', { id: chat.id });
+}
+
 export function useSavedChats(t: T) {
   const vault = usePrivateVault().controller;
-  const [chats, setChats] = useState<AssistantChat[] | null>(null);
+  const [recorded, setChats] = useState<AssistantChat[] | null>(null);
+  const [archive, setArchive] = useState<AssistantChat[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {
     if (!vault) {
@@ -68,11 +77,29 @@ export function useSavedChats(t: T) {
       (failure) => setError(errorText(failure)),
     );
     window.addEventListener(CHATS_CHANGED, reload);
+    const old = followVault(vault, '/api/external', (raw) =>
+      setArchive(
+        z
+          .object({ chats: z.array(externalChatSchema) })
+          .parse(raw)
+          .chats.map(archivedChat),
+      ),
+    );
     return () => {
       stop();
+      old.stop();
       window.removeEventListener(CHATS_CHANGED, reload);
     };
   }, [vault, t]);
+  const chats = useMemo(() => {
+    const known = new Set(recorded?.map(({ id }) => id));
+    return (
+      recorded &&
+      [...recorded, ...archive.filter(({ id }) => !known.has(id))].sort(
+        (a, b) => b.updated_at.localeCompare(a.updated_at),
+      )
+    );
+  }, [recorded, archive]);
   return { chats, error, setError };
 }
 
@@ -101,10 +128,17 @@ export function ChatSidebar({
   const vault = usePrivateVault().controller;
   const current = useConversation(conversationKey(account, scope));
   const running = useRunningChats(account);
-  const { chats, error, setError } = useSavedChats(t);
+  const { chats: all, error, setError } = useSavedChats(t);
+  // The external agent's chats are a world of their own.
+  const chats =
+    all?.filter(
+      (chat) => (chat.scope === 'external') === (scope === 'external'),
+    ) ?? null;
   // A chat of a removed workspace opens in the personal one.
   const home = (chat: AssistantChat) =>
-    chat.scope === 'personal' || scopeNames.has(chat.scope)
+    chat.scope === 'personal' ||
+    chat.scope === 'external' ||
+    scopeNames.has(chat.scope)
       ? chat.scope
       : 'personal';
   const open = (chat: AssistantChat) => {
@@ -113,8 +147,8 @@ export function ChatSidebar({
   };
   const remove = (chat: AssistantChat) =>
     confirm(t('assistantHistoryDeleteConfirm'), () => {
-      void vault
-        ?.api('/api/assistant/chats', 'DELETE', { id: chat.id })
+      if (!vault) return;
+      void deleteChat(vault, chat)
         .then(() => {
           const key = conversationKey(account, home(chat));
           if (chat.id === current.chatId) newChat(key);
@@ -125,7 +159,9 @@ export function ChatSidebar({
   const workspace = (chat: AssistantChat) =>
     chat.scope === 'personal'
       ? t('agentPersonal')
-      : (scopeNames.get(chat.scope) ?? t('assistantChatsRemovedWorkspace'));
+      : chat.scope === 'external'
+        ? t('externalAgent')
+        : (scopeNames.get(chat.scope) ?? t('assistantChatsRemovedWorkspace'));
 
   return (
     <nav className="assistant-chats" aria-label={t('assistantHistoryTitle')}>
@@ -243,8 +279,7 @@ export function WorkspaceChats({
   const own = chats?.filter((chat) => chat.scope === scope) ?? [];
   const remove = (chat: AssistantChat) =>
     confirm(t('assistantHistoryDeleteConfirm'), () => {
-      vault
-        .api('/api/assistant/chats', 'DELETE', { id: chat.id })
+      deleteChat(vault, chat)
         .then(() => {
           if (chat.id === current.chatId) newChat(key);
           chatsChanged();

@@ -66,7 +66,7 @@ export function useAgentMemory(
       const read = ++newest;
       loading.current = Promise.all([
         listAgentMemory(account, scope, key),
-        listAgentMemory(account, 'global', key),
+        scope === 'external' ? [] : listAgentMemory(account, 'global', key),
         Promise.all(
           otherPlaces
             .split('\n')
@@ -240,18 +240,20 @@ export function AgentMemoryPanel({
 }) {
   return (
     <>
-      {(memory.scope !== 'personal'
-        ? (['project', 'global'] as const)
-        : memory.latest.project.length
-          ? (['global', 'project'] as const)
-          : (['global'] as const)
+      {(memory.scope === 'external'
+        ? (['project'] as const)
+        : memory.scope !== 'personal'
+          ? (['project', 'global'] as const)
+          : memory.latest.project.length
+            ? (['global', 'project'] as const)
+            : (['global'] as const)
       ).map((scope) => (
         <details key={scope} className="agent-memory">
           <summary>
             {t(
               scope === 'global'
                 ? 'agentGlobalMemory'
-                : memory.scope === 'personal'
+                : memory.scope === 'personal' || memory.scope === 'external'
                   ? 'agentPersonalMemory'
                   : 'agentProjectMemory',
             )}

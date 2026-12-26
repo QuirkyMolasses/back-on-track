@@ -7,6 +7,12 @@ import {
   AGENT_LOOP,
   type AgentContext,
 } from '../../../packages/domain/src/agent';
+import {
+  changeSections,
+  joinSections,
+  type Section,
+} from '../../../packages/domain/src/long-document';
+import type { ModelChoice } from './paid-models';
 import type { WorkingQuestions } from './assistant-questions';
 import type { NoteBox } from './knowledge';
 import {
@@ -49,6 +55,8 @@ type Found = Pick<
   | 'unsent'
   | 'knowledge'
   | 'questions'
+  | 'writing'
+  | 'models'
 >;
 type Pages = {
   pages: (LinkedPage & { links?: PageLink[] })[];
@@ -63,6 +71,10 @@ const PROBLEMS = {
     'The browser extension is not allowed to read websites yet; the user can allow it in the extension.',
   failed: 'The web could not be read this time.',
 } as const;
+
+/** A long text in parts that can be opened one by one. */
+const textParts = (text: string) =>
+  text.match(/[\s\S]{1,4500}(?:\n|$)|[\s\S]{1,4500}/g) ?? [text];
 
 /** The newest pages that fit; older ones make room. */
 function newest<P extends { text: string }>(pages: P[], room: number) {
@@ -91,6 +103,17 @@ export async function workInSteps(options: {
   read: (urls: string[]) => Promise<Pages>;
   phase?: (phase: 'searching' | 'reading' | 'sending') => void;
   ask: (found: Found) => Promise<Reply>;
+  /** The long document it goes on with. */
+  writing?: { title: string; sections: Section[] };
+  /** Models it may choose from. */
+  models?: ModelChoice | null;
+  /** Called with everything the user added so far. */
+  grown?: (added: string[]) => void;
+  /** Called whenever there is more to lose. */
+  progress?: (state: {
+    brief?: Brief;
+    writing: { title: string; sections: Section[] };
+  }) => void;
   /** What it may ask without waiting for the answer. */
   questions?: Pick<WorkingQuestions, 'ask' | 'current'> | null;
   /** Its linked notes, which it may add to. */
@@ -102,7 +125,9 @@ export async function workInSteps(options: {
   const pause =
     options.pause ??
     ((attempt: number) =>
-      new Promise<void>((done) => setTimeout(done, attempt * 10_000)));
+      new Promise<void>((done) =>
+        setTimeout(done, Math.min(attempt * 5_000, 60_000)),
+      ));
   let added: string[] = [];
   let unsent = '';
   let typed = options.typed;
@@ -127,6 +152,8 @@ export async function workInSteps(options: {
   let able = extensions.length > 0;
   let opens = true;
   let brief: Brief | undefined;
+  let writing = options.writing ?? { title: '', sections: [] };
+  let wrote = false;
   /** Replies in a row that brought nothing new. */
   let idle = 0;
   if (desk.prepared.length) steps.add('opened', desk.prepared.join(', '));
@@ -154,6 +181,7 @@ export async function workInSteps(options: {
     const now = options.additions?.take() ?? [];
     if (now.length > added.length) {
       added = now;
+      options.grown?.(added);
       typed = [...options.typed, ...added];
       // Like a new question, it may need searches and pages of its own.
       idle = 0;
@@ -165,11 +193,30 @@ export async function workInSteps(options: {
     const list = [...addresses()].slice(-AGENT_LOOP.addresses);
     const canGoOn = able && idle < AGENT_LOOP.idle;
     const known = notes?.look([about, ...typed].join('\n'));
-    if (known) desk.lay(known.things);
+    desk.lay([
+      ...(known?.things ?? []),
+      ...writing.sections.map(({ title, markdown }, index) => ({
+        id: `section:${index + 1}`,
+        title: `§ ${title}`.slice(0, 160),
+        parts: textParts(markdown),
+      })),
+    ]);
+    const models = options.models?.context();
     const canOpen = opens && desk.available();
     const request: Found = {
       ...desk.context(),
       ...(known && { knowledge: known.context }),
+      ...(models && { models }),
+      ...(writing.sections.length && {
+        writing: {
+          title: writing.title,
+          sections: writing.sections.map(({ title, markdown }) => ({
+            title,
+            words: markdown.split(/\s+/).filter(Boolean).length,
+            ends: markdown.slice(-200).replace(/\s+/g, ' '),
+          })),
+        },
+      }),
       ...(questions && { questions: await questions.current() }),
       ...(added.length && { added }),
       ...(unsent && { unsent }),
@@ -192,14 +239,35 @@ export async function workInSteps(options: {
         break;
       } catch (error) {
         signal.throwIfAborted();
-        // One failed request does not throw away long work.
-        if (round < 3 || attempt === 5) throw error;
+        // When a paid model fails, the free one goes on.
+        if (options.models?.failed(error)) {
+          request.models = options.models.context();
+          continue;
+        }
+        // One failed request does not throw away long work; a service that
+        // is down is waited for, about an hour.
+        if (round < 3 || attempt === 65) throw error;
         steps.add('retry');
         await pause(attempt);
         signal.throwIfAborted();
       }
     signal.throwIfAborted();
     if (result.brief) desk.rewrite((brief = result.brief));
+    let working = false;
+    if (result.sections?.length || result.documentTitle) {
+      const sections = changeSections(writing.sections, result.sections ?? []);
+      working = JSON.stringify(sections) !== JSON.stringify(writing.sections);
+      writing = { title: result.documentTitle || writing.title, sections };
+      wrote = true;
+      if (working)
+        steps.add(
+          'wrote',
+          result.sections.map(({ title }) => title).join(', '),
+        );
+    }
+    if (result.model && options.models?.pick(result.model)) working = true;
+    if (result.brief || result.sections?.length)
+      options.progress?.({ ...(brief && { brief }), writing });
     if (notes && result.notes?.length) {
       const { titles, saved } = notes.save(result.notes, seen);
       // The vault keeps what it could not send yet.
@@ -209,7 +277,7 @@ export async function workInSteps(options: {
     about = `${result.answer}\n${result.notes?.map(({ title }) => title).join('\n') ?? ''}`;
     const wanted = (result.read ?? []).filter((url) => addresses().has(url));
     const online = canGoOn && (result.search || result.read?.length);
-    if (!online && !(canOpen && result.open?.length)) {
+    if (!online && !(canOpen && result.open?.length) && !working) {
       // Something was added while this answer was written: once more.
       if (options.additions && !options.additions.close()) {
         unsent = result.answer.slice(0, 24_000);
@@ -218,7 +286,21 @@ export async function workInSteps(options: {
       }
       return {
         // The newest summary counts, also one from the middle of the work.
-        result: { ...result, brief: result.brief ?? brief },
+        result: {
+          ...result,
+          brief: result.brief ?? brief,
+          ...(wrote &&
+            writing.sections.length && {
+              document: {
+                title: (
+                  writing.title ||
+                  writing.sections.find(({ title }) => title)?.title ||
+                  'Document'
+                ).slice(0, 200),
+                markdown: joinSections(writing.title, writing.sections),
+              },
+            }),
+        },
         web,
         links,
         failure: failure as WebSearchProblem | null,
