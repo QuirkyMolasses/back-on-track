@@ -110,6 +110,8 @@ export function noteBox(
         about,
       );
       const { errors, warnings } = checkMemory(notes, (id) => all.has(id));
+      const problems = [...errors, ...warnings];
+      const more = problems.length - MEMORY.problems + 1;
       const context: MemoryContext = {
         total: ranked.length,
         pinned: notes
@@ -130,9 +132,14 @@ export function noteBox(
           .map(({ note }) => entry(note))
           .filter(room(MEMORY.chars)),
         check: {
-          problems: [...errors, ...warnings]
-            .slice(0, MEMORY.problems)
-            .map((problem) => problem.slice(0, 700)),
+          // How many there are, so that a cut list does not look like all.
+          problems: (more > 1
+            ? [
+                ...problems.slice(0, MEMORY.problems - 1),
+                `And ${more} more like these; they are named once these are repaired.`,
+              ]
+            : problems
+          ).map((problem) => problem.slice(0, 700)),
           review: review.flatMap((id) => all.get(id) ?? []).map(entry),
         },
       };
