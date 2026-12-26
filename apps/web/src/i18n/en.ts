@@ -569,6 +569,19 @@ export const en: Record<MessageKey, string> = {
   stepDocuments: 'Used documents',
   stepLibrary: 'Looked into the external agent’s research',
   stepFound: 'Found',
+  stepNoted: 'Noted',
+  knowledge: 'Knowledge',
+  knowledgeHint:
+    'Notes the assistant wrote while working, with links between them. Every chat can use them.',
+  knowledgeEmpty:
+    'No notes yet. Ask the assistant to research or collect something.',
+  knowledgeSearch: 'Search the notes',
+  knowledgeCount: '{count} notes',
+  knowledgeLinks: 'Links',
+  knowledgeBack: 'All notes',
+  knowledgeUnlink: 'Remove link',
+  knowledgeDelete: 'Delete note',
+  knowledgeDeleteConfirm: 'Delete this note?',
   stepRetry: 'No complete reply came, asking again',
   stepPart: 'Finished part',
   stepOpened: 'Opened',
@@ -737,7 +750,7 @@ export const en: Record<MessageKey, string> = {
   assistantInfoLinks:
     'If your question contains a link, the browser extension or the Android app opens it without your cookies and reads the page, PDF and Word files included.',
   assistantInfoWeb:
-    'When an answer needs current or outside information, the assistant decides by itself to search the web: the browser extension or the Android app searches DuckDuckGo and reads the first three pages, without your cookies. If that is not enough, it searches again or opens further pages before it answers. Only words you typed in the chat go into the search, never memories or documents.',
+    'When an answer needs current or outside information, the assistant decides by itself to search the web: the browser extension or the Android app searches DuckDuckGo and reads the first three pages, without your cookies. If that is not enough, it searches again or opens further pages before it answers. It decides itself how long to go on; Stop ends it at any time, and notes already written stay. Only words you typed in the chat or that are on the public pages it read go into the search, never what is only in memories or documents.',
   assistantInfoModel:
     'The question, memories, document parts and web pages go to a language model. It reads everything and writes the answer.',
   assistantInfoAnswer:
@@ -972,7 +985,7 @@ export const en: Record<MessageKey, string> = {
   learnNewChat: 'New chat',
   learnYou: 'You',
   learnPrivacy:
-    'Sending a question shares it, earlier messages of this chat, selected document excerpts and memory with the AI service. Documents and approved memories are saved encrypted in this browser. If the web is needed, only words you typed go to the search engine.',
+    'Sending a question shares it, earlier messages of this chat, selected document excerpts and memory with the AI service. Documents and approved memories are saved encrypted in this browser. If the web is needed, only words you typed or that are on public pages read for it go to the search engine.',
   learnChatHint:
     'Ask a question about this course or summarize selected documents.',
   learnQuestionHint: 'Ask about this course…',

@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Square,
   SquarePen,
+  Waypoints,
 } from 'lucide-react';
 import { QUESTION_LIMIT } from '../../../packages/domain/src/agent';
 import { AssistantAccess } from './AssistantAccess';
@@ -33,6 +34,7 @@ import {
   TooLong,
   tooLong,
 } from './AddedMessages';
+import { KnowledgeNotes } from './KnowledgeNotes';
 import { AgentSteps } from './AgentSteps';
 import { Markdown, StreamingMarkdown } from './Markdown';
 import { usePrivateVault } from './PrivateVault';
@@ -66,7 +68,7 @@ import { answerQuestion, useQuestions } from './assistant-questions';
 import { Mails } from './Mails';
 import { openableDocuments } from './agent-desk';
 import { aboutQuestion, answerInChat, gatherForQuestion } from './chat-answer';
-import { errorText, type Confirm, type T } from './ui';
+import { errorText, type Confirm, type T, Modal } from './ui';
 import './assistant.css';
 import './course-learn.css';
 
@@ -196,7 +198,7 @@ function LearningWorkspace({
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [turns, busy, draft, chat.steps, chat.added]);
+  }, [turns, busy, draft, chat.steps, chat.added, chat.asked]);
 
   useEffect(() => {
     if (!question && input.current) input.current.style.height = '';
@@ -393,6 +395,7 @@ function LearningWorkspace({
       proposals: current.proposals.filter((_, position) => position !== index),
     }));
 
+  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   const composer = (
     <form
       className="course-learn-composer"
@@ -555,6 +558,17 @@ function LearningWorkspace({
             {chatLabel}
             {title && <span className="course-learn-subtitle">{title}</span>}
           </h2>
+          {vault && (
+            <button
+              type="button"
+              className="course-learn-icon"
+              onClick={() => setKnowledgeOpen(true)}
+              aria-label={t('knowledge')}
+              title={t('knowledge')}
+            >
+              <Waypoints size={17} />
+            </button>
+          )}
           {actions}
           {turns.length > 0 && (
             <button
@@ -664,6 +678,19 @@ function LearningWorkspace({
                 </div>
                 <AddedMessages added={chat.added} read={chat.addedRead} t={t} />
                 <AgentSteps live steps={chat.steps} t={t} />
+                {chat.asked.map(({ id, text }) => {
+                  const stored = questions.find((asked) => asked.id === id);
+                  return (
+                    <QuestionCard
+                      key={id}
+                      text={text}
+                      stored={stored}
+                      disabled={false}
+                      onAnswer={(answer) => stored && reply(stored, answer)}
+                      t={t}
+                    />
+                  );
+                })}
                 {draft.text && (
                   <div className="course-learn-message assistant">
                     <strong className="sr-only">{t('assistant')}</strong>
@@ -734,6 +761,11 @@ function LearningWorkspace({
           <p className="course-learn-hint">{t('learnPrivacy')}</p>
         </div>
       </section>
+      {knowledgeOpen && (
+        <Modal title={t('knowledge')} onClose={() => setKnowledgeOpen(false)}>
+          <KnowledgeNotes confirm={confirm} t={t} />
+        </Modal>
+      )}
     </div>
   );
 }

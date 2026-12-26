@@ -1,3 +1,4 @@
+import { KNOWLEDGE_NOTE } from '../../../packages/domain/src/knowledge';
 import { AGENT_MAIL_NOTE } from '../../../packages/domain/src/mail';
 import { AGENT_BRIEF_NOTE } from '../../../packages/domain/src/agent-brief';
 import {
@@ -493,6 +494,7 @@ export async function runAssistantAgent(
             ...(body.context.form && { form: AGENT_FORM_NOTE }),
             ...(body.context.canApply && { applying: AGENT_APPLY_NOTE }),
             ...(body.context.library && { library: AGENT_LIBRARY_NOTE }),
+            ...(body.context.knowledge && { knowledge: KNOWLEDGE_NOTE }),
             ...(body.context.mail && { mail: AGENT_MAIL_NOTE }),
             ...(body.context.contents && { brief: AGENT_BRIEF_NOTE }),
             ...(body.context.memoryPlaces && { memory: AGENT_MEMORY_NOTE }),

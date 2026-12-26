@@ -1,3 +1,7 @@
+import {
+  KNOWLEDGE,
+  knowledgeNoteSchema,
+} from '../../../packages/domain/src/knowledge';
 import { GOAL, wishSchema } from '../../../packages/domain/src/goal-work';
 import {
   keptRuns,
@@ -595,6 +599,39 @@ export async function privateContentApi(
       const { id } = z.object({ id: z.string().uuid() }).strict().parse(body);
       const index = questions.findIndex((row) => row.id === id);
       if (index >= 0) questions.splice(index, 1);
+      return { ok: true };
+    }
+  }
+  // The assistant's linked notes.
+  if (route === '/api/knowledge') {
+    const stored = () =>
+      database.peekRows('knowledge_notes').flatMap((row) => {
+        const note = knowledgeNoteSchema.safeParse(row);
+        return note.success ? [note.data] : [];
+      });
+    if (method === 'GET') return { notes: stored() };
+    if (method === 'PUT') {
+      const incoming = z.array(knowledgeNoteSchema).min(1).max(50).parse(body);
+      const ids = new Set(incoming.map(({ id }) => id));
+      database.replace(
+        'knowledge_notes',
+        [...stored().filter(({ id }) => !ids.has(id)), ...incoming].slice(
+          -KNOWLEDGE.notes,
+        ),
+      );
+      return { ok: true };
+    }
+    if (method === 'DELETE') {
+      const { id } = z.strictObject({ id: z.uuid() }).parse(body);
+      database.replace(
+        'knowledge_notes',
+        stored()
+          .filter((note) => note.id !== id)
+          .map((note) => ({
+            ...note,
+            links: note.links.filter(({ to }) => to !== id),
+          })),
+      );
       return { ok: true };
     }
   }

@@ -21,6 +21,11 @@ import {
 } from './agent-plans';
 import { GOAL, goalContextSchema, offeredWishSchema } from './goal-work';
 import { agentLibrarySchema } from './agent-library';
+import {
+  KNOWLEDGE,
+  knowledgeContextSchema,
+  offeredNoteSchema,
+} from './knowledge';
 import { dateSchema } from './model';
 import {
   APPLICATIONS,
@@ -114,8 +119,11 @@ const otherMemorySchema = referencedProjectMemory.extend({
 export type OtherMemory = z.infer<typeof otherMemorySchema>;
 /** How far one answer may go; the same for every chat and session. */
 export const AGENT_LOOP = {
-  /** Replies for one question, the final answer included. */
-  rounds: 8,
+  /**
+   * Replies in a row that bring nothing new before it has to answer. There is
+   * no other limit: the agent decides when it is done.
+   */
+  idle: 3,
   /** Characters of pages shown at once, for results and opened pages each. */
   pages: 90_000,
   web: 15,
@@ -226,6 +234,8 @@ export const agentContextSchema = z.strictObject({
   canSearch: z.literal(true).optional(),
   /** Why there are no search results, so the agent can say so. */
   searchProblem: z.string().max(500).optional(),
+  /** Its linked notes; there when it may write new ones. */
+  knowledge: knowledgeContextSchema.optional(),
   /** What the external agent has researched and written. */
   library: agentLibrarySchema.optional(),
   /** A working session on a project's goal. */
@@ -382,6 +392,8 @@ export const agentResultSchema = z.object({
   wishes: validItems(offeredWishSchema, GOAL.wishes),
   /** Values for the fields of reference.form. */
   fields: validItems(formValueSchema, APPLICATIONS.fields),
+  /** Linked notes to keep. */
+  notes: validItems(offeredNoteSchema, KNOWLEDGE.perReply),
   /** Documents for the file fields of reference.form. */
   files: validItems(formAttachmentSchema, APPLICATIONS.files),
 });

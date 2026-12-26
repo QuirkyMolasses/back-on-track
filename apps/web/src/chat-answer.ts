@@ -1,7 +1,11 @@
 // Answers one question of a chat with everything the assistant can do. The
 // general assistant and the project and course chats all go through here, so
 // a new ability reaches every chat, including ones started long ago.
-import type { AssistantQuestion } from '../../../packages/domain/src/agent-plans';
+import { newQuestions } from '../../../packages/domain/src/project-routines';
+import {
+  AGENT_PLANS,
+  type AssistantQuestion,
+} from '../../../packages/domain/src/agent-plans';
 import {
   chatHistory,
   type AgentContext,
@@ -14,9 +18,14 @@ import type { Brief } from '../../../packages/domain/src/agent-brief';
 import { agentDesk, type Openable } from './agent-desk';
 import { moveAgentMemory, startingMemory } from './agent-memory';
 import { recordApplications } from './applications';
+import { readNoteBox } from './knowledge';
 import { readLibrary } from './agent-library';
 import { runAgent } from './assistant-api';
-import { questionsForAgent, recordQuestions } from './assistant-questions';
+import {
+  questionsForAgent,
+  questionsWhileWorking,
+  recordQuestions,
+} from './assistant-questions';
 import type { RunProgress, RunResult } from './assistant-runs';
 import type { PrivateVaultController } from './private-vault-controller';
 import { readMail, recordMails } from './mails';
@@ -87,13 +96,14 @@ export async function gatherForQuestion(options: {
   progress.additions.open();
   const urls = linksInText(question);
   if (urls.length) progress.phase('reading');
-  const [ids, linked, research, mail] = await Promise.all([
+  const [ids, linked, research, mail, notes] = await Promise.all([
     extensionIds(vault).catch(() => []),
     linkedPages(vault, urls, signal, t),
     vault ? readLibrary(vault, aboutQuestion(question, typedBefore)) : null,
     vault ? readMail(vault, options.scope) : null,
+    vault ? readNoteBox(vault) : null,
   ]);
-  return { ids, linked, research, mail };
+  return { ids, linked, research, mail, notes };
 }
 
 export async function answerInChat(options: {
@@ -130,7 +140,7 @@ export async function answerInChat(options: {
   const { account, encryptionKey, vault, scope, question, typedBefore } =
     options;
   const { context, sourceNames, signal, progress, t } = options;
-  const { ids, linked, research, mail } = options.gathered;
+  const { ids, linked, research, mail, notes } = options.gathered;
   const { steps } = progress;
   const otherMemory =
     scope === 'personal' ? startingMemory(options.memories) : [];
@@ -156,12 +166,21 @@ export async function answerInChat(options: {
 
   progress.phase('sending');
   const history = chatHistory(options.earlier, Boolean(options.brief));
+  const questions = vault
+    ? questionsWhileWorking({
+        ...{ vault, scope, chatId: options.chatId },
+        known: options.questions,
+        asked: progress.asked,
+      })
+    : null;
   const { result, web, failure, ...work } = await workInSteps({
+    questions,
     extensions: ids,
     pages: linked.pages,
     typed: [...typedBefore, question],
     fallback: question,
     additions: progress.additions,
+    notes,
     desk,
     steps,
     signal,
@@ -176,13 +195,13 @@ export async function answerInChat(options: {
         encryptionKey,
         question,
         {
+          questions: questionsForAgent(options.questions),
           ...context,
           ...found,
           ...(history.length && { history }),
           ...(research && { library: research.library }),
           ...(mail && { mail }),
           ...(vault && options.projects.length && { canApply: true as const }),
-          questions: questionsForAgent(options.questions),
         },
         signal,
         () => progress.phase('waiting'),
@@ -248,15 +267,20 @@ export async function answerInChat(options: {
     ...(result.document && { document: result.document }),
     ...(result.project && { project: result.project }),
     // Questions are kept with their answers in the encrypted vault.
-    ...(result.questions.length &&
-      vault && {
-        questions: await recordQuestions(
+    ...(vault && {
+      questions: [
+        ...questions!.mine(),
+        ...(await recordQuestions(
           vault,
           scope,
           options.chatId,
-          result.questions,
-        ),
-      }),
+          newQuestions(
+            result.questions,
+            questions!.mine().map(({ text }) => text),
+          ),
+        )),
+      ].slice(0, AGENT_PLANS.questions),
+    }),
     sources: [
       ...documents.map((source) => `[${source}] ${sourceNames.get(source)}`),
       ...[

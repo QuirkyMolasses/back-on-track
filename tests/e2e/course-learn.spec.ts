@@ -343,6 +343,7 @@ test('keeps course documents encrypted and includes selected sources in summarie
     // Nothing of the first course: only its own place and the global one.
     expect(requests[4]!.context).toEqual({
       contents: [],
+      knowledge: { notes: [], total: 0 },
       mail: { messages: [] },
       project: { documents: '', memory: [] },
       global: { documents: '', memory: [] },

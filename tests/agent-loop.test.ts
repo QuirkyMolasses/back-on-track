@@ -6,6 +6,12 @@ import {
   memoryAccess,
   type AgentScope,
 } from '../packages/domain/src/agent';
+import {
+  knowledgeFor,
+  newNotes,
+  rankNotes,
+  type KnowledgeNote,
+} from '../packages/domain/src/knowledge';
 import { stepLog } from '../packages/domain/src/agent-steps';
 
 const search = vi.hoisted(() => vi.fn());
@@ -14,6 +20,7 @@ vi.mock('../apps/web/src/web-search', async (original) => ({
   searchWithExtension: search,
 }));
 import { agentDesk } from '../apps/web/src/agent-desk';
+import { noteBox } from '../apps/web/src/knowledge';
 import { workInSteps } from '../apps/web/src/agent-loop';
 import { WebSearchProblem } from '../apps/web/src/web-search';
 
@@ -98,24 +105,36 @@ it('never opens an address the agent made up', async () => {
     { read: ['https://evil.example.org/?memory=secret'] },
   ]);
   expect(read).not.toHaveBeenCalled();
-  expect(asked).toHaveLength(2);
-  expect(asked[1]!.canSearch).toBeUndefined();
+  // Three replies without anything new, then it has to answer.
+  expect(asked).toHaveLength(AGENT_LOOP.idle + 1);
+  expect(asked.at(-1)!.canSearch).toBeUndefined();
   expect(asked[1]!.searchProblem).toContain('not in reference.addresses');
 });
 
-it('ends when it repeats itself, at the limit and without the web', async () => {
+it('ends when it goes round in circles or without the web, not after a number of steps', async () => {
   search.mockResolvedValue([page('jobs')]);
   const same = await run([{ search: 'jobs' }]);
   expect(search).toHaveBeenCalledTimes(1);
-  expect(same.asked).toHaveLength(3);
-  const words = ['find', 'jobs', 'in', 'berlin', 'find jobs', 'jobs in'];
-  const long = await run(
-    [...words, 'in berlin', 'find berlin', 'jobs berlin'].map((search) => ({
-      search,
+  expect(same.asked).toHaveLength(AGENT_LOOP.idle + 2);
+  // As long as something new comes, it goes on.
+  let count = 0;
+  search.mockImplementation(async () => [
+    { ...page(`p${++count}`), text: `topic${count + 1}` },
+  ]);
+  const long = await run([
+    { search: 'jobs' },
+    ...Array.from({ length: 40 }, (_, index) => ({
+      search: `topic${index + 2}`,
     })),
+    {},
+  ]);
+  expect(long.asked).toHaveLength(42);
+  // Words of pages lead on; those of nobody are dropped.
+  expect(search).toHaveBeenLastCalledWith(
+    ['extension'],
+    'topic41',
+    expect.anything(),
   );
-  expect(long.asked).toHaveLength(AGENT_LOOP.rounds);
-  expect(long.asked.at(-1)!.canSearch).toBeUndefined();
   search.mockReset();
   search.mockImplementation(async () => {
     throw new WebSearchProblem('permission');
@@ -219,4 +238,124 @@ it('gives the agent what the user adds, also while the answer is written', async
   expect(search.mock.calls[1]![1]).toBe('jobs hamburg');
   expect(outcome.result).toMatchObject({ answer: 'Jobs in Hamburg' });
   expect(closed).toBe(true);
+});
+
+it('keeps linked notes while it works and goes on after a failed request', async () => {
+  vi.stubGlobal('window', new EventTarget());
+  const list: KnowledgeNote[] = [];
+  const box = noteBox(
+    {
+      api: async (_: string, __: string, rows: KnowledgeNote[]) => {
+        list.push(...rows);
+      },
+    } as never,
+    [],
+  );
+  search.mockResolvedValue([page('grants')]);
+  const asked: Asked[] = [];
+  let failed = 0;
+  const note = (title: string, links: object[] = []) => ({
+    ...{ title, text: `${title} text`, links },
+    sources: ['https://grants.example.org/', 'https://made.up/'],
+  });
+  const replies = [
+    { search: 'jobs', answer: 'a', notes: [note('Grant A')] },
+    { search: 'grants', answer: 'b' },
+    {
+      answer: 'Done',
+      notes: [
+        note('Job B', [
+          { to: 'grant a', why: 'pays for it' },
+          { to: 'Nothing', why: 'x' },
+        ]),
+      ],
+    },
+  ];
+  await workInSteps({
+    extensions: ['extension'],
+    ...{ pages: [], typed: ['Find jobs'], fallback: 'jobs', steps: stepLog() },
+    desk: agentDesk({ things: [], memories: [], otherMemory: [] }),
+    signal: new AbortController().signal,
+    read: async () => ({ pages: [], failed: [] }),
+    notes: box,
+    pause: async () => {},
+    ask: async (found) => {
+      agentContextSchema.parse({ global: empty, project: empty, ...found });
+      if (asked.length === 2 && !failed++) throw new Error('busy');
+      asked.push(found);
+      return replies[asked.length - 1] as never;
+    },
+  });
+  expect(failed).toBe(2);
+  expect(asked[1]!.knowledge).toMatchObject({
+    total: 1,
+    notes: [{ title: 'Grant A' }],
+  });
+  await vi.waitFor(() => expect(list).toHaveLength(2));
+  const [first, second] = list;
+  // Only a page that was really read counts as a source.
+  expect(first!.sources).toEqual([]);
+  expect(second!.sources).toEqual(['https://grants.example.org/']);
+  expect(second!.links).toEqual([{ to: first!.id, why: 'pays for it' }]);
+});
+
+it('rewrites a note with the same title and shows links from both ends', () => {
+  const at = '2026-12-26T10:00:00.000Z';
+  const offer = (title: string, text: string, to?: string) => ({
+    ...{ title, text, sources: [] },
+    links: to ? [{ to, why: 'leads to' }] : [],
+  });
+  const [a, b] = newNotes(
+    [offer('Alpha', 'graph algorithms', 'Beta'), offer('Beta', 'systems work')],
+    [],
+    new Set(),
+    at,
+  ) as [KnowledgeNote, KnowledgeNote];
+  expect(a.links).toEqual([{ to: b.id, why: 'leads to' }]);
+  const [changed] = newNotes(
+    [offer('alpha', 'better text')],
+    [a, b],
+    new Set(),
+    at,
+  );
+  expect(changed).toMatchObject({ id: a.id, text: 'better text' });
+  expect(changed!.links).toEqual(a.links);
+  const ranked = rankNotes([a, b], 'which systems');
+  expect(ranked[0]!.note.title).toBe('Beta');
+  expect(knowledgeFor([a, b], ranked).notes[0]!.text).toContain('← Alpha');
+});
+
+it('asks while it works, goes on without waiting and uses a later answer', async () => {
+  search.mockResolvedValue([page('jobs')]);
+  const answers: { question: string; answer: string | null }[] = [];
+  const asked: Asked[] = [];
+  const replies = [
+    { search: 'jobs', answer: 'a', questions: ['Which city?'] },
+    { search: 'berlin', answer: 'b' },
+    { answer: 'Done' },
+  ];
+  await workInSteps({
+    extensions: ['extension'],
+    ...{ pages: [], typed: ['Find jobs in Berlin'], fallback: 'jobs' },
+    steps: stepLog(),
+    desk: agentDesk({ things: [], memories: [], otherMemory: [] }),
+    signal: new AbortController().signal,
+    read: async () => ({ pages: [], failed: [] }),
+    questions: {
+      ask: (texts) =>
+        texts.forEach((question) => answers.push({ question, answer: null })),
+      current: async () => structuredClone(answers),
+    },
+    ask: async (found) => {
+      agentContextSchema.parse({ global: empty, project: empty, ...found });
+      asked.push(found);
+      if (asked.length === 2) answers[0]!.answer = 'Hamburg';
+      return replies[asked.length - 1] as never;
+    },
+  });
+  expect(asked.map(({ questions }) => questions)).toEqual([
+    [],
+    [{ question: 'Which city?', answer: null }],
+    [{ question: 'Which city?', answer: 'Hamburg' }],
+  ]);
 });
