@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUp,
   BookOpen,
@@ -6,47 +6,32 @@ import {
   Lock,
   PanelLeftClose,
   PanelLeftOpen,
-  RotateCcw,
   Square,
   SquarePen,
   Waypoints,
 } from 'lucide-react';
-import { QUESTION_LIMIT } from '../../../packages/domain/src/agent';
 import { AssistantAccess } from './AssistantAccess';
-import { AssistantDocumentCard } from './AssistantDocument';
 import {
   chatRecord,
   conversationKey,
   newChat as startChat,
-  addToTurn,
   runTurn,
   showConversation,
   stopTurn,
   updateConversation,
   useConversation,
 } from './assistant-runs';
-import { isWebNote, SourceLabel } from './AssistantReplyParts';
+import { answerCard, chosenReach, submitMessage } from './chat-actions';
+import { ChatTurn, LiveTurn, MemoryReview, MessageField } from './ChatParts';
 import { ask } from './ask';
 import { chatsChanged } from './chats-changed';
 import { WorkspaceChats } from './ChatSidebar';
-import {
-  AddedMessages,
-  backToComposer,
-  TooLong,
-  tooLong,
-} from './AddedMessages';
+import { backToComposer, TooLong, tooLong } from './AddedMessages';
 import { KnowledgeNotes } from './KnowledgeNotes';
-import { AgentSteps } from './AgentSteps';
-import { Markdown, StreamingMarkdown } from './Markdown';
 import { usePrivateVault } from './PrivateVault';
 import { readAgentSettings } from './assistant-store';
 import { runAgent } from './assistant-api';
-import {
-  AgentMemoryPanel,
-  AgentProposals,
-  MovedMemories,
-  useAgentMemory,
-} from './AgentMemoryPanel';
+import { AgentMemoryPanel, useAgentMemory } from './AgentMemoryPanel';
 import {
   agentScopeSchema,
   projectProposals,
@@ -56,10 +41,9 @@ import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
 import { packCourseContext, approvedAgentContext } from './course-context';
 import { type AssistantQuestion } from '../../../packages/domain/src/agent-plans';
 import type { Project } from '../../../packages/domain/src/index';
-import { QuestionCard } from './AssistantPlans';
-import { answerQuestion, useQuestions } from './assistant-questions';
+import { useQuestions } from './assistant-questions';
 import { Mails } from './Mails';
-import { errorText, type Confirm, type T, Modal } from './ui';
+import { type Confirm, type T, Modal } from './ui';
 import './assistant.css';
 import './course-learn.css';
 
@@ -142,7 +126,7 @@ function LearningWorkspace({
   const vault = usePrivateVault().controller;
   const key = conversationKey(account, scope);
   const chat = useConversation(key);
-  const { turns, draft, proposals, error } = chat;
+  const { turns, draft, error } = chat;
   const questions = useQuestions(vault).filter(
     (stored) => stored.scope === scope,
   );
@@ -217,13 +201,7 @@ function LearningWorkspace({
         workspaces: [{ scope, name: title ?? chatLabel }],
         question: prompt,
         questions: known,
-        reach: async (signal) => {
-          const [approved, documents] = await Promise.all([
-            memory.approved(),
-            sources.approved(signal),
-          ]);
-          return { approved, ...documents, memories: memory.reachable };
-        },
+        reach: chosenReach(memory, sources),
       });
       return;
     }
@@ -306,41 +284,18 @@ function LearningWorkspace({
     });
   }
 
-  /** Sends a question, or adds to the one being answered. */
-  function submit() {
-    if (tooLong(question)) return;
-    if (!sending) return send();
-    if (!chat.canAdd || !question.trim()) return;
-    const outcome = addToTurn(key, question);
-    if (outcome === 'added') setQuestion('');
-    setProblem(outcome === 'full' ? t('addedFull') : '');
-  }
-
-  /** Saves the answer to a question of the assistant and goes on with it. */
-  function reply(stored: AssistantQuestion, answer: string) {
-    if (!vault) return;
-    const { answered, saved } = answerQuestion(vault, stored, answer);
-    saved.catch((failure: unknown) => setProblem(errorText(failure)));
-    const message = t('assistantAnswerSent')
-      .replace('{question}', () => stored.question)
-      .replace('{answer}', () => answer)
-      .slice(0, QUESTION_LIMIT);
-    // Added to an answer that is coming, or known with the next message.
-    if (sending) {
-      addToTurn(key, message);
-      return;
-    }
-    send(
-      false,
-      message,
-      questions.map((other) => (other.id === stored.id ? answered : other)),
-    );
-  }
-
-  const dropProposal = (index: number) =>
-    updateConversation(key, (current) => ({
-      proposals: current.proposals.filter((_, position) => position !== index),
-    }));
+  const submit = () =>
+    submitMessage({
+      ...{ key, chat, text: question, t, problem: setProblem },
+      send: () => send(),
+      added: () => setQuestion(''),
+    });
+  const reply = (id: string, answer: string) =>
+    answerCard({
+      ...{ key, chat, vault, questions, id, answer, t },
+      send: (message, known) => send(false, message, known),
+      problem: setProblem,
+    });
 
   const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   const composer = (
@@ -351,32 +306,14 @@ function LearningWorkspace({
         submit();
       }}
     >
-      <label className="course-learn-input">
-        <span className="sr-only">{t('assistantMessage')}</span>
-        <textarea
-          ref={input}
-          rows={1}
-          placeholder={questionHint}
-          disabled={busy && !sending}
-          value={question}
-          onChange={(event) => {
-            setQuestion(event.target.value);
-            const field = event.currentTarget;
-            field.style.height = 'auto';
-            field.style.height = `${Math.min(field.scrollHeight, 220)}px`;
-          }}
-          onKeyDown={(event) => {
-            if (
-              event.key === 'Enter' &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
-            }
-          }}
-        />
-      </label>
+      <MessageField
+        field={input}
+        value={question}
+        onChange={setQuestion}
+        placeholder={questionHint}
+        disabled={busy && !sending}
+        t={t}
+      />
       {sending && (
         <button
           type="button"
@@ -547,112 +484,29 @@ function LearningWorkspace({
               </div>
             )}
             {turns.map((turn, index) => (
-              <Fragment key={index}>
-                <div className="course-learn-message user">
-                  <strong className="sr-only">{t('learnYou')}</strong>
-                  <p>{turn.question}</p>
-                </div>
-                <div className="course-learn-message assistant">
-                  <strong className="sr-only">{t('assistant')}</strong>
-                  <div className="assistant-reply">
-                    <Markdown text={turn.reply.text} />
-                  </div>
-                  {turn.reply.document && (
-                    <AssistantDocumentCard
-                      document={turn.reply.document}
-                      onSave={(file) => sources.upload([file], 'project')}
-                      t={t}
-                    />
-                  )}
-                  {turn.reply.questions?.map((asked) => {
-                    const stored = questions.find(({ id }) => id === asked.id);
-                    return (
-                      <QuestionCard
-                        key={asked.id}
-                        text={asked.text}
-                        stored={stored}
-                        disabled={busy && !sending}
-                        onAnswer={(answer) => stored && reply(stored, answer)}
-                        t={t}
-                      />
-                    );
-                  })}
-                  {turn.reply.sources.filter(isWebNote).map((note) => (
-                    <p key={note} className="assistant-web-note">
-                      {note}
-                    </p>
-                  ))}
-                  {turn.reply.sources.some((source) => !isWebNote(source)) && (
-                    <details>
-                      <summary>{sourcesLabel}</summary>
-                      <ul>
-                        {turn.reply.sources
-                          .filter((source) => !isWebNote(source))
-                          .map((source) => (
-                            <li key={source}>
-                              <SourceLabel source={source} />
-                            </li>
-                          ))}
-                      </ul>
-                    </details>
-                  )}
-                  <AgentSteps
-                    steps={turn.reply.steps}
-                    brief={turn.reply.brief}
-                    t={t}
-                  />
-                  {turn.question &&
-                    turn.question !== t('learnSummaryPrompt') && (
-                      <button
-                        type="button"
-                        className="text-button assistant-speak"
-                        disabled={busy || !memory.ready || memory.saving}
-                        title={t('askAgainHint')}
-                        onClick={() => send(false, turn.question!)}
-                      >
-                        <RotateCcw size={15} />
-                        {t('askAgain')}
-                      </button>
-                    )}
-                </div>
-              </Fragment>
+              <ChatTurn
+                key={index}
+                turn={turn}
+                index={index}
+                label={t('assistant')}
+                sourcesLabel={sourcesLabel}
+                questions={questions}
+                answering={!busy || sending}
+                again={turn.question !== t('learnSummaryPrompt')}
+                againDisabled={busy || !memory.ready || memory.saving}
+                onSave={(file) => sources.upload([file], 'project')}
+                onAnswer={reply}
+                onAgain={(asked) => send(false, asked)}
+                t={t}
+              />
             ))}
-            {draft && (
-              <>
-                <div className="course-learn-message user">
-                  <strong className="sr-only">{t('learnYou')}</strong>
-                  <p>{draft.question}</p>
-                </div>
-                <AddedMessages added={chat.added} read={chat.addedRead} t={t} />
-                {chat.endless && (
-                  <p className="course-learn-added" role="status">
-                    {t('untilStopped')}
-                  </p>
-                )}
-                <AgentSteps live steps={chat.steps} t={t} />
-                {chat.asked.map(({ id, text }) => {
-                  const stored = questions.find((asked) => asked.id === id);
-                  return (
-                    <QuestionCard
-                      key={id}
-                      text={text}
-                      stored={stored}
-                      disabled={false}
-                      onAnswer={(answer) => stored && reply(stored, answer)}
-                      t={t}
-                    />
-                  );
-                })}
-                {draft.text && (
-                  <div className="course-learn-message assistant">
-                    <strong className="sr-only">{t('assistant')}</strong>
-                    <div className="assistant-reply">
-                      <StreamingMarkdown text={draft.text} />
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
+            <LiveTurn
+              chat={chat}
+              label={t('assistant')}
+              questions={questions}
+              onAnswer={reply}
+              t={t}
+            />
             {sending && !draft?.text && (
               <p className="course-learn-typing" role="status">
                 <span aria-hidden="true" />
@@ -674,31 +528,13 @@ function LearningWorkspace({
                 t={t}
               />
             )}
-            <MovedMemories
-              moves={chat.moves}
+            <MemoryReview
+              conversationKey={key}
+              chat={chat}
+              memory={memory}
               placeName={placeName}
+              busy={busy}
               t={t}
-              disabled={busy || memory.saving}
-              onUndo={(move) =>
-                void memory.undo(move).then((undone) => {
-                  if (undone)
-                    updateConversation(key, (current) => ({
-                      moves: current.moves.filter(({ id }) => id !== move.id),
-                    }));
-                })
-              }
-            />
-            <AgentProposals
-              proposals={proposals}
-              placeName={placeName}
-              t={t}
-              disabled={busy || memory.saving}
-              onSave={(index) => {
-                void memory.save(proposals[index]!).then((saved) => {
-                  if (saved) dropProposal(index);
-                });
-              }}
-              onDismiss={(index) => dropProposal(index)}
             />
           </div>
         </div>

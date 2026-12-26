@@ -23,7 +23,6 @@ import {
   type AssistantMail,
 } from '../packages/domain/src/mail';
 import { agentResultSchema } from '../packages/domain/src/agent';
-import { readExternalReply } from '../packages/domain/src/external-agent';
 
 const mailbox = {
   ...{ address: 'helper@gmail.com', password: 'app pass"word' },
@@ -291,14 +290,4 @@ it('reads HTML answers without their code and quoted text', async () => {
     ),
   );
   expect(quoted.text).toBe('Yes');
-});
-
-it('lets the external agent propose emails too', () => {
-  const { text, actions } = readExternalReply(
-    'I ask.<email to="amt@berlin.de" organization="Amt" subject="Fee">How much?</email><email to="nobody" subject="x">y</email>',
-  );
-  expect(text).toBe('I ask.');
-  expect(actions).toMatchObject([
-    { type: 'email', mail: { to: 'amt@berlin.de', body: 'How much?' } },
-  ]);
 });

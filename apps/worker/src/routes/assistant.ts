@@ -1,6 +1,15 @@
 // The assistant: chat, course learning, the memory agent, speech and
 // transcription. Only the configured owner account may use it.
 import {
+  answerAssistant,
+  assistantProvider,
+  agentModelChoices,
+  assistantAgentProvider,
+  runAssistantAgent,
+  speakAssistant,
+  transcribeAssistant,
+} from '../assistant';
+import {
   AGENT_REQUEST_LIMIT,
   agentRequestSchema,
 } from '../../../../packages/domain/src/agent';
@@ -15,22 +24,9 @@ import {
   COURSE_REQUEST_LIMIT,
   courseLearningRequestSchema,
 } from '../../../../packages/domain/src/course-learning';
-import {
-  answerAssistant,
-  assistantProvider,
-  agentModelChoices,
-  assistantAgentProvider,
-  runAssistantAgent,
-  speakAssistant,
-  transcribeAssistant,
-} from '../assistant';
-import {
-  EXTERNAL_REQUEST_LIMIT,
-  externalRequestSchema,
-} from '../../../../packages/domain/src/external-agent';
 import { mailRequestSchema } from '../../../../packages/domain/src/mail';
 import { handleMail } from '../mail';
-import { externalModels, externalStatus, runExternalStep } from '../external';
+import { externalModels, externalStatus } from '../external';
 import { ApiError } from '../env';
 import {
   jsonBody,
@@ -43,7 +39,7 @@ import {
 type Assistant = Handler<RouteContext>;
 
 /** Owner check, then the method check, then the handler. */
-function owned(get: Assistant | null, post: Assistant): Assistant {
+function owned(get: Assistant | null, post: Assistant | null): Assistant {
   return webOnly(({ env, userId, request, ...rest }) => {
     const owner = env.ASSISTANT_USER_ID?.trim();
     if (!owner)
@@ -55,7 +51,7 @@ function owned(get: Assistant | null, post: Assistant): Assistant {
       );
     const c = { env, userId, request, ...rest };
     if (get && request.method === 'GET') return get(c);
-    if (request.method !== 'POST')
+    if (!post || request.method !== 'POST')
       throw new ApiError(405, 'Method not allowed.');
     return post(c);
   });
@@ -113,14 +109,7 @@ export const assistantRoutes: Routes<RouteContext> = {
         Response.json(await externalStatus(env), {
           headers: { 'Cache-Control': 'no-store' },
         }),
-      async ({ env, request }) =>
-        runExternalStep(
-          env,
-          externalRequestSchema.parse(
-            await jsonBody(request, EXTERNAL_REQUEST_LIMIT),
-          ),
-          request.signal,
-        ),
+      null,
     ),
   },
   // Only what the user allowed in the app; the reply says what went wrong.

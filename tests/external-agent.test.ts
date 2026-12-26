@@ -4,12 +4,7 @@ import type { Env } from '../apps/worker/src/env';
 import { PrivateContentDatabase } from '../apps/web/src/private-content-db';
 import { privateContentApi } from '../apps/web/src/private-content-api';
 import {
-  applyToChat,
   DEFAULT_EXTERNAL_SETTINGS,
-  EXTERNAL,
-  externalMarkdown,
-  externalPrompt,
-  readExternalReply,
   type ExternalChat,
 } from '../packages/domain/src/external-agent';
 
@@ -34,87 +29,6 @@ const chat = (): ExternalChat => ({
   notes: [],
   document: { title: '', sections: [] },
   sources: [],
-});
-
-describe('replies of the external agent', () => {
-  it('separates the visible text from the actions', () => {
-    const reply = readExternalReply(
-      '<think>hidden <done/></think>I look for sources.\n<search>solid state battery review</search><read>https://example.org/a</read>\n<note>Fact (https://example.org/a)</note><document title="Batteries"/><section title="1 Intro" after="0 Abstract">Text with <read>kept</read></section><remember>Studies chemistry</remember><forget id="ab"/><model id="alias.x"/><done/>',
-    );
-    expect(reply.text).toBe('I look for sources.');
-    expect(reply.actions).toEqual([
-      { type: 'search', text: 'solid state battery review' },
-      { type: 'read', text: 'https://example.org/a' },
-      { type: 'note', text: 'Fact (https://example.org/a)' },
-      { type: 'document', title: 'Batteries' },
-      {
-        type: 'section',
-        title: '1 Intro',
-        text: 'Text with <read>kept</read>',
-        after: '0 Abstract',
-      },
-      { type: 'remember', text: 'Studies chemistry' },
-      { type: 'forget', id: 'ab' },
-      { type: 'model', id: 'alias.x' },
-      { type: 'done' },
-    ]);
-  });
-  it('hides unfinished tags and keeps a section that was cut off', () => {
-    expect(readExternalReply('I write now. <sect').text).toBe('I write now.');
-    expect(readExternalReply('Now <search>half a que').actions).toEqual([]);
-    expect(readExternalReply('a < b and c > d').text).toBe('a < b and c > d');
-    const cut = readExternalReply('<section title="1 Intro">The first half');
-    expect(cut).toMatchObject({ text: '', writing: '1 Intro' });
-    const first = applyToChat(chat(), cut.actions);
-    const whole = applyToChat(
-      first,
-      readExternalReply('<append title="1 intro">of a sentence.</append>')
-        .actions,
-    );
-    expect(externalMarkdown(whole.document)).toBe(
-      '## 1 Intro\n\nThe first half of a sentence.',
-    );
-  });
-  it('orders, replaces and removes sections', () => {
-    const done = applyToChat(
-      chat(),
-      readExternalReply(
-        '<section title="A">a</section><section title="C">c</section><section title="B" after="A">b</section><section title="A">new</section><remove title="C"/>',
-      ).actions,
-    );
-    expect(done.document.sections).toEqual([
-      { title: 'A', markdown: 'new' },
-      { title: 'B', markdown: 'b' },
-    ]);
-  });
-  it('keeps every step within the limit, with the task always included', () => {
-    const big = chat();
-    big.notes = Array.from({ length: 200 }, () => 'n'.repeat(2_000));
-    big.document.sections = Array.from({ length: 80 }, (_, index) => ({
-      title: `Section ${index}`,
-      markdown: 'word '.repeat(10_000),
-    }));
-    const prompt = externalPrompt({
-      chat: big,
-      memory: Array.from({ length: 200 }, (_, index) => ({
-        id: String(index),
-        text: 'm'.repeat(1_200),
-        savedAt: at,
-      })),
-      status: null,
-      models: [],
-      model: null,
-      spent: 0,
-      maxCost: 1,
-      web: true,
-      step: 1,
-      today: '2026-12-23',
-      results: ['r'.repeat(90_000), 's'.repeat(90_000)],
-    });
-    expect(prompt.length).toBeLessThanOrEqual(EXTERNAL.prompt);
-    expect(prompt).toContain('Write a thesis');
-    expect(prompt).toContain('No external model can be used now');
-  });
 });
 
 it('stores its chats, memory and settings apart from everything else', async () => {
@@ -223,13 +137,6 @@ describe('the external route', () => {
       );
     return { send, paths };
   };
-  const step = {
-    kind: 'external',
-    system: 'Preprompt',
-    prompt: 'Task',
-    store: false,
-  };
-
   it('reports credit and paid models to the owner only', async () => {
     const { send } = setup('one.example', () => Response.json({}));
     expect((await send('GET', undefined, 'other')).status).toBe(403);
@@ -244,53 +151,5 @@ describe('the external route', () => {
         resetAt: '2027-01-01T00:00:00Z',
       },
     });
-  });
-
-  it('passes the stream on untouched and refuses unknown models', async () => {
-    const bodies: Record<string, unknown>[] = [];
-    const stream =
-      'data: {"choices":[{"delta":{"reasoning_content":"hm"}}]}\n\ndata: [DONE]\n\n';
-    const { send } = setup('two.example', (body) => {
-      bodies.push(body);
-      return new Response(stream, {
-        headers: { 'Content-Type': 'text/event-stream', 'X-Provider': 'x' },
-      });
-    });
-    const reply = await send('POST', {
-      ...step,
-      model: 'alias.complex-claude',
-    });
-    expect(await reply.text()).toBe(stream);
-    expect(reply.headers.get('x-provider')).toBeNull();
-    expect(bodies[0]).toMatchObject({
-      model: 'alias.complex-claude',
-      store: false,
-    });
-    await (await send('POST', step)).text();
-    expect(bodies[1]!.model).toBe('local-model');
-    expect(
-      (await send('POST', { ...step, model: 'alias.unknown' })).status,
-    ).toBe(400);
-    expect(bodies).toHaveLength(2);
-  });
-
-  it('names a used-up budget instead of a too long message', async () => {
-    const { send } = setup('three.example', () =>
-      Response.json(
-        {
-          error: {
-            message: 'Budget has been exceeded! Max budget: 0.0',
-            type: 'budget_exceeded',
-          },
-        },
-        { status: 422 },
-      ),
-    );
-    const reply = await send('POST', {
-      ...step,
-      model: 'alias.complex-claude',
-    });
-    expect(reply.status).toBe(402);
-    expect(await reply.text()).toContain('credit');
   });
 });
