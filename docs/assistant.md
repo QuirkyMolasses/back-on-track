@@ -143,7 +143,7 @@ The button in the assistant's header switches to the **external agent**. It is t
 
 **Models of other companies.** What a model works with reaches the company behind it. So they are offered only where nothing private is in reach (`mayUsePaid` in `packages/domain/src/paid-models.ts`); the Worker checks this again and refuses them for every other chat. The agent switches by itself (`model`) when a step needs it and goes back to the free model. It starts a paid step only if its highest possible cost fits the limit per question (default $0.50) and the remaining credit, which is always shown above the chat. If a paid model fails, the free one goes on. They can be switched off in the settings.
 
-**From before.** Until 26 December 2026 it had its own loop. Its chats from then stay stored as they were (`external_chats`), are shown among its chats and can be continued; what it remembered (`external_memory`) still reaches it and the assistant. The old code (`external-store.ts`, `ExternalAgent.tsx`, `/api/assistant/external`) is no longer used, except for credit and settings, and is to be removed.
+**From before.** Until 26 December 2026 it had its own loop. Its chats from then stay stored as they were (`external_chats`), are shown among its chats and can be continued; what it remembered (`external_memory`) still reaches it and the assistant. `/api/assistant/external` now only reports credit and models.
 
 ## Where information is stored
 

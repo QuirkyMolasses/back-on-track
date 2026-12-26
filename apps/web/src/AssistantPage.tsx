@@ -13,7 +13,6 @@ import {
   Settings2,
   Square,
   SquarePen,
-  RotateCcw,
   Volume2,
   Waypoints,
 } from 'lucide-react';
@@ -24,7 +23,6 @@ import {
   closeConversations,
   conversationKey,
   newChat,
-  addToTurn,
   stopTurn,
   clearWantedScope,
   showConversation,
@@ -38,40 +36,29 @@ import { usePrivateVault } from './PrivateVault';
 import { onVaultContent } from './vault-changes';
 import { z } from 'zod';
 import { assistantChatSchema } from '../../../packages/domain/src/assistant-chats';
-import { QUESTION_LIMIT } from '../../../packages/domain/src/agent';
 import { synthesizeAssistantReply } from './assistant-api';
 import { recordMicrophone } from './assistant-audio';
 import { courseFileTypes } from './course-documents';
-import {
-  AddedMessages,
-  backToComposer,
-  TooLong,
-  tooLong,
-} from './AddedMessages';
+import { backToComposer, TooLong, tooLong } from './AddedMessages';
 import { KnowledgeNotes } from './KnowledgeNotes';
+import { answerCard, chosenReach, submitMessage } from './chat-actions';
+import { ChatTurn, LiveTurn, MemoryReview, MessageField } from './ChatParts';
 import { CreditBar } from './ExternalSettings';
 import { ask } from './ask';
-import { AgentSteps } from './AgentSteps';
-import { Markdown, StreamingMarkdown } from './Markdown';
-import { ProjectProposalCard, QuestionCard } from './AssistantPlans';
-import { answerQuestion, useQuestions } from './assistant-questions';
+import { ProjectProposalCard } from './AssistantPlans';
+import { useQuestions } from './assistant-questions';
 import {
   projectFromProposal,
   type AssistantQuestion,
   type ProjectProposal,
 } from '../../../packages/domain/src/agent-plans';
-import { AssistantDocumentCard } from './AssistantDocument';
 import {
   hasAssistantPreprompt,
   saveAssistantPreprompt,
 } from './assistant-store';
 import { errorText, Field, Modal, type Confirm, type T } from './ui';
 import { AssistantAccess } from './AssistantAccess';
-import {
-  AgentProposals,
-  MovedMemories,
-  useAgentMemory,
-} from './AgentMemoryPanel';
+import { useAgentMemory } from './AgentMemoryPanel';
 import {
   agentScopeSchema,
   type AgentScope,
@@ -86,12 +73,7 @@ import {
 import { chatsChanged } from './chats-changed';
 import { Mails } from './Mails';
 import { AssistantSettings } from './AssistantSettings';
-import {
-  AssistantInfo,
-  isWebNote,
-  SourceLabel,
-  SpokenReply,
-} from './AssistantReplyParts';
+import { AssistantInfo, SpokenReply } from './AssistantReplyParts';
 import './course-learn.css';
 import './assistant.css';
 
@@ -298,7 +280,7 @@ function AssistantTurn({
   const sources = useAgentDocuments(account, scope, encryptionKey, confirm, t);
   const key = conversationKey(account, scope);
   const chat = useConversation(key);
-  const { turns, draft, proposals, moves } = chat;
+  const { turns, draft, proposals } = chat;
   const placeName = (place: string) =>
     place === 'global'
       ? t('agentGlobalMemory')
@@ -459,13 +441,7 @@ function AssistantTurn({
       workspaces: external ? [] : workspaces,
       question: typed,
       questions: known,
-      reach: async (signal) => {
-        const [approved, documents] = await Promise.all([
-          memory.approved(),
-          sources.approved(signal),
-        ]);
-        return { approved, ...documents, memories: memory.reachable };
-      },
+      reach: chosenReach(memory, sources),
       meanwhile: async () => {
         if (!typedPreprompt.trim()) return;
         await saveAssistantPreprompt(account, encryptionKey, typedPreprompt);
@@ -475,18 +451,15 @@ function AssistantTurn({
     });
   }
 
-  /** Sends a question, or adds to the one being answered. */
-  function submit() {
-    if (tooLong(text)) return;
-    if (chat.phase === 'idle') return send();
-    if (!chat.canAdd || !text.trim()) return;
-    const outcome = addToTurn(key, text);
-    if (outcome === 'added') {
-      following.current = true;
-      setText('');
-    }
-    setError(outcome === 'full' ? t('addedFull') : '');
-  }
+  const submit = () =>
+    submitMessage({
+      ...{ key, chat, text, t, problem: setError },
+      send: () => send(),
+      added: () => {
+        following.current = true;
+        setText('');
+      },
+    });
 
   /** Changes a finished turn and saves the chat again. */
   async function keepTurn(index: number, change: Partial<Turn['reply']>) {
@@ -513,28 +486,12 @@ function AssistantTurn({
     void keepTurn(index, { project: proposal, projectStatus: 'created' });
   }
 
-  /** Saves the answer to a follow-up question and continues the chat. */
-  function reply(id: string, answer: string) {
-    const stored = questions.find((question) => question.id === id);
-    if (!vault || !stored) return;
-    const { answered, saved } = answerQuestion(vault, stored, answer);
-    saved.catch((failure: unknown) => setError(errorText(failure)));
-    const message = t('assistantAnswerSent')
-      .replace('{question}', () => stored.question)
-      .replace('{answer}', () => answer)
-      .slice(0, QUESTION_LIMIT);
-    // While another answer is coming it is added to that one. If that is no
-    // longer possible, the assistant gets it with the next message.
-    if (chat.phase !== 'idle') {
-      addToTurn(key, message);
-      return;
-    }
-    send(
-      message,
-      // The list updates a moment later; send the answer already.
-      questions.map((question) => (question.id === id ? answered : question)),
-    );
-  }
+  const reply = (id: string, answer: string) =>
+    answerCard({
+      ...{ key, chat, vault, questions, id, answer, t },
+      send,
+      problem: setError,
+    });
 
   async function speak(index: number) {
     const signal = lifetime.current;
@@ -575,16 +532,33 @@ function AssistantTurn({
     reply,
     send: (question: string) => send(question),
     speak,
-    save: memory.save,
-    undo: memory.undo,
   };
   const actions = useRef(handlers);
   actions.current = handlers;
-  const saving = memory.saving;
+  // The same functions on every render, so finished turns are not drawn again.
+  const shared = useRef({
+    upload: (file: File) => actions.current.upload(file),
+    reply: (id: string, answer: string) => actions.current.reply(id, answer),
+    send: (question: string) => actions.current.send(question),
+  });
   // The finished turns stay as they are while an answer streams in: only
   // the new text below them is drawn again.
-  const history = useMemo(
-    () => (
+  const history = useMemo(() => {
+    const readAloud = (turn: Turn, index: number) =>
+      turn.reply.audio ? (
+        <SpokenReply audio={turn.reply.audio} t={t} />
+      ) : (
+        <button
+          type="button"
+          className="text-button assistant-speak"
+          disabled={busy}
+          onClick={() => void actions.current.speak(index)}
+        >
+          <Volume2 size={15} />
+          {t('assistantReadAloud')}
+        </button>
+      );
+    return (
       <>
         {!turns.length && (
           <div className="course-learn-welcome">
@@ -594,107 +568,46 @@ function AssistantTurn({
         )}
         {turns.map((turn, index) => (
           <div className="assistant-turn" key={index}>
-            <div className="course-learn-message user">
-              <strong className="sr-only">{t('learnYou')}</strong>
-              <p>{turn.question}</p>
-            </div>
-            <div className="course-learn-message assistant">
-              <strong className="sr-only">{t('assistantReply')}</strong>
-              <div className="assistant-reply">
-                <Markdown text={turn.reply.text} />
-              </div>
-              {turn.reply.document && (
-                <AssistantDocumentCard
-                  document={turn.reply.document}
-                  onSave={(file) => actions.current.upload(file)}
-                  t={t}
-                />
-              )}
-              {turn.reply.project && (
-                <ProjectProposalCard
-                  proposal={turn.reply.project}
-                  status={turn.reply.projectStatus}
-                  today={today}
-                  disabled={busy}
-                  onCreate={(proposal) =>
-                    actions.current.createProject(index, proposal)
-                  }
-                  onDismiss={() =>
-                    void actions.current.keepTurn(index, {
-                      projectStatus: 'dismissed',
-                    })
-                  }
-                  t={t}
-                />
-              )}
-              {turn.reply.questions?.map((question) => (
-                <QuestionCard
-                  key={question.id}
-                  text={question.text}
-                  stored={questions.find(({ id }) => id === question.id)}
-                  disabled={localPhase !== 'idle'}
-                  onAnswer={(answer) =>
-                    actions.current.reply(question.id, answer)
-                  }
-                  t={t}
-                />
-              ))}
-              {turn.reply.sources.filter(isWebNote).map((note) => (
-                <p key={note} className="assistant-web-note">
-                  {note}
-                </p>
-              ))}
-              {turn.reply.sources.some((source) => !isWebNote(source)) && (
-                <details>
-                  <summary>{t('learnSources')}</summary>
-                  <ul>
-                    {turn.reply.sources
-                      .filter((source) => !isWebNote(source))
-                      .map((source) => (
-                        <li key={source}>
-                          <SourceLabel source={source} />
-                        </li>
-                      ))}
-                  </ul>
-                </details>
-              )}
-              <AgentSteps
-                steps={turn.reply.steps}
-                brief={turn.reply.brief}
-                t={t}
-              />
-              {turn.reply.audio ? (
-                <SpokenReply audio={turn.reply.audio} t={t} />
-              ) : (
-                <button
-                  type="button"
-                  className="text-button assistant-speak"
-                  disabled={busy}
-                  onClick={() => void actions.current.speak(index)}
-                >
-                  <Volume2 size={15} />
-                  {t('assistantReadAloud')}
-                </button>
-              )}
-              {turn.question && (
-                <button
-                  type="button"
-                  className="text-button assistant-speak"
-                  disabled={busy}
-                  title={t('askAgainHint')}
-                  onClick={() => actions.current.send(turn.question!)}
-                >
-                  <RotateCcw size={15} />
-                  {t('askAgain')}
-                </button>
-              )}
-            </div>
+            <ChatTurn
+              turn={turn}
+              index={index}
+              label={t('assistantReply')}
+              sourcesLabel={t('learnSources')}
+              questions={questions}
+              answering={localPhase === 'idle'}
+              again
+              againDisabled={busy}
+              onSave={shared.current.upload}
+              onAnswer={shared.current.reply}
+              onAgain={shared.current.send}
+              extra={(place, turn, index) =>
+                place === 'proposal'
+                  ? turn.reply.project && (
+                      <ProjectProposalCard
+                        proposal={turn.reply.project}
+                        status={turn.reply.projectStatus}
+                        today={today}
+                        disabled={busy}
+                        onCreate={(proposal) =>
+                          actions.current.createProject(index, proposal)
+                        }
+                        onDismiss={() =>
+                          void actions.current.keepTurn(index, {
+                            projectStatus: 'dismissed',
+                          })
+                        }
+                        t={t}
+                      />
+                    )
+                  : readAloud(turn, index)
+              }
+              t={t}
+            />
           </div>
         ))}
       </>
-    ),
-    [turns, busy, localPhase, questions, today, t, scopeName],
-  );
+    );
+  }, [turns, busy, localPhase, questions, today, t, scopeName]);
   const live = (
     <>
       {!busy && (
@@ -706,35 +619,13 @@ function AssistantTurn({
       )}
       {draft && (
         <div className="assistant-turn">
-          <div className="course-learn-message user">
-            <strong className="sr-only">{t('learnYou')}</strong>
-            <p>{draft.question}</p>
-          </div>
-          <AddedMessages added={chat.added} read={chat.addedRead} t={t} />
-          {chat.endless && (
-            <p className="course-learn-added" role="status">
-              {t('untilStopped')}
-            </p>
-          )}
-          <AgentSteps live steps={chat.steps} t={t} />
-          {chat.asked.map(({ id, text }) => (
-            <QuestionCard
-              key={id}
-              text={text}
-              stored={questions.find((question) => question.id === id)}
-              disabled={false}
-              onAnswer={(answer) => reply(id, answer)}
-              t={t}
-            />
-          ))}
-          {draft.text && (
-            <div className="course-learn-message assistant">
-              <strong className="sr-only">{t('assistantReply')}</strong>
-              <div className="assistant-reply">
-                <StreamingMarkdown text={draft.text} />
-              </div>
-            </div>
-          )}
+          <LiveTurn
+            chat={chat}
+            label={t('assistantReply')}
+            questions={questions}
+            onAnswer={reply}
+            t={t}
+          />
         </div>
       )}
       {busy && !draft?.text && (
@@ -746,50 +637,20 @@ function AssistantTurn({
     </>
   );
   const review = (
-    <>
-      <MovedMemories
-        moves={moves}
-        placeName={placeName}
-        t={t}
-        disabled={busy || saving}
-        onUndo={(move) =>
-          void actions.current.undo(move).then((undone) => {
-            if (undone)
-              updateConversation(key, (current) => ({
-                moves: current.moves.filter(({ id }) => id !== move.id),
-              }));
-          })
-        }
-      />
+    <MemoryReview
+      conversationKey={key}
+      chat={chat}
+      memory={memory}
+      placeName={placeName}
+      busy={busy}
+      t={t}
+    >
       {memory.error && (
         <p className="alert error" role="alert">
           {memory.error}
         </p>
       )}
-      <AgentProposals
-        proposals={proposals}
-        placeName={placeName}
-        t={t}
-        disabled={busy || saving}
-        onSave={(index) => {
-          void actions.current.save(proposals[index]!).then((saved) => {
-            if (saved)
-              updateConversation(key, (current) => ({
-                proposals: current.proposals.filter(
-                  (_, position) => position !== index,
-                ),
-              }));
-          });
-        }}
-        onDismiss={(index) =>
-          updateConversation(key, (current) => ({
-            proposals: current.proposals.filter(
-              (_, position) => position !== index,
-            ),
-          }))
-        }
-      />
-    </>
+    </MemoryReview>
   );
   return (
     <>
@@ -994,31 +855,13 @@ function AssistantTurn({
               submit();
             }}
           >
-            <label className="course-learn-input">
-              <span className="sr-only">{t('assistantMessage')}</span>
-              <textarea
-                ref={input}
-                rows={1}
-                placeholder={t(external ? 'externalEmpty' : 'assistantEmpty')}
-                value={text}
-                onChange={(event) => {
-                  setText(event.target.value);
-                  const field = event.currentTarget;
-                  field.style.height = 'auto';
-                  field.style.height = `${Math.min(field.scrollHeight, 220)}px`;
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    event.key === 'Enter' &&
-                    !event.shiftKey &&
-                    !event.nativeEvent.isComposing
-                  ) {
-                    event.preventDefault();
-                    event.currentTarget.form?.requestSubmit();
-                  }
-                }}
-              />
-            </label>
+            <MessageField
+              field={input}
+              value={text}
+              onChange={setText}
+              placeholder={t(external ? 'externalEmpty' : 'assistantEmpty')}
+              t={t}
+            />
             <button
               type="button"
               className="course-learn-icon"

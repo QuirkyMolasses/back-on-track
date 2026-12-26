@@ -648,12 +648,6 @@ main.assistant-main .page-footer {
 .external-details li {
   overflow-wrap: anywhere;
 }
-.external-unfinished {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--muted);
-}
 .external-preprompt {
   width: 100%;
   min-height: 320px;

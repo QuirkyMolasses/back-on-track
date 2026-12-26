@@ -2,14 +2,11 @@
 // which paid models exist and how much credit is left. Never the key.
 import { z } from 'zod';
 import {
-  EXTERNAL,
   type ExternalModel,
-  type ExternalRequest,
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
-import { ASSISTANT_FIRST_RESPONSE_TIMEOUT } from '../../../packages/domain/src/assistant';
-import { assistantAgentProvider, requestProvider } from './assistant';
-import { ApiError, type Env } from './env';
+import { assistantAgentProvider } from './assistant';
+import { type Env } from './env';
 
 type Connection = ReturnType<typeof assistantAgentProvider>;
 
@@ -112,45 +109,4 @@ export async function externalStatus(env: Env): Promise<ExternalStatus> {
       resetAt: info.budget_reset_at ?? null,
     },
   };
-}
-
-/** One step: the provider's own stream, passed on as it is. */
-export async function runExternalStep(
-  env: Env,
-  body: ExternalRequest,
-  signal: AbortSignal,
-) {
-  const provider = assistantAgentProvider(env);
-  const price = body.model
-    ? (await externalModels(provider, env)).find(({ id }) => id === body.model)
-    : null;
-  if (price === undefined)
-    throw new ApiError(400, 'This external model is not available.');
-  const upstream = await requestProvider(
-    provider,
-    'chat/completions',
-    {
-      model: price?.id ?? provider.model,
-      store: body.store,
-      max_tokens: EXTERNAL.maxTokens,
-      stream: true,
-      stream_options: { include_usage: true },
-      messages: [
-        { role: 'system', content: body.system },
-        { role: 'user', content: body.prompt },
-      ],
-    },
-    signal,
-    ASSISTANT_FIRST_RESPONSE_TIMEOUT,
-  );
-  // From here on the bytes flow through without any code of ours running; the
-  // total time limit of the request still applies.
-  upstream.done();
-  return new Response(upstream.reply.body, {
-    headers: {
-      'Content-Type':
-        upstream.reply.headers.get('content-type') ?? 'text/event-stream',
-      'Cache-Control': 'no-store',
-    },
-  });
 }

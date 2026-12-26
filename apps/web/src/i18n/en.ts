@@ -553,18 +553,6 @@ export const en: Record<MessageKey, string> = {
   externalEmpty: 'What should I research or write?',
   externalHint:
     'The agent works alone until the task is finished, also while you are elsewhere in the app. If you close the tab, it goes on when you open the app here again. Searches go to the internet without asking.',
-  externalWorking: 'Step {step} · Thinking',
-  externalWriting: 'Step {step} · Writing: {detail}',
-  externalSearching: 'Step {step} · Searching: {detail}',
-  externalReading: 'Step {step} · Reading: {detail}',
-  externalWaiting: 'Step {step} · No answer, trying again: {detail}',
-  externalNoReply: 'The model sent an empty reply.',
-  externalStalled:
-    'The agent no longer got any further and stopped. Tell it what to do differently, or continue.',
-  externalStop: 'Stop',
-  externalContinue: 'Continue',
-  externalUnfinished: 'Stopped.',
-  externalBusy: 'The agent is working in another chat right now.',
   stepsLive: 'What the assistant is doing',
   stepsDone: 'What it did ({count})',
   stepMemory: 'Memories at hand',
@@ -655,20 +643,11 @@ export const en: Record<MessageKey, string> = {
   mailboxRemove: 'Disconnect',
   mailboxRemoved:
     'Disconnected. The password was deleted here; also delete the app password at your provider.',
-  externalSteps: 'What it did ({count})',
-  externalSources: 'Sources ({count})',
-  externalNotes: 'Notes ({count})',
   externalLogSearch: 'Searched',
   externalLogRead: 'Read',
   externalLogWrote: 'Wrote',
-  externalLogTooExpensive: 'too expensive for what is left, continuing locally',
-  externalEmptyReply: 'The model did not answer. Try again.',
-  externalSettings: 'External agent settings',
   externalPreprompt: 'Preprompt',
-  externalPrepromptHint:
-    'The agent gets this before every task. You can change it.',
   externalPrepromptReset: 'Restore the original',
-  externalProtocol: 'Fixed part (how it carries out steps)',
   externalPaid: 'Allow external models',
   externalPaidHint:
     'The agent switches by itself when it is worth it. The task, notes and text then go to that provider.',
@@ -677,13 +656,7 @@ export const en: Record<MessageKey, string> = {
   externalModelPrice: '{input} / {output} per 1M tokens (in / out)',
   externalModelsNone: 'None found.',
   externalMemory: 'Its own memory',
-  externalMemoryHint:
-    'Only this agent writes it; your assistant can read it. This agent sees no courses, projects, documents or memories of the app.',
-  externalMemoryEmpty: 'Nothing remembered yet.',
   externalMemoryDelete: 'Delete',
-  externalMemoryClear: 'Forget everything',
-  externalMemoryClearConfirm: 'Delete the whole memory of the external agent?',
-  externalLocked: 'Unlock the encrypted storage in the settings first.',
   pomodoroAskTitle: 'Allow notifications?',
   pomodoroAskText:
     'The app can then tell you when a study time or break is over, even when you are somewhere else.',

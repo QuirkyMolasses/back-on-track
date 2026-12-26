@@ -1,3 +1,4 @@
+import { stepLog } from '../packages/domain/src/agent-steps';
 import { expect, it } from 'vitest';
 import {
   agentDesk,
@@ -24,14 +25,6 @@ import {
   type AgentContext,
 } from '../packages/domain/src/agent';
 import { assistantChatSchema } from '../packages/domain/src/assistant-chats';
-import { stepLog } from '../packages/domain/src/agent-steps';
-import {
-  applyToChat,
-  externalChatSchema,
-  externalPrompt,
-  readExternalReply,
-  type ExternalChat,
-} from '../packages/domain/src/external-agent';
 
 const empty = { documents: '', memory: [] };
 const base: AgentContext = { global: empty, project: empty };
@@ -215,38 +208,4 @@ it('keeps the brief with the chat; one that is missing leaves the last', () => {
     } as unknown as Conversation),
   );
   expect(record.turns[1]!.brief).toEqual(brief(['b']));
-});
-
-it('works the same way for the external agent', () => {
-  const at = '2026-12-25T10:00:00.000Z';
-  const chat: ExternalChat = {
-    ...{ id: crypto.randomUUID(), title: 'T', created_at: at, updated_at: at },
-    turns: [
-      {
-        question: 'Go',
-        answer: '',
-        at,
-        done: false,
-        cost: 0,
-        models: [],
-        log: [],
-      },
-    ],
-    ...{ notes: [], sources: [], document: { title: '', sections: [] } },
-  };
-  const { text, actions } = readExternalReply(
-    'I start.\n<brief>```json\n{"goal": "Thesis", "next": ["Outline"]}\n```</brief>',
-  );
-  expect(text).toBe('I start.');
-  const next = externalChatSchema.parse(applyToChat(chat, actions));
-  expect(next.brief).toMatchObject({ goal: 'Thesis', next: ['Outline'] });
-  // A broken one leaves the last.
-  const broken = readExternalReply('<brief>{"goal": </brief>');
-  expect(applyToChat(next, broken.actions).brief).toEqual(next.brief);
-  const prompt = externalPrompt({
-    ...{ chat: next, memory: [], status: null, models: [], model: null },
-    ...{ spent: 0, maxCost: 1, web: true, step: 2, today: '2026-12-25' },
-    results: [],
-  });
-  expect(prompt).toContain('## Your brief\n{"goal":"Thesis"');
 });

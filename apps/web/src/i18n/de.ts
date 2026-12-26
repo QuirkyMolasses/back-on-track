@@ -569,18 +569,6 @@ export const de = {
   externalEmpty: 'Was soll ich erforschen oder schreiben?',
   externalHint:
     'Der Agent arbeitet allein, bis die Aufgabe fertig ist, auch wenn du in der App woanders bist. Schließt du den Tab, macht er weiter, sobald du die App hier wieder öffnest. Suchanfragen gehen ohne Rückfrage ins Internet.',
-  externalWorking: 'Schritt {step} · Denkt nach',
-  externalWriting: 'Schritt {step} · Schreibt: {detail}',
-  externalSearching: 'Schritt {step} · Sucht: {detail}',
-  externalReading: 'Schritt {step} · Liest: {detail}',
-  externalWaiting: 'Schritt {step} · Keine Antwort, neuer Versuch: {detail}',
-  externalNoReply: 'Das Modell hat eine leere Antwort geschickt.',
-  externalStalled:
-    'Der Agent kam nicht mehr weiter und hat angehalten. Sag ihm, was er anders machen soll, oder lass ihn weitermachen.',
-  externalStop: 'Anhalten',
-  externalContinue: 'Weitermachen',
-  externalUnfinished: 'Angehalten.',
-  externalBusy: 'Der Agent arbeitet gerade in einem anderen Gespräch.',
   stepsLive: 'Was der Assistent gerade tut',
   stepsDone: 'Was er getan hat ({count})',
   stepMemory: 'Erinnerungen zur Hand',
@@ -673,21 +661,11 @@ export const de = {
   mailboxRemove: 'Trennen',
   mailboxRemoved:
     'Getrennt. Das Passwort ist hier gelöscht; lösche das App-Passwort auch bei deinem Anbieter.',
-  externalSteps: 'Was er getan hat ({count})',
-  externalSources: 'Quellen ({count})',
-  externalNotes: 'Notizen ({count})',
   externalLogSearch: 'Gesucht',
   externalLogRead: 'Gelesen',
   externalLogWrote: 'Geschrieben',
-  externalLogTooExpensive: 'zu teuer für den Rest des Limits, lokal weiter',
-  externalEmptyReply:
-    'Das Modell hat nichts geantwortet. Versuche es noch einmal.',
-  externalSettings: 'Einstellungen des externen Agenten',
   externalPreprompt: 'Preprompt',
-  externalPrepromptHint:
-    'Das bekommt der Agent vor jeder Aufgabe. Du kannst es ändern.',
   externalPrepromptReset: 'Original wiederherstellen',
-  externalProtocol: 'Fester Teil (so führt er Schritte aus)',
   externalPaid: 'Externe Modelle erlauben',
   externalPaidHint:
     'Der Agent wechselt selbst, wenn es sich lohnt. Dann gehen Aufgabe, Notizen und Text an diesen Anbieter.',
@@ -696,15 +674,7 @@ export const de = {
   externalModelPrice: '{input} / {output} pro 1 Mio. Tokens (rein / raus)',
   externalModelsNone: 'Keine gefunden.',
   externalMemory: 'Eigenes Gedächtnis',
-  externalMemoryHint:
-    'Nur dieser Agent schreibt es; dein Assistent kann es lesen. Dieser Agent sieht keine Kurse, Projekte, Dokumente oder Erinnerungen der App.',
-  externalMemoryEmpty: 'Noch nichts gemerkt.',
   externalMemoryDelete: 'Löschen',
-  externalMemoryClear: 'Alles vergessen',
-  externalMemoryClearConfirm:
-    'Das ganze Gedächtnis des externen Agenten löschen?',
-  externalLocked:
-    'Schalte zuerst den verschlüsselten Speicher in den Einstellungen frei.',
   pomodoroAskTitle: 'Benachrichtigungen erlauben?',
   pomodoroAskText:
     'Dann sagt dir die App Bescheid, wenn eine Lernzeit oder Pause vorbei ist, auch wenn du gerade woanders bist.',
