@@ -288,6 +288,7 @@
 .assistant-document-body {
   max-height: 520px;
   padding: 16px 18px;
+  position: relative;
   overflow-y: auto;
 }
 
@@ -398,6 +399,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  position: relative;
   overflow-y: auto;
 }
 .assistant-chats li,
