@@ -82,6 +82,21 @@ export function ContactReminders({ locale, t }: { locale: string; t: T }) {
       {!state.installed && (
         <p className="alert warning">{t('contactsNotInstalled')}</p>
       )}
+      {state.nameless && (
+        <p className="alert warning">{t('contactsNameless')}</p>
+      )}
+      {state.access && state.listening === false && (
+        <div className="alert warning">
+          <p>{t('contactsNotListening')}</p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => openPhoneSettings('notifications')}
+          >
+            {t('contactsAccessOpen')}
+          </button>
+        </div>
+      )}
       {!state.access && (
         <div className="alert warning contact-access">
           <strong>{t('contactsAccessTitle')}</strong>

@@ -831,8 +831,12 @@ export const de = {
   navMore: 'Mehr',
   contactsTitle: 'Erinnerungen für Signal',
   contactsText:
-    'Schreiben dir diese Personen in Signal, meldet es das Handy mit einem kurzen Ton, auch wenn es stumm ist. Während der Lernzeit wartet es damit, bis sie vorbei oder pausiert ist. Wartet eine Nachricht zu lange, klingelt das Handy laut, auch wenn es stumm ist. Hast du die Nachricht schon gelesen, fragt es nur leise, ob du geantwortet hast.',
+    'Schreiben dir diese Personen in Signal, bekommt jede Nachricht eine eigene Benachrichtigung mit kurzem Ton, auch wenn das Handy stumm ist. Während der Lernzeit und in der Ruhezeit warten sie und kommen gleich danach. Wartet eine Nachricht zu lange, klingelt das Handy laut, auch wenn es stumm und der Wecker leise gestellt ist. Hast du die Nachricht schon gelesen, fragt es nur leise, ob du geantwortet hast.',
   contactsNotInstalled: 'Signal ist auf diesem Handy nicht installiert.',
+  contactsNameless:
+    'Signal verbirgt Namen in seinen Benachrichtigungen, deshalb wird niemand erkannt. Öffne in Signal Einstellungen → Benachrichtigungen → Anzeigen und wähle „Nur Name“ oder „Name und Nachricht“.',
+  contactsNotListening:
+    'Android gibt Signal-Benachrichtigungen gerade nicht weiter. Bleibt dieser Hinweis länger als eine Minute, schalte den Zugriff für Back on Track aus und wieder ein.',
   contactsAccessTitle:
     'Die App darf Signal-Benachrichtigungen noch nicht sehen',
   contactsAccessTry:
@@ -851,7 +855,7 @@ export const de = {
   contactsSeen: 'Haben zuletzt geschrieben:',
   contactsTest: 'Lauten Alarm testen',
   contactsLimits:
-    'Name und Zeiten bleiben nur auf diesem Handy; den Text liest die App nie. Signal muss Namen in Benachrichtigungen anzeigen. Stummgeschaltete Chats und Gruppen zählen nicht. Nach dem Antworten „Beantwortet“ antippen, sonst fragt das Handy nach.',
+    'Name und Zeiten bleiben nur auf diesem Handy; den Text liest die App nie. Signal muss Namen in Benachrichtigungen anzeigen. Stummgeschaltete Chats und Gruppen zählen nicht. Nach dem Antworten „Beantwortet“ antippen, sonst fragt das Handy nach. Nur „Nicht stören“ mit völliger Stille schaltet auch Wecker stumm.',
   contactsAnswered: 'Beantwortet',
   contactsWaitingSince: 'Ungelesen, schrieb {time}',
   contactsReadSince: 'Gelesen, noch offen – schrieb {time}',
