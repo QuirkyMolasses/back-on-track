@@ -12,7 +12,8 @@ import java.util.List;
  * Android: tested by apps/android/test/ReminderTest.java.
  *
  * The phone sees messages arrive and be read, but never an answer that was
- * written in the messenger. Opening it counts as one, if the phone may see that. An unread message ends in the loud alarm, which
+ * written in the messenger. A chat opened on the phone counts as answered
+ * (SignalListener), one read on a linked computer does not. An unread message ends in the loud alarm, which
  * comes back sooner each time, a read one in a quiet question.
  */
 final class Reminder {
@@ -42,8 +43,6 @@ final class Reminder {
     long lastAnswer;
     /** The first message that waits for an answer; 0 if none does. */
     long since;
-    /** When that one reached the phone, which can be long after it was sent. */
-    long arrived;
     /** When something is due next; 0 for nothing. */
     long next;
     int alarms;
@@ -61,12 +60,8 @@ final class Reminder {
         this.name = name;
     }
 
-    boolean message(long time) {
-        return message(time, time);
-    }
-
     /** A message arrived. Messengers show the same one several times. */
-    boolean message(long time, long now) {
+    boolean message(long time) {
         if (known.contains(time) || time == lastMessage) {
             // Still shown, so its notification went away without being read.
             if (read && time == lastMessage && time > lastAnswer) unread();
@@ -81,7 +76,6 @@ final class Reminder {
         // were read: then this is the next turn of the conversation.
         if (since == 0 || read) {
             since = time;
-            arrived = now;
             next = time + minutes * MINUTE;
             alarms = 0;
             read = false;
@@ -110,13 +104,6 @@ final class Reminder {
         unheard.addAll(silenced);
         silenced.clear();
         if (next == 0) next = since + minutes * MINUTE;
-    }
-
-    /** The messenger was opened: what had arrived by then counts as answered. */
-    boolean entered(long time) {
-        if (since == 0 || time <= arrived) return false;
-        answered(time);
-        return true;
     }
 
     void answered(long time) {

@@ -849,7 +849,7 @@ export const de = {
   navMore: 'Mehr',
   contactsTitle: 'Erinnerungen für Signal',
   contactsText:
-    'Schreiben dir diese Personen in Signal, bekommt jede Nachricht eine eigene Benachrichtigung mit kurzem Ton, auch wenn das Handy stumm ist. Während der Lernzeit und in der Ruhezeit warten sie und kommen gleich danach. Wartet eine Nachricht zu lange, klingelt das Handy laut, aber nie während der Lernzeit, auch wenn es stumm und der Wecker leise gestellt ist. Es klingelt wieder nach der Hälfte dieser Zeit, dann nach einem Viertel und so weiter, bis hinunter zu alle 5 Minuten, bis du Signal öffnest oder sagst, dass du geantwortet hast. Schaust du nach einem Alarm zum ersten Mal auf den Bildschirm, fragt es, ob du geantwortet hast. Öffnest du Signal, gelten alle, die vorher geschrieben haben, als beantwortet. Hast du die Nachricht am Computer gelesen, fragt es nur leise, ob du geantwortet hast.',
+    'Schreiben dir diese Personen in Signal, bekommt jede Nachricht eine eigene Benachrichtigung mit kurzem Ton, auch wenn das Handy stumm ist. Während der Lernzeit und in der Ruhezeit warten sie und kommen gleich danach. Wartet eine Nachricht zu lange, klingelt das Handy laut, aber nie während der Lernzeit, auch wenn es stumm und der Wecker leise gestellt ist. Es klingelt wieder nach der Hälfte dieser Zeit, dann nach einem Viertel und so weiter, bis hinunter zu alle 5 Minuten, bis du den Chat öffnest oder sagst, dass du geantwortet hast. Schaust du nach einem Alarm zum ersten Mal auf den Bildschirm, fragt es, ob du geantwortet hast. Öffnest du den Chat einer Person auf diesem Handy, gilt er als beantwortet, nur für diese Person. Hast du die Nachricht am Computer gelesen, fragt es nur leise, ob du geantwortet hast.',
   contactsNotInstalled: 'Signal ist auf diesem Handy nicht installiert.',
   contactsNameless:
     'Signal verbirgt Namen in seinen Benachrichtigungen, deshalb wird niemand erkannt. Öffne in Signal Einstellungen → Benachrichtigungen → Anzeigen und wähle „Nur Name“ oder „Name und Nachricht“.',
@@ -859,7 +859,7 @@ export const de = {
     'Um auf dem Bildschirm zu fragen, ob du geantwortet hast, muss die App über anderen Apps erscheinen dürfen. Sonst kommt nur eine Benachrichtigung.',
   contactsOverlayOpen: 'Erlauben',
   contactsUsage:
-    'Um still zu bleiben, während du in Signal bist, und Nachrichten als beantwortet zu zählen, sobald du es öffnest, muss die App sehen, welche App offen ist (Nutzungszugriff). Sie achtet nur auf Signal und speichert nichts.',
+    'Um still zu bleiben, während du in Signal bist, und einen hier geöffneten Chat von einem am Computer gelesenen zu unterscheiden, muss die App sehen, welche App offen ist (Nutzungszugriff). Sie achtet nur auf Signal und speichert nichts.',
   contactsUsageOpen: 'Nutzungszugriff öffnen',
   contactsAccessTitle:
     'Die App darf Signal-Benachrichtigungen noch nicht sehen',

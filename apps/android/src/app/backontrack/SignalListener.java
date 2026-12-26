@@ -102,7 +102,7 @@ public final class SignalListener extends NotificationListenerService {
                 : Notification.MessagingStyle.Message.getMessagesFromBundleArray(bundles);
         if (messages.isEmpty()) {
             long time = shown.getPostTime();
-            if (!Contacts.change(this, title, person -> person.message(time, time)))
+            if (!Contacts.change(this, title, person -> person.message(time)))
                 Contacts.saw(title);
             return;
         }
@@ -111,7 +111,7 @@ public final class SignalListener extends NotificationListenerService {
             for (Notification.MessagingStyle.Message message : messages) {
                 long time = message.getTimestamp();
                 // An answer typed into the notification itself is shown in it.
-                if (!own(message, extras)) person.message(time, shown.getPostTime());
+                if (!own(message, extras)) person.message(time);
                 else if (person.since > 0 && time >= person.since) person.answered(time);
             }
         };
@@ -150,8 +150,9 @@ public final class SignalListener extends NotificationListenerService {
                 || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0
                 || notification.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)) return;
         long now = System.currentTimeMillis();
-        // Opened here, in the messenger, and not on a linked computer.
-        boolean here = InMessenger.now(this);
+        // The chat was opened on this phone, not on a linked computer: that
+        // counts as answered, for this person only.
+        boolean here = reason == REASON_CLICK || InMessenger.now(this);
         Contacts.change(this, notification.extras.getCharSequence(Notification.EXTRA_TITLE),
                 person -> {
                     if (here && person.since > 0) person.answered(now);
