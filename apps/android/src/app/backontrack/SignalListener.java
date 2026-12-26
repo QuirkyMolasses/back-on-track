@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.Person;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
@@ -18,6 +19,10 @@ import java.util.List;
  * other apps are passed over, and the text of a message is never looked at.
  */
 public final class SignalListener extends NotificationListenerService {
+    private static volatile boolean connected;
+    /** Signal shows notifications without names, so nobody can be recognized. */
+    private static volatile boolean nameless;
+
     static ComponentName component(Context context) {
         return new ComponentName(context, SignalListener.class);
     }
@@ -29,12 +34,38 @@ public final class SignalListener extends NotificationListenerService {
                 .contains(component(context).flattenToString());
     }
 
+    static boolean listening() {
+        return connected;
+    }
+
+    static boolean nameless() {
+        return nameless;
+    }
+
+    /** Android sometimes does not connect it again, for example after an update. */
+    static void reconnect(Context context) {
+        if (!connected && allowed(context)) requestRebind(component(context));
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        connected = false;
+        reconnect(this);
+    }
+
+    @Override
+    public void onDestroy() {
+        connected = false;
+        super.onDestroy();
+    }
+
     private static boolean messenger(StatusBarNotification shown) {
         return Arrays.asList(Contacts.MESSENGERS).contains(shown.getPackageName());
     }
 
     @Override
     public void onListenerConnected() {
+        connected = true;
         // What arrived while the app was not listening, e.g. after an update.
         StatusBarNotification[] active = getActiveNotifications();
         if (active != null) for (StatusBarNotification shown : active) onNotificationPosted(shown);
@@ -63,29 +94,38 @@ public final class SignalListener extends NotificationListenerService {
         }
         Parcelable[] bundles = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
         if (!Notification.CATEGORY_MESSAGE.equals(notification.category) && bundles == null) return;
-        long time = shown.getPostTime();
-        boolean own = false;
-        CharSequence sender = title;
-        if (bundles != null) {
-            List<Notification.MessagingStyle.Message> messages =
-                    Notification.MessagingStyle.Message.getMessagesFromBundleArray(bundles);
-            if (!messages.isEmpty()) {
-                Notification.MessagingStyle.Message last = messages.get(messages.size() - 1);
-                time = last.getTimestamp();
-                own = own(last, extras);
-                if (!own && last.getSender() != null) sender = last.getSender();
-            }
+        nameless = title != null && title.toString().equals(label(shown.getPackageName()));
+        List<Notification.MessagingStyle.Message> messages = bundles == null ? List.of()
+                : Notification.MessagingStyle.Message.getMessagesFromBundleArray(bundles);
+        if (messages.isEmpty()) {
+            long time = shown.getPostTime();
+            if (!Contacts.change(this, title, person -> person.message(time)))
+                Contacts.saw(title);
+            return;
         }
-        long at = time;
-        boolean answered = own;
+        // Signal shows all unread messages of a chat, each with its own time.
         Contacts.Change change = person -> {
-            // An answer typed into the notification itself is shown in it.
-            if (answered) {
-                if (person.since > 0 && at >= person.since) person.answered(at);
-            } else person.message(at);
+            for (Notification.MessagingStyle.Message message : messages) {
+                long time = message.getTimestamp();
+                // An answer typed into the notification itself is shown in it.
+                if (!own(message, extras)) person.message(time);
+                else if (person.since > 0 && time >= person.since) person.answered(time);
+            }
         };
+        Notification.MessagingStyle.Message last = messages.get(messages.size() - 1);
+        CharSequence sender = own(last, extras) || last.getSender() == null
+                ? title : last.getSender();
         if (!Contacts.change(this, title, change) && !Contacts.change(this, sender, change))
             Contacts.saw(title);
+    }
+
+    private String label(String messenger) {
+        try {
+            return getPackageManager().getApplicationLabel(
+                    getPackageManager().getApplicationInfo(messenger, 0)).toString();
+        } catch (PackageManager.NameNotFoundException gone) {
+            return "";
+        }
     }
 
     private static boolean own(Notification.MessagingStyle.Message message, Bundle extras) {

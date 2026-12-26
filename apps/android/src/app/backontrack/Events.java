@@ -43,6 +43,7 @@ public final class Events extends BroadcastReceiver {
             // Android forgets alarms on the last two.
             Notices.createChannels(context);
             Updater.plan(context);
+            SignalListener.reconnect(context);
             Contacts.remind(context);
             WakeLight.plan(context);
         }

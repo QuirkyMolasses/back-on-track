@@ -52,13 +52,21 @@ final class Contacts {
                 person.next = row.optLong("next");
                 person.alarms = row.optInt("alarms");
                 person.read = row.optBoolean("read");
-                person.unheard = row.optBoolean("unheard");
+                times(row.optJSONArray("known"), person.known);
+                times(row.optJSONArray("news"), person.unheard);
+                // Written before version 8, which knows every message.
+                if (row.optBoolean("unheard")) person.unheard.add(person.lastMessage);
                 people.add(person);
             }
         } catch (JSONException broken) {
             // Written by this class only.
         }
         return people;
+    }
+
+    private static void times(JSONArray stored, List<Long> times) {
+        if (stored != null)
+            for (int i = 0; i < stored.length(); i++) times.add(stored.optLong(i));
     }
 
     private static void settings(Reminder person, JSONObject row) {
@@ -80,7 +88,8 @@ final class Contacts {
                         .put("lastMessage", person.lastMessage).put("lastCall", person.lastCall)
                         .put("lastAnswer", person.lastAnswer).put("since", person.since)
                         .put("next", person.next).put("alarms", person.alarms)
-                        .put("read", person.read).put("unheard", person.unheard));
+                        .put("read", person.read).put("known", new JSONArray(person.known))
+                        .put("news", new JSONArray(person.unheard)));
         } catch (JSONException impossible) {
             throw new IllegalStateException(impossible);
         }
@@ -108,9 +117,9 @@ final class Contacts {
                     // A sleeping phone has no network outside of alarms.
                     announce = now + (missed && !alarm ? 1000 : Reminder.MINUTE);
                 } else if (announce <= now) {
-                    person.unheard = false;
+                    Notices.messages(context, person.name, person.unheard);
+                    person.unheard.clear();
                     announce = 0;
-                    Notices.message(context, person.name, person.lastMessage);
                 } else if (elsewhere) announce = Math.min(announce, now + RECHECK);
             }
             for (long at : new long[] {announce, person.wakeUp(zone)})
@@ -179,7 +188,6 @@ final class Contacts {
         for (Reminder person : people) {
             Reminder.Action action = person.due(now, ZoneId.systemDefault());
             if (action == Reminder.Action.NONE) continue;
-            Notices.cancelMessage(context, person.name);
             Notices.remind(context, person.name, action == Reminder.Action.ALARM,
                     (now - person.since) / Reminder.MINUTE, person.seconds);
         }
@@ -222,6 +230,7 @@ final class Contacts {
     }
 
     static synchronized JSONObject state(Context context) {
+        SignalListener.reconnect(context);
         try {
             boolean installed = false;
             for (String messenger : MESSENGERS)
@@ -229,6 +238,8 @@ final class Contacts {
                         .getLaunchIntentForPackage(messenger) != null;
             return new JSONObject()
                     .put("access", SignalListener.allowed(context))
+                    .put("listening", SignalListener.listening())
+                    .put("nameless", SignalListener.nameless())
                     .put("installed", installed)
                     .put("people", json(read(context)))
                     .put("seen", new JSONArray(seen));
