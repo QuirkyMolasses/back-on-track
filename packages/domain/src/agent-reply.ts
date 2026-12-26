@@ -2,11 +2,45 @@
 // where the reply was not streamed, or for tabs opened before.
 import {
   agentResultSchema,
+  ANSWER_LIMIT,
   memoryMoves,
   projectProposals,
   type AgentRequest,
 } from './agent';
 import { answerPreview } from './agent-stream';
+
+const filled = (value: unknown) =>
+  Array.isArray(value) ? value.length > 0 : Boolean(value);
+
+/**
+ * Models do not always keep to the format. What can be used is used: a reply
+ * that only asks for the next step needs no text, and a long one is cut.
+ */
+function usable(
+  value: unknown,
+  { context }: Pick<AgentRequest, 'context'>,
+): Record<string, unknown> | null {
+  if (typeof value === 'string') return usable({ answer: value }, { context });
+  if (Array.isArray(value))
+    return value.length === 1 ? usable(value[0], { context }) : null;
+  if (!value || typeof value !== 'object') return null;
+  const reply = value as Record<string, unknown>;
+  const text = (
+    Array.isArray(reply.answer)
+      ? reply.answer.filter((part) => typeof part === 'string').join('\n\n')
+      : typeof reply.answer === 'string'
+        ? reply.answer
+        : ''
+  ).trim();
+  const goesOn =
+    (context.canOpen && filled(reply.open)) ||
+    (context.canSearch && (filled(reply.search) || filled(reply.read))) ||
+    filled(reply.sections) ||
+    (context.form && filled(reply.fields)) ||
+    filled(reply.document);
+  const answer = text || (goesOn ? '…' : '');
+  return answer ? { ...reply, answer: answer.slice(0, ANSWER_LIMIT) } : null;
+}
 
 /**
  * Checks a reply and keeps only what this request allows. null: there is no
@@ -27,11 +61,12 @@ export function readAgentReply(
     // A reply that was cut off is unfinished JSON: only its answer is shown.
     const answer = answerPreview(text).trim();
     if (!answer) return null;
-    return { answer: answer.slice(0, 24_000), proposals: [] };
+    return { answer: answer.slice(0, ANSWER_LIMIT), proposals: [] };
   }
-  const result = agentResultSchema.safeParse(value);
-  if (!result.success)
-    throw new Error('The assistant returned an invalid answer.');
+  // Without anything to use, the app asks again like after an empty reply.
+  const reply = usable(value, body);
+  const result = reply && agentResultSchema.safeParse(reply);
+  if (!result?.success) return null;
   return {
     answer: result.data.answer,
     ...(body.steps &&

@@ -26,6 +26,7 @@ import {
 import {
   AGENT_MAX_TOKENS,
   AGENT_PROMPT,
+  ANSWER_LIMIT,
   agentResultSchema,
   memoryMoves,
   projectProposals,
@@ -354,7 +355,7 @@ export async function readModelStream(
   let previewed = 0;
   const preview = () => {
     if (!shown) steps?.thought(answerPreview(raw, 'approach'));
-    const text = answerPreview(raw).slice(0, 24_000);
+    const text = answerPreview(raw).slice(0, ANSWER_LIMIT);
     if (text !== shown) onText?.((shown = text));
   };
   try {

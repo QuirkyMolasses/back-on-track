@@ -380,8 +380,11 @@ const validItems = <T>(
     .optional()
     .catch(unreadable);
 
+/** Characters of one answer; a report of long research can be long. */
+export const ANSWER_LIMIT = 100_000;
+
 export const agentResultSchema = z.object({
-  answer: z.string().trim().min(1).max(24_000),
+  answer: z.string().trim().min(1).max(ANSWER_LIMIT),
   /** How the agent goes about the task, in its own words. */
   approach: z
     .string()

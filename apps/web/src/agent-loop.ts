@@ -294,7 +294,7 @@ export async function workInSteps(options: {
         ...(added.length && { added }),
         ...(unsent && { unsent }),
         ...(on && { untilStopped: true as const }),
-        ...(on && report && { report: report.answer }),
+        ...(on && report && { report: report.answer.slice(0, 24_000) }),
         ...(canOpen && { canOpen: true as const }),
         ...(shownWeb.length && { web: shownWeb }),
         ...(shownLinks.length && {

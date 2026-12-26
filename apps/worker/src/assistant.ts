@@ -22,6 +22,7 @@ import {
 } from '../../../packages/domain/src/applications';
 import { AGENT_RESEARCH_NOTE } from '../../../packages/domain/src/web-search';
 import {
+  ANSWER_LIMIT,
   AGENT_WEB_NOTE,
   AGENT_ADDED_NOTE,
   AGENT_HISTORY_NOTE,
@@ -602,7 +603,7 @@ function streamAgentReply(upstream: Upstream, body: AgentRequest) {
           thought = approach;
           send({ type: 'thought', text: thought });
         }
-        const preview = answerPreview(raw).slice(0, 24_000);
+        const preview = answerPreview(raw).slice(0, ANSWER_LIMIT);
         if (preview === shown) return;
         send(
           preview.startsWith(shown)
