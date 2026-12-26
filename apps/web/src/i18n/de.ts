@@ -720,7 +720,7 @@ export const de = {
   assistantMicError:
     'Das Mikrofon konnte nicht aufnehmen. Prüfe die Berechtigung und versuche es erneut.',
   assistantEmptyRecording: 'Es wurde kein Ton aufgenommen. Versuche es erneut.',
-  assistantRecording: 'Aufnahme läuft · bis zu 30 Sekunden',
+  assistantRecording: 'Aufnahme läuft · so lange du willst',
   assistantOpeningMic: 'Warte auf Mikrofonzugriff …',
   extensionPairTitle: 'Diesen Browser verbinden',
   extensionPairText:

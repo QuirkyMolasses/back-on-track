@@ -4,7 +4,10 @@ import { courseLearningRequestSchema } from './course-learning';
 
 export const ASSISTANT_TEXT_LIMIT = 4_000;
 export const ASSISTANT_PREPROMPT_LIMIT = 4_000;
+/** One piece of a recording; longer ones are sent in several. */
 export const ASSISTANT_RECORDING_SECONDS = 30;
+/** What the server says about a recording without words. */
+export const NO_SPEECH = 'No speech could be transcribed from this recording.';
 export const ASSISTANT_SAMPLE_RATE = 24_000;
 const wavBytes = 44 + 2 * ASSISTANT_SAMPLE_RATE * ASSISTANT_RECORDING_SECONDS;
 export const ASSISTANT_BODY_LIMIT = 2_000_000;

@@ -34,6 +34,7 @@ import {
   ASSISTANT_IDLE_TIMEOUT,
   ASSISTANT_TOTAL_TIMEOUT,
   assistantTranscriptSchema,
+  NO_SPEECH,
   type AssistantRequest,
   type AssistantSpeechRequest,
   type AssistantTranscriptionRequest,
@@ -428,11 +429,7 @@ export async function transcribeAssistant(
     await upstream.reply.json().catch(() => null),
   );
   upstream.done();
-  if (!transcript.success)
-    throw new ApiError(
-      422,
-      'No speech could be transcribed from this recording.',
-    );
+  if (!transcript.success) throw new ApiError(422, NO_SPEECH);
   return Response.json(transcript.data);
 }
 
