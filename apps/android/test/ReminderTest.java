@@ -19,7 +19,7 @@ final class ReminderTest {
     }
 
     private static Reminder.Action due(Reminder r, long now) {
-        return r.due(now, BERLIN);
+        return r.due(now, 0, BERLIN);
     }
 
     public static void main(String[] none) {
@@ -92,6 +92,21 @@ final class ReminderTest {
         never.message(at(10, 2, 0));
         same(due(never, at(10, 3, 0)), Reminder.Action.ALARM);
 
+        // Study time holds the alarm back, and its early end lets it out.
+        Reminder studies = new Reminder("Hal");
+        studies.message(noon);
+        long end = noon + 90 * MIN;
+        same(studies.due(noon + 60 * MIN, end, BERLIN), Reminder.Action.NONE);
+        same(studies.ask, false);
+        same(studies.wakeUp(BERLIN), noon + 60 * MIN);
+        same(studies.due(noon + 70 * MIN, 0, BERLIN), Reminder.Action.ALARM);
+        same(studies.due(noon + 100 * MIN, noon + 120 * MIN, BERLIN), Reminder.Action.NONE);
+        same(studies.due(noon + 120 * MIN, noon + 120 * MIN, BERLIN), Reminder.Action.ALARM);
+        // Over in the quiet hours: to their end.
+        studies.next = at(10, 22, 0);
+        same(studies.due(at(10, 23, 30), at(10, 23, 30), BERLIN), Reminder.Action.NONE);
+        same(studies.wakeUp(BERLIN), at(11, 8, 0));
+
         // Reading or snoozing without a waiting message does nothing.
         Reminder idle = new Reminder("Eli");
         idle.read(noon);
@@ -100,17 +115,15 @@ final class ReminderTest {
         same(idle.wakeUp(BERLIN), 0L);
         same(idle.lastCall, noon);
 
-        // Announced at once, or when study time and quiet hours are over.
+        // Announced at once, or when quiet hours are over.
         Reminder news = new Reminder("Fay");
-        same(news.announceAt(noon, 0, BERLIN), 0L);
+        same(news.announceAt(noon, BERLIN), 0L);
         news.message(noon);
-        same(news.announceAt(noon, 0, BERLIN), noon);
-        same(news.announceAt(noon, noon + 25 * MIN, BERLIN), noon + 25 * MIN);
-        same(news.announceAt(noon + 26 * MIN, noon + 25 * MIN, BERLIN), noon + 26 * MIN);
-        same(news.announceAt(at(10, 22, 50), at(10, 23, 15), BERLIN), at(11, 8, 0));
+        same(news.announceAt(noon, BERLIN), noon);
+        same(news.announceAt(at(10, 23, 15), BERLIN), at(11, 8, 0));
         // Read, answered or already ringing: nothing left to announce.
         news.read(noon + MIN);
-        same(news.announceAt(noon + MIN, 0, BERLIN), 0L);
+        same(news.announceAt(noon + MIN, BERLIN), 0L);
         news.message(noon + 2 * MIN);
         same(news.unheard.size(), 1);
         news.answered(noon + 3 * MIN);

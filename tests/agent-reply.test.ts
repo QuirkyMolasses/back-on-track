@@ -71,3 +71,12 @@ it('finds the form behind or before other words', () => {
   const text = 'Use this:\n{"name": "x"}\nas the body.';
   expect(readAgentReply(text, body)!.answer).toBe(text);
 });
+
+it('lets the agent end work only where only the user would end it', () => {
+  const raw = JSON.stringify({ answer: 'All of it', stop: 'Enough' });
+  const context = { global: { documents: '' }, project: { documents: '' } };
+  const read = (more: object) =>
+    readAgentReply(raw, { context: { ...context, ...more } } as never);
+  expect(read({ untilStopped: true })).toMatchObject({ stop: 'Enough' });
+  expect(read({})).toEqual({ answer: 'All of it' });
+});

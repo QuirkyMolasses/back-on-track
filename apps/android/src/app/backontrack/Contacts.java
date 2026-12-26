@@ -102,8 +102,9 @@ final class Contacts {
     }
 
     /**
-     * Announces what may be heard now, saves, and sets the alarm for what is
-     * due first. `alarm`: Android just woke the app, so the network works.
+     * Announces and reminds of what may be heard now, saves, and sets the alarm
+     * for what is due first. Both wait for the end of study time. `alarm`:
+     * Android just woke the app, so the network works.
      */
     private static void write(Context context, List<Reminder> people, boolean alarm) {
         ZoneId zone = ZoneId.systemDefault();
@@ -112,23 +113,34 @@ final class Contacts {
         boolean elsewhere = StudyTime.elsewhere(context, now);
         boolean stale = StudyTime.stale(context, now);
         boolean missed = StudyTime.missed(context);
+        boolean rang = false;
         long first = 0;
         for (Reminder person : people) {
-            long announce = person.announceAt(now, studyUntil, zone);
-            if (person.announceAt(now, 0, zone) == now) {
-                // Only study time can hold it back: is there any right now?
+            long wake = person.wakeUp(zone);
+            // Only study time can hold these back: is there any right now?
+            if (person.announceAt(now, zone) == now || wake > 0 && wake <= now) {
+                long again = 0;
                 if (stale) {
                     if (alarm || !missed) StudyTime.ask(context);
                     // A sleeping phone has no network outside of alarms.
-                    announce = now + (missed && !alarm ? 1000 : Reminder.MINUTE);
-                } else if (announce <= now) {
-                    Notices.messages(context, person.name, person.unheard);
-                    person.unheard.clear();
-                    announce = 0;
-                } else if (elsewhere) announce = Math.min(announce, now + RECHECK);
+                    again = now + (missed && !alarm ? 1000 : Reminder.MINUTE);
+                } else if (now >= studyUntil) {
+                    if (!person.unheard.isEmpty()) {
+                        Notices.messages(context, person.name, person.unheard);
+                        person.unheard.clear();
+                    }
+                    Reminder.Action action = person.due(now, studyUntil, zone);
+                    if (action != Reminder.Action.NONE)
+                        Notices.remind(context, person.name, action == Reminder.Action.ALARM,
+                                (now - person.since) / Reminder.MINUTE, person.seconds);
+                    rang |= action == Reminder.Action.ALARM;
+                } else again = elsewhere ? Math.min(studyUntil, now + RECHECK) : studyUntil;
+                if (again > 0 && (first == 0 || again < first)) first = again;
             }
-            for (long at : new long[] {announce, person.wakeUp(zone)})
-                if (at > 0 && (first == 0 || at < first)) first = at;
+            for (long at : new long[] {
+                person.announceAt(now, zone), person.wakeUp(zone)})
+                // Study time is looked at when it is due: it may end early.
+                if (at > now && (first == 0 || at < first)) first = at;
         }
         store(context).edit().putString(PEOPLE, json(people).toString()).commit();
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
@@ -137,6 +149,7 @@ final class Contacts {
         else if (android.os.Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first, wake);
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first, wake);
+        if (rang) Question.show(context);
     }
 
     /** Changes one person if they are picked; `name` as the messenger shows it. */
@@ -159,7 +172,7 @@ final class Contacts {
         return false;
     }
 
-    /** The page's word on study time; 0 when none runs, which lets the messages out. */
+    /** The page's word on study time; 0 when none runs, which lets messages and alarms out. */
     static synchronized void study(Context context, long until, boolean own) {
         StudyTime.told(context, until, own);
         write(context, read(context), false);
@@ -180,10 +193,12 @@ final class Contacts {
         Question.show(context);
     }
 
-    /** Whom an alarm rang for since the screen last asked. */
+    /** Whom an alarm rang for since the screen last asked; nobody while studying. */
     static synchronized List<Reminder> toAsk(Context context) {
         List<Reminder> asked = new ArrayList<>();
-        for (Reminder person : read(context)) if (person.ask && person.since > 0) asked.add(person);
+        if (StudyTime.until(context) <= System.currentTimeMillis())
+            for (Reminder person : read(context))
+                if (person.ask && person.since > 0) asked.add(person);
         if (trial != null) asked.add(new Reminder(trial));
         return asked;
     }
@@ -204,19 +219,8 @@ final class Contacts {
 
     /** Reminds of everyone who is due, and plans the next time. */
     static synchronized void remind(Context context) {
-        List<Reminder> people = read(context);
-        long now = System.currentTimeMillis();
-        boolean rang = false;
-        for (Reminder person : people) {
-            Reminder.Action action = person.due(now, ZoneId.systemDefault());
-            if (action == Reminder.Action.NONE) continue;
-            Notices.remind(context, person.name, action == Reminder.Action.ALARM,
-                    (now - person.since) / Reminder.MINUTE, person.seconds);
-            rang |= action == Reminder.Action.ALARM;
-        }
-        write(context, people, true);
         Question.watch(context);
-        if (rang) Question.show(context);
+        write(context, read(context), true);
     }
 
     /** The page's list of people with their settings; times are kept. */
