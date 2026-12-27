@@ -2,13 +2,15 @@
   font:
     13px/1.5 system-ui,
     sans-serif;
-  color: #20332d;
-  background: #fafbf9;
-  color-scheme: light dark;
-  --surface: #eff3ee;
-  --border: #dce4db;
-  --muted: #627267;
-  --accent: #26695d;
+  /* The dark colours of the website (styles/base.css). */
+  color: #f0e8dd;
+  background: #1b1815;
+  color-scheme: dark;
+  --surface: #25211d;
+  --border: #39322c;
+  --muted: #b5a798;
+  --accent: #a5cdb0;
+  --on-accent: #1b1815;
 }
 * {
   box-sizing: border-box;
@@ -85,13 +87,12 @@ input:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: #fff;
+  color: var(--on-accent);
   background: var(--accent);
-  box-shadow: 0 2px 5px #173f3220;
   min-height: 48px;
 }
 .primary:enabled:hover {
-  background: #1d574c;
+  background: #b9dbc2;
 }
 .button-icon {
   font-size: 22px;
@@ -112,9 +113,9 @@ input:focus-visible {
   overflow-wrap: anywhere;
 }
 #status[data-tone='error'] {
-  border-color: #dca68f;
-  background: #fff1e9;
-  color: #873e20;
+  border-color: #8d5d45;
+  background: #39291f;
+  color: #f1bb98;
 }
 .app-link {
   display: flex;
@@ -279,7 +280,7 @@ code {
 .step[data-done='true'] .step-mark {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 0;
 }
 .step[data-done='true'] .step-mark::after {
@@ -346,23 +347,5 @@ code {
 @media (prefers-reduced-motion: reduce) {
   .primary[aria-busy='true'] .button-icon {
     animation: none;
-  }
-}
-@media (prefers-color-scheme: dark) {
-  .primary {
-    background: #26695d;
-  }
-  :root {
-    color: #e0e9df;
-    background: #17231e;
-    --surface: #24342b;
-    --border: #35483b;
-    --muted: #a5b6a7;
-    --accent: #4d9a84;
-  }
-  #status[data-tone='error'] {
-    border-color: #8d5d45;
-    background: #39291f;
-    color: #f1bb98;
   }
 }
