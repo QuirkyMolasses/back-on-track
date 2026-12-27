@@ -313,6 +313,34 @@ it('tells the phone until when messages wait: only while study time runs', async
   expect(await told()).toBe(0);
 });
 
+it('confirms running study time to phones every two minutes, and its end at once', async () => {
+  const account = crypto.randomUUID();
+  const sent: number[] = [];
+  vi.mocked(apiRequest).mockImplementation(async (path, _method, body) => {
+    if (path !== '/api/study-time') throw new Error('offline');
+    sent.push((body as { until: number }).until);
+    return { ok: true };
+  });
+  vi.spyOn(session, 'privateSessionFor').mockReturnValue({} as never);
+  const timer = controller(account);
+  await timer.act('start');
+  const end = timer.record.state.deadline!;
+  timer['current'] = true;
+  for (let second = 1; second <= 250; second++) {
+    vi.setSystemTime(base + second * 1000);
+    await timer.tick();
+  }
+  expect(sent).toEqual([end, end, end]);
+  // Without waiting for the next second.
+  await timer.act('pause');
+  expect(sent.at(-1)).toBe(0);
+  const count = sent.length;
+  vi.setSystemTime(base + 600_000);
+  await timer.tick();
+  await timer.tick();
+  expect(sent).toHaveLength(count);
+});
+
 it('shares the end of study time, encrypted accounts only, and once per change', async () => {
   const account = crypto.randomUUID();
   const sent: unknown[] = [];

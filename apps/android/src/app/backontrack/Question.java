@@ -25,6 +25,8 @@ public final class Question extends Activity {
     private static BroadcastReceiver watching;
 
     private Reminder person;
+    /** It was off the screen since this person was shown. */
+    private boolean left;
 
     /** Android tells only a running app that the screen goes on. */
     static synchronized void watch(Context any) {
@@ -32,6 +34,7 @@ public final class Question extends Activity {
         watching = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
+                Contacts.pickedUp(context);
                 show(context);
             }
         };
@@ -70,7 +73,15 @@ public final class Question extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        person = null;
+        // The screen going on and its unlocking both open it: the second time
+        // the person on the screen stays.
+        if (left && !Contacts.toAsk(this).isEmpty()) person = null;
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        left = true;
     }
 
     /** One person after the other. */
@@ -81,6 +92,7 @@ public final class Question extends Activity {
             return;
         }
         person = people.get(0);
+        left = false;
         Contacts.asked(this, person);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);

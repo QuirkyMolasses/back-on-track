@@ -78,6 +78,21 @@ it('passes the end of study time to phones without the server reading it', async
   expect(open(over, source)).toBe(0);
   expect(over).toHaveLength(running.length);
 
+  // How long ago it was confirmed shows a phone that the laptop was closed.
+  const age = async () =>
+    (
+      (await (await call('/api/study-time', source.reader)).json()) as {
+        age: number;
+      }
+    ).age;
+  expect(await age()).toBeLessThan(60_000);
+  await backend.db.query(
+    "update study_signals set updated_at = updated_at - interval '6 minutes'",
+  );
+  expect(await age()).toBeGreaterThan(300_000);
+  await laptop.api('/api/study-time', 'PUT', { until: 0 });
+  expect(await age()).toBeLessThan(60_000);
+
   const { rows } = await backend.db.query('select * from study_signals');
   expect(rows).toHaveLength(1);
   for (const secret of [source.reader, source.key, String(end)])
@@ -100,6 +115,6 @@ it('passes the end of study time to phones without the server reading it', async
       ).status,
     ).toBe(403);
   const wrong = await call('/api/study-time', 'bot_study_' + 'A'.repeat(43));
-  expect(await wrong.json()).toEqual({ content: null });
+  expect(await wrong.json()).toEqual({ content: null, age: 0 });
   expect((await call('/api/study-time', 'bot_study_short')).status).toBe(401);
 });

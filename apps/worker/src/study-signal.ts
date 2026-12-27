@@ -47,9 +47,14 @@ export function studyReader(request: Request) {
 export async function readStudySignal(db: Admin, reader: string) {
   const found = await db
     .from('study_signals')
-    .select('content')
+    .select('content, updated_at')
     .eq('reader_hash', await digest(reader))
     .maybeSingle();
   ensure(found);
-  return { content: (found.data?.content as string | undefined) ?? null };
+  const row = found.data as { content: string; updated_at: string } | null;
+  return {
+    content: row?.content ?? null,
+    /** Since the device with the timer last confirmed it, in milliseconds. */
+    age: row ? Math.max(0, Date.now() - Date.parse(row.updated_at)) : 0,
+  };
 }
