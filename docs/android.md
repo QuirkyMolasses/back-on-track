@@ -4,7 +4,7 @@
 
 ## Install
 
-On the phone, open the website, then **Settings → Android app → Download the app** (`/back-on-track.apk`), open the file and allow the browser to install apps. Sign in inside the app; its storage is separate from the phone's browser.
+On the phone, open the website, then **Mobile → Download the app** (`/back-on-track.apk`), open the file and allow the browser to install apps. Sign in inside the app; its storage is separate from the phone's browser.
 
 The sign-in link in the e-mail opens in the app when Android has verified the website (`/.well-known/assetlinks.json`). Otherwise copy the link without tapping it and paste it into the sign-in window, or share it to Back on Track.
 
@@ -22,7 +22,7 @@ Every build writes its number to `/android.json`. The app compares it twice a da
 
 ## Reminders for Signal
 
-`SignalListener` reads the notifications of Signal (and Molly): name, time, and whether it is a message or a call. It never reads the text. Only people picked in **Settings → Reminders for Signal** are kept, in the app's own storage, not in the vault: the alarm has to work while the vault is locked. `Reminder.java` holds the rules, tested by `apps/android/test/ReminderTest.java`.
+`SignalListener` reads the notifications of Signal (and Molly): name, time, and whether it is a message or a call. It never reads the text. Only people picked in **Mobile → Reminders for Signal** are kept, in the app's own storage, not in the vault: the alarm has to work while the vault is locked. `Reminder.java` holds the rules, tested by `apps/android/test/ReminderTest.java`.
 
 - Every new message is announced at once with a notification of its own ("… wrote to you") and the phone's notification sound. `Sound.java` plays all sounds as an alarm clock does, not through the notification: silent mode, the settings of the channel and Android's quieting of repeated notifications do not touch them. The alarm volume is raised while a sound plays if it is too low, and set back afterwards. Only "Do not disturb" with total silence mutes alarms of every app. While Pomodoro study time runs, the announcement waits until the time is up, paused or stopped; overtime no longer holds it back. The page tells the phone when study time ends (`studying`), so the phone keeps to it even if the page is gone. For a timer on another device, that device stores the end on the server, encrypted (`packages/domain/src/study-signal.ts`, table `study_signals`); `StudyTime.java` fetches it when a message arrives or an alarm is due, also while the app is closed, and again every five minutes while a message waits, so a pause elsewhere shows with a delay of up to five, on a sleeping phone about ten minutes. Without a connection the last known end counts. A device that is closed while its timer runs holds messages until the phase would have ended. The phone learns the key the first time the app is opened and unlocked. Quiet hours hold announcements back too. Alarms, the quiet question and the question on the screen wait for study time in the same way (`Contacts.write`).
 - While Signal is open on the screen, messages and alarms are shown without sound and vibration (`InMessenger.java`). Android tells which app is open only with usage access, which the settings ask for; without it everything sounds as usual.
@@ -38,7 +38,7 @@ Every build writes its number to `/android.json`. The app compares it twice a da
 
 ## Light with morning alarms
 
-**Settings → Light with your alarm** (off at first) turns on the flashlight when an alarm rings and brightens it to full within 30 seconds to 15 minutes. `WakeLight.java` asks Android for the next alarm (`getNextAlarmClock`), which works for every clock app that shows its alarm in the status bar and needs no permission. Android announces every change, so each alarm and each snooze is planned after the one before it. Only alarms within the chosen times (04:00–12:00 at first) get the light. The settings stay on the phone; the rules are in `Dawn.java`.
+**Mobile → Light with your alarm** (off at first) turns on the flashlight when an alarm rings and brightens it to full within 30 seconds to 15 minutes. `WakeLight.java` asks Android for the next alarm (`getNextAlarmClock`), which works for every clock app that shows its alarm in the status bar and needs no permission. Android announces every change, so each alarm and each snooze is planned after the one before it. Only alarms within the chosen times (04:00–12:00 at first) get the light. The settings stay on the phone; the rules are in `Dawn.java`.
 
 - Dimming needs Android 13 and a flashlight with levels. Others turn on at full brightness; the settings say so.
 - The light goes off five seconds after the alarm falls silent, by its notification, by the flashlight tile, or ten minutes after full brightness. Another app cannot see that an alarm was stopped, only that no alarm sound plays any more; an alarm that only vibrates therefore needs the notification or the time limit.

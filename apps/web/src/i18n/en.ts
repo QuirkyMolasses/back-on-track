@@ -499,6 +499,10 @@ export const en: Record<MessageKey, string> = {
   overview: 'Overview',
   courses: 'My courses',
   imports: 'ILIAS',
+  mobile: 'Mobile',
+  mobileHint: 'What Back on Track does only on your phone.',
+  mobileElsewhere:
+    'What Back on Track does only on your phone. Install the Android app there; its other settings appear on this page inside the app.',
   settings: 'Settings',
   tagline: 'Less worrying. More progress.',
   assistant: 'Assistant',

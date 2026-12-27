@@ -1,4 +1,4 @@
-import { openPage } from './navigation';
+import { openNotifications } from './navigation';
 import { chromium, test, expect } from '@playwright/test';
 import { cp, readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -128,7 +128,7 @@ test('file monitor follows external repository folders and exposes their documen
     );
     const app = await context.newPage();
     await app.goto('http://localhost:5173/');
-    await openPage(app, 'Benachrichtigungen');
+    await openNotifications(app);
     await app.locator('.file-check-details > summary').click();
     const rows = app.locator('.scan-inspector tbody');
     await rows.getByRole('button', { name: 'Repository', exact: true }).click();
@@ -312,7 +312,7 @@ test('real alarms monitor files without a popup, survive worker restart, and arc
       { session: fixtureSession(fixtureAccount), extensionId },
     );
     await app.goto('http://localhost:5173/');
-    await openPage(app, 'Benachrichtigungen');
+    await openNotifications(app);
     await expect(
       app.getByRole('button', {
         name: 'Tägliche Dateiprüfung deaktivieren',

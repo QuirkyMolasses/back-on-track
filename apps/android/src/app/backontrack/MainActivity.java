@@ -3,9 +3,9 @@ package app.backontrack;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -22,6 +22,7 @@ import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -99,8 +100,8 @@ public final class MainActivity extends Activity {
             return insets.consumeSystemWindowInsets();
         });
         setContentView(root);
-        bars((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES);
+        // Dark until the page says otherwise.
+        bars(true);
         if (Build.VERSION.SDK_INT >= 33)
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::back);
         createWeb();
@@ -110,6 +111,8 @@ public final class MainActivity extends Activity {
 
     private void createWeb() {
         web = new WebView(this);
+        // White until the first page is drawn otherwise.
+        web.setBackgroundColor(getColor(R.color.start));
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -225,15 +228,16 @@ public final class MainActivity extends Activity {
 
     private void showOffline() {
         if (offline != null) return;
-        TextView title = new TextView(this);
+        Context dark = new ContextThemeWrapper(this, R.style.Dark);
+        TextView title = new TextView(dark);
         title.setText(R.string.offline_title);
         title.setTextSize(22);
         title.setGravity(Gravity.CENTER);
-        TextView text = new TextView(this);
+        TextView text = new TextView(dark);
         text.setText(R.string.offline_text);
         text.setTextSize(16);
         text.setGravity(Gravity.CENTER);
-        Button retry = new Button(this);
+        Button retry = new Button(dark);
         retry.setText(R.string.retry);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -246,6 +250,7 @@ public final class MainActivity extends Activity {
         box.addView(text, gap);
         box.addView(retry, gap);
         box.setClickable(true);
+        box.setBackgroundColor(getColor(R.color.start));
         web.setVisibility(View.INVISIBLE);
         root.addView(box, new FrameLayout.LayoutParams(-1, -1));
         offline = box;
