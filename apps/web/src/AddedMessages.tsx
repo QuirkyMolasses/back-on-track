@@ -1,4 +1,5 @@
 import { QUESTION_LIMIT } from '../../../packages/domain/src/agent';
+import { Quoted } from './Quoted';
 import type { T } from './ui';
 
 /** Joins what comes back to the composer with what is being typed there. */
@@ -20,7 +21,7 @@ export function AddedMessages({
       {added.map((text, index) => (
         <div key={index} className="course-learn-message user">
           <strong className="sr-only">{t('learnYou')}</strong>
-          <p>{text}</p>
+          <Quoted text={text} />
         </div>
       ))}
       {added.length > read && <AddedWaiting t={t} />}

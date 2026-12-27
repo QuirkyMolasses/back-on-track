@@ -17,6 +17,8 @@ export type WorkState = {
   question: string;
   loop: LoopState;
   steps: AgentStep[];
+  /** For a side chat: what was said in the chat beside it. */
+  before?: { question: string; answer: string }[];
 };
 type Row = { account: string; savedAt: number; content: Ciphertext };
 const KEPT = 7 * 86_400_000;

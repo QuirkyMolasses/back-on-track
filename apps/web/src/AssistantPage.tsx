@@ -46,6 +46,7 @@ import { answerCard, chosenReach, submitMessage } from './chat-actions';
 import { ChatTurn, LiveTurn, MemoryReview, MessageField } from './ChatParts';
 import { CreditBar } from './ExternalSettings';
 import { ask } from './ask';
+import { SideChat } from './SideChat';
 import { ProjectProposalCard } from './AssistantPlans';
 import { useQuestions } from './assistant-questions';
 import {
@@ -412,6 +413,18 @@ function AssistantTurn({
     }
   }
 
+  /** What every question here is asked with, also in the side chat. */
+  const asking = {
+    ...{ account, encryptionKey, vault, scope, scopeName, t, today },
+    projects: external
+      ? []
+      : projects.filter(
+          ({ id }) => scope === 'personal' || scope === `project:${id}`,
+        ),
+    workspaces: external ? [] : workspaces,
+    reach: chosenReach(sources),
+  };
+
   function send(voice?: Blob | string, known: AssistantQuestion[] = questions) {
     if (phase !== 'idle' || !ready) return;
     const typed = voice ?? text;
@@ -423,16 +436,9 @@ function AssistantTurn({
     else setText('');
     setError('');
     ask(key, {
-      ...{ account, encryptionKey, vault, scope, scopeName, t, today },
-      projects: external
-        ? []
-        : projects.filter(
-            ({ id }) => scope === 'personal' || scope === `project:${id}`,
-          ),
-      workspaces: external ? [] : workspaces,
+      ...asking,
       question: typed,
       questions: known,
-      reach: chosenReach(sources),
       meanwhile: async () => {
         if (!typedPreprompt.trim()) return;
         await saveAssistantPreprompt(account, encryptionKey, typedPreprompt);
@@ -918,6 +924,16 @@ function AssistantTurn({
           </p>
         </div>
       </div>
+      <SideChat
+        log={log}
+        chatKey={key}
+        main={chat}
+        asking={asking}
+        questions={questions}
+        ready={ready}
+        onSave={shared.current.upload}
+        t={t}
+      />
       {knowledgeOpen && (
         <Modal title={t('knowledge')} onClose={() => setKnowledgeOpen(false)}>
           <MemoryNotes

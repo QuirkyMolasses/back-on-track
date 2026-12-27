@@ -1,3 +1,5 @@
+import { quoted, unquoted } from '../apps/web/src/Quoted';
+import { chatTitle } from '../packages/domain/src/assistant-chats';
 import { describe, expect, it } from 'vitest';
 import {
   ASSISTANT_CHAT_BUDGET,
@@ -149,4 +151,15 @@ describe('assistant runs outside the page', () => {
     closeConversations(account);
     expect(conversation(key).turns).toHaveLength(0);
   });
+});
+
+it('keeps picked text as a quote and names the chat after the question', () => {
+  const message = `${quoted('First line\n\nsecond')}\n\nWhat is this?`;
+  expect(unquoted(message)).toEqual({
+    quote: 'First line\n\nsecond',
+    text: 'What is this?',
+  });
+  expect(unquoted('Just asked')).toEqual({ quote: '', text: 'Just asked' });
+  expect(chatTitle(message)).toBe('What is this?');
+  expect(chatTitle('> only a quote')).toBe('> only a quote');
 });

@@ -66,7 +66,9 @@ export const newerChat = ({ scope, turns }: AssistantChat) =>
 
 /** A chat's title: the start of its first question on one line. */
 export function chatTitle(question: string) {
-  const line = question.replace(/\s+/g, ' ').trim();
+  // Picked text it asks about ("> " before each line) is not the question.
+  const asked = question.replace(/^> .*$/gm, '').trim() || question;
+  const line = asked.replace(/\s+/g, ' ').trim();
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
