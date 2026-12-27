@@ -130,7 +130,13 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
     expect(followUp.context.projects?.map(({ name }) => name)).toEqual([
       'Internship application',
     ]);
-    await expect(asked.getByText('Acme Robotics')).toBeVisible();
+    // The answered question is gone; the answer stands there as a message.
+    await expect(
+      asked.filter({ hasText: 'Which company are you applying to?' }),
+    ).toHaveCount(0);
+    await expect(
+      page.locator('.course-learn-message.user', { hasText: 'Acme Robotics' }),
+    ).toBeVisible();
 
     // The project and its due dates are in Projects; the check-in lists them.
     await page.getByRole('button', { name: 'Projects', exact: true }).click();
@@ -654,7 +660,10 @@ test('an old project chat gets the abilities added since', async ({
                   questions: ['When can you start?'],
                 }
               : searchProblem
-                ? { answer: 'The search found nothing.' }
+                ? {
+                    answer: 'The search found nothing.',
+                    questions: ['Which city?'],
+                  }
                 : { answer: 'One moment.', proposals: [], search: 'jobs' },
       });
     });
@@ -719,6 +728,14 @@ test('an old project chat gets the abilities added since', async ({
     await card.getByRole('textbox').fill('In June');
     await card.getByRole('button', { name: /^(Send|Save|Answer)/ }).click();
     await expect(page.getByText('The search found nothing.')).toBeVisible();
+    await expect(card.getByText('When can you start?')).toHaveCount(1);
+    // Skipping puts a question away and sends nothing.
+    const sent = bodies.length;
+    await page.screenshot({ path: test.info().outputPath('asked.png') });
+    await card.getByRole('button', { name: 'Skip: Which city?' }).click();
+    await expect(card.getByRole('textbox')).toHaveCount(0);
+    await expect(card.getByText('Which city?')).toHaveCount(0);
+    expect(bodies).toHaveLength(sent);
     expect(bodies[3]!.task).toContain('In June');
     expect(bodies[4]!.context.searchProblem).toContain('It found no pages.');
   } finally {

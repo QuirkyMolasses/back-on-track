@@ -7,10 +7,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import type {
-  AssistantQuestion,
-  ProjectProposal,
-} from '../../../packages/domain/src/agent-plans';
+import type { ProjectProposal } from '../../../packages/domain/src/agent-plans';
 import type { T } from './ui';
 
 /**
@@ -223,18 +220,18 @@ export function ProjectProposalCard({
   );
 }
 
-/** A follow-up question with its stored answer, or a field to answer it. */
+/** An open follow-up question with a field to answer it. */
 export function QuestionCard({
   text,
-  stored,
   disabled,
   onAnswer,
+  onSkip,
   t,
 }: {
   text: string;
-  stored?: AssistantQuestion;
   disabled: boolean;
   onAnswer: (answer: string) => void;
+  onSkip: () => void;
   t: T;
 }) {
   const [answer, setAnswer] = useState('');
@@ -244,32 +241,36 @@ export function QuestionCard({
         <MessageCircleQuestion size={15} />
         <strong>{text}</strong>
       </p>
-      {stored?.answer ? (
-        <p className="assistant-question-answer">{stored.answer}</p>
-      ) : (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (answer.trim()) onAnswer(answer.trim());
-          }}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (answer.trim()) onAnswer(answer.trim());
+        }}
+      >
+        <input
+          aria-label={`${t('assistantAnswerQuestion')}: ${text}`}
+          placeholder={t('assistantAnswerPlaceholder')}
+          value={answer}
+          maxLength={4_000}
+          disabled={disabled}
+          onChange={(event) => setAnswer(event.target.value)}
+        />
+        <button
+          type="submit"
+          className="secondary"
+          disabled={disabled || !answer.trim()}
         >
-          <input
-            aria-label={`${t('assistantAnswerQuestion')}: ${text}`}
-            placeholder={t('assistantAnswerPlaceholder')}
-            value={answer}
-            maxLength={4_000}
-            disabled={disabled || !stored}
-            onChange={(event) => setAnswer(event.target.value)}
-          />
-          <button
-            type="submit"
-            className="secondary"
-            disabled={disabled || !stored || !answer.trim()}
-          >
-            {t('assistantAnswerQuestion')}
-          </button>
-        </form>
-      )}
+          {t('assistantAnswerQuestion')}
+        </button>
+      </form>
+      <button
+        type="button"
+        className="text-button"
+        aria-label={`${t('agendaQuestionDismiss')}: ${text}`}
+        onClick={onSkip}
+      >
+        {t('agendaQuestionDismiss')}
+      </button>
     </section>
   );
 }

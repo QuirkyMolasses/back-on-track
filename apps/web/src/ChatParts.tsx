@@ -30,6 +30,40 @@ function UserMessage({ text, t }: { text: string | null; t: T }) {
   );
 }
 
+/**
+ * What the assistant asked and still wants to know. An answered question
+ * leaves: its answer stands in the chat as a message.
+ */
+function OpenQuestions({
+  asked,
+  questions,
+  disabled,
+  onAnswer,
+  t,
+}: {
+  asked: { id: string; text: string }[];
+  questions: AssistantQuestion[];
+  disabled: boolean;
+  onAnswer: (id: string, answer: string | null) => void;
+  t: T;
+}) {
+  const open = new Set(
+    questions.filter(({ answer }) => answer === null).map(({ id }) => id),
+  );
+  return asked
+    .filter(({ id }) => open.has(id))
+    .map(({ id, text }) => (
+      <QuestionCard
+        key={id}
+        text={text}
+        disabled={disabled}
+        onAnswer={(answer) => onAnswer(id, answer)}
+        onSkip={() => onAnswer(id, null)}
+        t={t}
+      />
+    ));
+}
+
 /** A question with its answer and everything that came with it. */
 export const ChatTurn = memo(function ChatTurn({
   turn,
@@ -58,7 +92,8 @@ export const ChatTurn = memo(function ChatTurn({
   /** Whether the question can be sent once more. */
   again: boolean;
   onSave: (file: File) => void;
-  onAnswer: (id: string, answer: string) => void;
+  /** Null skips the question. */
+  onAnswer: (id: string, answer: string | null) => void;
   onAgain: (question: string) => void;
   /** What only some chats show, by place. */
   extra?: (
@@ -86,16 +121,11 @@ export const ChatTurn = memo(function ChatTurn({
           />
         )}
         {extra?.('proposal', turn, index)}
-        {reply.questions?.map(({ id, text }) => (
-          <QuestionCard
-            key={id}
-            text={text}
-            stored={questions.find((stored) => stored.id === id)}
-            disabled={!answering}
-            onAnswer={(answer) => onAnswer(id, answer)}
-            t={t}
-          />
-        ))}
+        <OpenQuestions
+          asked={reply.questions ?? []}
+          {...{ questions, onAnswer, t }}
+          disabled={!answering}
+        />
         {reply.sources.filter(isWebNote).map((note) => (
           <p key={note} className="assistant-web-note">
             {note}
@@ -143,7 +173,8 @@ export function LiveTurn({
   chat: Conversation;
   label: string;
   questions: AssistantQuestion[];
-  onAnswer: (id: string, answer: string) => void;
+  /** Null skips the question. */
+  onAnswer: (id: string, answer: string | null) => void;
   t: T;
 }) {
   if (!chat.draft) return null;
@@ -162,16 +193,11 @@ export function LiveTurn({
           {t('serviceWaiting')} ({chat.waiting})
         </p>
       )}
-      {chat.asked.map(({ id, text }) => (
-        <QuestionCard
-          key={id}
-          text={text}
-          stored={questions.find((stored) => stored.id === id)}
-          disabled={false}
-          onAnswer={(answer) => onAnswer(id, answer)}
-          t={t}
-        />
-      ))}
+      <OpenQuestions
+        asked={chat.asked}
+        {...{ questions, onAnswer, t }}
+        disabled={false}
+      />
       {chat.draft.text && (
         <div className="course-learn-message assistant">
           <strong className="sr-only">{label}</strong>

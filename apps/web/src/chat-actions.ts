@@ -36,14 +36,17 @@ export function submitMessage(options: {
   options.problem(outcome === 'full' ? t('addedFull') : '');
 }
 
-/** Saves the answer to a question of the assistant and goes on with it. */
+/**
+ * Saves the answer to a question of the assistant and goes on with it. A
+ * skipped one (null) is only noted, so the assistant does not ask it again.
+ */
 export function answerCard(options: {
   key: string;
   chat: Conversation;
   vault: PrivateVaultController | null;
   questions: AssistantQuestion[];
   id: string;
-  answer: string;
+  answer: string | null;
   send: (message: string, known: AssistantQuestion[]) => void;
   problem: (text: string) => void;
   t: T;
@@ -51,8 +54,13 @@ export function answerCard(options: {
   const { key, chat, vault, questions, id, answer, t } = options;
   const stored = questions.find((question) => question.id === id);
   if (!vault || !stored) return;
-  const { answered, saved } = answerQuestion(vault, stored, answer);
+  const { answered, saved } = answerQuestion(
+    vault,
+    stored,
+    answer ?? t('agendaQuestionSkipped'),
+  );
   saved.catch((failure: unknown) => options.problem(errorText(failure)));
+  if (answer === null) return;
   const message = t('assistantAnswerSent')
     .replace('{question}', () => stored.question)
     .replace('{answer}', () => answer)

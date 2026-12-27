@@ -711,10 +711,10 @@ test('the assistant asks while it works and uses the answer without waiting for 
     release();
     await expect(page.getByText('Answer 3.')).toBeVisible();
     expect(asked[2]!.context.added![0]).toContain('Hamburg');
-    // The question stays with the answer, once.
+    // Answered, the question is gone.
     await expect(
       page.getByText('Which city do you prefer?', { exact: true }),
-    ).toHaveCount(1);
+    ).toHaveCount(0);
   } finally {
     await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();

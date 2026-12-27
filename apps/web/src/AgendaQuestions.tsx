@@ -167,19 +167,11 @@ export function AgendaQuestions({
                 </small>
                 <QuestionCard
                   text={question.question}
-                  stored={question}
                   disabled={false}
                   onAnswer={(answer) => settle(question, answer)}
+                  onSkip={() => settle(question, null)}
                   t={t}
                 />
-                <button
-                  type="button"
-                  className="text-button"
-                  aria-label={`${t('agendaQuestionDismiss')}: ${question.question}`}
-                  onClick={() => settle(question, null)}
-                >
-                  {t('agendaQuestionDismiss')}
-                </button>
               </li>
             );
           })}
