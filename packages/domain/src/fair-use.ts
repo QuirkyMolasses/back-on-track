@@ -15,7 +15,7 @@ export const KIT_LIMITS = {
 export const FAIR_USE = { warn: 0.75, hold: 0.9 } as const;
 
 const amountSchema = z.object({ tokens: z.number(), requests: z.number() });
-/** Counted by KIT over all keys of the person, in days and months of UTC. */
+/** In days and months of UTC; see model-usage.ts. */
 export const usageSchema = z.object({ day: amountSchema, month: amountSchema });
 export type FairUsage = z.infer<typeof usageSchema>;
 

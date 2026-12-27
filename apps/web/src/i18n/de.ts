@@ -574,9 +574,8 @@ export const de = {
   externalSubtitle: 'Arbeitet selbstständig',
   fairUse: 'Nutzung beim KIT',
   fairUseHint:
-    'Die Zahlen des KIT für deine gesamte Nutzung, auch auf der Website der KI-Toolbox. Die App warnt bei 75 % und pausiert die kostenlosen Modelle bei 90 %, damit die Grenzen des KIT nicht erreicht werden.',
-  fairUseUnknown:
-    'Das KIT hat deine Nutzung nicht gemeldet. Die Grenzen pro Minute und Stunde hält die App in diesem Browser trotzdem ein.',
+    'Die App zählt ihre eigenen Antworten auf allen deinen Geräten, mit den genauen Zahlen des KIT. Was du auf der Website der KI-Toolbox nutzt, ist nicht dabei. Bei 75 % warnt sie und bei 90 % pausiert sie die kostenlosen Modelle, damit die Grenzen des KIT nicht erreicht werden.',
+  fairUseCorrect: 'Diesen Monat ausgegeben laut MyLiteLLM ($)',
   fairUseKit: 'Beim KIT nachsehen (MyLiteLLM)',
   fairUse_dayTokens: 'Tokens heute',
   fairUse_dayRequests: 'Anfragen heute',

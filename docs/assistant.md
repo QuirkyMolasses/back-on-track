@@ -150,17 +150,17 @@ The button in the assistant's header switches to the **external agent**. It is t
 
 **Models of other companies.** What a model works with reaches the company behind it. So they are offered only where nothing private is in reach (`mayUsePaid` in `packages/domain/src/paid-models.ts`); the Worker checks this again and refuses them for every other chat. The agent switches by itself (`model`) when a step needs it and goes back to the free model. It starts a paid step only if its highest possible cost fits the limit per question (default $0.50) and the remaining credit, which is always shown above the chat. If a paid model fails, the free one goes on. They can be switched off in the settings.
 
-**From before.** Until 26 December 2026 it had its own loop. Its chats from then stay stored as they were (`external_chats`), are shown among its chats and can be continued; what it remembered (`external_memory`) still reaches it and the assistant. `/api/assistant/external` now only reports credit and models.
+**From before.** Until 26 December 2026 it had its own loop. Its chats from then stay stored as they were (`external_chats`), are shown among its chats and can be continued; what it remembered (`external_memory`) still reaches it and the assistant. `/api/assistant/external` now only reports the models.
 
 ## KIT's limits and credit
 
 The free models run at KIT, which limits them per person ([KI-Toolbox](https://www.scc.kit.edu/en/services/ki-toolbox.php), read on 27 December 2026): 600,000 tokens and 60 requests a minute, 6 million tokens an hour, 50 million tokens and 2,000 requests a day, 400 million tokens a month. Models of other companies share $5 a month, renewed on the first at midnight UTC. The numbers are in `packages/domain/src/fair-use.ts`.
 
-- **Day, month and credit** are KIT's own counts for the person, over all keys and the KI-Toolbox website (`apps/worker/src/fair-use.ts`, asked at most once a minute). The app warns at 75% and refuses requests to the free models at 90%; long work waits and goes on by itself. All models are counted, although KIT limits only some, so the app stops rather too early. If KIT reports nothing, nothing is refused.
-- **Minute and hour** are counted by the browser, over all its tabs (`apps/web/src/pace.ts`), from the size of what is sent; other devices are not included. KIT's own refusal (429) remains the last limit.
+- **Day, month and credit** are counted by the app: KIT does not report them to a student's key. Every answer brings its exact tokens and cost; each device adds up its own in the encrypted vault (`model_usage`) and the app sums all devices (`packages/domain/src/model-usage.ts`). The KI-Toolbox website is not included, so the money spent according to [MyLiteLLM](https://my.litellm.scc.kit.edu) can be entered in the settings. The app warns at 75% and sends nothing to the free models from 90%; long work waits and goes on by itself. All models are counted, although KIT limits only some, so the app stops rather too early.
+- **Minute and hour** are counted by the browser, over all its tabs (`apps/web/src/pace.ts`), from the size of what is sent. KIT's own refusal (429) remains the last limit.
 - **Assistant settings → KIT usage** shows all of it.
 
-KIT allows the KI-Toolbox for work and study only, no personal data in models of other companies, and the LiteLLM interface for employee accounts only; students use the KI-Toolbox interface. An application that uses it permanently needs an agreement with ki-toolbox@scc.kit.edu.
+The app uses the KI-Toolbox interface (`https://ki-toolbox.scc.kit.edu/api/v1`) with a personal key from its settings; the LiteLLM interface is for employee accounts only. KIT's list names no prices, so those of the models offered are in `packages/domain/src/kit-models.ts`. KIT allows work and study only, and no personal data in models of other companies. An application that uses the interface permanently needs an agreement with ki-toolbox@scc.kit.edu.
 
 ## Where information is stored
 

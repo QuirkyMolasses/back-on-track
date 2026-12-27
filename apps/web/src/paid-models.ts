@@ -12,6 +12,7 @@ import {
 } from '../../../packages/domain/src/external-agent';
 import type { ModelsContext } from '../../../packages/domain/src/paid-models';
 import { externalStatus } from './assistant-api';
+import { onUsage, usageNow } from './model-usage';
 import type { PrivateVaultController } from './private-vault-controller';
 
 const PATH = '/api/external';
@@ -41,11 +42,14 @@ type Shown = {
   cost: number;
 };
 let shown: Shown = { status: null, model: null, cost: 0 };
+let account = '';
 const listeners = new Set<() => void>();
 const show = (change: Partial<Shown>) => {
   shown = { ...shown, ...change };
+  if (shown.status) shown.status = { ...shown.status, ...usageNow(account) };
   listeners.forEach((listener) => listener());
 };
+onUsage(() => show({}));
 export const usePaidModels = () =>
   useSyncExternalStore(
     (listener) => {
@@ -56,13 +60,18 @@ export const usePaidModels = () =>
   );
 
 let askedAt = 0;
-/** Credit and models; asked again only after `age` milliseconds. */
-export async function refreshCredit(account: string, age = 0) {
-  if (Date.now() - askedAt < age) return;
+/** Models and credit; asked again only after `age` milliseconds. */
+export async function refreshCredit(owner: string, age = 0) {
+  if (owner !== account) {
+    account = owner;
+    askedAt = 0;
+    show({ status: null });
+  }
+  if (Date.now() - askedAt < age) return show({});
   askedAt = Date.now();
   try {
     show({
-      status: await externalStatus(account, new AbortController().signal),
+      status: await externalStatus(owner, new AbortController().signal),
     });
   } catch {
     // The last known credit stays; the next refresh tries again.
@@ -131,36 +140,18 @@ export async function modelChoice(vault: PrivateVaultController) {
         switchTo(null);
       return model ?? undefined;
     },
+    /** What an answer cost: KIT says it, else it is estimated. */
     charge(usage: Usage | null, characters: number, answered: number) {
       const price = shown.status?.models.find(({ id }) => id === model);
-      if (!model || !price) return;
-      // The service names the cost only for some models.
+      if (!model || !price) return 0;
       const cost =
         usage?.cost ??
         ((usage?.input ?? characters / 3) * price.input +
           (usage?.output ?? answered / 3) * price.output) /
           1_000_000;
       spent += cost;
-      const { status } = shown;
-      const credit = status?.credit;
-      show({
-        cost: spent,
-        // The service books costs with a delay.
-        ...(status &&
-          credit && {
-            status: {
-              ...status,
-              credit: {
-                ...credit,
-                spent: credit.spent + cost,
-                remaining:
-                  credit.remaining === null
-                    ? null
-                    : Math.max(0, credit.remaining - cost),
-              },
-            },
-          }),
-      });
+      show({ cost: spent });
+      return cost;
     },
     /** A paid model that fails is left; true if one was at work. */
     failed(error: unknown) {
@@ -175,8 +166,6 @@ export async function modelChoice(vault: PrivateVaultController) {
     },
     end() {
       show({ model: null });
-      if (spent > 0)
-        setTimeout(() => void refreshCredit(vault.account), 60_000);
     },
   };
 }

@@ -1,11 +1,12 @@
 // How much of KIT's limits is used: all of it in the settings, one line in a
 // chat once it gets close.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FAIR_USE,
   fairUseShares,
   fullest,
 } from '../../../packages/domain/src/fair-use';
+import { setSpent } from './model-usage';
 import { refreshCredit, usePaidModels } from './paid-models';
 import type { T } from './ui';
 
@@ -38,6 +39,7 @@ export function FairUseWarning({ account, t }: { account: string; t: T }) {
 
 export function FairUseSection({ account, t }: { account: string; t: T }) {
   const status = useUsage(account);
+  const [typed, setTyped] = useState('');
   const credit = status?.credit;
   const number = new Intl.NumberFormat(undefined, {
     notation: 'compact',
@@ -76,9 +78,30 @@ export function FairUseSection({ account, t }: { account: string; t: T }) {
           />
         </div>
       ))}
-      {status && !status.usage && (
-        <p className="subtle">{t('fairUseUnknown')}</p>
-      )}
+      <form
+        className="fair-use-correct"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const spent = Number(typed.replace(',', '.'));
+          if (!typed.trim() || !(spent >= 0 && spent <= 1_000)) return;
+          void setSpent(account, spent)
+            .then(() => setTyped(''))
+            .catch(() => {});
+        }}
+      >
+        <label>
+          {t('fairUseCorrect')}
+          <input
+            inputMode="decimal"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            placeholder={credit ? credit.spent.toFixed(2) : '0.00'}
+          />
+        </label>
+        <button type="submit" className="secondary" disabled={!typed.trim()}>
+          {t('save')}
+        </button>
+      </form>
       <a
         href="https://my.litellm.scc.kit.edu"
         target="_blank"

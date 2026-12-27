@@ -17,6 +17,7 @@ import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import { CONTEXT_BUDGET, fitContext } from './context-budget';
 import type { ModelChoice, Usage } from './paid-models';
 import { accountAccessToken } from './api-transport';
+import { countUsage } from './model-usage';
 import { paced } from './pace';
 import {
   AGENT_STREAM_TYPE,
@@ -255,7 +256,19 @@ export async function runAgent(
     const size = JSON.stringify(context).length + instructions.length + 20_000;
     const model = own ? own.models.model(size, maxTokens) : settings.model;
     // The free models have KIT's limits, the others the credit.
-    if (!own || !model) await paced(size, signal);
+    const free = !own || !model;
+    if (free) await paced(account, size, signal);
+    let counted = false;
+    const count = (usage: Usage | null, answered: number) => {
+      if (counted) return;
+      counted = true;
+      // Without KIT's numbers: about three characters are one token.
+      const tokens = usage
+        ? usage.input + usage.output
+        : Math.ceil((size + answered) / 3);
+      const cost = own?.models.charge(usage, size, answered) ?? 0;
+      countUsage(account, { tokens, cost: free ? 0 : cost });
+    };
     const response = await sendRecordedRequest(
       account,
       key,
@@ -279,23 +292,31 @@ export async function runAgent(
       signal,
       onSending,
     );
-    return agentResultSchema.parse(
-      response.ok &&
-        response.headers.get('content-type')?.includes(AGENT_STREAM_TYPE)
-        ? await readAgentStream(response, onText, steps)
-        : response.ok &&
-            response.body &&
-            response.headers.get('content-type')?.includes('text/event-stream')
-          ? await readModelStream(
-              response.body,
-              { context, ...(steps && { steps: true as const }) },
-              signal,
-              onText,
-              steps,
-              (usage, answered) => own?.models.charge(usage, size, answered),
-            )
-          : await readReply(response),
-    );
+    if (!response.ok) await readReply(response);
+    try {
+      return agentResultSchema.parse(
+        response.ok &&
+          response.headers.get('content-type')?.includes(AGENT_STREAM_TYPE)
+          ? await readAgentStream(response, onText, steps)
+          : response.ok &&
+              response.body &&
+              response.headers
+                .get('content-type')
+                ?.includes('text/event-stream')
+            ? await readModelStream(
+                response.body,
+                { context, ...(steps && { steps: true as const }) },
+                signal,
+                onText,
+                steps,
+                count,
+              )
+            : await readReply(response),
+      );
+    } finally {
+      // Also when it was stopped or broke off: KIT counts it all the same.
+      count(null, 0);
+    }
   };
   let result;
   for (;;)
@@ -379,12 +400,13 @@ export async function readModelStream(
       preview();
     }
   } catch (error) {
+    if (signal.aborted) used?.(usage, raw.length);
     signal.throwIfAborted();
     if (raw.length > 200_000) throw error;
     problem = errorText(error);
   }
-  signal.throwIfAborted();
   if (raw || usage) used?.(usage, raw.length);
+  signal.throwIfAborted();
   if (/budget/i.test(problem))
     throw new Error('The credit for external models is used up or not set up.');
   if ((problem || (!finish && !ended)) && !wholeReply(raw))

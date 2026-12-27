@@ -558,9 +558,8 @@ export const en: Record<MessageKey, string> = {
   externalSubtitle: 'Works on its own',
   fairUse: 'KIT usage',
   fairUseHint:
-    "KIT's own numbers for all your use, including the KI-Toolbox website. The app warns at 75 % and pauses the free models at 90 %, so KIT's limits are not reached.",
-  fairUseUnknown:
-    'KIT did not report your usage. The app still keeps to the limits per minute and hour in this browser.',
+    "The app counts its own answers on all your devices, with the exact numbers KIT sends. What you use on the KI-Toolbox website is not included. It warns at 75 % and pauses the free models at 90 %, so KIT's limits are not reached.",
+  fairUseCorrect: 'Spent this month according to MyLiteLLM ($)',
   fairUseKit: 'Check at KIT (MyLiteLLM)',
   fairUse_dayTokens: 'Tokens today',
   fairUse_dayRequests: 'Requests today',

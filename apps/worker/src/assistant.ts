@@ -486,7 +486,7 @@ export async function runAssistantAgent(
       store: body.store,
       max_tokens: body.max_tokens,
       ...(body.stream && { stream: true }),
-      ...(other && body.raw && { stream_options: { include_usage: true } }),
+      ...(body.raw && { stream_options: { include_usage: true } }),
       messages: [
         { role: 'system', content: body.system },
         {

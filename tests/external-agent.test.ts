@@ -91,33 +91,11 @@ describe('the external route', () => {
                 : 'someone-else',
           });
         paths.push(pathname);
-        if (pathname === '/key/info')
+        if (pathname === '/v1/models')
           return Response.json({
-            info: {
-              spend: 1.5,
-              max_budget: 5,
-              budget_reset_at: '2027-01-01T00:00:00Z',
-            },
-          });
-        if (pathname === '/v1/model/info')
-          return Response.json({
-            data: [
-              {
-                model_name: 'alias.complex-claude',
-                model_info: {
-                  mode: 'chat',
-                  input_cost_per_token: 0.0000044,
-                  output_cost_per_token: 0.000022,
-                },
-              },
-              {
-                model_name: 'alias.complex-local',
-                model_info: {
-                  input_cost_per_token: 0,
-                  output_cost_per_token: 0,
-                },
-              },
-            ],
+            data: ['alias.complex-claude', 'alias.complex-local', 'new'].map(
+              (id) => ({ id }),
+            ),
           });
         return chatReply(await request.json());
       },
@@ -137,20 +115,15 @@ describe('the external route', () => {
       );
     return { send, paths };
   };
-  it('reports credit and paid models to the owner only', async () => {
+  it('reports the models of other companies to the owner only', async () => {
     const { send } = setup('one.example', () => Response.json({}));
     expect((await send('GET', undefined, 'other')).status).toBe(403);
     const reply = await send('GET');
     expect(await reply.json()).toEqual({
       local: 'local-model',
       models: [{ id: 'alias.complex-claude', input: 4.4, output: 22 }],
-      credit: {
-        limit: 5,
-        spent: 1.5,
-        remaining: 3.5,
-        resetAt: '2027-01-01T00:00:00Z',
-      },
-      usage: null,
+      // The app counts it by itself.
+      credit: null,
     });
   });
 });
