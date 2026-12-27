@@ -499,12 +499,18 @@ test('a new chat can start while another is still being answered', async ({
     // Every chat being answered is listed, also the one on screen.
     const chats = page.getByRole('navigation', { name: 'Earlier chats' });
     const list = page.getByRole('button', { name: 'Show chats' });
-    if (!(await chats.isVisible())) await list.click();
+    // Right after a change of page neither may be there yet, so look again.
+    const showChats = () =>
+      expect(async () => {
+        if (!(await chats.isVisible())) await list.click({ timeout: 500 });
+        await expect(chats).toBeVisible({ timeout: 500 });
+      }).toPass({ timeout: 15_000 });
+    await showChats();
     await expect(chats.getByText('answering…')).toHaveCount(1);
     await page.getByRole('button', { name: 'New chat' }).first().click();
     await question.fill('Slow second question');
     await page.getByRole('button', { name: 'Send question' }).click();
-    if (!(await chats.isVisible())) await list.click();
+    await showChats();
     await expect(chats.getByText('answering…')).toHaveCount(2);
     await expect(chats.getByText('Slow question')).toBeVisible();
     await expect(chats.getByText('Slow second question')).toBeVisible();
@@ -518,7 +524,7 @@ test('a new chat can start while another is still being answered', async ({
     await expect(page.getByText('The quick answer.')).toBeVisible();
     const log = page.locator('.course-learn-log');
     await expect(log.getByText('Slow question')).toHaveCount(0);
-    if (!(await chats.isVisible())) await list.click();
+    await showChats();
     await expect(chats.getByText('answering…')).toHaveCount(2);
 
     // The same in the chat of a project.
@@ -538,7 +544,7 @@ test('a new chat can start while another is still being answered', async ({
       'Slow project question',
     );
     await page.getByRole('button', { name: 'Assistant', exact: true }).click();
-    if (!(await chats.isVisible())) await list.click();
+    await showChats();
     await expect(chats.getByText('answering…')).toHaveCount(3);
 
     // The first chat finishes in the background and keeps its answer.
