@@ -2,6 +2,7 @@
 // it had before it became a chat like the others (external-archive.ts).
 import { briefSchema } from './agent-brief';
 import { z } from 'zod';
+import { usageSchema } from './fair-use';
 import { keepNewest } from './assistant-chats';
 
 export const EXTERNAL = {
@@ -157,6 +158,8 @@ export const externalStatusSchema = z.object({
       resetAt: z.string().nullable(),
     })
     .nullable(),
+  /** null: the service does not report it. */
+  usage: usageSchema.nullish(),
 });
 export type ExternalStatus = z.infer<typeof externalStatusSchema>;
 

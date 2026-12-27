@@ -842,3 +842,32 @@ main.assistant-main .page-footer {
     font-size: 0;
   }
 }
+
+/* KIT's limits (FairUse.tsx). */
+.fair-use-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin: 10px 0;
+  font-size: 14px;
+}
+.fair-use-row strong {
+  font-variant-numeric: tabular-nums;
+}
+.fair-use-row progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}
+.fair-use-row progress.close {
+  accent-color: #d97a3c;
+}
+.fair-use-warning {
+  margin: 0;
+  padding: 8px 18px;
+  color: var(--text);
+  font-size: 14px;
+  background: var(--soft);
+  border-block: 1px solid var(--border);
+}

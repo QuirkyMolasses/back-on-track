@@ -7,23 +7,10 @@ import {
 } from '../../../packages/domain/src/external-agent';
 import { assistantAgentProvider } from './assistant';
 import { type Env } from './env';
+import { KIT_LIMITS } from '../../../packages/domain/src/fair-use';
+import { askService, atKit, kitAccount } from './fair-use';
 
 type Connection = ReturnType<typeof assistantAgentProvider>;
-
-async function ask(provider: Connection, path: string): Promise<unknown> {
-  // LiteLLM's own endpoints are next to the OpenAI-style /v1.
-  const base = provider.url.replace(/\/v1$/, '');
-  const reply = await fetch(base + path, {
-    headers: { Authorization: `Bearer ${provider.key}` },
-    redirect: 'error',
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null);
-  if (!reply?.ok) {
-    await reply?.body?.cancel();
-    return null;
-  }
-  return reply.json().catch(() => null);
-}
 
 const modelInfoSchema = z.object({
   data: z.array(
@@ -50,7 +37,7 @@ export async function externalModels(
   if (known?.url === provider.url && Date.now() - known.at < 600_000)
     return known.models;
   const parsed = modelInfoSchema.safeParse(
-    await ask(provider, '/v1/model/info'),
+    await askService(provider, '/v1/model/info'),
   );
   if (!parsed.success) return [];
   const paid = new Map<string, ExternalModel>();
@@ -92,21 +79,59 @@ const keyInfoSchema = z.object({
 
 export async function externalStatus(env: Env): Promise<ExternalStatus> {
   const provider = assistantAgentProvider(env);
-  const [models, key] = await Promise.all([
+  const [models, key, kit] = await Promise.all([
     externalModels(provider, env),
-    ask(provider, '/key/info'),
+    askService(provider, '/key/info'),
+    kitAccount(provider),
   ]);
   const parsed = keyInfoSchema.safeParse(key);
-  const info = parsed.success ? parsed.data.info : null;
-  const limit = info?.max_budget ?? null;
-  return {
-    local: provider.model,
-    models,
-    credit: info && {
-      limit,
-      spent: info.spend,
-      remaining: limit === null ? null : Math.max(0, limit - info.spend),
-      resetAt: info.budget_reset_at ?? null,
-    },
-  };
+  const limited = (
+    spent: number,
+    limit: number | null | undefined,
+    resetAt: string | null | undefined,
+  ) => ({
+    limit: limit ?? null,
+    spent,
+    remaining: limit == null ? null : Math.max(0, limit - spent),
+    resetAt: resetAt ?? null,
+  });
+  const { person } = kit;
+  // The credit belongs to the person, whichever key or page used it; a key
+  // can have a smaller limit of its own.
+  const known = [
+    ...(person
+      ? [
+          limited(
+            person.spend,
+            person.effective_max_budget ?? person.max_budget,
+            person.budget_reset_at,
+          ),
+        ]
+      : []),
+    ...(parsed.success
+      ? [
+          limited(
+            parsed.data.info.spend,
+            parsed.data.info.max_budget,
+            parsed.data.info.budget_reset_at,
+          ),
+        ]
+      : []),
+  ];
+  const now = new Date();
+  const credit =
+    known
+      .filter(({ remaining }) => remaining !== null)
+      .sort((a, b) => a.remaining! - b.remaining!)[0] ??
+    // KIT gives everyone the same credit, even if the service names none.
+    (atKit(provider) && kit.spent !== null
+      ? limited(
+          kit.spent,
+          KIT_LIMITS.credit,
+          new Date(
+            Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1),
+          ).toISOString(),
+        )
+      : (known[0] ?? null));
+  return { local: provider.model, models, credit, usage: kit.usage };
 }

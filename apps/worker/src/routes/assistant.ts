@@ -27,6 +27,7 @@ import {
 import { mailRequestSchema } from '../../../../packages/domain/src/mail';
 import { handleMail } from '../mail';
 import { externalModels, externalStatus } from '../external';
+import { withinFairUse } from '../fair-use';
 import { ApiError } from '../env';
 import {
   jsonBody,
@@ -90,18 +91,24 @@ export const assistantRoutes: Routes<RouteContext> = {
     ),
   },
   '/api/assistant/agent': {
-    '*': owned(null, async ({ env, request }) =>
-      runAssistantAgent(
+    '*': owned(null, async ({ env, request }) => {
+      const body = agentRequestSchema.parse(
+        await jsonBody(request, AGENT_REQUEST_LIMIT),
+      );
+      // The limits are for the free models; the others have the credit.
+      if (!body.model || agentModelChoices(env).includes(body.model))
+        await withinFairUse(assistantAgentProvider(env));
+      return runAssistantAgent(
         assistantAgentProvider(env),
-        agentRequestSchema.parse(await jsonBody(request, AGENT_REQUEST_LIMIT)),
+        body,
         request.signal,
         agentModelChoices(env),
         async (model) =>
           (await externalModels(assistantAgentProvider(env), env)).some(
             ({ id }) => id === model,
           ),
-      ),
-    ),
+      );
+    }),
   },
   '/api/assistant/external': {
     '*': owned(

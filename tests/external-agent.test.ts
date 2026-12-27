@@ -150,6 +150,7 @@ describe('the external route', () => {
         remaining: 3.5,
         resetAt: '2027-01-01T00:00:00Z',
       },
+      usage: null,
     });
   });
 });

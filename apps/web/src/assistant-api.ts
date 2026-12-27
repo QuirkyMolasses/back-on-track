@@ -17,6 +17,7 @@ import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import { CONTEXT_BUDGET, fitContext } from './context-budget';
 import type { ModelChoice, Usage } from './paid-models';
 import { accountAccessToken } from './api-transport';
+import { paced } from './pace';
 import {
   AGENT_STREAM_TYPE,
   answerPreview,
@@ -253,6 +254,8 @@ export async function runAgent(
     signal.throwIfAborted();
     const size = JSON.stringify(context).length + instructions.length + 20_000;
     const model = own ? own.models.model(size, maxTokens) : settings.model;
+    // The free models have KIT's limits, the others the credit.
+    if (!own || !model) await paced(size, signal);
     const response = await sendRecordedRequest(
       account,
       key,

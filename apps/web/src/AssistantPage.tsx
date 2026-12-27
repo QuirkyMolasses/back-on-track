@@ -47,6 +47,7 @@ import { ChatTurn, LiveTurn, MemoryReview, MessageField } from './ChatParts';
 import { CreditBar } from './ExternalSettings';
 import { ask } from './ask';
 import { SideChat } from './SideChat';
+import { FairUseWarning } from './FairUse';
 import { ProjectProposalCard } from './AssistantPlans';
 import { useQuestions } from './assistant-questions';
 import {
@@ -727,6 +728,7 @@ function AssistantTurn({
           </button>
         </header>
         {external && vault && <CreditBar vault={vault} t={t} />}
+        <FairUseWarning account={account} t={t} />
         <div
           ref={log}
           onScroll={(event) => {

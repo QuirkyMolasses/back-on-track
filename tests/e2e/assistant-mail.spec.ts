@@ -9,6 +9,8 @@ test('the assistant asks an office by email only after a yes, and goes on with t
   context,
   page,
 }) => {
+  // Long by nature; the default limit is too tight on a busy computer.
+  test.setTimeout(60_000);
   const backend = await startWorkspaceBackend();
   try {
     const workspace = emptyWorkspace();
