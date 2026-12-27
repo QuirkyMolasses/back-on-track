@@ -58,11 +58,11 @@
   gap: 6px;
   color: var(--accent);
 }
-.ilias-settings > summary {
+.settings-fold > summary {
   cursor: pointer;
   font-weight: 600;
 }
-.ilias-settings .panel {
+.settings-fold .panel {
   border: 0;
   padding: 16px 0;
   box-shadow: none;

@@ -139,7 +139,7 @@ export function SettingsPage({
       />
       {user && (
         <details
-          className="panel ilias-settings"
+          className="panel settings-fold ilias-settings"
           open={
             location.hash === '#settings/ilias' ||
             location.hash === '#imports' ||
@@ -152,7 +152,7 @@ export function SettingsPage({
       )}
       {user && (
         <details
-          className="panel ilias-settings"
+          className="panel settings-fold"
           onToggle={(e) => setNotifications(e.currentTarget.open)}
         >
           <summary>{t('notifications')}</summary>
