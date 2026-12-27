@@ -183,7 +183,8 @@ it('differs between chats only in the memory they reach', () => {
   expect(memoryAccess('personal', 'Global', all).default).toBe('global');
   expect(ids(project)).toEqual(['global', project]);
   expect(memoryAccess(project, 'Global', all).default).toBe(project);
-  expect(ids(course)).toEqual(['global', course]);
+  // Models of other companies may work here: only its own.
+  expect(ids(course)).toEqual([course]);
 });
 
 it('gives the agent what the user adds, also while the answer is written', async () => {

@@ -128,7 +128,7 @@ export async function transcript(
 /** Asks in the chat a workspace shows; the work outlives every page. */
 export function ask(
   key: string,
-  options: Asking & {
+  wanted: Asking & {
     question: string | Blob;
     questions: AssistantQuestion[];
     reach: (signal: AbortSignal) => Promise<Reach>;
@@ -144,7 +144,18 @@ export function ask(
     };
   },
 ) {
-  const { account, encryptionKey, vault, scope, scopeName, t, today } = options;
+  const { account, encryptionKey, vault, scope, scopeName, t, today } = wanted;
+  const own = <V extends { scope: string }>(list: V[]) =>
+    list.filter((item) => item.scope === scope);
+  // A chat other companies may work for knows nothing beside its own.
+  const options = mayUsePaid(scope)
+    ? {
+        ...wanted,
+        projects: [],
+        workspaces: own(wanted.workspaces),
+        questions: own(wanted.questions),
+      }
+    : wanted;
   const { chatId, turns } = conversation(key);
   const typed = typeof options.question === 'string' ? options.question : null;
   // Words the user typed in this chat; see searchQueryFrom.
@@ -224,7 +235,7 @@ export function ask(
                 ),
                 ...{ signal, progress, t },
               }),
-              vault && mayUsePaid(scope) ? modelChoice(vault) : null,
+              vault && mayUsePaid(scope) ? modelChoice(vault, scope) : null,
               options.meanwhile?.(),
             ]);
             const { excerpts, sourceNames, sourceIds } = reach;
@@ -256,7 +267,7 @@ export function ask(
                 ...documentContext(selected),
                 memoryPlaces: memoryAccess(
                   scope,
-                  scope === 'external' ? scopeName : t('agentGlobalMemory'),
+                  mayUsePaid(scope) ? scopeName : t('agentGlobalMemory'),
                   options.workspaces as Parameters<typeof memoryAccess>[2],
                 ),
                 today,
@@ -283,7 +294,7 @@ export function ask(
                   : undefined),
               models,
               keep: (change) => keeper?.update(change),
-            }).finally(() => models?.end());
+            });
           } catch (error) {
             // Given back to the composer; only a closed tab goes on by itself,
             // and work that could not even be taken up again.

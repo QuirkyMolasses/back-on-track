@@ -9,6 +9,7 @@ import {
   AGENT_PROMPT,
   agentContextSchema,
   memoryAccess,
+  type AgentScope,
 } from '../packages/domain/src/agent';
 import { stepLog } from '../packages/domain/src/agent-steps';
 import type { AssistantChat } from '../packages/domain/src/assistant-chats';
@@ -109,34 +110,21 @@ it('takes a document apart and puts it together unchanged', () => {
   ).toHaveLength(2);
 });
 
-it('goes on with the free model when a paid one fails', async () => {
-  let paid: string | null = null;
-  const models = {
-    context: () => ({
-      ...{ current: paid ?? 'local', spent: 0, limit: 1, remaining: 2 },
-      available: [{ id: 'big', input: 1, output: 2 }],
-    }),
-    pick: (id: string) => ((paid = id), true),
-    failed: () => {
-      const was = paid !== null;
-      paid = null;
-      return was;
-    },
+it('goes on with the free model when the picked one fails', async () => {
+  let picked = true;
+  const failed = () => {
+    const was = picked;
+    picked = false;
+    return was;
   };
-  const { asked } = await run(
-    [
-      { answer: 'Hard part.', model: 'big' },
-      new Error('No credit'),
-      { answer: 'Done' },
-    ],
-    { models: models as never },
+  const { asked, outcome } = await run(
+    [new Error('No credit'), { answer: 'Done', model: 'big' }],
+    { models: { failed } as never },
   );
-  expect(asked.map(({ models }) => models!.current)).toEqual([
-    'local',
-    'big',
-    'local',
-  ]);
-  expect(paid).toBeNull();
+  expect(asked).toHaveLength(2);
+  expect(outcome.result.answer).toBe('Done');
+  // The agent is not told of other models and cannot take one.
+  expect(asked[0]).not.toHaveProperty('models');
 });
 
 it('refuses models of other companies wherever private memory is in reach', async () => {
@@ -167,7 +155,8 @@ it('refuses models of other companies wherever private memory is in reach', asyn
     ASSISTANT_AGENT_API_KEY: 'fixture-key',
     ASSISTANT_AGENT_MODEL: 'local-model',
   } as unknown as Env;
-  const ask = async (scope: 'external' | 'personal' | null, model: string) =>
+  const course = `course:${crypto.randomUUID()}` as const;
+  const ask = async (scope: AgentScope | null, model: string) =>
     (
       await worker.fetch(
         new Request('https://app.example/api/assistant/agent', {
@@ -194,7 +183,14 @@ it('refuses models of other companies wherever private memory is in reach', asyn
   expect(await ask('external', 'alias.unknown')).toBe(400);
   expect(sent).toEqual([]);
   expect(await ask('external', 'alias.complex-gpt')).toBe(200);
-  expect(sent[0]!.model).toBe('alias.complex-gpt');
+  expect(await ask(course, 'alias.complex-gpt')).toBe(200);
+  expect(await ask(`project:${course.slice(7)}`, 'alias.complex-gpt')).toBe(
+    400,
+  );
+  expect(sent.map(({ model }) => model)).toEqual([
+    'alias.complex-gpt',
+    'alias.complex-gpt',
+  ]);
   // It knows no other place, not even by name.
   expect(
     memoryAccess('external', 'Own', [{ scope: 'personal', name: 'Secret' }]),

@@ -6,6 +6,7 @@ import {
   checkMemory,
   inReach,
   isChange,
+  isPinnedFor,
   MEMORY,
   memoryNoteSchema,
   noteKey,
@@ -43,7 +44,8 @@ export function useMemoryNotes(
 ) {
   const stored = memoryList.useList(vault);
   return useMemo(
-    () => withBeginning(stored).filter(({ place }) => inReach(scope)(place)),
+    () =>
+      withBeginning(stored, scope).filter(({ place }) => inReach(scope)(place)),
     [stored, scope],
   );
 }
@@ -85,7 +87,9 @@ export function noteBox(
   /** Projects and courses it may write to besides its own. */
   others: MemoryPlace[] = [],
 ) {
-  const all = new Map(withBeginning(stored).map((note) => [note.id, note]));
+  const all = new Map(
+    withBeginning(stored, scope).map((note) => [note.id, note]),
+  );
   const reach = inReach(scope);
   const inside = () => [...all.values()].filter(({ place }) => reach(place));
   const review = pickForReview(inside(), Date.now()).map(({ id }) => id);
@@ -108,7 +112,7 @@ export function noteBox(
         return ({ text }: { text: string }) => (left -= text.length) >= 0;
       };
       const ranked = rankNotes(
-        notes.filter(({ pinned }) => !pinned),
+        notes.filter((note) => !isPinnedFor(scope, note)),
         about,
       );
       const { errors, warnings } = checkMemory(notes, (id) => all.has(id));
@@ -117,7 +121,7 @@ export function noteBox(
       const context: MemoryContext = {
         total: ranked.length,
         pinned: notes
-          .filter(({ pinned }) => pinned)
+          .filter((note) => isPinnedFor(scope, note))
           // The method first: it must not be the one that finds no room.
           .sort(
             (a, b) =>

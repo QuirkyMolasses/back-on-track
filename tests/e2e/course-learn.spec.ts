@@ -62,6 +62,15 @@ test('keeps course documents encrypted and includes selected sources in summarie
     await page.route('**/api/assistant', (route) =>
       route.fulfill({ json: { available: true } }),
     );
+    await page.route('**/api/assistant/external', (route) =>
+      route.fulfill({
+        json: {
+          local: 'alias.complex-local',
+          models: [{ id: 'alias.simple-gpt', input: 0.12, output: 0.6 }],
+          credit: null,
+        },
+      }),
+    );
     const requests: AgentRequest[] = [];
     const observedRecords: unknown[][] = [];
     const projectMemory = 'Use diagrams to explain optical effects.';
@@ -308,15 +317,23 @@ test('keeps course documents encrypted and includes selected sources in summarie
     await page
       .getByRole('textbox', { name: 'Your question' })
       .fill('What applies here?');
+    await page.getByLabel('Model').selectOption('alias.simple-gpt');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Study reply 5 [Source 1]')).toBeVisible();
-    // Nothing of the first course: only its own place and the global one.
+    // The user picked it here only; the other course stays with the free one.
+    expect(requests.map(({ model }) => model)).toEqual([
+      ...Array<undefined>(4),
+      'alias.simple-gpt',
+    ]);
+    // Nothing of the first course or the assistant: only its own place.
     expect(JSON.stringify(requests[4]!.context)).not.toContain(projectMemory);
     expect(requests[4]!.context).toMatchObject({
-      contents: [{ title: 'Formulas' }],
       memory: {
-        ...{ total: 1, notes: [{ title: 'Formulas' }] },
-        pinned: [{ id: 'note:method-global' }, { id: 'note:core-global' }],
+        ...{ total: 0, notes: [] },
+        pinned: [
+          { id: `note:method-course:${second.id}` },
+          { id: `note:core-course:${second.id}` },
+        ],
         check: { review: [] },
       },
       mail: { messages: [] },
@@ -325,10 +342,7 @@ test('keeps course documents encrypted and includes selected sources in summarie
       memoryPlaces: {
         current: `course:${second.id}`,
         default: `course:${second.id}`,
-        places: [
-          { id: 'global', name: 'Global memory' },
-          { id: `course:${second.id}`, name: second.name },
-        ],
+        places: [{ id: `course:${second.id}`, name: second.name }],
       },
       questions: [],
       today: expect.any(String),

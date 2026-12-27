@@ -573,6 +573,8 @@ export const en: Record<MessageKey, string> = {
   externalCreditReset: 'Renews on {date}',
   externalCreditNone:
     'External models cannot be used right now. The agent works with the free local model.',
+  externalLeft:
+    'The free model took over: the picked one failed or would have gone over the limit per question or the credit.',
   externalModelNow: 'Model',
   externalModelLocal: 'local (free)',
   externalTaskCost: 'This task',
@@ -690,9 +692,8 @@ export const en: Record<MessageKey, string> = {
   externalLogWrote: 'Wrote',
   externalPreprompt: 'Preprompt',
   externalPrepromptReset: 'Restore the original',
-  externalPaid: 'Allow external models',
   externalPaidHint:
-    'The agent switches by itself when it is worth it. The task, notes and text then go to that provider.',
+    'You pick the model above the chat of the external agent or a course. The question, documents, notes and text then go to that provider. If a question would cost more than this, the free model goes on with it.',
   externalMaxCost: 'At most per task (USD)',
   externalModels: 'External models',
   externalModelPrice: '{input} / {output} per 1M tokens (in / out)',
@@ -997,6 +998,8 @@ export const en: Record<MessageKey, string> = {
   learnChat: 'Course chat',
   learnNewChat: 'New chat',
   learnYou: 'You',
+  learnPrivacyCourse:
+    "Sent along: this chat, the selected documents, this course's memory and the external agent's research, nothing else of yours. External models run at Microsoft or Google: no personal data there.",
   learnPrivacy:
     'Sending a question shares it, earlier messages of this chat, selected document excerpts and memory with the AI service. Documents are saved encrypted in this browser, the memory in your encrypted account. If the web is needed, only words you typed or that are on public pages read for it go to the search engine.',
   learnChatHint:

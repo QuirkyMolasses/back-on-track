@@ -629,11 +629,27 @@ main.assistant-main .page-footer {
 .external-status {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 18px;
-  padding: 8px 18px;
+  padding: 6px 18px;
   color: var(--muted);
   font-size: 14px;
   border-block: 1px solid var(--border);
+}
+.external-status label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+.external-status select {
+  width: auto;
+  min-height: 30px;
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 14px;
 }
 .external-status strong {
   color: var(--text);

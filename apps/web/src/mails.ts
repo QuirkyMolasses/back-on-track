@@ -7,6 +7,7 @@ import {
   assistantMailSchema,
   mailboxSchema,
   mailForAgent,
+  SIGNATURE,
   mailResultSchema,
   mentionsAddress,
   type AssistantMail,
@@ -147,7 +148,15 @@ export async function recordMails(
   const reachable = mails.filter(
     ({ scope }) => from.scope === 'personal' || scope === from.scope,
   );
+  const signed = offers.some(({ body }) => body.includes(SIGNATURE))
+    ? (await readMailbox(vault))?.name
+    : undefined;
   const drafts = offers
+    .map((offer) =>
+      signed
+        ? { ...offer, body: offer.body.replaceAll(SIGNATURE, () => signed) }
+        : offer,
+    )
     .slice(0, MAIL.offers)
     .filter(
       (offer) =>
