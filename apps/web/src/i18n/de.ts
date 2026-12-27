@@ -763,6 +763,8 @@ export const de = {
   assistantSearching: 'Suche im Web …',
   assistantReadingLinks: 'Öffne Links …',
   writtenDocuments: 'Vom Assistenten geschrieben',
+  assistantDocumentOpen: 'Öffnen',
+  assistantDocumentPreview: 'Vorschau ein- oder ausblenden',
   assistantDocumentPdf: 'Als PDF herunterladen',
   assistantDocumentPdfFailed: 'Das PDF konnte nicht erstellt werden.',
   assistantDocumentDownload: 'Als Markdown-Datei (.md) herunterladen',

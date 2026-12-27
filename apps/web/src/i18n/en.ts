@@ -743,6 +743,8 @@ export const en: Record<MessageKey, string> = {
   assistantSearching: 'Searching the web…',
   assistantReadingLinks: 'Opening links…',
   writtenDocuments: 'Written by the assistant',
+  assistantDocumentOpen: 'Open',
+  assistantDocumentPreview: 'Show or hide the preview',
   assistantDocumentPdf: 'Download as PDF',
   assistantDocumentPdfFailed: 'The PDF could not be made.',
   assistantDocumentDownload: 'Download as a Markdown file (.md)',

@@ -38,10 +38,12 @@ export const formatDate = (date: string | null, locale: string) =>
 export function Modal({
   title,
   onClose,
+  className,
   children,
 }: {
   title: string;
   onClose: () => void;
+  className?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -67,6 +69,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      className={className}
       aria-labelledby={headingId}
       onCancel={onClose}
       onPointerDown={(e) => {

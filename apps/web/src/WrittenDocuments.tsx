@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { FileText } from 'lucide-react';
 import type { AgentDocument } from '../../../packages/domain/src/agent-document';
 import type { AgentScope } from '../../../packages/domain/src/agent';
-import { AssistantDocumentCard } from './AssistantDocument';
+import { DocumentReader } from './AssistantDocument';
 import { useSavedChats } from './ChatSidebar';
 import { runList } from './daily-routines';
 import { usePrivateVault } from './PrivateVault';
-import { Modal, type T } from './ui';
+import type { T } from './ui';
 
 /**
  * Every document the assistant wrote in this workspace's chats and goal
@@ -61,9 +61,12 @@ export function WrittenDocuments({
         ))}
       </ul>
       {shown && (
-        <Modal title={shown.title} onClose={() => setShown(null)}>
-          <AssistantDocumentCard document={shown} onSave={onSave} t={t} />
-        </Modal>
+        <DocumentReader
+          document={shown}
+          onSave={onSave}
+          onClose={() => setShown(null)}
+          t={t}
+        />
       )}
     </div>
   );
