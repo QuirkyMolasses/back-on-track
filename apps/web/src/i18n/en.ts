@@ -556,6 +556,17 @@ export const en: Record<MessageKey, string> = {
   externalAgent: 'External agent',
   externalToAssistant: 'To the assistant',
   externalSubtitle: 'Works on its own',
+  fairUse: 'KIT usage',
+  fairUseHint:
+    "KIT's own numbers for all your use, including the KI-Toolbox website. The app warns at 75 % and pauses the free models at 90 %, so KIT's limits are not reached.",
+  fairUseUnknown:
+    'KIT did not report your usage. The app still keeps to the limits per minute and hour in this browser.',
+  fairUseKit: 'Check at KIT (MyLiteLLM)',
+  fairUse_dayTokens: 'Tokens today',
+  fairUse_dayRequests: 'Requests today',
+  fairUse_monthTokens: 'Tokens this month',
+  fairUseClose: "Close to KIT's limit for the free models.",
+  fairUseHeld: "The free models are paused to stay within KIT's limit.",
   externalCredit: 'External credit',
   externalCreditLeft: '{remaining} of {limit} left',
   externalCreditSpent: '{spent} used, no limit',

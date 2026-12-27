@@ -572,6 +572,18 @@ export const de = {
   externalAgent: 'Externer Agent',
   externalToAssistant: 'Zum Assistenten',
   externalSubtitle: 'Arbeitet selbstständig',
+  fairUse: 'Nutzung beim KIT',
+  fairUseHint:
+    'Die Zahlen des KIT für deine gesamte Nutzung, auch auf der Website der KI-Toolbox. Die App warnt bei 75 % und pausiert die kostenlosen Modelle bei 90 %, damit die Grenzen des KIT nicht erreicht werden.',
+  fairUseUnknown:
+    'Das KIT hat deine Nutzung nicht gemeldet. Die Grenzen pro Minute und Stunde hält die App in diesem Browser trotzdem ein.',
+  fairUseKit: 'Beim KIT nachsehen (MyLiteLLM)',
+  fairUse_dayTokens: 'Tokens heute',
+  fairUse_dayRequests: 'Anfragen heute',
+  fairUse_monthTokens: 'Tokens diesen Monat',
+  fairUseClose: 'Nahe an der Grenze des KIT für die kostenlosen Modelle.',
+  fairUseHeld:
+    'Die kostenlosen Modelle pausieren, um die Grenze des KIT einzuhalten.',
   externalCredit: 'Externes Guthaben',
   externalCreditLeft: '{remaining} von {limit} übrig',
   externalCreditSpent: '{spent} verbraucht, kein Limit',

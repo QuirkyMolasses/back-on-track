@@ -1,4 +1,5 @@
 import { ExternalSettings } from './ExternalSettings';
+import { FairUseSection } from './FairUse';
 import { usePrivateVault } from './PrivateVault';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ASSISTANT_PREPROMPT_LIMIT } from '../../../packages/domain/src/assistant';
@@ -61,6 +62,7 @@ export function AssistantSettings({
   return (
     <div className="assistant-settings">
       <p className="subtle">{t('assistantSettingsHint')}</p>
+      <FairUseSection account={account} t={t} />
       {scope === 'external' ? (
         vault && <ExternalSettings vault={vault} t={t} />
       ) : (

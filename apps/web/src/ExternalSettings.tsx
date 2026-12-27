@@ -10,6 +10,7 @@ import {
   type ExternalSettings as Settings,
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
+import { modelHost } from '../../../packages/domain/src/fair-use';
 import {
   externalOwn,
   forgetExternal,
@@ -215,6 +216,7 @@ export function ExternalSettings({
               <div key={id} style={{ display: 'contents' }}>
                 <dt>{id}</dt>
                 <dd>
+                  {modelHost(id) && `${modelHost(id)} · `}
                   {fill(t('externalModelPrice'), {
                     input: `$${input}`,
                     output: `$${output}`,

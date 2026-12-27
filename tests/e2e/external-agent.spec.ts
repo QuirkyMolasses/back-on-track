@@ -64,6 +64,10 @@ test('the external agent is a chat like the others with its own memory and paid 
             ...{ limit: 5, spent: 1.25, remaining: 3.75 },
             resetAt: '2027-01-01T00:00:00Z',
           },
+          usage: {
+            day: { tokens: 39_000_000, requests: 412 },
+            month: { tokens: 120_000_000, requests: 3_100 },
+          },
         },
       }),
     );
@@ -139,6 +143,10 @@ test('the external agent is a chat like the others with its own memory and paid 
     // Its instructions are its own and can be changed.
     await page.getByRole('button', { name: 'Assistant settings' }).click();
     const settings = page.getByRole('dialog');
+    await expect(page.locator('.fair-use-warning')).toContainText('78 %');
+    await expect(settings.locator('.fair-use')).toContainText('39M / 50M');
+    await expect(settings.locator('.fair-use')).toContainText('$1.25 / $5.00');
+    await page.screenshot({ path: testInfo.outputPath('usage.png') });
     const preprompt = settings.getByLabel('Preprompt', { exact: true });
     await expect(preprompt).toHaveValue(/Take the lead/);
     await preprompt.fill('Only write haiku.');

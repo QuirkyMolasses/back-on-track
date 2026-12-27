@@ -77,7 +77,9 @@ const highest = (
   price: { input: number; output: number },
   characters: number,
   tokens: number,
-) => ((characters / 3) * price.input + tokens * price.output) / 1_000_000;
+) =>
+  // Storing the input for the next request costs a quarter more at KIT.
+  ((characters / 3) * price.input * 1.25 + tokens * price.output) / 1_000_000;
 
 export async function modelChoice(vault: PrivateVaultController) {
   const [{ settings }] = await Promise.all([
