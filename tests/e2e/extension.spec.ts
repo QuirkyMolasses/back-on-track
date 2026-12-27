@@ -269,11 +269,12 @@ test('popup follows favourite course folders and sessions, recovers sync and act
     await popup
       .locator('body')
       .screenshot({ path: testInfo.outputPath('popup-complete.png') });
-    await popup.emulateMedia({ colorScheme: 'dark' });
-    await popup
-      .locator('body')
-      .screenshot({ path: testInfo.outputPath('popup-dark.png') });
+    // Dark like the website, however the computer is set.
     await popup.emulateMedia({ colorScheme: 'light' });
+    await expect(popup.locator('html')).toHaveCSS(
+      'background-color',
+      'rgb(27, 24, 21)',
+    );
     await worker.evaluate(async () => {
       await chrome.storage.local.set({ lastAttempt: 0 });
     });
