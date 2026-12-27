@@ -1,86 +1,91 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fullest, modelHost, paceWait } from '../packages/domain/src/fair-use';
-import { externalStatus } from '../apps/worker/src/external';
-import { withinFairUse } from '../apps/worker/src/fair-use';
-import type { Env } from '../apps/worker/src/env';
+import {
+  correctSpent,
+  countAnswer,
+  sumUsage,
+  type ModelUsage,
+} from '../packages/domain/src/model-usage';
+import { PrivateContentDatabase } from '../apps/web/src/private-content-db';
+import { assistantContentApi } from '../apps/web/src/assistant-content-api';
+import { countUsage, usageNow } from '../apps/web/src/model-usage';
+import { paced } from '../apps/web/src/pace';
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-});
+afterEach(() => vi.useRealTimers());
+const newId = () => crypto.randomUUID();
+const at = (time: string) => new Date(`2026-12-${time}:00Z`);
 
-/** Each test has its own key, since the answers are kept for a minute. */
-const kit = (
-  key: string,
-  day: number,
-  person: object = {},
-  reported = true,
-) => {
-  const asked: string[] = [];
-  vi.stubGlobal('fetch', async (input: string) => {
-    const url = new URL(input);
-    asked.push(url.pathname + url.search);
-    if (url.pathname === '/key/info')
-      return Response.json({ info: { spend: 0.5, max_budget: null } });
-    if (url.pathname === '/v2/user/info' && reported)
-      return Response.json({ user_id: 'person', spend: 9, ...person });
-    if (url.pathname === '/user/daily/activity/aggregated')
-      return Response.json({
-        results: [
-          ['2026-12-27', day, 100, 1],
-          ['2026-12-03', 20_000_000, 300, 0.75],
-        ].map(([date, total_tokens, api_requests, spend]) => ({
-          date,
-          metrics: { total_tokens, api_requests, spend },
-        })),
-      });
-    return new Response('', { status: 404 });
+it('adds up the answers of all devices per UTC day and month', () => {
+  let laptop: ModelUsage | null = null;
+  for (const time of ['26T23:59', '27T00:01', '27T09:00'])
+    laptop = countAnswer(laptop, { tokens: 100, cost: 0.5 }, at(time), newId);
+  const phone = countAnswer(
+    null,
+    { tokens: 7, cost: 0 },
+    at('27T10:00'),
+    newId,
+  );
+  const sum = sumUsage([laptop!, phone], at('27T12:00'));
+  expect(sum.usage).toEqual({
+    day: { tokens: 207, requests: 3 },
+    month: { tokens: 307, requests: 4 },
   });
-  vi.useFakeTimers({ now: new Date('2026-12-27T12:00:00Z') });
-  const provider = { url: 'https://litellm.scc.kit.edu/v1', key };
-  const env = {
-    ASSISTANT_API_BASE_URL: provider.url,
-    ASSISTANT_API_KEY: key,
-    ASSISTANT_CHAT_MODEL: 'alias.complex-local',
-  } as unknown as Env;
-  return { asked, provider, env };
-};
-
-it("reports KIT's own numbers for the person and the monthly credit", async () => {
-  const { env, asked } = kit('one', 10_000_000);
-  const status = await externalStatus(env);
-  expect(status.usage).toEqual({
-    day: { tokens: 10_000_000, requests: 100 },
-    month: { tokens: 30_000_000, requests: 400 },
-  });
-  // No limit is named: KIT's $5, with what was spent this month.
-  expect(status.credit).toEqual({
-    ...{ limit: 5, spent: 1.75, remaining: 3.25 },
+  expect(sum.credit).toEqual({
+    ...{ limit: 5, spent: 1.5, remaining: 3.5 },
     resetAt: '2027-01-01T00:00:00.000Z',
   });
-  expect(asked.find((path) => path.includes('activity'))).toContain(
-    'start_date=2026-12-01&end_date=2026-12-27&user_id=person',
+  // The next month begins with a new entry; the old one no longer counts.
+  const january = new Date('2027-01-01T00:00:00Z');
+  const next = countAnswer(laptop, { tokens: 1, cost: 0 }, january, newId);
+  expect(next.id).not.toBe(laptop!.id);
+  expect(sumUsage([laptop!, next], january).usage.month.tokens).toBe(1);
+});
+
+it("takes over what KIT's own page says and counts on from there", () => {
+  const now = at('27T12:00');
+  const counted = countAnswer(null, { tokens: 1, cost: 1 }, now, newId);
+  const first = correctSpent([counted], 2.25, now, newId);
+  expect(sumUsage([counted, first], now).credit.spent).toBe(2.25);
+  const later = at('28T12:00');
+  const more = countAnswer(counted, { tokens: 1, cost: 0.5 }, later, newId);
+  expect(sumUsage([more, first], later).credit.spent).toBe(2.75);
+  // Entered again: only the newest correction counts.
+  const second = correctSpent([more, first], 4, later, newId);
+  expect(sumUsage([more, first, second], later).credit.spent).toBe(4);
+});
+
+it('keeps one entry per device in the vault', () => {
+  const database = new PrivateContentDatabase(crypto.randomUUID(), {
+    ...{ version: 1, tables: {} },
+  });
+  const path = '/api/assistant/usage';
+  const one = countAnswer(null, { tokens: 1, cost: 0 }, at('27T01:00'), newId);
+  const same = countAnswer(one, { tokens: 1, cost: 0 }, at('27T02:00'), newId);
+  const other = countAnswer(
+    null,
+    { tokens: 5, cost: 0 },
+    at('27T03:00'),
+    newId,
   );
-  const named = kit('two', 1, { spend: 4, max_budget: 5 });
-  expect((await externalStatus(named.env)).credit).toMatchObject({
-    ...{ limit: 5, spent: 4, remaining: 1 },
+  for (const entry of [one, same, other])
+    assistantContentApi(database, path, 'PUT', [entry]);
+  expect(assistantContentApi(database, path, 'GET', undefined)).toEqual({
+    usage: [other, same],
   });
 });
 
-it('pauses the free models before the limit, and never without numbers', async () => {
+it('sends nothing more to the free models shortly before the limit', async () => {
+  const signal = new AbortController().signal;
+  const account = crypto.randomUUID();
+  countUsage(account, { tokens: 44_000_000, cost: 0 });
+  expect(usageNow(account).usage.day.requests).toBe(1);
+  await expect(paced(account, 300, signal)).resolves.toBeUndefined();
+  countUsage(account, { tokens: 2_000_000, cost: 0 });
+  await expect(paced(account, 300, signal)).rejects.toThrow(/92% of today's/);
+  // Another account has its own limits.
   await expect(
-    withinFairUse(kit('three', 44_000_000).provider),
+    paced(crypto.randomUUID(), 300, signal),
   ).resolves.toBeUndefined();
-  await expect(
-    withinFairUse(kit('four', 46_000_000).provider),
-  ).rejects.toMatchObject({ status: 429, message: /92% of today's/ });
-  await expect(
-    withinFairUse(kit('five', 99_000_000, {}, false).provider),
-  ).resolves.toBeUndefined();
-  // Another service has other limits and is not asked.
-  const other = kit('six', 99_000_000);
-  await withinFairUse({ url: 'https://ai.example/v1', key: 'six' });
-  expect(other.asked).toEqual([]);
 });
 
 it('spreads requests over minutes and hours', () => {

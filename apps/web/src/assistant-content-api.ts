@@ -35,6 +35,7 @@ import {
   MAIL,
   mailboxSchema,
 } from '../../../packages/domain/src/mail';
+import { modelUsageSchema } from '../../../packages/domain/src/model-usage';
 import { pendingWorkSchema } from '../../../packages/domain/src/pending-work';
 import {
   keptRuns,
@@ -136,6 +137,11 @@ const LISTS: Record<string, List> = {
   '/api/applications': {
     ...{ table: 'applications', field: 'applications' },
     ...{ schema: applicationSchema, by: 'foundAt', kept: APPLICATIONS.kept },
+  },
+  // What each device used of KIT's models, one entry a month.
+  '/api/assistant/usage': {
+    ...{ table: 'model_usage', field: 'usage' },
+    ...{ schema: modelUsageSchema, by: 'updatedAt', kept: 60 },
   },
   // What was prepared for them; kept apart, so the list keeps its format.
   '/api/applications/drafts': {

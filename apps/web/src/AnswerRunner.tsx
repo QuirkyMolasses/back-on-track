@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Workspace } from '../../../packages/domain/src/index';
 import { resumeAnswers } from './ask';
+import { followUsage } from './model-usage';
 import { usePrivateVault } from './PrivateVault';
 import type { T } from './ui';
 
@@ -36,5 +37,10 @@ export function AnswerRunner({
       ],
     });
   }, [controller, assistantKey]);
+  // What the models are used for is counted on every page, too.
+  useEffect(
+    () => (controller && assistantKey ? followUsage(controller) : undefined),
+    [controller, assistantKey],
+  );
   return null;
 }

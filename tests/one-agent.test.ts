@@ -148,18 +148,8 @@ it('refuses models of other companies wherever private memory is in reach', asyn
       const request = new Request(input, init);
       const { hostname, pathname } = new URL(request.url);
       if (hostname === 'auth.example') return Response.json({ id: account });
-      if (pathname.endsWith('/model/info'))
-        return Response.json({
-          data: [
-            {
-              model_name: 'alias.big',
-              model_info: {
-                input_cost_per_token: 1e-6,
-                output_cost_per_token: 2e-6,
-              },
-            },
-          ],
-        });
+      if (pathname.endsWith('/models'))
+        return Response.json({ data: [{ id: 'alias.complex-gpt' }] });
       sent.push((await request.json()) as { model: string });
       return Response.json({
         choices: [{ message: { content: '{"answer":"Ok"}' } }],
@@ -199,12 +189,12 @@ it('refuses models of other companies wherever private memory is in reach', asyn
         { waitUntil: vi.fn() },
       )
     ).status;
-  expect(await ask('personal', 'alias.big')).toBe(400);
-  expect(await ask(null, 'alias.big')).toBe(400);
+  expect(await ask('personal', 'alias.complex-gpt')).toBe(400);
+  expect(await ask(null, 'alias.complex-gpt')).toBe(400);
   expect(await ask('external', 'alias.unknown')).toBe(400);
   expect(sent).toEqual([]);
-  expect(await ask('external', 'alias.big')).toBe(200);
-  expect(sent[0]!.model).toBe('alias.big');
+  expect(await ask('external', 'alias.complex-gpt')).toBe(200);
+  expect(sent[0]!.model).toBe('alias.complex-gpt');
   // It knows no other place, not even by name.
   expect(
     memoryAccess('external', 'Own', [{ scope: 'personal', name: 'Secret' }]),

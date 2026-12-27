@@ -60,17 +60,28 @@ test('the external agent is a chat like the others with its own memory and paid 
         json: {
           local: 'alias.complex-local',
           models: [{ id: 'alias.complex-claude', input: 4.4, output: 22 }],
-          credit: {
-            ...{ limit: 5, spent: 1.25, remaining: 3.75 },
-            resetAt: '2027-01-01T00:00:00Z',
-          },
-          usage: {
-            day: { tokens: 39_000_000, requests: 412 },
-            month: { tokens: 120_000_000, requests: 3_100 },
-          },
+          credit: null,
         },
       }),
     );
+    // What this browser counted before.
+    await page.addInitScript((account) => {
+      const key = `back-on-track:usage:${account}`;
+      if (localStorage.getItem(key)) return;
+      const now = new Date().toISOString();
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          ...{ id: crypto.randomUUID(), month: now.slice(0, 7) },
+          updatedAt: now,
+          days: {
+            [now.slice(8, 10)]: {
+              ...{ tokens: 39_000_000, requests: 412, cost: 1.25 },
+            },
+          },
+        }),
+      );
+    }, fixtureAccount);
     const sent: Sent[] = [];
     const replies = [
       {
@@ -146,11 +157,17 @@ test('the external agent is a chat like the others with its own memory and paid 
     await expect(page.locator('.fair-use-warning')).toContainText('78 %');
     await expect(settings.locator('.fair-use')).toContainText('39M / 50M');
     await expect(settings.locator('.fair-use')).toContainText('$1.25 / $5.00');
+    await settings.getByLabel(/according to MyLiteLLM/).fill('2.40');
+    await settings
+      .getByRole('button', { name: 'Save', exact: true })
+      .first()
+      .click();
+    await expect(settings.locator('.fair-use')).toContainText('$2.40 / $5.00');
     await page.screenshot({ path: testInfo.outputPath('usage.png') });
     const preprompt = settings.getByLabel('Preprompt', { exact: true });
     await expect(preprompt).toHaveValue(/Take the lead/);
     await preprompt.fill('Only write haiku.');
-    await settings.getByRole('button', { name: /^Save/ }).first().click();
+    await settings.getByRole('button', { name: 'Save preprompt' }).click();
     await expect(
       settings.getByRole('button', { name: 'Restore the original' }),
     ).toBeVisible();

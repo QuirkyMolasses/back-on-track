@@ -871,3 +871,16 @@ main.assistant-main .page-footer {
   background: var(--soft);
   border-block: 1px solid var(--border);
 }
+
+.fair-use-correct {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 14px 0;
+  font-size: 14px;
+}
+.fair-use-correct label {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+}

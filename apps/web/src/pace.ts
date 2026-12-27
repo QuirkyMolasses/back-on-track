@@ -1,6 +1,12 @@
-// Spreads requests to the free models over time, for KIT's limits per minute
-// and hour. All tabs of this browser count together.
-import { paceWait, type Sent } from '../../../packages/domain/src/fair-use';
+// Keeps requests to the free models within KIT's limits: per minute and hour
+// over all tabs of this browser, per day and month over all devices.
+import {
+  FAIR_USE,
+  fullest,
+  paceWait,
+  type Sent,
+} from '../../../packages/domain/src/fair-use';
+import { usageNow } from './model-usage';
 import { ServiceDown } from './service-down';
 
 const KEY = 'back-on-track:sent';
@@ -25,7 +31,18 @@ function recent(): Sent[] {
  * Waits up to a minute until the request fits, then counts it. When the hour
  * is used up, it says so: long work then waits like for a busy service.
  */
-export async function paced(characters: number, signal: AbortSignal) {
+export async function paced(
+  account: string,
+  characters: number,
+  signal: AbortSignal,
+) {
+  const most = fullest(usageNow(account).usage);
+  if (most.share >= FAIR_USE.hold) {
+    const month = most.id === 'monthTokens';
+    throw new ServiceDown(
+      `Paused to stay within KIT's fair use: ${Math.round(most.share * 100)}% of ${month ? "this month's" : "today's"} limit for the free models is used. It goes on after midnight (UTC)${month ? ' on the first of next month' : ''}.`,
+    );
+  }
   // About three characters are one token.
   const tokens = Math.ceil(characters / 3);
   for (let wait; (wait = paceWait(recent(), tokens, Date.now())) > 0;) {
