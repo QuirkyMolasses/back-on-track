@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { signInLink } from '../apps/web/src/AccessGate';
 
@@ -145,4 +146,12 @@ it('asks for news as soon as the app is in front again', async () => {
   window.dispatchEvent(new Event('back-on-track:shown'));
   window.removeEventListener('focus', focus);
   expect(focus).toHaveBeenCalled();
+});
+
+it('offers the newest Android app: npm run build:android after raising its number', () => {
+  const code = (path: string) =>
+    (JSON.parse(readFileSync(path, 'utf8')) as { code: number }).code;
+  expect(code('apps/web/public/android.json')).toBe(
+    code('apps/android/version.json'),
+  );
 });
