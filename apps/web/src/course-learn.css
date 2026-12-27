@@ -19,14 +19,29 @@
   display: none;
 }
 
-/* Full-screen learning: covers the app; Info/Back sit in the top bar. */
+/* Learning fills everything beside the app menu, like the assistant. */
+main:has(.course-learn.fullscreen) {
+  max-width: none;
+  padding: 0;
+}
+
+main:has(.course-learn.fullscreen) .page-footer {
+  display: none;
+}
+
 .course-learn.fullscreen {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
   height: 100dvh;
+  min-height: 0;
   border: 0;
   border-radius: 0;
+  box-shadow: none;
+}
+
+@media (max-width: 520px) {
+  /* Room for the menu bar at the bottom. */
+  .course-learn.fullscreen {
+    height: calc(100dvh - 66px);
+  }
 }
 
 .course-learn-subtitle {

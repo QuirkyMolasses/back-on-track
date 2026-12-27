@@ -1,6 +1,6 @@
 import { MaterialSummary } from './MaterialSummary';
 import { CourseProgressEditor } from './CourseProgressEditor';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CalendarDays,
@@ -55,24 +55,30 @@ export function CourseDetail({
   onDelete: () => void;
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
-  // Learn opens by default (full screen) when the assistant can be used; a
-  // reload in the same tab keeps the view that was last chosen.
+  // A course opens with its Info; only a reload keeps the chat that was open.
   const viewKey = `bot:course-view:${course.id}`;
-  const [view, setViewState] = useState<'info' | 'learn'>(() =>
-    account && sessionStorage.getItem(viewKey) !== 'info' ? 'learn' : 'info',
+  const [view, setView] = useState<'info' | 'learn'>(() =>
+    account && sessionStorage.getItem(viewKey) === 'learn' ? 'learn' : 'info',
   );
   const [learnOpened, setLearnOpened] = useState(view === 'learn');
-  const setView = (next: 'info' | 'learn') => {
-    setViewState(next);
+  useEffect(() => {
     try {
-      sessionStorage.setItem(viewKey, next);
+      sessionStorage.setItem(viewKey, view);
     } catch {
       // Storage may be unavailable (private mode); the view still switches.
     }
-  };
+    // Leaving the course forgets it; a reload does not come by here.
+    return () => {
+      try {
+        sessionStorage.removeItem(viewKey);
+      } catch {
+        // See above.
+      }
+    };
+  }, [viewKey, view]);
   return (
     <>
-      {/* Learn is full screen with its own Info/Back controls; the page
+      {/* Learn fills the page with its own Info/Back controls; the page
           heading and view tabs belong to the Info view. */}
       {view === 'info' && (
         <>

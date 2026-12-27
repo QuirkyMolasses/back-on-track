@@ -6,7 +6,7 @@ In **Assistant**, choose the active project or course, or use the **Personal** w
 
 ## Documents and memory
 
-Open **Project assistant** on a project card or **Learn** on a course page. Add PDF files with selectable text, DOCX, TXT, Markdown or CSV files up to 20 MB each. The browser extracts text locally. Project documents belong to that project or course, and global documents can be selected in any workspace. Checked sources are approved for the next run. Project uploads start checked, while global documents start unchecked. **Summarize selected** sends large collections in batches. The client joins the replies and displays the cited sources.
+Open **Project assistant** on a project card or **Learn** on a course page, which opens with its Info; the app menu stays visible beside the chat. Add PDF files with selectable text, DOCX, TXT, Markdown or CSV files up to 20 MB each. The browser extracts text locally. Project documents belong to that project or course, and global documents can be selected in any workspace. Checked sources are approved for the next run. Project uploads start checked, while global documents start unchecked. **Summarize selected** sends large collections in batches. The client joins the replies and displays the cited sources.
 
 The agent receives only the current task, the shared system prompt, the saved preprompt, selected excerpts and the notes of the memory that fit. The app resolves the active workspace before reading context. Each request is self-contained and sends no earlier chat turns.
 

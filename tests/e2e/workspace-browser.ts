@@ -190,7 +190,7 @@ export async function goToCourse(page: Page, name: string) {
   if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click();
   await tile.getByRole('link', { name, exact: true }).click();
 }
-/** Signed-in courses open full-screen in Learn; switch to the Info view. */
+/** Courses open with their Info; after a reload Learn may still be open. */
 export async function showCourseInfo(page: Page) {
   const info = page.locator('.course-learn-action', { hasText: 'Info' });
   await expect(info.or(page.locator('.course-heading')).first()).toBeVisible();

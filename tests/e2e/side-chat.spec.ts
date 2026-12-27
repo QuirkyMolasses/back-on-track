@@ -148,6 +148,7 @@ test('text picked in a chat is asked about in a chat beside it', async ({
 
     // The same in a course, and it can become the main chat.
     await page.goto(`/#course/${course.id}`);
+    await page.getByRole('button', { name: 'Learn', exact: true }).click();
     const learn = page.locator('.course-learn-chat');
     await learn.getByLabel('Your question').fill('What is torque?');
     await learn.getByRole('button', { name: 'Send question' }).click();

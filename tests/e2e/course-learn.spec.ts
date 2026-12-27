@@ -114,11 +114,10 @@ test('keeps course documents encrypted and includes selected sources in summarie
     await page
       .getByRole('button', { name: 'Encrypt existing content' })
       .click();
-    // With an account, a course opens full screen in Learn; Info is one click.
-    await expect(page.locator('.course-learn.fullscreen')).toBeVisible();
-    await expect(page.getByLabel('Notes to myself')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Info', exact: true }).click();
-    await expect(page.getByLabel('Notes to myself')).toBeVisible();
+    // A course opens with its Info; Learn is one click.
+    await expect(page.getByLabel('Notes to myself')).toBeVisible({
+      timeout: 20_000,
+    });
     await page.getByRole('button', { name: 'Learn', exact: true }).click();
     await expect(page.getByLabel('Notes to myself')).toHaveCount(0);
     // Narrow screens start with the Learn sidebar closed, like a chat drawer.
@@ -281,7 +280,11 @@ test('keeps course documents encrypted and includes selected sources in summarie
     await page.evaluate((id) => {
       location.hash = `#course/${id}`;
     }, second.id);
-    // Another course opens in full-screen Learn, titled with its name.
+    // Another course opens with its Info; its Learn is titled with its name.
+    await expect(
+      page.getByRole('heading', { name: second.name, exact: true }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Learn', exact: true }).click();
     await expect(page.locator('.course-learn-subtitle')).toHaveText(
       second.name,
     );
@@ -332,12 +335,20 @@ test('keeps course documents encrypted and includes selected sources in summarie
       searchProblem: expect.stringContaining('cannot search on this device'),
     });
 
-    // Full-screen Learn covers the menu; its Back button leaves the course.
+    // The app menu stays beside Learn, whose Back button leaves the course.
+    const appMenu = page.locator('.sidebar .nav-item', { hasText: 'Projects' });
+    await expect(appMenu).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath('learn.png') });
     await page
       .locator('.course-learn.fullscreen')
       .getByRole('button', { name: 'Back to overview' })
       .click();
-    await page.getByRole('button', { name: 'Projects', exact: true }).click();
+    // Opened again, it shows its Info and not the chat that was left.
+    await page.evaluate((id) => {
+      location.hash = `#course/${id}`;
+    }, second.id);
+    await expect(page.getByLabel('Notes to myself')).toBeVisible();
+    await appMenu.click();
     await page
       .getByRole('button', { name: 'Project assistant', exact: true })
       .click();
