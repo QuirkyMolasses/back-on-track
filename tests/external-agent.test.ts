@@ -78,6 +78,7 @@ describe('the external route', () => {
     chatReply: (body: Record<string, unknown>) => Response,
   ) => {
     const paths: string[] = [];
+    let down = false;
     vi.stubGlobal(
       'fetch',
       async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -91,6 +92,8 @@ describe('the external route', () => {
                 : 'someone-else',
           });
         paths.push(pathname);
+        if (pathname === '/v1/models' && down)
+          return new Response('', { status: 500 });
         if (pathname === '/v1/models')
           return Response.json({
             data: ['alias.complex-claude', 'alias.complex-local', 'new'].map(
@@ -113,7 +116,7 @@ describe('the external route', () => {
         env(host),
         { waitUntil: vi.fn() },
       );
-    return { send, paths };
+    return { send, paths, fail: () => (down = true) };
   };
   it('reports the models of other companies to the owner only', async () => {
     const { send } = setup('one.example', () => Response.json({}));
@@ -125,5 +128,13 @@ describe('the external route', () => {
       // The app counts it by itself.
       credit: null,
     });
+  });
+  it('still offers them while KIT cannot list them', async () => {
+    const { send, fail } = setup('two.example', () => Response.json({}));
+    fail();
+    const { models } = (await (await send('GET')).json()) as {
+      models: { id: string }[];
+    };
+    expect(models.map(({ id }) => id)).toContain('alias.complex-claude');
   });
 });

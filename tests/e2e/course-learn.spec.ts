@@ -318,12 +318,17 @@ test('keeps course documents encrypted and includes selected sources in summarie
       .getByRole('textbox', { name: 'Your question' })
       .fill('What applies here?');
     await page.getByLabel('Model').selectOption('alias.simple-gpt');
+    await page.getByLabel('Effort').selectOption('high');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Study reply 5 [Source 1]')).toBeVisible();
     // The user picked it here only; the other course stays with the free one.
     expect(requests.map(({ model }) => model)).toEqual([
       ...Array<undefined>(4),
       'alias.simple-gpt',
+    ]);
+    expect(requests.map(({ effort }) => effort)).toEqual([
+      ...Array<undefined>(4),
+      'high',
     ]);
     // Nothing of the first course or the assistant: only its own place.
     expect(JSON.stringify(requests[4]!.context)).not.toContain(projectMemory);

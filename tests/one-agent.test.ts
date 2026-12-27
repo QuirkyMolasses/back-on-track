@@ -129,7 +129,7 @@ it('goes on with the free model when the picked one fails', async () => {
 
 it('refuses models of other companies wherever private memory is in reach', async () => {
   const account = crypto.randomUUID();
-  const sent: { model: string }[] = [];
+  const sent: { model: string; reasoning_effort?: string }[] = [];
   vi.stubGlobal(
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -138,7 +138,14 @@ it('refuses models of other companies wherever private memory is in reach', asyn
       if (hostname === 'auth.example') return Response.json({ id: account });
       if (pathname.endsWith('/models'))
         return Response.json({ data: [{ id: 'alias.complex-gpt' }] });
-      sent.push((await request.json()) as { model: string });
+      const body = (await request.json()) as (typeof sent)[number];
+      sent.push(body);
+      // As KIT's free model answers to a level it does not know.
+      if (body.reasoning_effort === 'medium')
+        return Response.json(
+          { error: { message: 'reasoning_effort must be low or high' } },
+          { status: 400 },
+        );
       return Response.json({
         choices: [{ message: { content: '{"answer":"Ok"}' } }],
       });
@@ -156,7 +163,11 @@ it('refuses models of other companies wherever private memory is in reach', asyn
     ASSISTANT_AGENT_MODEL: 'local-model',
   } as unknown as Env;
   const course = `course:${crypto.randomUUID()}` as const;
-  const ask = async (scope: AgentScope | null, model: string) =>
+  const ask = async (
+    scope: AgentScope | null,
+    model: string,
+    effort?: string,
+  ) =>
     (
       await worker.fetch(
         new Request('https://app.example/api/assistant/agent', {
@@ -168,6 +179,7 @@ it('refuses models of other companies wherever private memory is in reach', asyn
           body: JSON.stringify({
             ...{ kind: 'agent', system: AGENT_PROMPT, instructions: '' },
             ...{ task: 'Go', store: false, max_tokens: 2_000, model },
+            ...(effort && { effort }),
             context: {
               ...{ global: empty, project: empty },
               ...(scope && { memoryPlaces: memoryAccess(scope, 'Own', []) }),
@@ -190,6 +202,16 @@ it('refuses models of other companies wherever private memory is in reach', asyn
   expect(sent.map(({ model }) => model)).toEqual([
     'alias.complex-gpt',
     'alias.complex-gpt',
+  ]);
+  // The level goes along, and is left out for a model that does not know it.
+  sent.length = 0;
+  expect(await ask(course, 'alias.complex-gpt', 'high')).toBe(200);
+  expect(await ask(course, 'alias.complex-gpt', 'medium')).toBe(200);
+  expect(await ask(course, 'alias.complex-gpt', 'extreme')).toBe(400);
+  expect(sent.map((body) => body.reasoning_effort)).toEqual([
+    'high',
+    'medium',
+    undefined,
   ]);
   // It knows no other place, not even by name.
   expect(

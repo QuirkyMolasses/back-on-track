@@ -300,6 +300,20 @@ export async function requestProvider(
     console.error(
       `Assistant provider ${new URL(provider.url).host}/${path} returned ${upstream.status}${codes ? ` (${codes})` : ''}, attempt ${attempt}`,
     );
+    // Models differ in the levels they know: without one, it thinks as usual.
+    if (
+      upstream.status === 400 &&
+      !isForm &&
+      'reasoning_effort' in body &&
+      /reasoning.?effort/i.test(problem) &&
+      !signal.aborted
+    ) {
+      const rest = { ...body };
+      delete rest.reasoning_effort;
+      return requestProvider(
+        ...([provider, path, rest, signal, firstResponse, attempt] as const),
+      );
+    }
     // An overloaded or restarting service often succeeds a moment later;
     // one quiet retry saves the user from resending a long message.
     if (TEMPORARY.has(upstream.status) && attempt === 1 && !signal.aborted) {
@@ -485,6 +499,7 @@ export async function runAssistantAgent(
       model: body.model ?? provider.model,
       store: body.store,
       max_tokens: body.max_tokens,
+      ...(body.effort && { reasoning_effort: body.effort }),
       ...(body.stream && { stream: true }),
       ...(body.raw && { stream_options: { include_usage: true } }),
       messages: [

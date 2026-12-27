@@ -33,7 +33,7 @@ import {
   outlineSchema,
 } from './long-document';
 import { dateSchema } from './model';
-import { mayUsePaid, modelsContextSchema } from './paid-models';
+import { effortSchema, mayUsePaid, modelsContextSchema } from './paid-models';
 import {
   APPLICATIONS,
   applicationFormSchema,
@@ -275,6 +275,8 @@ export const agentRequestSchema = z
     max_tokens: agentSettingsSchema.shape.maxTokens,
     /** A model from the server's allowed list; omitted uses the default. */
     model: z.string().trim().min(1).max(200).optional(),
+    /** Omitted: as the model does by itself. */
+    effort: effortSchema.optional(),
     /** Ask the server to relay the answer while the model writes it. */
     stream: z.literal(true).optional(),
     /** Pass the model's own stream on; the browser decodes it. */

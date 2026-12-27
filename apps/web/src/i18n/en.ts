@@ -573,6 +573,13 @@ export const en: Record<MessageKey, string> = {
   externalCreditReset: 'Renews on {date}',
   externalCreditNone:
     'External models cannot be used right now. The agent works with the free local model.',
+  externalEffort: 'Effort',
+  externalEffortHint:
+    'How long the model thinks before it answers. More takes longer and costs more. If a model does not know a level, it thinks as it does by itself.',
+  externalEffortAuto: 'automatic',
+  externalEffortLow: 'low',
+  externalEffortMedium: 'medium',
+  externalEffortHigh: 'high',
   externalLeft:
     'The free model took over: the picked one failed or would have gone over the limit per question or the credit.',
   externalModelNow: 'Model',
@@ -787,6 +794,7 @@ export const en: Record<MessageKey, string> = {
   assistantReadAloud: 'Read aloud',
   assistantSpeaking: 'Generating spoken reply…',
   assistantVoiceDisclosure: 'AI-generated voice',
+  assistantChatUnsaved: 'not saved',
   assistantChatAnswering: 'answering…',
   assistantHistoryTitle: 'Earlier chats',
   assistantHistoryEmpty: 'No saved chats yet.',
