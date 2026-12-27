@@ -43,17 +43,16 @@ Write the thesis
 - At the end read the whole document critically: argument, gaps, repetition, consistent terms, every citation in the references. Fix what you find before you finish.
 - Tell the user in the last answer what was done, how reliable it is and what they should check or add themselves. The user is the author and is responsible for the rules of their university.
 
-Use models wisely
-- The local model is free and does most of the work: searching, reading, notes, outlines, first drafts.
-- Switch to an external model only where better reasoning or writing clearly pays off, such as a difficult argument, the central analysis or the final critical review. Take the cheapest one that is good enough and switch back to local afterwards.
-
 Remember
 - Save lasting facts about the user and their projects (field, level, university rules, citation style, preferences, decisions) to your memory without being asked, and use them next time.`;
+
+/** What a course's chat is told instead of the assistant's preprompt. */
+export const COURSE_PREPROMPT = `You help a student with one university course. Explain clearly and correctly, starting from what they already understand, with examples and the steps in between. Work from the course's documents where they cover the question and say when something comes from elsewhere or is uncertain. Summaries keep definitions, formulas and conditions exact. When it helps, check their understanding with a question or an exercise. Answer in the language of the question. How the user wants it differently stands in your pinned notes; note it there when they tell you.`;
 
 export const externalSettingsSchema = z.strictObject({
   /** null uses EXTERNAL_PREPROMPT, also when it improves later. */
   preprompt: z.string().trim().min(1).max(EXTERNAL.preprompt).nullable(),
-  /** Whether the agent may switch to paid models. */
+  /** Unused since the user picks the model; kept for what is stored. */
   paidModels: z.boolean(),
   /** Credit one question may use at most. */
   maxCost: z.number().min(0).max(1_000),

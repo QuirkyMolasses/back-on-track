@@ -8,6 +8,7 @@ import { readPrepromptForSend } from './assistant-store';
 import { Field, type T } from './ui';
 import { AgentRequestSettings, LastAgentRequest } from './AgentRequestSettings';
 import { type AgentScope } from '../../../packages/domain/src/agent';
+import { mayUsePaid } from '../../../packages/domain/src/paid-models';
 import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
 
 /** What the assistant is told and which model answers. */
@@ -63,76 +64,76 @@ export function AssistantSettings({
     <div className="assistant-settings">
       <p className="subtle">{t('assistantSettingsHint')}</p>
       <FairUseSection account={account} t={t} />
-      {scope === 'external' ? (
-        vault && <ExternalSettings vault={vault} t={t} />
-      ) : (
-        <>
-          <section>
-            <h3>{t('assistantScopeSection')}</h3>
-            <Field label={t('agentActiveProject')}>
-              <select
-                value={scope}
-                disabled={busy}
-                onChange={(event) => onScope(event.target.value)}
-              >
-                {scopeOptions}
-              </select>
-            </Field>
-          </section>
-          <section>
-            <h3>{t('assistantInstructionsSection')}</h3>
-            <p className="assistant-settings-label">
-              {t('assistantCurrentPreprompt')}
-            </p>
-            <p className="assistant-settings-value">
-              {current?.trim() ? current : t('assistantNoPreprompt')}
-            </p>
-            <form
-              className="assistant-preprompt"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (preprompt.trim()) onSavePreprompt(preprompt);
-              }}
+      {scope !== 'external' && (
+        <section>
+          <h3>{t('assistantScopeSection')}</h3>
+          <Field label={t('agentActiveProject')}>
+            <select
+              value={scope}
+              disabled={busy}
+              onChange={(event) => onScope(event.target.value)}
             >
-              <Field label={t('assistantPreprompt')}>
-                <textarea
-                  aria-describedby="assistant-preprompt-hint"
-                  rows={3}
-                  maxLength={ASSISTANT_PREPROMPT_LIMIT}
-                  value={preprompt}
-                  onChange={(event) => onPreprompt(event.target.value)}
-                  disabled={busy}
-                />
-              </Field>
-              <p id="assistant-preprompt-hint" className="subtle">
-                {t(
-                  savedPreprompt
-                    ? 'assistantPrepromptSaved'
-                    : 'assistantPrepromptHint',
-                )}
-              </p>
-              <div className="assistant-actions">
+              {scopeOptions}
+            </select>
+          </Field>
+        </section>
+      )}
+      {mayUsePaid(scope) ? (
+        vault && <ExternalSettings vault={vault} scope={scope} t={t} />
+      ) : (
+        <section>
+          <h3>{t('assistantInstructionsSection')}</h3>
+          <p className="assistant-settings-label">
+            {t('assistantCurrentPreprompt')}
+          </p>
+          <p className="assistant-settings-value">
+            {current?.trim() ? current : t('assistantNoPreprompt')}
+          </p>
+          <form
+            className="assistant-preprompt"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (preprompt.trim()) onSavePreprompt(preprompt);
+            }}
+          >
+            <Field label={t('assistantPreprompt')}>
+              <textarea
+                aria-describedby="assistant-preprompt-hint"
+                rows={3}
+                maxLength={ASSISTANT_PREPROMPT_LIMIT}
+                value={preprompt}
+                onChange={(event) => onPreprompt(event.target.value)}
+                disabled={busy}
+              />
+            </Field>
+            <p id="assistant-preprompt-hint" className="subtle">
+              {t(
+                savedPreprompt
+                  ? 'assistantPrepromptSaved'
+                  : 'assistantPrepromptHint',
+              )}
+            </p>
+            <div className="assistant-actions">
+              <button
+                type="submit"
+                className="secondary"
+                disabled={busy || !preprompt.trim()}
+              >
+                {t('assistantSavePreprompt')}
+              </button>
+              {savedPreprompt && (
                 <button
-                  type="submit"
-                  className="secondary"
-                  disabled={busy || !preprompt.trim()}
+                  type="button"
+                  className="text-button"
+                  disabled={busy}
+                  onClick={() => onSavePreprompt('')}
                 >
-                  {t('assistantSavePreprompt')}
+                  {t('assistantRemovePreprompt')}
                 </button>
-                {savedPreprompt && (
-                  <button
-                    type="button"
-                    className="text-button"
-                    disabled={busy}
-                    onClick={() => onSavePreprompt('')}
-                  >
-                    {t('assistantRemovePreprompt')}
-                  </button>
-                )}
-              </div>
-            </form>
-          </section>
-        </>
+              )}
+            </div>
+          </form>
+        </section>
       )}
       <section>
         <h3>{t('assistantRequestSection')}</h3>

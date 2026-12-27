@@ -1,16 +1,18 @@
-// The choice between the free model and paid ones of other companies, with
-// the limits the user set. Only chats without anything private get one.
+// The free model or a paid one of another company, as the user picked it for
+// this chat, within the limits they set. Only cut off chats get the choice.
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import {
+  COURSE_PREPROMPT,
   DEFAULT_EXTERNAL_SETTINGS,
+  EXTERNAL_PREPROMPT,
   externalMemorySchema,
   externalSettingsSchema,
   type ExternalMemory,
   type ExternalSettings,
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
-import type { ModelsContext } from '../../../packages/domain/src/paid-models';
+import type { AgentScope } from '../../../packages/domain/src/agent-scope';
 import { externalStatus } from './assistant-api';
 import { onUsage, usageNow } from './model-usage';
 import type { PrivateVaultController } from './private-vault-controller';
@@ -36,12 +38,13 @@ export const forgetExternal = (vault: PrivateVaultController, ids: string[]) =>
 
 type Shown = {
   status: ExternalStatus | null;
-  /** The paid model at work now. */
-  model: string | null;
-  /** What the running or last question cost. */
-  cost: number;
+  /**
+   * The running or last question of each place: what it cost, and whether the
+   * free model had to take over from the picked one.
+   */
+  runs: Record<string, { cost: number; left: boolean }>;
 };
-let shown: Shown = { status: null, model: null, cost: 0 };
+let shown: Shown = { status: null, runs: {} };
 let account = '';
 const listeners = new Set<() => void>();
 const show = (change: Partial<Shown>) => {
@@ -58,6 +61,30 @@ export const usePaidModels = () =>
     },
     () => shown,
   );
+
+const pickKey = (owner: string, scope: AgentScope) =>
+  `back-on-track:model:${owner}:${scope}`;
+/** The paid model picked for this place in this browser; null is the free one. */
+export function pickedModel(owner: string, scope: AgentScope) {
+  try {
+    return localStorage.getItem(pickKey(owner, scope));
+  } catch {
+    return null;
+  }
+}
+export function pickModel(owner: string, scope: AgentScope, id: string | null) {
+  try {
+    if (id) localStorage.setItem(pickKey(owner, scope), id);
+    else localStorage.removeItem(pickKey(owner, scope));
+  } catch {
+    // Without storage the free model stays.
+  }
+  show({ runs: { ...shown.runs, [scope]: { cost: 0, left: false } } });
+}
+export const usePickedModel = (owner: string, scope: AgentScope) => {
+  usePaidModels();
+  return pickedModel(owner, scope);
+};
 
 let askedAt = 0;
 /** Models and credit; asked again only after `age` milliseconds. */
@@ -90,82 +117,62 @@ const highest = (
   // Storing the input for the next request costs a quarter more at KIT.
   ((characters / 3) * price.input * 1.25 + tokens * price.output) / 1_000_000;
 
-export async function modelChoice(vault: PrivateVaultController) {
+export async function modelChoice(
+  vault: PrivateVaultController,
+  scope: AgentScope,
+) {
   const [{ settings }] = await Promise.all([
     externalOwn(vault),
     refreshCredit(vault.account, 60_000),
   ]);
-  let allowed = settings.paidModels;
-  let model: string | null = null;
+  let model = pickedModel(vault.account, scope);
   let spent = 0;
-  show({ model: null, cost: 0 });
-  const remaining = () => shown.status?.credit?.remaining ?? null;
-  const available = () =>
-    allowed && spent < settings.maxCost && remaining() !== 0
-      ? (shown.status?.models ?? [])
-      : [];
-  const switchTo = (id: string | null) => {
-    model = id;
-    show({ model: id });
+  const report = (left: boolean) =>
+    show({ runs: { ...shown.runs, [scope]: { cost: spent, left } } });
+  let left = false;
+  report(left);
+  const price = () => shown.status?.models.find(({ id }) => id === model);
+  /** The free model does the rest of this question. */
+  const leave = () => {
+    model = null;
+    report((left = true));
   };
   return {
-    settings,
-    context: (): ModelsContext | undefined =>
-      available().length
-        ? {
-            current: model ?? 'local',
-            available: available().map(({ id, input, output }) => ({
-              ...{ id, input, output },
-            })),
-            spent: Number(spent.toFixed(4)),
-            limit: settings.maxCost,
-            remaining: remaining(),
-          }
-        : undefined,
-    /** true if another model works from now on. */
-    pick(id: string) {
-      const before = model;
-      if (id === 'local' || id === shown.status?.local) switchTo(null);
-      else if (available().some((other) => other.id === id)) switchTo(id);
-      return model !== before;
-    },
-    /** The model for a request; back to the free one if it could cost more than is left. */
+    instructions:
+      scope === 'external'
+        ? (settings.preprompt ?? EXTERNAL_PREPROMPT)
+        : COURSE_PREPROMPT,
+    /** The picked model; the free one if a request could cost more than is left. */
     model(characters: number, tokens: number) {
-      const price = available().find(({ id }) => id === model);
+      if (!model) return undefined;
+      const known = price();
+      const remaining = shown.status?.credit?.remaining ?? Infinity;
       if (
-        !price ||
-        spent + highest(price, characters, tokens) >
-          Math.min(settings.maxCost, spent + (remaining() ?? Infinity))
+        !known ||
+        highest(known, characters, tokens) >
+          Math.min(settings.maxCost - spent, remaining)
       )
-        switchTo(null);
+        leave();
       return model ?? undefined;
     },
     /** What an answer cost: KIT says it, else it is estimated. */
     charge(usage: Usage | null, characters: number, answered: number) {
-      const price = shown.status?.models.find(({ id }) => id === model);
-      if (!model || !price) return 0;
+      const known = price();
+      if (!known) return 0;
       const cost =
         usage?.cost ??
-        ((usage?.input ?? characters / 3) * price.input +
-          (usage?.output ?? answered / 3) * price.output) /
+        ((usage?.input ?? characters / 3) * known.input +
+          (usage?.output ?? answered / 3) * known.output) /
           1_000_000;
       spent += cost;
-      show({ cost: spent });
+      report(left);
       return cost;
     },
     /** A paid model that fails is left; true if one was at work. */
-    failed(error: unknown) {
+    failed() {
       if (!model) return false;
-      if (error instanceof Error && /credit/i.test(error.message)) {
-        allowed = false;
-        askedAt = 0;
-        void refreshCredit(vault.account);
-      }
-      switchTo(null);
+      leave();
       return true;
-    },
-    end() {
-      show({ model: null });
     },
   };
 }

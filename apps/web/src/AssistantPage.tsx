@@ -45,6 +45,7 @@ import { MemoryNotes } from './MemoryNotes';
 import { answerCard, chosenReach, submitMessage } from './chat-actions';
 import { ChatTurn, LiveTurn, MemoryReview, MessageField } from './ChatParts';
 import { CreditBar } from './ExternalSettings';
+import { mayUsePaid } from '../../../packages/domain/src/paid-models';
 import { ask } from './ask';
 import { SideChat } from './SideChat';
 import { FairUseWarning } from './FairUse';
@@ -269,7 +270,7 @@ function AssistantTurn({
 }) {
   const external = scope === 'external';
   const questions = useQuestions(usePrivateVault().controller).filter(
-    (question) => !external || question.scope === scope,
+    (question) => !mayUsePaid(scope) || question.scope === scope,
   );
   const sources = useAgentDocuments(account, scope, encryptionKey, confirm, t);
   const key = conversationKey(account, scope);
@@ -727,7 +728,14 @@ function AssistantTurn({
             <Lock size={16} />
           </button>
         </header>
-        {external && vault && <CreditBar vault={vault} t={t} />}
+        {vault && mayUsePaid(scope) && (
+          <CreditBar
+            vault={vault}
+            scope={scope}
+            busy={phase !== 'idle'}
+            t={t}
+          />
+        )}
         <FairUseWarning account={account} t={t} />
         <div
           ref={log}

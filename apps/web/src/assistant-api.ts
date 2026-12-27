@@ -241,8 +241,8 @@ export async function runAgent(
   onText?: (text: string) => void,
   /** Notes the agent's approach and repeated requests for the user. */
   steps?: StepLog,
-  /** A chat cut off from the account has its own instructions and models. */
-  own?: { instructions: string; models: ModelChoice },
+  /** A chat cut off from the account has its own instructions and model. */
+  own?: ModelChoice,
 ) {
   steps?.next();
   const [token, instructions, settings] = await Promise.all([
@@ -254,9 +254,10 @@ export async function runAgent(
   const ask = async (maxTokens: number) => {
     signal.throwIfAborted();
     const size = JSON.stringify(context).length + instructions.length + 20_000;
-    const model = own ? own.models.model(size, maxTokens) : settings.model;
+    const picked = own?.model(size, maxTokens);
+    const model = picked ?? settings.model;
     // The free models have KIT's limits, the others the credit.
-    const free = !own || !model;
+    const free = !picked;
     if (free) await paced(account, size, signal);
     let counted = false;
     const count = (usage: Usage | null, answered: number) => {
@@ -266,7 +267,7 @@ export async function runAgent(
       const tokens = usage
         ? usage.input + usage.output
         : Math.ceil((size + answered) / 3);
-      const cost = own?.models.charge(usage, size, answered) ?? 0;
+      const cost = own?.charge(usage, size, answered) ?? 0;
       countUsage(account, { tokens, cost: free ? 0 : cost });
     };
     const response = await sendRecordedRequest(

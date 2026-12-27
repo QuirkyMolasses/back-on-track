@@ -30,6 +30,9 @@ import { chatsChanged } from './chats-changed';
 import { WorkspaceChats } from './ChatSidebar';
 import { backToComposer, TooLong, tooLong } from './AddedMessages';
 import { MemoryNotes } from './MemoryNotes';
+import { CreditBar } from './ExternalSettings';
+import { modelChoice } from './paid-models';
+import { mayUsePaid } from '../../../packages/domain/src/paid-models';
 import { joinChanges, readNoteBox } from './memory';
 import { usePrivateVault } from './PrivateVault';
 import { readAgentSettings } from './assistant-store';
@@ -222,11 +225,13 @@ function LearningWorkspace({
       },
       work: async (signal, progress) => {
         progress.draft(prompt, '');
-        const [notes, { sourceNames, excerpts }, settings] = await Promise.all([
-          vault ? readNoteBox(vault, scope) : null,
-          sources.approved(signal),
-          readAgentSettings(account, encryptionKey),
-        ]);
+        const [notes, { sourceNames, excerpts }, settings, models] =
+          await Promise.all([
+            vault ? readNoteBox(vault, scope) : null,
+            sources.approved(signal),
+            readAgentSettings(account, encryptionKey),
+            vault && mayUsePaid(scope) ? modelChoice(vault, scope) : null,
+          ]);
         // A summary only needs the documents themselves.
         const batches = packCourseContext(excerpts, settings.contextLimit);
         // Summary parts are independent requests; run a few at once and keep
@@ -256,6 +261,7 @@ function LearningWorkspace({
             },
             // Parts run at the same time; their notes would mix.
             batches.length === 1 ? steps : undefined,
+            models ?? undefined,
           ).then((result) => {
             if (batches.length > 1)
               steps.add('part', `${part + 1} / ${batches.length}`);
@@ -469,6 +475,9 @@ function LearningWorkspace({
             </button>
           )}
         </header>
+        {vault && mayUsePaid(scope) && (
+          <CreditBar vault={vault} scope={scope} busy={sending} t={t} />
+        )}
         <div
           ref={log}
           className="course-learn-log"
@@ -547,7 +556,9 @@ function LearningWorkspace({
           )}
           <TooLong text={question} t={t} />
           {composer}
-          <p className="course-learn-hint">{t('learnPrivacy')}</p>
+          <p className="course-learn-hint">
+            {t(kind === 'course' ? 'learnPrivacyCourse' : 'learnPrivacy')}
+          </p>
         </div>
       </section>
       <SideChat

@@ -269,6 +269,15 @@ it('shows each chat only its own emails, within limits', () => {
   ];
   expect(mailForAgent(mails, project, null).messages).toHaveLength(1);
   expect(mailForAgent(mails, 'external', null).messages).toHaveLength(1);
+  // Other companies may work for it: neither name nor address.
+  const cut = mailForAgent(
+    [{ ...mails[0]!, scope: 'external', body: 'Regards, Jörg Müller' }],
+    'external',
+    mailbox,
+  );
+  expect(cut).not.toHaveProperty('name');
+  expect(cut.messages[0]!.body).toBe('Regards, {name}');
+  expect(JSON.stringify(cut)).not.toContain(mailbox.address);
   const all = mailForAgent(mails, 'personal', mailbox);
   agentMailSchema.parse(all);
   expect(JSON.stringify(all)).not.toContain('app pass');

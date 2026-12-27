@@ -8,6 +8,7 @@ import {
   type AgentScope,
   type MemoryPlace,
 } from './agent-scope';
+import { mayUsePaid } from './paid-models';
 
 export const MEMORY = {
   notes: 5_000,
@@ -108,38 +109,60 @@ const METHOD = `**Find.** Start with the notes shown and the topics in the core 
 
 const CORE = `Nothing is noted here yet. Keep at most about 800 words: who the user is, active projects, the preferences that matter in every answer, and the topics with their hubs, as "words the user would use → note".`;
 
+const COURSE_CORE = `Nothing is noted here yet. Keep at most about 800 words: what this course is about and how it is examined, where the user stands in it, how they want things explained, and the topics with their hubs, as "words the user would use → note". Course matters only, nothing personal.`;
+
 const START = '2026-12-26T00:00:00.000Z';
 /**
  * What the memory begins with. They are not stored until they are changed, so
  * a better beginning reaches everyone who still has it.
  */
-const beginning = (['global', 'external'] as const).flatMap((place) => [
+const beginningOf = (place: MemoryPlace) => [
   memoryNote({
     ...{ id: `core-${place}`, place, savedAt: START, pinned: true },
-    ...{ type: 'core', title: 'Core: who the user is and where to look' },
-    text: CORE,
+    type: 'core',
+    ...(isCourse(place)
+      ? { title: 'Core: this course and where to look', text: COURSE_CORE }
+      : { title: 'Core: who the user is and where to look', text: CORE }),
   }),
   memoryNote({
     ...{ id: `method-${place}`, place, savedAt: START, pinned: true },
     ...{ type: 'method', title: 'Method: how this memory is kept' },
     text: METHOD,
   }),
-]);
-export const withBeginning = (stored: MemoryNote[]) => {
+];
+export const withBeginning = (
+  stored: MemoryNote[],
+  scope: AgentScope = 'personal',
+) => {
   const known = new Set(stored.map(({ id }) => id));
-  return [...stored, ...beginning.filter(({ id }) => !known.has(id))];
+  return [
+    ...stored,
+    // Whoever has only its own memory also begins on its own.
+    ...[
+      'global' as const,
+      'external' as const,
+      ...(isCourse(scope) ? [scope] : []),
+    ]
+      .flatMap(beginningOf)
+      .filter(({ id }) => !known.has(id)),
+  ];
 };
+const isCourse = (place: MemoryPlace) => place.startsWith('course:');
 /** One of the notes above; deleting it brings the first version back. */
 export const isBeginning = (id: string) =>
-  beginning.some((note) => note.id === id);
+  /^(core|method)-(global|external|course:.+)$/.test(id);
+/** A course's core and method guide only its own chats, not the assistant. */
+export const isPinnedFor = (scope: AgentScope, { id, pinned }: MemoryNote) =>
+  pinned && (!/^(core|method)-course:/.test(id) || id.endsWith(scope));
 
 /**
- * Which notes a chat reaches: the external agent only its own, a project or
- * course its own and the global ones, the general assistant all of these.
+ * Which notes a chat reaches: the external agent and a course only their own,
+ * a project its own and the global ones, the general assistant all of these
+ * but the external agent's.
  */
 export const inReach = (scope: AgentScope) => (place: MemoryPlace) =>
-  scope === 'external'
-    ? place === 'external'
+  mayUsePaid(scope)
+    ? place === scope
     : place !== 'external' &&
       (scope === 'personal' || place === 'global' || place === scope);
 

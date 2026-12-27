@@ -89,7 +89,6 @@ test('the external agent is a chat like the others with its own memory and paid 
         documentTitle: 'Battery thesis',
         sections: [{ title: '1 Introduction', markdown: 'Solid electrolytes' }],
         notes: [{ title: 'Cells crack', text: 'Under pressure.' }],
-        model: 'alias.complex-claude',
       },
       null, // the paid model is refused
       {
@@ -119,7 +118,10 @@ test('the external agent is a chat like the others with its own memory and paid 
     await page.getByRole('button', { name: 'External agent' }).click();
     const status = page.locator('.external-status');
     await expect(status).toContainText('$3.75 of $5.00 left');
-    await expect(status).toContainText('local (free)');
+    const model = status.getByLabel('Model');
+    await expect(model).toHaveValue('');
+    await expect(status).not.toContainText('took over');
+    await model.selectOption('alias.complex-claude');
     const input = page.getByLabel('Your question');
     const send = page.getByRole('button', { name: 'Send question' });
     await input.fill('Write a battery thesis');
@@ -129,7 +131,7 @@ test('the external agent is a chat like the others with its own memory and paid 
     const document = page.getByRole('region', { name: 'Battery thesis' });
     await expect(document).toContainText('Solid electrolytes matter.');
     expect(sent.map(({ model }) => model)).toEqual([
-      undefined,
+      'alias.complex-claude',
       'alias.complex-claude',
       undefined,
       undefined,
@@ -139,8 +141,10 @@ test('the external agent is a chat like the others with its own memory and paid 
       { title: '1 Introduction' },
     ]);
     expect(sent[3]!.context.memory.total).toBe(1);
-    // The refused models are not offered again.
-    expect(sent[2]!.context.models).toBeUndefined();
+    // The user picks, not the agent, and is told what became of it.
+    expect(sent[0]!.context.models).toBeUndefined();
+    await expect(status).toContainText('The free model took over');
+    await expect(model).toHaveValue('alias.complex-claude');
     // Nothing of the account reaches it, not even names of places.
     expect(JSON.stringify(sent)).not.toContain('Secret course name');
     expect(sent[0]!.context.memoryPlaces.places.map(({ id }) => id)).toEqual([
@@ -156,7 +160,10 @@ test('the external agent is a chat like the others with its own memory and paid 
     const settings = page.getByRole('dialog');
     await expect(page.locator('.fair-use-warning')).toContainText('78 %');
     await expect(settings.locator('.fair-use')).toContainText('39M / 50M');
-    await expect(settings.locator('.fair-use')).toContainText('$1.25 / $5.00');
+    await expect(settings.locator('.fair-use')).toContainText(
+      // $1.25 from before and what the picked model's answer cost.
+      /\$1\.(2[6-9]|3\d) \/ \$5\.00/,
+    );
     await settings.getByLabel(/according to MyLiteLLM/).fill('2.40');
     await settings
       .getByRole('button', { name: 'Save', exact: true })
@@ -180,6 +187,7 @@ test('the external agent is a chat like the others with its own memory and paid 
     await send.click();
     await expect(log).toContainText('Second answer.');
     expect(sent[4]!.instructions).toBe('Only write haiku.');
+    expect(sent[4]!.model).toBe('alias.complex-claude');
 
     // The assistant has other chats, other notes and no paid models.
     await page.getByRole('button', { name: 'To the assistant' }).click();
@@ -188,7 +196,7 @@ test('the external agent is a chat like the others with its own memory and paid 
     await input.fill('Say something');
     await send.click();
     await expect(log).toContainText('Private answer.');
-    expect(sent[5]!.context.models).toBeUndefined();
+    expect(sent[5]!.model).toBeUndefined();
     expect(sent[5]!.context.memory.total).toBe(0);
     expect(sent[5]!.instructions).not.toContain('haiku');
     await page.getByRole('button', { name: 'External agent' }).click();

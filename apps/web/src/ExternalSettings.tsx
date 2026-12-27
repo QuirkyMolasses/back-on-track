@@ -1,5 +1,5 @@
-// What only a chat cut off from the account has: its own instructions, paid
-// models with their limits, and what it remembered before it became a chat.
+// What only chats cut off from the account have: paid models to pick with
+// their limits, and the external agent's instructions and older memory.
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import {
@@ -10,13 +10,16 @@ import {
   type ExternalSettings as Settings,
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
+import type { AgentScope } from '../../../packages/domain/src/agent-scope';
 import { modelHost } from '../../../packages/domain/src/fair-use';
 import {
   externalOwn,
   forgetExternal,
+  pickModel,
   refreshCredit,
   saveExternalSettings,
   usePaidModels,
+  usePickedModel,
 } from './paid-models';
 import type { PrivateVaultController } from './private-vault-controller';
 import { errorText, Field, type T } from './ui';
@@ -40,15 +43,22 @@ function creditText(status: ExternalStatus | null, t: T) {
       });
 }
 
-/** The remaining credit, the model at work and the cost; always visible. */
+/** The remaining credit, the model to pick and the cost; always visible. */
 export function CreditBar({
   vault,
+  scope,
+  busy,
   t,
 }: {
   vault: PrivateVaultController;
+  scope: AgentScope;
+  busy: boolean;
   t: T;
 }) {
-  const { status, model, cost } = usePaidModels();
+  const { status, runs } = usePaidModels();
+  const { cost = 0, left = false } = runs[scope] ?? {};
+  const picked = usePickedModel(vault.account, scope);
+  const models = status?.models ?? [];
   useEffect(() => {
     void refreshCredit(vault.account, 5_000);
     const timer = setInterval(() => {
@@ -70,15 +80,32 @@ export function CreditBar({
           })}
         </span>
       )}
-      <span>
+      <label>
         {t('externalModelNow')}:{' '}
-        <strong>{model ?? t('externalModelLocal')}</strong>
-      </span>
+        <select
+          value={picked ?? ''}
+          disabled={busy}
+          onChange={(event) =>
+            pickModel(vault.account, scope, event.target.value || null)
+          }
+        >
+          <option value="">{t('externalModelLocal')}</option>
+          {models.map(({ id, input, output }) => (
+            <option key={id} value={id}>
+              {`${id.replace(/^[a-z]+\./, '')} ($${input} / $${output})`}
+            </option>
+          ))}
+          {picked && !models.some(({ id }) => id === picked) && (
+            <option value={picked}>{picked.replace(/^[a-z]+\./, '')}</option>
+          )}
+        </select>
+      </label>
       {cost > 0 && (
         <span>
           {t('externalTaskCost')}: <strong>{money(cost)}</strong>
         </span>
       )}
+      {left && <span role="status">{t('externalLeft')}</span>}
       {credit?.remaining === 0 && <span>{t('externalCreditNone')}</span>}
     </div>
   );
@@ -86,9 +113,11 @@ export function CreditBar({
 
 export function ExternalSettings({
   vault,
+  scope,
   t,
 }: {
   vault: PrivateVaultController;
+  scope: AgentScope;
   t: T;
 }) {
   const { status } = usePaidModels();
@@ -143,56 +172,50 @@ export function ExternalSettings({
           {error}
         </p>
       )}
-      <section>
-        <Field label={t('externalPreprompt')}>
-          <textarea
-            className="external-preprompt"
-            aria-label={t('externalPreprompt')}
-            maxLength={EXTERNAL.preprompt}
-            value={preprompt}
-            onChange={(event) => setPreprompt(event.target.value)}
-          />
-        </Field>
-        <div className="assistant-actions">
-          <button
-            type="button"
-            className="secondary"
-            disabled={!preprompt.trim() || preprompt.trim() === saved}
-            onClick={() =>
-              save({
-                preprompt:
-                  preprompt.trim() === EXTERNAL_PREPROMPT
-                    ? null
-                    : preprompt.trim(),
-              })
-            }
-          >
-            {t('assistantSavePreprompt')}
-          </button>
-          {settings.preprompt !== null && (
+      {scope === 'external' && (
+        <section>
+          <Field label={t('externalPreprompt')}>
+            <textarea
+              className="external-preprompt"
+              aria-label={t('externalPreprompt')}
+              maxLength={EXTERNAL.preprompt}
+              value={preprompt}
+              onChange={(event) => setPreprompt(event.target.value)}
+            />
+          </Field>
+          <div className="assistant-actions">
             <button
               type="button"
-              className="text-button"
-              onClick={() => {
-                save({ preprompt: null });
-                setPreprompt(EXTERNAL_PREPROMPT);
-              }}
+              className="secondary"
+              disabled={!preprompt.trim() || preprompt.trim() === saved}
+              onClick={() =>
+                save({
+                  preprompt:
+                    preprompt.trim() === EXTERNAL_PREPROMPT
+                      ? null
+                      : preprompt.trim(),
+                })
+              }
             >
-              {t('externalPrepromptReset')}
+              {t('assistantSavePreprompt')}
             </button>
-          )}
-        </div>
-      </section>
+            {settings.preprompt !== null && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  save({ preprompt: null });
+                  setPreprompt(EXTERNAL_PREPROMPT);
+                }}
+              >
+                {t('externalPrepromptReset')}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
       <section>
         <h3>{t('externalModels')}</h3>
-        <label>
-          <input
-            type="checkbox"
-            checked={settings.paidModels}
-            onChange={(event) => save({ paidModels: event.target.checked })}
-          />{' '}
-          {t('externalPaid')}
-        </label>
         <p className="subtle">{t('externalPaidHint')}</p>
         <Field label={t('externalMaxCost')}>
           <input
@@ -229,7 +252,7 @@ export function ExternalSettings({
           <p className="subtle">{t('externalModelsNone')}</p>
         )}
       </section>
-      {memory.length > 0 && (
+      {scope === 'external' && memory.length > 0 && (
         <section>
           <h3>{t('externalMemory')}</h3>
           <ul className="external-memory">

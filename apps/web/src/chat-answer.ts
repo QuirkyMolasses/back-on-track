@@ -26,7 +26,6 @@ import {
   recordQuestions,
 } from './assistant-questions';
 import type { RunProgress, RunResult } from './assistant-runs';
-import { EXTERNAL_PREPROMPT } from '../../../packages/domain/src/external-agent';
 import type { Section } from '../../../packages/domain/src/long-document';
 import type { PendingWork } from '../../../packages/domain/src/pending-work';
 import type { ModelChoice } from './paid-models';
@@ -137,7 +136,7 @@ export async function answerInChat(options: {
   things: Openable[];
   /** The long document it goes on with. */
   writing?: { title: string; sections: Section[] };
-  /** The models it may choose from, where that is allowed. */
+  /** The model the user picked, where that is possible. */
   models?: ModelChoice | null;
   /** Keeps the state of the work, to go on after an interruption. */
   keep?: (change: Partial<PendingWork>) => void;
@@ -225,13 +224,7 @@ export async function answerInChat(options: {
         () => progress.phase('waiting'),
         (answer) => progress.draft(question, answer),
         steps,
-        options.models
-          ? {
-              instructions:
-                options.models.settings.preprompt ?? EXTERNAL_PREPROMPT,
-              models: options.models,
-            }
-          : undefined,
+        options.models ?? undefined,
       ),
   });
   // Without any page from the web, the answer says why.

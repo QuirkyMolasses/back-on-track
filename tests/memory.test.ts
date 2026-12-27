@@ -165,6 +165,27 @@ it('begins with a method and a core that can be changed and brought back', () =>
     memory: start,
   });
   expect(context([], 'external').pinned[0]!.id).toBe('note:method-external');
+  // A course has its own, which do not guide the assistant.
+  const course = `course:${uuid(8)}` as const;
+  const own = context([], course);
+  expect(own.pinned.map(({ id }) => id)).toEqual([
+    `note:method-${course}`,
+    `note:core-${course}`,
+  ]);
+  const stored = [
+    ...withBeginning([], course).filter(({ place }) => place === course),
+    note(1, { place: 'global', title: 'Private' }),
+    note(2, { place: project, title: 'Work' }),
+    note(3, { place: course, title: 'Lecture' }),
+  ];
+  expect(context(stored, course).notes.map(({ title }) => title)).toEqual([
+    'Lecture',
+  ]);
+  expect(JSON.stringify(context(stored, course))).not.toMatch(/Private|Work/);
+  expect(context(stored, 'personal').pinned.map(({ id }) => id)).toEqual([
+    'note:method-global',
+    'note:core-global',
+  ]);
   const [core] = change(
     [{ id: 'note:core-global', text: 'Studies in Karlsruhe' }],
     withBeginning([]),

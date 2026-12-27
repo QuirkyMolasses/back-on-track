@@ -590,6 +590,8 @@ export const de = {
   externalCreditReset: 'Erneuert am {date}',
   externalCreditNone:
     'Externe Modelle sind gerade nicht möglich. Der Agent arbeitet mit dem kostenlosen lokalen Modell.',
+  externalLeft:
+    'Das kostenlose Modell hat übernommen: Das gewählte ist ausgefallen oder hätte das Limit pro Frage oder das Guthaben überschritten.',
   externalModelNow: 'Modell',
   externalModelLocal: 'lokal (kostenlos)',
   externalTaskCost: 'Diese Aufgabe',
@@ -709,9 +711,8 @@ export const de = {
   externalLogWrote: 'Geschrieben',
   externalPreprompt: 'Preprompt',
   externalPrepromptReset: 'Original wiederherstellen',
-  externalPaid: 'Externe Modelle erlauben',
   externalPaidHint:
-    'Der Agent wechselt selbst, wenn es sich lohnt. Dann gehen Aufgabe, Notizen und Text an diesen Anbieter.',
+    'Du wählst das Modell über dem Chat des externen Agenten oder eines Kurses. Frage, Dokumente, Notizen und Text gehen dann an diesen Anbieter. Würde eine Frage mehr als das kosten, macht das kostenlose Modell weiter.',
   externalMaxCost: 'Höchstens pro Aufgabe (USD)',
   externalModels: 'Externe Modelle',
   externalModelPrice: '{input} / {output} pro 1 Mio. Tokens (rein / raus)',
@@ -1020,6 +1021,8 @@ export const de = {
   learnChat: 'Kurschat',
   learnNewChat: 'Neuer Chat',
   learnYou: 'Du',
+  learnPrivacyCourse:
+    'Mitgeschickt werden dieser Chat, die ausgewählten Dokumente, das Gedächtnis dieses Kurses und die Recherchen des externen Agenten, sonst nichts von dir. Externe Modelle laufen bei Microsoft oder Google: dort keine persönlichen Daten.',
   learnPrivacy:
     'Deine Frage, frühere Nachrichten dieses Chats, ausgewählte Dokumentauszüge und Gedächtniseinträge gehen beim Senden an den KI-Dienst. Dokumente werden verschlüsselt in diesem Browser gespeichert, das Gedächtnis in deinem verschlüsselten Konto. Wenn das Web gebraucht wird, gehen nur Wörter an die Suchmaschine, die du getippt hast oder die auf dafür gelesenen öffentlichen Seiten stehen.',
   learnChatHint:

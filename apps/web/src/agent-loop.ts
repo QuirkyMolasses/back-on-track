@@ -83,7 +83,6 @@ type Found = Pick<
   | 'writing'
   | 'untilStopped'
   | 'report'
-  | 'models'
 >;
 type Pages = {
   pages: (LinkedPage & { links?: PageLink[] })[];
@@ -128,7 +127,7 @@ export async function workInSteps(options: {
   ask: (found: Found) => Promise<Reply>;
   /** The long document it goes on with. */
   writing?: { title: string; sections: Section[] };
-  /** Models it may choose from. */
+  /** The model the user picked, where that is possible. */
   models?: ModelChoice | null;
   /** Called whenever there is more to lose. */
   progress?: (state: {
@@ -348,14 +347,12 @@ export async function workInSteps(options: {
         ],
         known?.about,
       );
-      const models = options.models?.context();
       const canOpen = opens && desk.available();
       const request: Found = {
         ...desk.context(),
         ...(known && {
           memory: { ...known.context, ...(desk.here && { here: desk.here }) },
         }),
-        ...(models && { models }),
         ...(writing.sections.length && {
           writing: {
             title: writing.title,
@@ -398,10 +395,7 @@ export async function workInSteps(options: {
         } catch (error) {
           signal.throwIfAborted();
           // When a paid model fails, the free one goes on.
-          if (options.models?.failed(error)) {
-            request.models = options.models.context();
-            continue;
-          }
+          if (options.models?.failed()) continue;
           // Nothing is wrong with the work: it goes on when the service is back.
           if (begun && options.waiting && error instanceof ServiceDown) {
             if (!down++) steps.add('retry');
@@ -445,7 +439,6 @@ export async function workInSteps(options: {
             result.sections.map(({ title }) => title).join(', '),
           );
       }
-      if (result.model && options.models?.pick(result.model)) working = true;
       if (result.brief || result.sections?.length)
         options.progress?.({ ...(brief && { brief }), writing });
       if (notes && result.notes?.length) {
