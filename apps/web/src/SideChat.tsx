@@ -234,7 +234,7 @@ function Panel({
       added: empty,
     });
   };
-  const reply = (id: string, answer: string) =>
+  const reply = (id: string, answer: string | null) =>
     answerCard({
       ...{ key, chat, vault: asking.vault, questions, id, answer, t },
       ...{ send, problem: setProblem },

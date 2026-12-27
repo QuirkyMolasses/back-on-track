@@ -485,7 +485,7 @@ function AssistantTurn({
     void keepTurn(index, { project: proposal, projectStatus: 'created' });
   }
 
-  const reply = (id: string, answer: string) =>
+  const reply = (id: string, answer: string | null) =>
     answerCard({
       ...{ key, chat, vault, questions, id, answer, t },
       send,
@@ -537,7 +537,8 @@ function AssistantTurn({
   // The same functions on every render, so finished turns are not drawn again.
   const shared = useRef({
     upload: (file: File) => actions.current.upload(file),
-    reply: (id: string, answer: string) => actions.current.reply(id, answer),
+    reply: (id: string, answer: string | null) =>
+      actions.current.reply(id, answer),
     send: (question: string) => actions.current.send(question),
   });
   // The finished turns stay as they are while an answer streams in: only

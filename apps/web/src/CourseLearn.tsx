@@ -302,7 +302,7 @@ function LearningWorkspace({
       send: () => send(),
       added: () => setQuestion(''),
     });
-  const reply = (id: string, answer: string) =>
+  const reply = (id: string, answer: string | null) =>
     answerCard({
       ...{ key, chat, vault, questions, id, answer, t },
       send: (message, known) => send(false, message, known),
