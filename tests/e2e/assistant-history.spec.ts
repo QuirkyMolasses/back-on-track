@@ -173,6 +173,18 @@ test('an encrypted account keeps answered chats in its history', async ({
       'Attached-Lecture-Sentinel',
     );
     await page.screenshot({ path: test.info().outputPath('document.png') });
+    // Its title opens it in a window of its own.
+    await card.getByRole('button', { name: /^Eigen notes/ }).click();
+    const reader = page.getByRole('dialog', { name: 'Eigen notes' });
+    await expect(reader.getByRole('columnheader', { name: 'λ' })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('reader.png') });
+    const wide = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: test.info().outputPath('reader-phone.png') });
+    await reader.getByRole('button', { name: 'Close' }).click();
+    await expect(reader).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath('card-phone.png') });
+    await page.setViewportSize(wide);
     const download = page.waitForEvent('download');
     await card
       .getByRole('button', { name: 'Download as a Markdown file (.md)' })

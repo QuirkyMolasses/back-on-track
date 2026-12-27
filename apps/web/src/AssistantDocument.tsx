@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   FileDown,
@@ -15,23 +17,17 @@ import {
   type AgentDocument,
 } from '../../../packages/domain/src/agent-document';
 import { Markdown } from './Markdown';
-import type { T } from './ui';
+import { Modal, type T } from './ui';
 
-/**
- * A document the assistant wrote: shown formatted, and kept as Markdown to
- * download, copy, print (or save as PDF) or add to the workspace documents.
- */
-export function AssistantDocumentCard({
-  document,
-  onSave,
-  t,
-}: {
+type Shown = {
   document: AgentDocument;
   /** Adds the document to the active workspace's documents. */
   onSave?: (file: File) => void;
   t: T;
-}) {
-  const [open, setOpen] = useState(true);
+};
+
+/** Download, copy, print (or save as PDF), add to the workspace documents. */
+function DocumentActions({ document, onSave, t }: Shown) {
   const [done, setDone] = useState<'copied' | 'saved' | null>(null);
   const [failed, setFailed] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -77,92 +73,71 @@ export function AssistantDocumentCard({
   };
 
   return (
-    <section className="assistant-document" aria-label={document.title}>
-      <header>
+    <>
+      <div className="assistant-document-actions">
         <button
           type="button"
-          className="assistant-document-title"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
+          className="course-learn-icon"
+          onClick={() => void downloadPdf()}
+          aria-label={t('assistantDocumentPdf')}
+          title={t('assistantDocumentPdf')}
         >
-          <FileText size={16} />
-          <strong>{document.title}</strong>
-          <small>{fileName}</small>
+          <FileDown size={16} />
         </button>
-        <div className="assistant-document-actions">
+        <button
+          type="button"
+          className="course-learn-icon"
+          onClick={download}
+          aria-label={t('assistantDocumentDownload')}
+          title={t('assistantDocumentDownload')}
+        >
+          <Download size={16} />
+        </button>
+        <button
+          type="button"
+          className="course-learn-icon"
+          onClick={() =>
+            void navigator.clipboard
+              .writeText(document.markdown)
+              .then(() => flash('copied'))
+          }
+          aria-label={t('assistantDocumentCopy')}
+          title={t('assistantDocumentCopy')}
+        >
+          {done === 'copied' ? <Check size={16} /> : <Copy size={16} />}
+        </button>
+        <button
+          type="button"
+          className="course-learn-icon"
+          onClick={() => setPrinting(true)}
+          aria-label={t('assistantDocumentPrint')}
+          title={t('assistantDocumentPrint')}
+        >
+          <Printer size={16} />
+        </button>
+        {onSave && (
           <button
             type="button"
             className="course-learn-icon"
-            onClick={() => void downloadPdf()}
-            aria-label={t('assistantDocumentPdf')}
-            title={t('assistantDocumentPdf')}
+            onClick={() => {
+              onSave(
+                new File([document.markdown], fileName, {
+                  type: 'text/markdown',
+                }),
+              );
+              flash('saved');
+            }}
+            aria-label={t('assistantDocumentSave')}
+            title={t('assistantDocumentSave')}
           >
-            <FileDown size={16} />
+            {done === 'saved' ? <Check size={16} /> : <FolderPlus size={16} />}
           </button>
-          <button
-            type="button"
-            className="course-learn-icon"
-            onClick={download}
-            aria-label={t('assistantDocumentDownload')}
-            title={t('assistantDocumentDownload')}
-          >
-            <Download size={16} />
-          </button>
-          <button
-            type="button"
-            className="course-learn-icon"
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(document.markdown)
-                .then(() => flash('copied'))
-            }
-            aria-label={t('assistantDocumentCopy')}
-            title={t('assistantDocumentCopy')}
-          >
-            {done === 'copied' ? <Check size={16} /> : <Copy size={16} />}
-          </button>
-          <button
-            type="button"
-            className="course-learn-icon"
-            onClick={() => setPrinting(true)}
-            aria-label={t('assistantDocumentPrint')}
-            title={t('assistantDocumentPrint')}
-          >
-            <Printer size={16} />
-          </button>
-          {onSave && (
-            <button
-              type="button"
-              className="course-learn-icon"
-              onClick={() => {
-                onSave(
-                  new File([document.markdown], fileName, {
-                    type: 'text/markdown',
-                  }),
-                );
-                flash('saved');
-              }}
-              aria-label={t('assistantDocumentSave')}
-              title={t('assistantDocumentSave')}
-            >
-              {done === 'saved' ? (
-                <Check size={16} />
-              ) : (
-                <FolderPlus size={16} />
-              )}
-            </button>
-          )}
-        </div>
-      </header>
+        )}
+      </div>
       {failed && (
         <p className="alert error" role="alert">
           {t('assistantDocumentPdfFailed')}
         </p>
-      )}
-      {open && (
-        <div className="assistant-document-body">
-          <Markdown text={document.markdown} />
-        </div>
       )}
       {printing &&
         createPortal(
@@ -171,6 +146,66 @@ export function AssistantDocumentCard({
           </article>,
           window.document.body,
         )}
+    </>
+  );
+}
+
+/** A document in a window of its own, large enough to read it. */
+export function DocumentReader({
+  onClose,
+  ...shown
+}: Shown & { onClose: () => void }) {
+  const { title, markdown } = shown.document;
+  // Beside the page, not in the chat: its styles and marking stay out.
+  return createPortal(
+    <Modal title={title} onClose={onClose} className="document-reader">
+      <section aria-label={title}>
+        <DocumentActions {...shown} />
+        <Markdown text={markdown} />
+      </section>
+    </Modal>,
+    window.document.body,
+  );
+}
+
+/** A document the assistant wrote, under its answer; its title opens it. */
+export function AssistantDocumentCard(shown: Shown) {
+  const { document, t } = shown;
+  const [unfolded, setUnfolded] = useState(true);
+  const [reading, setReading] = useState(false);
+  const Chevron = unfolded ? ChevronDown : ChevronRight;
+  return (
+    <section className="assistant-document" aria-label={document.title}>
+      <header>
+        <button
+          type="button"
+          className="course-learn-icon"
+          aria-expanded={unfolded}
+          onClick={() => setUnfolded(!unfolded)}
+          aria-label={t('assistantDocumentPreview')}
+          title={t('assistantDocumentPreview')}
+        >
+          <Chevron size={16} />
+        </button>
+        <button
+          type="button"
+          className="assistant-document-title"
+          onClick={() => setReading(true)}
+        >
+          <FileText size={16} />
+          <strong>{document.title}</strong>
+          <small>{t('assistantDocumentOpen')}</small>
+        </button>
+        <DocumentActions {...shown} />
+      </header>
+      {unfolded && (
+        <div className="assistant-document-body">
+          <Markdown text={document.markdown} />
+        </div>
+      )}
+      {reading && (
+        <DocumentReader {...shown} onClose={() => setReading(false)} />
+      )}
     </section>
   );
 }

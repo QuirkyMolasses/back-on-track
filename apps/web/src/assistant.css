@@ -252,7 +252,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 6px 4px 0;
+  padding: 4px 6px;
   background: var(--hover);
 }
 .assistant-document-title {
@@ -261,7 +261,7 @@
   align-items: baseline;
   gap: 8px;
   min-width: 0;
-  padding: 8px 12px;
+  padding: 8px 4px;
   color: inherit;
   text-align: left;
   background: none;
@@ -290,6 +290,44 @@
   padding: 16px 18px;
   position: relative;
   overflow-y: auto;
+}
+
+/* The window to read a document in; its buttons stay at the top. */
+.document-reader {
+  width: min(900px, calc(100% - 32px));
+  height: 92dvh;
+  max-height: 92dvh;
+  padding-top: 0;
+}
+.document-reader .modal-heading {
+  margin: 0;
+  padding-top: 20px;
+}
+.document-reader .assistant-document-actions {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-bottom: 12px;
+  padding: 6px 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+@media (max-width: 600px) {
+  .document-reader {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding-inline: 16px;
+    border: 0;
+    border-radius: 0;
+  }
+  .assistant-document > header {
+    flex-wrap: wrap;
+  }
+  .assistant-document > header .assistant-document-actions {
+    width: 100%;
+  }
 }
 
 /* Printing a document prints only its sheet. */
