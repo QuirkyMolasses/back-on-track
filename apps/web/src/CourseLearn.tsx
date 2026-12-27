@@ -25,6 +25,7 @@ import {
 import { answerCard, chosenReach, submitMessage } from './chat-actions';
 import { ChatTurn, LiveTurn, MemoryReview, MessageField } from './ChatParts';
 import { ask } from './ask';
+import { SideChat } from './SideChat';
 import { chatsChanged } from './chats-changed';
 import { WorkspaceChats } from './ChatSidebar';
 import { backToComposer, TooLong, tooLong } from './AddedMessages';
@@ -175,6 +176,14 @@ function LearningWorkspace({
     if (!question && input.current) input.current.style.height = '';
   }, [question]);
 
+  /** What every question here is asked with, also in the side chat. */
+  const asking = {
+    ...{ account, encryptionKey, vault, scope, t, today, projects },
+    scopeName: title ?? chatLabel,
+    workspaces: [{ scope, name: title ?? chatLabel }],
+    reach: chosenReach(sources),
+  };
+
   function send(
     summarize = false,
     /** Sent instead of what is in the composer. */
@@ -192,12 +201,9 @@ function LearningWorkspace({
     setProblem('');
     if (!summarize) {
       ask(key, {
-        ...{ account, encryptionKey, vault, scope, t, today, projects },
-        scopeName: title ?? chatLabel,
-        workspaces: [{ scope, name: title ?? chatLabel }],
+        ...asking,
         question: prompt,
         questions: known,
-        reach: chosenReach(sources),
       });
       return;
     }
@@ -544,6 +550,16 @@ function LearningWorkspace({
           <p className="course-learn-hint">{t('learnPrivacy')}</p>
         </div>
       </section>
+      <SideChat
+        log={log}
+        chatKey={key}
+        main={chat}
+        asking={asking}
+        questions={questions}
+        ready={sources.ready && !sources.busy}
+        onSave={(file) => sources.upload([file], 'project')}
+        t={t}
+      />
       {knowledgeOpen && (
         <Modal title={t('knowledge')} onClose={() => setKnowledgeOpen(false)}>
           <MemoryNotes

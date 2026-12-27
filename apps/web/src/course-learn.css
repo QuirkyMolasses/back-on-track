@@ -19,14 +19,29 @@
   display: none;
 }
 
-/* Full-screen learning: covers the app; Info/Back sit in the top bar. */
+/* Learning fills everything beside the app menu, like the assistant. */
+main:has(.course-learn.fullscreen) {
+  max-width: none;
+  padding: 0;
+}
+
+main:has(.course-learn.fullscreen) .page-footer {
+  display: none;
+}
+
 .course-learn.fullscreen {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
   height: 100dvh;
+  min-height: 0;
   border: 0;
   border-radius: 0;
+  box-shadow: none;
+}
+
+@media (max-width: 520px) {
+  /* Room for the menu bar at the bottom. */
+  .course-learn.fullscreen {
+    height: calc(100dvh - 66px);
+  }
 }
 
 .course-learn-subtitle {
@@ -472,5 +487,92 @@
 
   .course-learn-message.user {
     max-width: 88%;
+  }
+}
+
+/* Picked text in a message, and the chat beside the chat (SideChat.tsx). */
+.course-learn-message.user blockquote,
+.side-quote blockquote {
+  margin: 0;
+  padding-left: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  border-left: 3px solid var(--border);
+}
+
+.course-learn-message.user blockquote {
+  margin-bottom: 8px;
+  border-left-color: var(--accent);
+}
+
+.side-quote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.side-quote blockquote {
+  flex: 1;
+  min-width: 0;
+  max-height: 96px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.ask-about {
+  position: fixed;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 7px 14px;
+  color: var(--bg);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--text);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 4px 18px #00000040;
+  transform: translateX(-50%);
+}
+
+.side-chat,
+.assistant-layout > .side-chat {
+  display: flex;
+  flex: 0 0 clamp(320px, 32%, 460px);
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+.assistant-layout > .assistant-chat {
+  flex: 1;
+  min-width: 0;
+}
+
+.side-chat .course-learn-thread,
+.side-chat .course-learn-bottom {
+  padding-inline: 16px;
+}
+
+.side-chat .course-learn-message.user {
+  max-width: 90%;
+}
+
+/* No room beside the chat: it covers it until it is closed. */
+@media (max-width: 1000px) {
+  .side-chat,
+  .assistant-layout > .side-chat {
+    position: fixed;
+    inset: 0;
+    z-index: 41;
+    height: 100dvh;
+    border: 0;
   }
 }

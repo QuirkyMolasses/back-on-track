@@ -96,9 +96,13 @@ export function pendingKeeper(
       state = { ...state, ...change };
       if (now || Date.now() - savedAt > 45_000) save();
     },
-    keep(loop: WorkState['loop'], steps: WorkState['steps']) {
+    keep(
+      loop: WorkState['loop'],
+      steps: WorkState['steps'],
+      before: WorkState['before'] = [],
+    ) {
       const idle = !waiting;
-      waiting = { form: 1, question: state.question, loop, steps };
+      waiting = { form: 1, question: state.question, loop, steps, before };
       // Steps that come while one is written are written as one.
       if (idle)
         keeping = keeping.then(async () => {

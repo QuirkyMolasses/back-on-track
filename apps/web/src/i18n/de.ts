@@ -548,6 +548,16 @@ export const de = {
   assistantSavingPreprompt: 'Anweisungen werden verschlüsselt gespeichert …',
   assistantMessage: 'Deine Frage',
   assistantSend: 'Frage senden',
+  sideAsk: 'Im Seitenchat fragen',
+  sideChat: 'Seitenchat',
+  sideClose: 'Seitenchat schließen',
+  sideToMain: 'Als Hauptchat öffnen',
+  sideHint:
+    'Frag etwas zum markierten Text. Dieser Chat kennt das Gespräch daneben und ändert es nicht. Nach dem Schließen findest du ihn bei deinen früheren Chats.',
+  sideNext: 'Weiterfragen …',
+  sideQuestion: 'Frag etwas zu diesem Text …',
+  sideQuoteRemove: 'Markierten Text entfernen',
+  sideProject: 'Als Hauptchat öffnen, um das vorgeschlagene Projekt anzulegen',
   serviceWaiting:
     'Der KI-Dienst ist gerade nicht nutzbar. Nichts geht verloren: Der Assistent macht von selbst weiter, sobald er wieder geht. Du kannst die Seite neu laden oder schließen; Stopp beendet es.',
   untilStopped:

@@ -134,6 +134,8 @@ export function ask(
     reach: (signal: AbortSignal) => Promise<Reach>;
     /** Done along with it, such as saving changed instructions. */
     meanwhile?: () => Promise<unknown>;
+    /** What was said in the chat this one was opened beside. */
+    before?: { question: string; answer: string }[];
     /** Interrupted work it goes on with. */
     resumed?: {
       brief?: Brief;
@@ -151,6 +153,7 @@ export function ask(
   );
   const lastDocument = [...turns].reverse().find(({ reply }) => reply.document)
     ?.reply.document;
+  const before = options.before ?? options.resumed?.state?.before ?? [];
   const run = () => {
     let keeper: ReturnType<typeof pendingKeeper> | undefined;
     return runTurn(
@@ -238,14 +241,17 @@ export function ask(
             return await answerInChat({
               resume: state?.loop,
               resumed: Boolean(options.resumed),
-              save: (loop) => keeper?.keep(loop, progress.steps.list()),
+              save: (loop) => keeper?.keep(loop, progress.steps.list(), before),
               ...{ account, encryptionKey, vault, scope, chatId, question },
               ...{ typedBefore, sourceNames, gathered, signal, progress, t },
               place: scopeName,
-              earlier: turns.map(({ question, reply }) => ({
-                question: question ?? '',
-                answer: reply.text,
-              })),
+              earlier: [
+                ...before,
+                ...turns.map(({ question, reply }) => ({
+                  question: question ?? '',
+                  answer: reply.text,
+                })),
+              ],
               context: {
                 ...documentContext(selected),
                 memoryPlaces: memoryAccess(

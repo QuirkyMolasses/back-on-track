@@ -831,3 +831,14 @@ main.assistant-main .page-footer {
 .knowledge a {
   overflow-wrap: anywhere;
 }
+
+/* Little room, on a phone or beside a side chat: the symbol is enough. */
+.assistant-chat > .course-learn-topbar {
+  container-type: inline-size;
+}
+@container (max-width: 520px) {
+  .assistant-chat > .course-learn-topbar > .agent-switch.secondary {
+    gap: 0;
+    font-size: 0;
+  }
+}

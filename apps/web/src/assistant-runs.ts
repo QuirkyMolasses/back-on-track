@@ -116,6 +116,9 @@ const subscribe = (listener: () => void) => {
 
 export const conversationKey = (account: string, scope: string) =>
   `${account}|${scope}`;
+/** The chat beside the one a workspace shows; see SideChat.tsx. */
+export const sideKey = (key: string) => `${key}|side`;
+const workspaceOf = (key: string) => key.replace(/\|side$/, '');
 
 const nothingAdded = {
   added: [],
@@ -214,7 +217,11 @@ const recordedTurns = (record: AssistantChat): Turn[] =>
 /** Shows a recorded chat; new questions continue it. */
 export function openChat(key: string, record: AssistantChat) {
   // A chat being answered right now is shown as it is, not as recorded.
-  if (chats.get(record.id)?.key === key) return show(key, record.id);
+  const open = chats.get(record.id);
+  if (open && workspaceOf(open.key) === key) {
+    open.key = key;
+    return show(key, record.id);
+  }
   chats.set(record.id, {
     key,
     conversation: {
@@ -225,6 +232,23 @@ export function openChat(key: string, record: AssistantChat) {
     },
   });
   show(key, record.id);
+}
+
+/**
+ * Closes the chat beside the one of a workspace; `open` shows it there
+ * instead. Without, a question still being answered goes on as in every chat
+ * that is not on screen.
+ */
+export function leaveSide(key: string, open = false) {
+  const side = sideKey(key);
+  const id = shown.get(side);
+  const entry = id === undefined ? undefined : chats.get(id);
+  shown.delete(side);
+  if (!id || !entry || entry.key !== side) return;
+  if (open || runs.has(id)) entry.key = key;
+  else chats.delete(id);
+  if (open) show(key, id);
+  else emit();
 }
 
 /** Adds turns another device recorded to a chat open here. */
@@ -269,10 +293,11 @@ export function useRunningChats(account: string) {
             {
               key: entry.key,
               chatId,
-              question:
+              question: chatTitle(
                 draft?.question ??
-                entry.conversation.turns.at(-1)?.question ??
-                '',
+                  entry.conversation.turns.at(-1)?.question ??
+                  '',
+              ),
             },
           ];
         }),
@@ -590,10 +615,18 @@ export function showConversation(key: string | null) {
     emit();
   }
 }
-function announce(key: string, chatId: string, scopeName: string, ok: boolean) {
+function announce(
+  from: string,
+  chatId: string,
+  scopeName: string,
+  ok: boolean,
+) {
+  // A side chat may have been closed or become the main one meanwhile.
+  const place = chats.get(chatId)?.key ?? from;
+  const key = workspaceOf(place);
   const visible =
     typeof document === 'undefined' || document.visibilityState === 'visible';
-  const onScreen = showing === key && shown.get(key) === chatId;
+  const onScreen = showing === key && shown.get(place) === chatId;
   if (onScreen && visible) return;
   if (!onScreen)
     notices = [

@@ -533,6 +533,16 @@ export const en: Record<MessageKey, string> = {
   assistantSavingPreprompt: 'Saving encrypted preprompt…',
   assistantMessage: 'Your question',
   assistantSend: 'Send question',
+  sideAsk: 'Ask in side chat',
+  sideChat: 'Side chat',
+  sideClose: 'Close side chat',
+  sideToMain: 'Open as main chat',
+  sideHint:
+    'Ask about the text you picked. This chat knows the conversation beside it and does not change it. After closing you find it in your earlier chats.',
+  sideNext: 'Ask on …',
+  sideQuestion: 'Ask about this text …',
+  sideQuoteRemove: 'Remove the picked text',
+  sideProject: 'Open as main chat to create the offered project',
   serviceWaiting:
     'The AI service cannot be used right now. Nothing is lost: the assistant goes on by itself as soon as it works again. You can reload or close the page; Stop ends it.',
   untilStopped:

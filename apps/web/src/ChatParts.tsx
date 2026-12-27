@@ -18,13 +18,14 @@ import { AssistantDocumentCard } from './AssistantDocument';
 import { QuestionCard } from './AssistantPlans';
 import { isWebNote, SourceLabel } from './AssistantReplyParts';
 import { Markdown, StreamingMarkdown } from './Markdown';
+import { Quoted } from './Quoted';
 import { errorText, type T } from './ui';
 
 function UserMessage({ text, t }: { text: string | null; t: T }) {
   return (
     <div className="course-learn-message user">
       <strong className="sr-only">{t('learnYou')}</strong>
-      <p>{text}</p>
+      <Quoted text={text} />
     </div>
   );
 }

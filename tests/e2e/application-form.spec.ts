@@ -89,6 +89,9 @@ test('the extension opens an application, fills what it is given and sends it on
       ignoreHTTPSErrors: true,
       args: [
         '--no-proxy-server',
+        // For tabs the extension opens, which load before the option above
+        // reaches them.
+        '--ignore-certificate-errors',
         `--host-resolver-rules=MAP acme.example.org:443 127.0.0.1:${port}`,
         `--disable-extensions-except=${directory}`,
         `--load-extension=${directory}`,
