@@ -162,7 +162,7 @@ export function IntegrationPanel({
             )}
             <p>
               KI-Synchronisation startet nur manuell. Tägliche Prüfungen auf
-              neue Dateien kannst du unter Benachrichtigungen oder in der
+              neue Dateien kannst du unten bei Benachrichtigungen oder in der
               Erweiterung aktivieren. Sie laufen ohne KI.
             </p>
             <div className="button-row">
@@ -413,17 +413,10 @@ export function IntegrationPanel({
         </section>
       ) : (
         <>
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">BACK ON TRACK</div>
-              <h1>Benachrichtigungen</h1>
-              <p>Neue Dateien, auf deinen Geräten.</p>
-              <p>
-                Neue Materialien werden erkannt, solange dein Browser geöffnet
-                und deine ILIAS-Anmeldung gültig ist.
-              </p>
-            </div>
-          </div>
+          <p>
+            Neue Materialien werden erkannt, solange dein Browser geöffnet und
+            deine ILIAS-Anmeldung gültig ist.
+          </p>
           <FileCheckPanel
             status={status}
             onRefresh={() => {

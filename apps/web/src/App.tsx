@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { followStudyTime } from './native-app';
 import type { User } from '@supabase/supabase-js';
 import {
-  Bell,
   Dumbbell,
   Timer,
   CalendarDays,
@@ -13,6 +12,7 @@ import {
   Menu,
   MessageCircle,
   Settings,
+  Smartphone,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -31,7 +31,7 @@ import { useWorkspace, WorkspaceContext } from './useWorkspace';
 import { translator } from './i18n';
 import { Overview } from './Overview';
 import { ProjectsPage } from './ProjectsPage';
-import { DailyReminderSettings } from './DailyReminderSettings';
+import { MobilePage } from './MobilePage';
 import { AnswerRunner } from './AnswerRunner';
 import { MailRunner } from './Mails';
 import { DailyRoutineRunner } from './RoutineResults';
@@ -43,7 +43,7 @@ import { useHabits } from './useHabits';
 import { readBufferScenario } from './BufferComparison';
 import { NewCourseDialog } from './NewCourseDialog';
 import { ExamProgram } from './ExamProgram';
-import { IntegrationPanel } from './IntegrationPanel';
+import { showTheme, useTheme } from './theme';
 import { Modal, errorText, type Confirm } from './ui';
 import { PrivateVaultGate } from './PrivateVault';
 import {
@@ -87,9 +87,10 @@ const hashPages = [
   'pomodoro',
   'habits',
   'assistant',
+  'mobile',
   'settings',
 ] as const;
-type Page = (typeof hashPages)[number] | 'overview' | 'notifications';
+type Page = (typeof hashPages)[number] | 'overview';
 
 function pageFromHash(hash: string) {
   if (hash === '#settings/ilias' || hash === '#imports') return 'settings';
@@ -188,26 +189,22 @@ function WorkspaceApp({
       ...workspace,
       courses: workspace.courses.map((c) => (c.id === course.id ? course : c)),
     });
+  const theme = useTheme(workspace.preferences.theme);
   useEffect(() => {
+    // Until the account is read, what was shown last stays.
+    if (!sync.ready) return;
     const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => {
-      const theme =
-        workspace.preferences.theme === 'system'
-          ? media.matches
-            ? 'dark'
-            : 'light'
-          : workspace.preferences.theme;
-      document.documentElement.dataset.theme = theme;
-      // The browser's bar has the colour of the page (--bg).
-      document
-        .querySelector('meta[name="theme-color"]')
-        ?.setAttribute('content', theme === 'dark' ? '#1b1815' : '#faf6ef');
-    };
+    const apply = () =>
+      showTheme(
+        theme === 'system' ? (media.matches ? 'dark' : 'light') : theme,
+      );
     apply();
     media.addEventListener('change', apply);
-    document.documentElement.lang = workspace.preferences.locale;
     return () => media.removeEventListener('change', apply);
-  }, [workspace.preferences.theme, workspace.preferences.locale]);
+  }, [sync.ready, theme]);
+  useEffect(() => {
+    document.documentElement.lang = workspace.preferences.locale;
+  }, [workspace.preferences.locale]);
   useEffect(() => {
     const listener = () => {
       setSelected(
@@ -216,9 +213,7 @@ function WorkspaceApp({
       setPage(
         (previous) =>
           pageFromHash(location.hash) ??
-          (location.hash === '' && previous !== 'notifications'
-            ? 'overview'
-            : previous),
+          (location.hash === '' ? 'overview' : previous),
       );
     };
     window.addEventListener('hashchange', listener);
@@ -257,7 +252,7 @@ function WorkspaceApp({
     setMoreOpen(false);
     // A new page starts at its top, not where the last one was left.
     if (next !== page || selected) window.scrollTo(0, 0);
-    location.hash = next === 'overview' || next === 'notifications' ? '' : next;
+    location.hash = next === 'overview' ? '' : next;
     setPage(next);
   };
   const extraPage =
@@ -429,14 +424,14 @@ function WorkspaceApp({
             </button>
             <button
               className={
-                !selected && page === 'notifications'
+                !selected && page === 'mobile'
                   ? 'nav-item nav-extra selected'
                   : 'nav-item nav-extra'
               }
-              onClick={() => navigate('notifications')}
+              onClick={() => navigate('mobile')}
             >
-              <Bell size={18} />
-              <span className="nav-label">{t('notifications')}</span>
+              <Smartphone size={18} />
+              <span className="nav-label">{t('mobile')}</span>
             </button>
             <button
               className={
@@ -655,15 +650,8 @@ function WorkspaceApp({
                     locale={workspace.preferences.locale}
                     t={t}
                   />
-                ) : page === 'notifications' ? (
-                  <>
-                    {user && <DailyReminderSettings t={t} />}
-                    <IntegrationPanel
-                      workspace={workspace}
-                      section="notifications"
-                      onRefresh={() => void sync.refresh()}
-                    />
-                  </>
+                ) : page === 'mobile' ? (
+                  <MobilePage locale={workspace.preferences.locale} t={t} />
                 ) : page === 'pomodoro' ? (
                   <PomodoroPage t={t} />
                 ) : page === 'assistant' ? (

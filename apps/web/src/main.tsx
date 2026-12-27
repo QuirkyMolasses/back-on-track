@@ -5,7 +5,9 @@ import '@fontsource-variable/nunito/wght.css';
 import './styles.css';
 import './mobile.css';
 import { setUpNativeApp } from './native-app';
+import { startTheme } from './theme';
 
+startTheme();
 setUpNativeApp();
 class ErrorBoundary extends React.Component<
   React.PropsWithChildren,

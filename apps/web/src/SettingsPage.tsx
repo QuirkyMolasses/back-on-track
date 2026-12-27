@@ -1,4 +1,5 @@
 import type { User } from '@supabase/supabase-js';
+import { useState } from 'react';
 import { Cloud, LogOut } from 'lucide-react';
 import type { Workspace } from '../../../packages/domain/src/index';
 import { cloud } from './persistence';
@@ -6,9 +7,8 @@ import { IntegrationPanel } from './IntegrationPanel';
 import { MailboxSettings } from './MailboxSettings';
 import { ExtensionPairing } from './ExtensionPairing';
 import { SavedData } from './SavedData';
-import { AndroidApp } from './AndroidApp';
-import { ContactReminders } from './ContactReminders';
-import { MorningLight } from './MorningLight';
+import { DailyReminderSettings } from './DailyReminderSettings';
+import { followSystem, useTheme } from './theme';
 import { DataSecurity } from './DataSecurity';
 import { RecoveryPanel } from './RecoveryPanel';
 import { PrivateVaultSettings } from './PrivateVault';
@@ -41,6 +41,8 @@ export function SettingsPage({
 }) {
   const { admin } = useAccountAccess();
   const tour = useTour();
+  const theme = useTheme(workspace.preferences.theme);
+  const [notifications, setNotifications] = useState(false);
   return (
     <>
       <div className="page-heading">
@@ -51,26 +53,23 @@ export function SettingsPage({
         </div>
       </div>
       <ExtensionPairing t={t} signedIn={!!user} />
-      <ContactReminders locale={workspace.preferences.locale} t={t} />
-      <MorningLight locale={workspace.preferences.locale} t={t} />
-      <AndroidApp t={t} />
       <section className="panel">
         <h2>{t('theme')}</h2>
         <div className="form-grid">
           <Field label={t('theme')}>
             <select
-              value={workspace.preferences.theme}
-              onChange={(e) =>
+              value={theme}
+              onChange={(e) => {
+                const next = e.target
+                  .value as Workspace['preferences']['theme'];
+                followSystem(next === 'system');
                 update({
                   ...workspace,
-                  preferences: {
-                    ...workspace.preferences,
-                    theme: e.target.value as Workspace['preferences']['theme'],
-                  },
-                })
-              }
+                  preferences: { ...workspace.preferences, theme: next },
+                });
+              }}
             >
-              {(['light', 'dark', 'system'] as const).map((v) => (
+              {(['dark', 'light', 'system'] as const).map((v) => (
                 <option key={v} value={v}>
                   {t(v)}
                 </option>
@@ -149,6 +148,24 @@ export function SettingsPage({
         >
           <summary>{t('iliasSynchronization')}</summary>
           <IntegrationPanel workspace={workspace} onRefresh={onRefresh} />
+        </details>
+      )}
+      {user && (
+        <details
+          className="panel ilias-settings"
+          onToggle={(e) => setNotifications(e.currentTarget.open)}
+        >
+          <summary>{t('notifications')}</summary>
+          {notifications && (
+            <>
+              <DailyReminderSettings t={t} />
+              <IntegrationPanel
+                workspace={workspace}
+                section="notifications"
+                onRefresh={onRefresh}
+              />
+            </>
+          )}
         </details>
       )}
       {user && (

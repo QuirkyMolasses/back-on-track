@@ -1,9 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand">#28705c</color>
+    <!-- The page's dark background, until it says otherwise. -->
+    <color name="start">#1b1815</color>
+    <color name="text">#f0e8dd</color>
+    <!-- Day and night, so that the page can see how the phone is set. -->
     <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:colorAccent">@color/brand</item>
+        <item name="android:windowBackground">@color/start</item>
+        <item name="android:windowSplashScreenBackground">@color/start</item>
+    </style>
+    <style name="Dark" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/start</item>
+        <!-- Android's own is too dim here while the phone is set to light. -->
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/text</item>
+        <item name="android:textColorTertiary">@color/text</item>
     </style>
 </resources>

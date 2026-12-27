@@ -512,6 +512,10 @@ export const de = {
   overview: 'Übersicht',
   courses: 'Meine Kurse',
   imports: 'ILIAS',
+  mobile: 'Handy',
+  mobileHint: 'Was Back on Track nur auf deinem Handy kann.',
+  mobileElsewhere:
+    'Was Back on Track nur auf deinem Handy kann. Installiere dort die Android-App; die weiteren Einstellungen stehen dann in der App auf dieser Seite.',
   settings: 'Einstellungen',
   tagline: 'Weniger grübeln. Weiterkommen.',
   assistant: 'Assistent',

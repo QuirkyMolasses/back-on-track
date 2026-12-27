@@ -1,5 +1,6 @@
 /* Colours, type and the plain elements. */
 :root {
+  color-scheme: light;
   --study: #95571f;
   --font: 'Nunito Variable', Nunito, 'Segoe UI', sans-serif;
   font-family: var(--font);

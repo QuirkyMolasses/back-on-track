@@ -1,3 +1,4 @@
+import { openNotifications } from './navigation';
 import { expect, test } from '@playwright/test';
 import {
   addDays,
@@ -198,9 +199,7 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
     await page.setViewportSize({ width: 1280, height: 720 });
 
     // The daily push only knows the time.
-    await page
-      .getByRole('button', { name: 'Notifications', exact: true })
-      .click();
+    await openNotifications(page);
     const reminder = page.getByRole('region', { name: 'Daily check-in' });
     await reminder.getByLabel('Remind me daily').check();
     await expect(reminder.getByText('Saved.')).toBeVisible();

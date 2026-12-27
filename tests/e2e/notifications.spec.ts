@@ -1,4 +1,4 @@
-import { openPage } from './navigation';
+import { openNotifications, openPage } from './navigation';
 import { test, expect } from '@playwright/test';
 import {
   emptyWorkspace,
@@ -121,10 +121,7 @@ test('signed-in notification settings, device management and history work withou
     );
   }, userId);
   await page.reload();
-  await openPage(page, 'Benachrichtigungen');
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Benachrichtigungen' }),
-  ).toBeVisible();
+  await openNotifications(page);
   await expect(page.getByText('Übung 7.pdf', { exact: false })).toBeVisible();
   await expect(
     page.getByText(
@@ -168,7 +165,10 @@ test('signed-in notification settings, device management and history work withou
       exact: true,
     }),
   ).not.toBeChecked();
-  await page.getByRole('button', { name: 'Entfernen', exact: true }).click();
+  await page
+    .locator('.rule-row', { hasText: 'Fixture phone' })
+    .getByRole('button', { name: 'Entfernen', exact: true })
+    .click();
   await expect(page.getByText('Fixture phone', { exact: false })).toHaveCount(
     0,
   );
@@ -189,4 +189,54 @@ test('PWA manifest and icons are served without conflicting SPA redirects', asyn
     expect(response.ok()).toBe(true);
     expect(response.headers()['content-type']).toContain('image/png');
   }
+});
+
+test('it is dark before anything has loaded, stays light when chosen, and the phone has its own page', async ({
+  page,
+}, testInfo) => {
+  const background = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  await page.emulateMedia({ colorScheme: 'light' });
+  // No script of the app arrives: what the very first moment looks like.
+  await page.route('**/src/main.tsx*', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute(
+    'content',
+    'dark',
+  );
+  await page.unroute('**/src/main.tsx*');
+  await page.reload();
+  const menu = page.getByRole('navigation', { name: 'Hauptnavigation' });
+  await menu.waitFor();
+  expect(await background()).toBe('dark');
+  await page.screenshot({ path: testInfo.outputPath('start.png') });
+
+  await expect(
+    menu.getByRole('button', { name: 'Benachrichtigungen' }),
+  ).toHaveCount(0);
+  await openPage(page, 'Handy');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Handy' }),
+  ).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Android-App' })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('mobile.png') });
+
+  await openPage(page, 'Einstellungen');
+  await expect(page.getByRole('region', { name: 'Android-App' })).toHaveCount(
+    0,
+  );
+  const choice = page.getByRole('combobox', {
+    name: 'Darstellung',
+    exact: true,
+  });
+  await expect(choice).toHaveValue('dark');
+  await choice.selectOption('system');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(choice).toHaveValue('system');
+  await choice.selectOption('light');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(await background()).toBe('light');
+  await page.screenshot({ path: testInfo.outputPath('light.png') });
 });
