@@ -10,6 +10,10 @@ import type { AgentScope } from './agent-scope';
 export const mayUsePaid = (scope: AgentScope) =>
   scope === 'external' || scope.startsWith('course:');
 
+/** How long a model may think before it answers; the user picks it too. */
+export const effortSchema = z.enum(['low', 'medium', 'high']);
+export type Effort = z.infer<typeof effortSchema>;
+
 /** From tabs opened before the user picked the model: reference.models. */
 export const modelsContextSchema = z.strictObject({
   current: z.string().max(200),

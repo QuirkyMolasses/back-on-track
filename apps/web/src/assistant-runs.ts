@@ -95,6 +95,26 @@ const chats = new Map<string, { key: string; conversation: Conversation }>();
 const shown = new Map<string, string>();
 /** Runs by chat id. */
 const runs = new Map<string, AbortController>();
+/** Chats whose question waits for its turn, is worked on or being saved. */
+const held = new Set<string>();
+/** Chats with something the vault does not have yet. */
+const unsaved = new Set<string>();
+/** Keeps a chat, also when another is shown before its work has begun. */
+export async function hold(chatId: string, work: () => Promise<unknown>) {
+  held.add(chatId);
+  emit();
+  try {
+    await work();
+  } finally {
+    held.delete(chatId);
+    emit();
+  }
+}
+/** Whether a chat would be lost if it were let go now. */
+const needed = (chatId: string) =>
+  runs.has(chatId) ||
+  held.has(chatId) ||
+  (unsaved.has(chatId) && !!chat(chatId)?.turns.length);
 /** The Android app stays awake while a question is being answered. */
 const awake = () =>
   keepAwake(
@@ -183,7 +203,7 @@ export function useConversation(key: string) {
 function show(key: string, chatId: string) {
   const previous = shown.get(key);
   shown.set(key, chatId);
-  if (previous && previous !== chatId && !runs.has(previous))
+  if (previous && previous !== chatId && !needed(previous))
     chats.delete(previous);
   notices = notices.filter((notice) => notice.chatId !== chatId);
   emit();
@@ -196,7 +216,10 @@ export function newChat(key: string) {
 }
 /** Shows a chat that is still in memory (e.g. still being answered). */
 export function showChat(key: string, chatId: string) {
-  if (chats.get(chatId)?.key === key) show(key, chatId);
+  const open = chats.get(chatId);
+  if (!open || workspaceOf(open.key) !== key) return;
+  open.key = key;
+  show(key, chatId);
 }
 const recordedTurns = (record: AssistantChat): Turn[] =>
   record.turns.map((turn) => ({
@@ -245,7 +268,7 @@ export function leaveSide(key: string, open = false) {
   const entry = id === undefined ? undefined : chats.get(id);
   shown.delete(side);
   if (!id || !entry || entry.key !== side) return;
-  if (open || runs.has(id)) entry.key = key;
+  if (open || needed(id)) entry.key = key;
   else chats.delete(id);
   if (open) show(key, id);
   else emit();
@@ -263,48 +286,50 @@ export function adoptTurns(record: AssistantChat) {
   if (turns !== open.turns) updateChat(record.id, { turns });
 }
 
-export type RunningChat = {
-  key: string;
+export type OpenChat = {
+  scope: string;
   chatId: string;
-  question: string;
+  title: string;
+  answering: boolean;
 };
-let running: { version: number; account: string; list: RunningChat[] } = {
+let running: { version: number; account: string; list: OpenChat[] } = {
   version: -1,
   account: '',
   list: [],
 };
-/** Chats of an account being answered in the background (not on screen). */
-export function useRunningChats(account: string) {
-  return useSyncExternalStore(subscribe, () => {
-    if (running.version !== version || running.account !== account)
-      running = {
-        version,
-        account,
-        list: [...runs.keys()].flatMap((chatId) => {
-          const entry = chats.get(chatId);
-          if (
-            !entry ||
-            !entry.key.startsWith(`${account}|`) ||
-            shown.get(entry.key) === chatId
-          )
-            return [];
-          const draft = entry.conversation.draft;
-          return [
-            {
-              key: entry.key,
-              chatId,
-              question: chatTitle(
-                draft?.question ??
-                  entry.conversation.turns.at(-1)?.question ??
-                  '',
-              ),
-            },
-          ];
-        }),
-      };
-    return running.list;
-  });
+/**
+ * Chats of an account the recorded ones do not show as they are: those being
+ * answered, on screen or not, and those that failed or are not saved yet.
+ */
+export function openChats(account: string) {
+  if (running.version !== version || running.account !== account)
+    running = {
+      version,
+      account,
+      list: [...chats].flatMap(([chatId, { key, conversation }]) => {
+        const answering = runs.has(chatId) || held.has(chatId);
+        if (
+          !key.startsWith(`${account}|`) ||
+          !(answering || unsaved.has(chatId))
+        )
+          return [];
+        const { turns, draft, failed } = conversation;
+        return [
+          {
+            scope: workspaceOf(key).slice(account.length + 1),
+            // The name it is recorded with, so that it stays the same chat.
+            title: chatTitle(
+              turns[0]?.question ?? draft?.question ?? failed?.question ?? '',
+            ),
+            ...{ chatId, answering },
+          },
+        ];
+      }),
+    };
+  return running.list;
 }
+export const useOpenChats = (account: string) =>
+  useSyncExternalStore(subscribe, () => openChats(account));
 
 /** The chat as it is recorded (spoken audio is not kept). */
 export function chatRecord(
@@ -414,6 +439,7 @@ export async function runTurn(
   if (runs.has(chatId)) return;
   const controller = new AbortController();
   runs.set(chatId, controller);
+  unsaved.add(chatId);
   awake();
   let question = options.question;
   let latest: { question: string; text: string } | null = null;
@@ -519,6 +545,8 @@ export async function runTurn(
     try {
       const current = chat(chatId);
       if (current) await options.record(current);
+      // Unless the next question is already being answered.
+      if (!runs.has(chatId)) unsaved.delete(chatId);
     } catch (failure) {
       updateChat(chatId, {
         error: `The answer could not be saved to your encrypted chat history: ${errorText(failure)}`,
@@ -579,6 +607,8 @@ export function stopTurn(key: string) {
   }
   runs.get(chatId)?.abort(STOPPED);
   runs.delete(chatId);
+  held.delete(chatId);
+  unsaved.delete(chatId);
   awake();
   updateChat(chatId, {
     draft: null,
@@ -595,6 +625,8 @@ export function closeConversations(account: string) {
     if (entry.key.startsWith(`${account}|`)) {
       runs.get(chatId)?.abort();
       runs.delete(chatId);
+      held.delete(chatId);
+      unsaved.delete(chatId);
       chats.delete(chatId);
     }
   awake();

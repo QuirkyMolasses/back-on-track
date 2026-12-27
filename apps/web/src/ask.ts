@@ -27,6 +27,7 @@ import { transcribeAssistantRecording } from './assistant-api';
 import {
   chatRecord,
   conversation,
+  hold,
   latestBrief,
   openChat,
   runTurn,
@@ -306,7 +307,7 @@ export function ask(
       chatId,
     );
   };
-  void (vault ? alone(account, chatId, run) : run());
+  void hold(chatId, () => (vault ? alone(account, chatId, run) : run()));
 }
 
 /** Goes on with what a closed tab or a lock interrupted on this device. */

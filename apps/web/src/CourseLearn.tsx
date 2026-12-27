@@ -402,7 +402,8 @@ function LearningWorkspace({
         <button
           type="button"
           className="course-learn-nav"
-          disabled={busy || !turns.length}
+          // A question being answered goes on when another chat is shown.
+          disabled={!!sources.busy || !(turns.length || sending)}
           onClick={newChat}
         >
           <SquarePen size={16} />
@@ -420,7 +421,7 @@ function LearningWorkspace({
         <WorkspaceChats
           account={account}
           scope={scope}
-          disabled={busy}
+          disabled={!!sources.busy}
           onOpen={() => {
             if (narrowScreen()) setSidebarOpen(false);
           }}
@@ -462,11 +463,11 @@ function LearningWorkspace({
             </button>
           )}
           {actions}
-          {turns.length > 0 && (
+          {(turns.length > 0 || sending) && (
             <button
               type="button"
               className="course-learn-icon"
-              disabled={busy}
+              disabled={!!sources.busy}
               onClick={newChat}
               aria-label={t('learnNewChat')}
               title={t('learnNewChat')}

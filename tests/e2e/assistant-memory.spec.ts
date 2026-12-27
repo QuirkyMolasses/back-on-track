@@ -11,6 +11,8 @@ test('the assistant keeps its memory by itself and the user can take back, chang
   page,
 }) => {
   const backend = await startWorkspaceBackend();
+  // Many steps: on a busy computer they took more than 30 seconds.
+  test.setTimeout(60_000);
   try {
     const workspace = emptyWorkspace();
     workspace.preferences.locale = 'en';

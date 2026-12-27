@@ -283,6 +283,7 @@ export async function runAgent(
         store: false,
         max_tokens: maxTokens,
         ...(model && { model }),
+        ...(own?.effort && { effort: own.effort }),
         ...(onText &&
           settings.stream && {
             stream: true as const,

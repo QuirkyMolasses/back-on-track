@@ -247,6 +247,8 @@ test('the assistant decides by itself to search the web', async ({
   context,
   page,
 }) => {
+  // Many steps: on a busy computer they took more than 30 seconds.
+  test.setTimeout(60_000);
   const backend = await startWorkspaceBackend();
   try {
     const workspace = emptyWorkspace();
@@ -437,10 +439,17 @@ test('a new chat can start while another is still being answered', async ({
   context,
   page,
 }) => {
+  test.setTimeout(60_000);
   const backend = await startWorkspaceBackend();
   try {
     const workspace = emptyWorkspace();
     workspace.preferences.locale = 'en';
+    workspace.projects = [
+      {
+        ...{ id: crypto.randomUUID(), name: 'Robot arm', deliverables: [] },
+        dates: { startDate: '2026-01-01', deadline: null },
+      },
+    ];
     await seedWorkspace(backend, fixtureAccount, workspace);
     await connectBrowser(context, backend);
     let release = () => {};
@@ -487,6 +496,20 @@ test('a new chat can start while another is still being answered', async ({
     await question.fill('Slow question');
     await page.getByRole('button', { name: 'Send question' }).click();
 
+    // Every chat being answered is listed, also the one on screen.
+    const chats = page.getByRole('navigation', { name: 'Earlier chats' });
+    const list = page.getByRole('button', { name: 'Show chats' });
+    if (!(await chats.isVisible())) await list.click();
+    await expect(chats.getByText('answering…')).toHaveCount(1);
+    await page.getByRole('button', { name: 'New chat' }).first().click();
+    await question.fill('Slow second question');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    if (!(await chats.isVisible())) await list.click();
+    await expect(chats.getByText('answering…')).toHaveCount(2);
+    await expect(chats.getByText('Slow question')).toBeVisible();
+    await expect(chats.getByText('Slow second question')).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('two.png') });
+
     // While it is answered, typing goes on and a new chat can start.
     await question.fill('Quick question');
     await expect(question).toHaveValue('Quick question');
@@ -495,10 +518,28 @@ test('a new chat can start while another is still being answered', async ({
     await expect(page.getByText('The quick answer.')).toBeVisible();
     const log = page.locator('.course-learn-log');
     await expect(log.getByText('Slow question')).toHaveCount(0);
-    const chats = page.getByRole('navigation', { name: 'Earlier chats' });
-    if (!(await chats.isVisible()))
-      await page.getByRole('button', { name: 'Show chats' }).click();
-    await expect(chats.getByText('answering…')).toBeVisible();
+    if (!(await chats.isVisible())) await list.click();
+    await expect(chats.getByText('answering…')).toHaveCount(2);
+
+    // The same in the chat of a project.
+    await page.getByRole('button', { name: 'Projects', exact: true }).click();
+    await page.getByRole('button', { name: 'Project assistant' }).click();
+    const own = page.getByLabel('Your question');
+    const sidebar = page.getByRole('button', { name: 'Open sidebar' });
+    await own.fill('Slow project question');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    if (await sidebar.isVisible()) await sidebar.click();
+    await expect(chats.getByText('Slow project question')).toBeVisible();
+    await page.getByRole('button', { name: 'New chat' }).first().click();
+    await expect(page.locator('.course-learn-log')).not.toContainText('Slow');
+    if (await sidebar.isVisible()) await sidebar.click();
+    await chats.getByText('Slow project question').click();
+    await expect(page.locator('.course-learn-log')).toContainText(
+      'Slow project question',
+    );
+    await page.getByRole('button', { name: 'Assistant', exact: true }).click();
+    if (!(await chats.isVisible())) await list.click();
+    await expect(chats.getByText('answering…')).toHaveCount(3);
 
     // The first chat finishes in the background and keeps its answer.
     release();

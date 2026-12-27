@@ -12,6 +12,7 @@ import {
   type ExternalSettings,
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
+import { effortSchema } from '../../../packages/domain/src/paid-models';
 import type { AgentScope } from '../../../packages/domain/src/agent-scope';
 import { externalStatus } from './assistant-api';
 import { onUsage, usageNow } from './model-usage';
@@ -62,28 +63,37 @@ export const usePaidModels = () =>
     () => shown,
   );
 
-const pickKey = (owner: string, scope: AgentScope) =>
-  `back-on-track:model:${owner}:${scope}`;
-/** The paid model picked for this place in this browser; null is the free one. */
-export function pickedModel(owner: string, scope: AgentScope) {
+type Pick = 'model' | 'effort';
+const pickKey = (what: Pick, owner: string, scope: AgentScope) =>
+  `back-on-track:${what}:${owner}:${scope}`;
+/**
+ * What was picked for this place in this browser. No model is the free one, no
+ * effort what the model does by itself.
+ */
+function picked(what: Pick, owner: string, scope: AgentScope) {
   try {
-    return localStorage.getItem(pickKey(owner, scope));
+    return localStorage.getItem(pickKey(what, owner, scope));
   } catch {
     return null;
   }
 }
-export function pickModel(owner: string, scope: AgentScope, id: string | null) {
+export function pick(
+  what: Pick,
+  owner: string,
+  scope: AgentScope,
+  value: string,
+) {
   try {
-    if (id) localStorage.setItem(pickKey(owner, scope), id);
-    else localStorage.removeItem(pickKey(owner, scope));
+    if (value) localStorage.setItem(pickKey(what, owner, scope), value);
+    else localStorage.removeItem(pickKey(what, owner, scope));
   } catch {
-    // Without storage the free model stays.
+    // Without storage nothing can be picked.
   }
   show({ runs: { ...shown.runs, [scope]: { cost: 0, left: false } } });
 }
-export const usePickedModel = (owner: string, scope: AgentScope) => {
+export const usePicked = (what: Pick, owner: string, scope: AgentScope) => {
   usePaidModels();
-  return pickedModel(owner, scope);
+  return picked(what, owner, scope);
 };
 
 let askedAt = 0;
@@ -125,7 +135,8 @@ export async function modelChoice(
     externalOwn(vault),
     refreshCredit(vault.account, 60_000),
   ]);
-  let model = pickedModel(vault.account, scope);
+  let model = picked('model', vault.account, scope);
+  const effort = effortSchema.safeParse(picked('effort', vault.account, scope));
   let spent = 0;
   const report = (left: boolean) =>
     show({ runs: { ...shown.runs, [scope]: { cost: spent, left } } });
@@ -142,6 +153,8 @@ export async function modelChoice(
       scope === 'external'
         ? (settings.preprompt ?? EXTERNAL_PREPROMPT)
         : COURSE_PREPROMPT,
+    /** Also for the free model when it takes over. */
+    effort: effort.data,
     /** The picked model; the free one if a request could cost more than is left. */
     model(characters: number, tokens: number) {
       if (!model) return undefined;

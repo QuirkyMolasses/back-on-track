@@ -15,11 +15,11 @@ import { modelHost } from '../../../packages/domain/src/fair-use';
 import {
   externalOwn,
   forgetExternal,
-  pickModel,
+  pick,
   refreshCredit,
   saveExternalSettings,
   usePaidModels,
-  usePickedModel,
+  usePicked,
 } from './paid-models';
 import type { PrivateVaultController } from './private-vault-controller';
 import { errorText, Field, type T } from './ui';
@@ -57,7 +57,8 @@ export function CreditBar({
 }) {
   const { status, runs } = usePaidModels();
   const { cost = 0, left = false } = runs[scope] ?? {};
-  const picked = usePickedModel(vault.account, scope);
+  const picked = usePicked('model', vault.account, scope);
+  const effort = usePicked('effort', vault.account, scope);
   const models = status?.models ?? [];
   useEffect(() => {
     void refreshCredit(vault.account, 5_000);
@@ -86,7 +87,7 @@ export function CreditBar({
           value={picked ?? ''}
           disabled={busy}
           onChange={(event) =>
-            pickModel(vault.account, scope, event.target.value || null)
+            pick('model', vault.account, scope, event.target.value)
           }
         >
           <option value="">{t('externalModelLocal')}</option>
@@ -98,6 +99,21 @@ export function CreditBar({
           {picked && !models.some(({ id }) => id === picked) && (
             <option value={picked}>{picked.replace(/^[a-z]+\./, '')}</option>
           )}
+        </select>
+      </label>
+      <label title={t('externalEffortHint')}>
+        {t('externalEffort')}:{' '}
+        <select
+          value={effort ?? ''}
+          disabled={busy}
+          onChange={(event) =>
+            pick('effort', vault.account, scope, event.target.value)
+          }
+        >
+          <option value="">{t('externalEffortAuto')}</option>
+          <option value="low">{t('externalEffortLow')}</option>
+          <option value="medium">{t('externalEffortMedium')}</option>
+          <option value="high">{t('externalEffortHigh')}</option>
         </select>
       </label>
       {cost > 0 && (

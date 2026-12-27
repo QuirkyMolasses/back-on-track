@@ -610,7 +610,8 @@ main.assistant-main .page-footer {
   }
 }
 
-.assistant-chats li.running small {
+.assistant-chats li.running small,
+.workspace-chats li.running small {
   display: inline-flex;
   align-items: center;
   gap: 4px;

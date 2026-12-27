@@ -590,6 +590,13 @@ export const de = {
   externalCreditReset: 'Erneuert am {date}',
   externalCreditNone:
     'Externe Modelle sind gerade nicht möglich. Der Agent arbeitet mit dem kostenlosen lokalen Modell.',
+  externalEffort: 'Aufwand',
+  externalEffortHint:
+    'Wie lange das Modell nachdenkt, bevor es antwortet. Mehr dauert länger und kostet mehr. Kennt ein Modell eine Stufe nicht, denkt es so lange wie von selbst.',
+  externalEffortAuto: 'automatisch',
+  externalEffortLow: 'niedrig',
+  externalEffortMedium: 'mittel',
+  externalEffortHigh: 'hoch',
   externalLeft:
     'Das kostenlose Modell hat übernommen: Das gewählte ist ausgefallen oder hätte das Limit pro Frage oder das Guthaben überschritten.',
   externalModelNow: 'Modell',
@@ -808,6 +815,7 @@ export const de = {
   assistantReadAloud: 'Vorlesen',
   assistantSpeaking: 'Sprachausgabe wird erstellt …',
   assistantVoiceDisclosure: 'KI-generierte Stimme',
+  assistantChatUnsaved: 'nicht gespeichert',
   assistantChatAnswering: 'wird beantwortet …',
   assistantHistoryTitle: 'Frühere Gespräche',
   assistantHistoryEmpty: 'Noch keine gespeicherten Gespräche.',
