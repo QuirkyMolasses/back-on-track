@@ -26,6 +26,11 @@ import org.json.JSONObject;
  */
 final class StudyTime {
     private static final long FRESH = 30_000L;
+    /**
+     * The device with the timer confirms it every two minutes. Silent for this
+     * long it was closed, and nobody is studying with it any more.
+     */
+    private static final long CLOSED = 5 * 60_000L;
     private static final String UNTIL = "until", CHECKED = "checked", OWN = "own",
             MISSED = "missed", READER = "reader", KEY = "key";
     private static boolean asking;
@@ -133,7 +138,8 @@ final class StudyTime {
                 for (int n; (n = in.read(part)) > 0; ) text.write(part, 0, n);
             }
             JSONObject answer = new JSONObject(text.toString("UTF-8"));
-            return answer.isNull("content") ? 0 : open(answer.getString("content"), key);
+            return answer.isNull("content") || answer.optLong("age") > CLOSED ? 0
+                    : open(answer.getString("content"), key);
         } finally {
             connection.disconnect();
         }

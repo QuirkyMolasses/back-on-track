@@ -22,7 +22,7 @@ final class Contacts {
     static final String[] MESSENGERS = {"org.thoughtcrime.securesms", "im.molly.app"};
     private static final String PEOPLE = "people";
     /** How soon a pause on another device lets the messages out. */
-    private static final long RECHECK = 5 * Reminder.MINUTE;
+    private static final long RECHECK = Reminder.MINUTE;
     private static final int MAX = 50;
     /** Other names seen since the app started, to pick from; never stored. */
     private static final Deque<String> seen = new ArrayDeque<>();
@@ -216,6 +216,11 @@ final class Contacts {
         seen.remove(text);
         seen.addFirst(text);
         if (seen.size() > 20) seen.removeLast();
+    }
+
+    /** The phone was picked up: whoever stopped studying gets the messages now. */
+    static synchronized void pickedUp(Context context) {
+        write(context, read(context), true);
     }
 
     /** Reminds of everyone who is due, and plans the next time. */

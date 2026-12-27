@@ -177,6 +177,12 @@ export function recordLocalCompletedWork(before: Workspace, after: Workspace) {
 
 const studySourceSchema = z.object({ reader: z.string(), key: z.string() });
 
+/**
+ * How often running study time is confirmed to phones. Without it they take
+ * the device for closed after five minutes, see StudyTime.java.
+ */
+const CONFIRM_MS = 2 * 60_000;
+
 const NOTICE_TAG = 'pomodoro';
 
 export class PomodoroController {
@@ -199,6 +205,7 @@ export class PomodoroController {
   private current: boolean;
   /** The end of study time as phones can read it on the server. */
   private shared?: number;
+  private sharedAt = 0;
   private sharing = false;
   private shareAfter = 0;
   private followed = false;
@@ -458,6 +465,8 @@ export class PomodoroController {
         r.lastTick = Date.now();
         await this.save(r);
       });
+      // At once: the phone may be put away right after pausing.
+      this.keepTime();
       void this.sync();
       if (alert) await this.alarm(alert);
     } catch (error) {
@@ -569,6 +578,8 @@ export class PomodoroController {
     holdMessages(until, localActive);
     if (localActive && this.record.leader === this.tabId)
       void this.shareStudyTime(until);
+    // Whoever leads now may share another time; then this one starts anew.
+    else this.shared = undefined;
     if (needed && !this.clock && typeof Worker !== 'undefined') {
       this.clock = new Worker(new URL('./clock-worker.ts', import.meta.url), {
         type: 'module',
@@ -587,7 +598,8 @@ export class PomodoroController {
       !this.account ||
       !privateSessionFor(this.account) ||
       this.sharing ||
-      until === this.shared ||
+      (until === this.shared &&
+        (!until || Date.now() - this.sharedAt < CONFIRM_MS)) ||
       Date.now() < this.shareAfter
     )
       return;
@@ -595,6 +607,7 @@ export class PomodoroController {
     try {
       await apiRequest('/api/study-time', 'PUT', { until }, this.account);
       this.shared = until;
+      this.sharedAt = Date.now();
     } catch {
       this.shareAfter = Date.now() + 15_000;
     } finally {

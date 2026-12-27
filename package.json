@@ -11,6 +11,7 @@
     "dev": "vite --config apps/web/vite.config.ts",
     "build": "vite build --config apps/web/vite.config.ts && node scripts/build-extension.mjs && node scripts/build-worker.mjs",
     "build:android": "node scripts/build-android.mjs",
+    "check:android": "node scripts/check-android.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
