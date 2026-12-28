@@ -11,6 +11,13 @@ import {
   type AgentContext,
   type AgentScope,
 } from '../../../packages/domain/src/agent';
+import {
+  namedPhotos,
+  PHOTOS,
+  photosIn,
+  withoutPhotos,
+} from '../../../packages/domain/src/photos';
+import { readPhoto } from './photos';
 import { linksInText } from '../../../packages/domain/src/web-links';
 import type { Brief } from '../../../packages/domain/src/agent-brief';
 import { agentDesk, type Openable } from './agent-desk';
@@ -28,7 +35,7 @@ import {
 import type { RunProgress, RunResult } from './assistant-runs';
 import type { Section } from '../../../packages/domain/src/long-document';
 import type { PendingWork } from '../../../packages/domain/src/pending-work';
-import type { ModelChoice } from './paid-models';
+import type { ModelChoice } from './chat-models';
 import type { PrivateVaultController } from './private-vault-controller';
 import { readMail, recordMails } from './mails';
 import { workInSteps, type LoopState } from './agent-loop';
@@ -81,7 +88,7 @@ async function linkedPages(
 
 /** The question before often names what this one is about. */
 export const aboutQuestion = (question: string, typedBefore: string[]) =>
-  [question, ...typedBefore.slice(-2)].join('\n');
+  withoutPhotos([question, ...typedBefore.slice(-2)].join('\n'));
 
 /** What can be fetched while memory and documents are still being read. */
 export async function gatherForQuestion(options: {
@@ -136,8 +143,7 @@ export async function answerInChat(options: {
   things: Openable[];
   /** The long document it goes on with. */
   writing?: { title: string; sections: Section[] };
-  /** The model the user picked, where that is possible. */
-  models?: ModelChoice | null;
+  models: ModelChoice;
   /** Keeps the state of the work, to go on after an interruption. */
   keep?: (change: Partial<PendingWork>) => void;
   /** Everything it had at hand when it was interrupted. */
@@ -172,7 +178,36 @@ export async function answerInChat(options: {
   for (const { title, url } of linked.pages) steps.add('read', title || url);
 
   progress.phase('sending');
-  const history = chatHistory(options.earlier, Boolean(options.brief));
+  /** Photos already read from this device. */
+  const known = new Map<string, string | null>();
+  /** The newest photos of the chat, and the texts that name them by number. */
+  const look = async (added: string[]) => {
+    const asked = [question, ...added].flatMap(photosIn);
+    const wanted = [
+      ...new Set([
+        ...options.earlier.flatMap(({ question }) => photosIn(question)),
+        ...asked,
+      ]),
+    ].slice(-PHOTOS.sent);
+    for (const id of wanted)
+      if (!known.has(id))
+        known.set(id, await readPhoto(account, encryptionKey, id));
+    const ids = wanted.filter((id) => known.get(id));
+    options.models.look(ids.some((id) => asked.includes(id)));
+    const named = (text: string) => namedPhotos(text, ids);
+    return {
+      photos: ids.map((id) => known.get(id)!),
+      task: named(question),
+      added: added.map(named),
+      history: chatHistory(
+        options.earlier.map(({ question, answer }) => ({
+          question: named(question),
+          answer,
+        })),
+        Boolean(options.brief),
+      ),
+    };
+  };
   const questions = vault
     ? questionsWhileWorking({
         ...{ vault, scope, chatId: options.chatId },
@@ -184,8 +219,8 @@ export async function answerInChat(options: {
     questions,
     extensions: ids,
     pages: linked.pages,
-    typed: [...typedBefore, question],
-    fallback: question,
+    typed: [...typedBefore, question].map(withoutPhotos),
+    fallback: withoutPhotos(question),
     writing: options.writing,
     models: options.models,
     progress: options.keep,
@@ -193,6 +228,7 @@ export async function answerInChat(options: {
     resumed: options.resumed,
     save: options.save,
     waiting: progress.waiting,
+    helpers: progress.helpers,
     additions: progress.additions,
     asked: question,
     ended: progress.ended,
@@ -206,26 +242,33 @@ export async function answerInChat(options: {
       progress.phase(phase);
       progress.draft(question, '');
     },
-    ask: (found) =>
-      runAgent(
+    ask: async (found, helper) => {
+      const { photos, task, added, history } = await look(found.added ?? []);
+      return runAgent(
         account,
         encryptionKey,
-        question,
+        helper?.task ?? task,
         {
           questions: questionsForAgent(options.questions),
           ...context,
           ...found,
-          ...(history.length && { history }),
+          ...(added.length && { added }),
+          // A subagent knows only what its task says.
+          ...(history.length && !helper && { history }),
           ...(research && { library: research.library }),
           ...(mail && { mail }),
           ...(vault && options.projects.length && { canApply: true as const }),
         },
-        signal,
+        helper?.signal ?? signal,
         () => progress.phase('waiting'),
-        (answer) => progress.draft(question, answer),
-        steps,
-        options.models ?? undefined,
-      ),
+        (answer) => {
+          if (!helper) progress.draft(question, answer);
+        },
+        helper?.steps ?? steps,
+        helper?.models ?? options.models,
+        photos,
+      );
+    },
   });
   // Without any page from the web, the answer says why.
   const note =

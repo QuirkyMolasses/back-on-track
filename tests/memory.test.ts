@@ -139,6 +139,7 @@ it('shows every chat only what it may reach', () => {
       .sort();
   expect(seen('personal')).toEqual(['Note 1', 'Note 2', 'Note 3']);
   expect(seen(project)).toEqual(['Note 1', 'Note 2']);
+  expect(seen(`course:${uuid(8)}`)).toEqual(['Note 1', 'Note 3']);
   expect(seen('external')).toEqual(['Note 4']);
   expect(inReach('external')('global')).toBe(false);
   // A link to a note out of reach is not shown and not reported as broken.
@@ -165,23 +166,15 @@ it('begins with a method and a core that can be changed and brought back', () =>
     memory: start,
   });
   expect(context([], 'external').pinned[0]!.id).toBe('note:method-external');
-  // A course has its own, which do not guide the assistant.
+  // A course begins like a project: with the global ones.
   const course = `course:${uuid(8)}` as const;
-  const own = context([], course);
-  expect(own.pinned.map(({ id }) => id)).toEqual([
-    `note:method-${course}`,
+  expect(context([], course).pinned).toEqual(start.pinned);
+  // One it had of its own from before stays there and guides nobody else.
+  const kept = note(3, { place: course, title: 'Old core', pinned: true });
+  const stored = [{ ...kept, id: `core-${course}`, type: 'core' as const }];
+  expect(context(stored, course).pinned.map(({ id }) => id)).toContain(
     `note:core-${course}`,
-  ]);
-  const stored = [
-    ...withBeginning([], course).filter(({ place }) => place === course),
-    note(1, { place: 'global', title: 'Private' }),
-    note(2, { place: project, title: 'Work' }),
-    note(3, { place: course, title: 'Lecture' }),
-  ];
-  expect(context(stored, course).notes.map(({ title }) => title)).toEqual([
-    'Lecture',
-  ]);
-  expect(JSON.stringify(context(stored, course))).not.toMatch(/Private|Work/);
+  );
   expect(context(stored, 'personal').pinned.map(({ id }) => id)).toEqual([
     'note:method-global',
     'note:core-global',

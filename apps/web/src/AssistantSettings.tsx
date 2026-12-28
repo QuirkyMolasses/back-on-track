@@ -8,7 +8,7 @@ import { readPrepromptForSend } from './assistant-store';
 import { Field, type T } from './ui';
 import { AgentRequestSettings, LastAgentRequest } from './AgentRequestSettings';
 import { type AgentScope } from '../../../packages/domain/src/agent';
-import { mayUsePaid } from '../../../packages/domain/src/paid-models';
+import { mayUsePaid } from '../../../packages/domain/src/chat-models';
 import { AgentDocuments, useAgentDocuments } from './AgentDocuments';
 
 /** What the assistant is told and which model answers. */
@@ -83,7 +83,7 @@ export function AssistantSettings({
         </section>
       )}
       {mayUsePaid(scope) ? (
-        vault && <ExternalSettings vault={vault} scope={scope} t={t} />
+        vault && <ExternalSettings vault={vault} t={t} />
       ) : (
         <section>
           <h3>{t('assistantInstructionsSection')}</h3>
@@ -152,8 +152,6 @@ export function AssistantSettings({
       <section>
         <h3>{t('assistantFixedSection')}</h3>
         <dl className="assistant-settings-list">
-          <dt>{t('assistantChatModel')}</dt>
-          <dd>{models?.chat ?? t('assistantModelUnknown')}</dd>
           <dt>{t('assistantProviderStorage')}</dt>
           <dd>{t('assistantProviderStorageOff')}</dd>
           <dt>{t('assistantTimeout')}</dt>

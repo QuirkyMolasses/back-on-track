@@ -7,7 +7,6 @@ import {
 } from '../packages/domain/src/goal-work';
 import { BRIEF } from '../packages/domain/src/agent-brief';
 import { agentResultSchema } from '../packages/domain/src/agent';
-import { agentStreamEventSchema } from '../packages/domain/src/agent-stream';
 import {
   keptRuns,
   routineRunSchema,
@@ -78,11 +77,11 @@ it('keeps every session, but documents only of the latest', () => {
 
 it('accepts long or partly unusable briefs and drops empty wishes', () => {
   const reply = {
-    ...{ type: 'done', answer: 'Done', proposals: [] },
+    ...{ answer: 'Done', proposals: [] },
     brief: { goal: 'g'.repeat(9_000), known: 7, next: ['CV', 3, ''] },
     wishes: [{ title: 'Read mail' }, { why: 'no title' }, 'text'],
   };
-  const result = agentResultSchema.parse(agentStreamEventSchema.parse(reply));
+  const result = agentResultSchema.parse(reply);
   expect(result.brief!.goal).toHaveLength(BRIEF.goal);
   expect(result.brief).toMatchObject({ known: [], next: ['CV'], now: [] });
   expect(result.wishes).toEqual([{ title: 'Read mail', why: '', how: '' }]);

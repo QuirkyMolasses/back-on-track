@@ -44,8 +44,7 @@ export function useMemoryNotes(
 ) {
   const stored = memoryList.useList(vault);
   return useMemo(
-    () =>
-      withBeginning(stored, scope).filter(({ place }) => inReach(scope)(place)),
+    () => withBeginning(stored).filter(({ place }) => inReach(scope)(place)),
     [stored, scope],
   );
 }
@@ -87,9 +86,7 @@ export function noteBox(
   /** Projects and courses it may write to besides its own. */
   others: MemoryPlace[] = [],
 ) {
-  const all = new Map(
-    withBeginning(stored, scope).map((note) => [note.id, note]),
-  );
+  const all = new Map(withBeginning(stored).map((note) => [note.id, note]));
   const reach = inReach(scope);
   const inside = () => [...all.values()].filter(({ place }) => reach(place));
   const review = pickForReview(inside(), Date.now()).map(({ id }) => id);

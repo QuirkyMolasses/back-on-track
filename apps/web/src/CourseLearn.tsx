@@ -30,9 +30,8 @@ import { chatsChanged } from './chats-changed';
 import { WorkspaceChats } from './ChatSidebar';
 import { backToComposer, TooLong, tooLong } from './AddedMessages';
 import { MemoryNotes } from './MemoryNotes';
-import { CreditBar, ModelBar } from './ExternalSettings';
-import { modelChoice } from './paid-models';
-import { mayUsePaid } from '../../../packages/domain/src/paid-models';
+import { ModelBar } from './ExternalSettings';
+import { modelChoice } from './chat-models';
 import { joinChanges, readNoteBox } from './memory';
 import { usePrivateVault } from './PrivateVault';
 import { readAgentSettings } from './assistant-store';
@@ -230,7 +229,10 @@ function LearningWorkspace({
             vault ? readNoteBox(vault, scope) : null,
             sources.approved(signal),
             readAgentSettings(account, encryptionKey),
-            vault && mayUsePaid(scope) ? modelChoice(vault, scope) : null,
+            modelChoice({
+              ...{ account, key: encryptionKey, vault },
+              ...{ scopes: [scope], onWork: progress.models },
+            }),
           ]);
         // A summary only needs the documents themselves.
         const batches = packCourseContext(excerpts, settings.contextLimit);
@@ -261,7 +263,7 @@ function LearningWorkspace({
             },
             // Parts run at the same time; their notes would mix.
             batches.length === 1 ? steps : undefined,
-            models ?? undefined,
+            models,
           ).then((result) => {
             if (batches.length > 1)
               steps.add('part', `${part + 1} / ${batches.length}`);
@@ -476,17 +478,10 @@ function LearningWorkspace({
             </button>
           )}
         </header>
-        {vault && mayUsePaid(scope) && (
-          <CreditBar vault={vault} scope={scope} busy={sending} t={t} />
-        )}
-        {vault && !mayUsePaid(scope) && (
-          <ModelBar
-            account={vault.account}
-            scope={scope}
-            busy={sending}
-            t={t}
-          />
-        )}
+        <ModelBar
+          {...{ account, encryptionKey, scope, chat, t }}
+          busy={sending}
+        />
         <div
           ref={log}
           className="course-learn-log"
@@ -565,9 +560,7 @@ function LearningWorkspace({
           )}
           <TooLong text={question} t={t} />
           {composer}
-          <p className="course-learn-hint">
-            {t(kind === 'course' ? 'learnPrivacyCourse' : 'learnPrivacy')}
-          </p>
+          <p className="course-learn-hint">{t('learnPrivacy')}</p>
         </div>
       </section>
       <SideChat

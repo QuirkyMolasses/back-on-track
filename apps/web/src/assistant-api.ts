@@ -12,18 +12,13 @@ import {
 } from '../../../packages/domain/src/agent-reply';
 import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import { CONTEXT_BUDGET, fitContext } from './context-budget';
-import type { ModelChoice, Usage } from './paid-models';
-import { externalModelStatus, serve, serviceModels } from './ai-services';
-import { picked } from './model-pick';
-import { isPrivatemode } from '../../../packages/domain/src/ai-connection';
-import { effortSchema } from '../../../packages/domain/src/paid-models';
+import { modelChoice, type ModelChoice, type Usage } from './chat-models';
+import { serve, serviceModels } from './ai-services';
 import { countUsage } from './model-usage';
 import { paced } from './pace';
 import {
-  AGENT_STREAM_TYPE,
   answerPreview,
   EMPTY_REPLY,
-  agentStreamEventSchema,
 } from '../../../packages/domain/src/agent-stream';
 import {
   AGENT_MAX_TOKENS,
@@ -39,6 +34,7 @@ import {
   recordAssistantRequest,
 } from './assistant-store';
 
+import { seesPhotos } from '../../../packages/domain/src/photos';
 import { isDown, ServiceDown } from './service-down';
 
 async function readReply(response: Response): Promise<unknown> {
@@ -54,8 +50,6 @@ async function readReply(response: Response): Promise<unknown> {
 export const assistantModelsSchema = z.object({
   agent: z.string(),
   agentChoices: z.array(z.string()).catch([]),
-  chat: z.string(),
-  course: z.string(),
 });
 export type AssistantModels = z.infer<typeof assistantModelsSchema>;
 
@@ -71,9 +65,12 @@ async function sendRecordedRequest(
   onSending?: () => void,
 ) {
   signal.throwIfAborted();
-  const body = JSON.stringify(
-    await recordAssistantRequest(account, key, request),
-  );
+  // Photos are kept once already and would fill the record of requests.
+  const { images, ...rest } = request as AgentRequest;
+  const body = JSON.stringify({
+    ...(await recordAssistantRequest(account, key, rest)),
+    ...(images && { images }),
+  });
   signal.throwIfAborted();
   onSending?.();
   return serve(
@@ -196,51 +193,48 @@ export async function runAgent(
   onText?: (text: string) => void,
   /** Notes the agent's approach and repeated requests for the user. */
   steps?: StepLog,
-  /** A chat cut off from the account has its own instructions and model. */
-  own?: ModelChoice,
+  /** The models of a longer work; one request alone finds its own. */
+  given?: ModelChoice,
+  /** Photos of the messages; a model that reads none does not get them. */
+  photos: string[] = [],
 ) {
   steps?.next();
+  const place = wanted.memoryPlaces?.current ?? 'personal';
+  const models =
+    given ??
+    (await modelChoice({ account, key, vault: null, scopes: [place] }));
   const [instructions, settings] = await Promise.all([
-    own ? own.instructions : readPrepromptForSend(account, key),
+    models.instructions ?? readPrepromptForSend(account, key),
     readAgentSettings(account, key),
   ]);
-  const place = wanted.memoryPlaces?.current ?? 'personal';
-  // Picked for this place: no other model takes over if it fails.
-  const chosen = picked('model', account, place);
-  const sealed = isPrivatemode(chosen) ? chosen : null;
-  const effort =
-    own?.effort ??
-    (sealed
-      ? effortSchema.safeParse(picked('effort', account, place)).data
-      : undefined);
   let context = fitContext(wanted, budget);
   const ask = async (maxTokens: number) => {
     signal.throwIfAborted();
     const size = JSON.stringify(context).length + instructions.length + 20_000;
-    const paid = sealed ? undefined : own?.model(size, maxTokens);
-    const model = sealed ?? paid ?? settings.model;
-    // The free models have KIT's limits, the others the credit.
-    const free = !sealed && !paid;
-    if (free) await paced(account, size, signal);
+    // About what a photo counts for a model.
+    const looks = photos.length * 5_000;
+    const { model, by, effort } = models.next(size + looks, maxTokens);
+    // The free models have KIT's limits, those of companies the credit, and
+    // Privatemode neither.
+    if (by === 'kit') await paced(account, size + looks, signal);
     let counted = false;
     const count = (usage: Usage | null, answered: number) => {
       if (counted) return;
       counted = true;
-      // What Privatemode answers does not use up KIT's limits.
-      if (sealed) return;
+      if (by === 'privatemode') return;
       // Without KIT's numbers: about three characters are one token.
       const tokens = usage
         ? usage.input + usage.output
         : Math.ceil((size + answered) / 3);
-      const cost = own?.charge(usage, size, answered) ?? 0;
-      countUsage(account, { tokens, cost: free ? 0 : cost });
+      const cost = by === 'company' ? models.charge(usage, size, answered) : 0;
+      countUsage(account, { tokens, cost });
     };
     const response = await sendRecordedRequest(
       account,
       key,
       {
         kind: 'agent',
-        system: own ? AGENT_PROMPT : settings.systemPrompt,
+        system: models.instructions ? AGENT_PROMPT : settings.systemPrompt,
         instructions,
         task,
         context,
@@ -248,11 +242,8 @@ export async function runAgent(
         max_tokens: maxTokens,
         ...(model && { model }),
         ...(effort && { effort }),
-        ...(onText &&
-          settings.stream && {
-            stream: true as const,
-            raw: true as const,
-          }),
+        ...(photos.length && seesPhotos(models.now()) && { images: photos }),
+        ...(onText && settings.stream && { stream: true as const }),
         ...(steps && { steps: true as const }),
       },
       signal,
@@ -262,22 +253,17 @@ export async function runAgent(
     try {
       return agentResultSchema.parse(
         response.ok &&
-          response.headers.get('content-type')?.includes(AGENT_STREAM_TYPE)
-          ? await readAgentStream(response, onText, steps)
-          : response.ok &&
-              response.body &&
-              response.headers
-                .get('content-type')
-                ?.includes('text/event-stream')
-            ? await readModelStream(
-                response.body,
-                { context, ...(steps && { steps: true as const }) },
-                signal,
-                onText,
-                steps,
-                count,
-              )
-            : await readReply(response),
+          response.body &&
+          response.headers.get('content-type')?.includes('text/event-stream')
+          ? await readModelStream(
+              response.body,
+              { context, ...(steps && { steps: true as const }) },
+              signal,
+              onText,
+              steps,
+              count,
+            )
+          : await readReply(response),
       );
     } finally {
       // Also when it was stopped or broke off: KIT counts it all the same.
@@ -385,52 +371,6 @@ export async function readModelStream(
     );
   return result;
 }
-
-/** Reads a streamed reply, reporting the visible answer as it grows. */
-async function readAgentStream(
-  response: Response,
-  onText?: (text: string) => void,
-  steps?: StepLog,
-) {
-  const reader = response
-    .body!.pipeThrough(new TextDecoderStream())
-    .getReader();
-  let pending = '';
-  let text = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (value) pending += value;
-    const lines = pending.split('\n');
-    pending = done ? '' : (lines.pop() ?? '');
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      const event = agentStreamEventSchema.parse(JSON.parse(line));
-      if (event.type === 'error') throw new Error(event.error);
-      // Checked by the caller; a field listed here would be easy to forget.
-      if (event.type === 'done') return event;
-      if (event.type === 'thought') {
-        steps?.thought(event.text);
-        continue;
-      }
-      text = event.type === 'text' ? text + event.text : event.text;
-      onText?.(text);
-    }
-    if (done) throw new Error('The assistant reply was interrupted.');
-  }
-}
-
-/** A refused external step; `status` 402 means no credit. */
-export class ExternalError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
-
-/** The external agent's models and remaining credit. */
-export const externalStatus = externalModelStatus;
 
 async function* streamLines(body: ReadableStream<Uint8Array>) {
   const reader = body

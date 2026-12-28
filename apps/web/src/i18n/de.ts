@@ -592,8 +592,9 @@ export const de = {
     'Externe Modelle sind gerade nicht möglich. Der Agent arbeitet mit dem kostenlosen lokalen Modell.',
   externalEffort: 'Aufwand',
   externalEffortHint:
-    'Wie lange das Modell nachdenkt, bevor es antwortet. Mehr dauert länger und kostet mehr. Kennt ein Modell eine Stufe nicht, denkt es so lange wie von selbst.',
-  externalEffortAuto: 'automatisch',
+    'So lange darf jedes Modell höchstens nachdenken, bevor es antwortet, in jedem Chat. Der Agent darf jede Stufe bis dahin nehmen und beginnt mit ihr. Mehr dauert länger und kostet mehr. Ohne Grenze entscheidet das Modell, bis der Agent eine Stufe nimmt.',
+  mostEffort: 'Max. Aufwand',
+  mostEffortNone: 'keine Grenze',
   externalEffortLow: 'niedrig',
   externalEffortMedium: 'mittel',
   externalEffortHigh: 'hoch',
@@ -605,6 +606,28 @@ export const de = {
   externalEmpty: 'Was soll ich erforschen oder schreiben?',
   externalHint:
     'Der Agent arbeitet allein, bis die Aufgabe fertig ist, auch wenn du in der App woanders bist. Schließt du den Tab, macht er weiter, sobald du die App hier wieder öffnest. Suchanfragen gehen ohne Rückfrage ins Internet.',
+  modelNow: 'Arbeitet gerade',
+  modelStartHint:
+    'Jede Frage beginnt mit diesem Modell. Der Agent darf bei der Arbeit zu einem anderen aus dieser Liste wechseln; eine Frage, die mit Privatemode beginnt, bleibt bei Privatemode.',
+  atWork: 'Gerade bei der Arbeit',
+  helpersWorking: 'Unteragenten bei der Arbeit: {count}',
+  helpers_waiting: '{count} warten',
+  helpers_done: '{count} fertig',
+  helpers_failed: '{count} gescheitert',
+  helper_waiting: 'wartet',
+  helper_working: 'arbeitet',
+  helper_done: 'fertig',
+  helper_failed: 'gescheitert',
+  stepModel: 'Macht weiter mit dem Modell',
+  stepSubagents: 'Unteragenten losgeschickt',
+  photo: 'Foto',
+  photos: 'Fotos in dieser Nachricht',
+  photoRemove: 'Foto entfernen',
+  photoElsewhere:
+    'Dieses Foto liegt nur auf dem Gerät, auf dem es eingefügt wurde.',
+  photoFailed: 'Dieses Bild konnte nicht gelesen werden.',
+  photoMany: 'Eine Nachricht kann höchstens {count} Fotos haben.',
+  photoReading: 'Foto wird eingefügt…',
   stepsLive: 'Was der Assistent gerade tut',
   stepsDone: 'Was er getan hat ({count})',
   stepMemory: 'Erinnerungen zur Hand',
@@ -740,7 +763,7 @@ export const de = {
   externalPreprompt: 'Preprompt',
   externalPrepromptReset: 'Original wiederherstellen',
   externalPaidHint:
-    'Du wählst das Modell über dem Chat des externen Agenten oder eines Kurses. Frage, Dokumente, Notizen und Text gehen dann an diesen Anbieter. Würde eine Frage mehr als das kosten, macht das kostenlose Modell weiter.',
+    'Du wählst das Modell über dem Chat des externen Agenten. Frage, Dokumente, Notizen und Text gehen dann an diesen Anbieter. Würde eine Frage mehr als das kosten, macht das kostenlose Modell weiter.',
   externalMaxCost: 'Höchstens pro Aufgabe (USD)',
   externalModels: 'Externe Modelle',
   externalModelPrice: '{input} / {output} pro 1 Mio. Tokens (rein / raus)',
@@ -792,7 +815,7 @@ export const de = {
   assistantDocumentCopy: 'Markdown kopieren',
   assistantDocumentPrint: 'Drucken',
   assistantDocumentSave: 'Zu den Dokumenten dieses Bereichs hinzufügen',
-  assistantAttach: 'Datei anhängen (PDF, DOCX, TXT, MD, CSV)',
+  assistantAttach: 'Datei anhängen (PDF, DOCX, TXT, MD, CSV, Fotos)',
   assistantAttached: 'Dokumente, die der Assistent liest',
   assistantAttachedRemove: 'Für Fragen nicht mehr verwenden',
   assistantLinkFailed: 'Link nicht gelesen:',
@@ -830,7 +853,6 @@ export const de = {
     'Chats, Erinnerungen und Einstellungen werden mit deinem Passwort verschlüsselt gespeichert. Der Server reicht jede Frage nur an das Sprachmodell weiter und behält nichts davon.',
   assistantSending: 'Anfrage wird verschlüsselt …',
   assistantWaiting: 'Warte auf die Antwort des Modells …',
-  assistantChatModel: 'Modell für Chat',
   assistantReply: 'Antwort',
   askAgain: 'Noch einmal fragen',
   askAgainHint:
@@ -987,7 +1009,6 @@ export const de = {
   assistantSystemPrompt: 'Systemanweisungen',
   assistantRequestSection: 'Anfrage und Modell',
   assistantModel: 'Modell für Agent und Lernen',
-  assistantModelUnknown: 'Wird vom Server festgelegt',
   assistantMaxTokens: 'Maximale Antwortlänge (Tokens)',
   assistantResetPrompt: 'Standard-Systemanweisungen wiederherstellen',
   assistantModelDefault: 'Server-Standard',
@@ -1055,8 +1076,6 @@ export const de = {
   learnChat: 'Kurschat',
   learnNewChat: 'Neuer Chat',
   learnYou: 'Du',
-  learnPrivacyCourse:
-    'Mitgeschickt werden dieser Chat, die ausgewählten Dokumente, das Gedächtnis dieses Kurses und die Recherchen des externen Agenten, sonst nichts von dir. Externe Modelle laufen bei Microsoft oder Google: dort keine persönlichen Daten.',
   learnPrivacy:
     'Deine Frage, frühere Nachrichten dieses Chats, ausgewählte Dokumentauszüge und Gedächtniseinträge gehen beim Senden an den KI-Dienst. Dokumente werden verschlüsselt in diesem Browser gespeichert, das Gedächtnis in deinem verschlüsselten Konto. Wenn das Web gebraucht wird, gehen nur Wörter an die Suchmaschine, die du getippt hast oder die auf dafür gelesenen öffentlichen Seiten stehen.',
   learnChatHint:

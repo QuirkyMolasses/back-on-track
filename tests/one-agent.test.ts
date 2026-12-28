@@ -118,11 +118,20 @@ it('goes on with the free model when the picked one fails', async () => {
   };
   const { asked, outcome } = await run(
     [new Error('No credit'), { answer: 'Done', model: 'big' }],
-    { models: { failed } as never },
+    {
+      models: {
+        ...{
+          failed,
+          now: () => 'free',
+          effort: () => undefined,
+          context: () => undefined,
+        },
+      } as never,
+    },
   );
   expect(asked).toHaveLength(2);
   expect(outcome.result.answer).toBe('Done');
-  // The agent is not told of other models and cannot take one.
+  // With no other model allowed it is told of none and cannot take one.
   expect(asked[0]).not.toHaveProperty('models');
 });
 
@@ -172,23 +181,20 @@ it('refuses models of other companies wherever private memory is in reach', asyn
   expect(await ask('external', 'alias.unknown')).toBe(400);
   expect(sent).toEqual([]);
   expect(await ask('external', 'alias.complex-gpt')).toBe(200);
-  expect(await ask(course, 'alias.complex-gpt')).toBe(200);
+  expect(await ask(course, 'alias.complex-gpt')).toBe(400);
   expect(await ask(`project:${course.slice(7)}`, 'alias.complex-gpt')).toBe(
     400,
   );
-  expect(sent.map(({ model }) => model)).toEqual([
-    'alias.complex-gpt',
-    'alias.complex-gpt',
-  ]);
-  // The level goes along, and is left out for a model that does not know it.
+  expect(sent.map(({ model }) => model)).toEqual(['alias.complex-gpt']);
+  // The level goes along; one it does not know never makes it think longer.
   sent.length = 0;
-  expect(await ask(course, 'alias.complex-gpt', 'high')).toBe(200);
-  expect(await ask(course, 'alias.complex-gpt', 'medium')).toBe(200);
-  expect(await ask(course, 'alias.complex-gpt', 'extreme')).toBe(400);
+  expect(await ask('external', 'alias.complex-gpt', 'high')).toBe(200);
+  expect(await ask('external', 'alias.complex-gpt', 'medium')).toBe(200);
+  expect(await ask('external', 'alias.complex-gpt', 'extreme')).toBe(400);
   expect(sent.map((body) => body.reasoning_effort)).toEqual([
     'high',
     'medium',
-    undefined,
+    'low',
   ]);
   // It knows no other place, not even by name.
   expect(

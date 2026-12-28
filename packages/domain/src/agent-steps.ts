@@ -21,14 +21,14 @@ export const agentStepSchema = z.strictObject({
   ]),
   text: z.string().max(AGENT_STEPS.chars),
 });
-/** `noted` and `wrote` are only shown while it works: stored chats keep their format. */
+/** Shown until the chat is left, not stored: stored chats keep their format. */
 export type AgentStep =
-  z.infer<typeof agentStepSchema> | { kind: 'noted' | 'wrote'; text: string };
+  | z.infer<typeof agentStepSchema>
+  | { kind: 'noted' | 'wrote' | 'model' | 'subagents'; text: string };
 type StoredStep = z.infer<typeof agentStepSchema>;
 export const storedSteps = (steps: AgentStep[]) =>
   steps.filter(
-    (step): step is StoredStep =>
-      step.kind !== 'noted' && step.kind !== 'wrote',
+    (step): step is StoredStep => agentStepSchema.safeParse(step).success,
   );
 export const agentStepsSchema = z.array(agentStepSchema).max(AGENT_STEPS.count);
 

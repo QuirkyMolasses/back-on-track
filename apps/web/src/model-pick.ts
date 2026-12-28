@@ -1,30 +1,38 @@
-// The model and effort the user picked for a place, kept in this browser.
+// The model the user picked for a place, and the longest each model may think;
+// kept in this browser.
 import type { AgentScope } from '../../../packages/domain/src/agent-scope';
+import {
+  effortSchema,
+  type Effort,
+} from '../../../packages/domain/src/chat-models';
 
-export type Pick = 'model' | 'effort';
-const pickKey = (what: Pick, owner: string, scope: AgentScope) =>
-  `back-on-track:${what}:${owner}:${scope}`;
-/**
- * What was picked for this place in this browser. No model is the free one, no
- * effort what the model does by itself.
- */
-export function picked(what: Pick, owner: string, scope: AgentScope) {
+const read = (key: string) => {
   try {
-    return localStorage.getItem(pickKey(what, owner, scope));
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
-}
-export function keepPick(
-  what: Pick,
-  owner: string,
-  scope: AgentScope,
-  value: string,
-) {
+};
+const keep = (key: string, value: string) => {
   try {
-    if (value) localStorage.setItem(pickKey(what, owner, scope), value);
-    else localStorage.removeItem(pickKey(what, owner, scope));
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
   } catch {
     // Without storage nothing can be picked.
   }
-}
+};
+const modelKey = (owner: string, scope: AgentScope) =>
+  `back-on-track:model:${owner}:${scope}`;
+/** What a question starts with in this place; none is the usual one. */
+export const pickedModel = (owner: string, scope: AgentScope) =>
+  read(modelKey(owner, scope));
+export const keepModel = (owner: string, scope: AgentScope, id: string) =>
+  keep(modelKey(owner, scope), id);
+
+const mostKey = (owner: string, model: string) =>
+  `back-on-track:most-effort:${owner}:${model}`;
+/** The longest this model may think, in every chat; undefined: no limit. */
+export const mostEffort = (owner: string, model: string): Effort | undefined =>
+  effortSchema.safeParse(read(mostKey(owner, model))).data;
+export const keepMostEffort = (owner: string, model: string, most: string) =>
+  keep(mostKey(owner, model), most);

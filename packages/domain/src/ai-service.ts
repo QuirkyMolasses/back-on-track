@@ -2,18 +2,19 @@ import { UNTIL_STOPPED_NOTE } from './until-stopped';
 import { MEMORY_NOTE } from './memory';
 import { AGENT_MAIL_NOTE } from './mail';
 import { AGENT_BRIEF_NOTE } from './agent-brief';
-import { AGENT_STEPS, AGENT_STEPS_NOTE } from './agent-steps';
+import { AGENT_STEPS_NOTE } from './agent-steps';
 import { z } from 'zod';
 import { AGENT_DOCUMENT_NOTE } from './agent-document';
 import { AGENT_PLANNING_NOTE } from './agent-plans';
 import { LONG_DOCUMENT_NOTE } from './long-document';
-import { mayUsePaid, PAID_MODELS_NOTE } from './paid-models';
+import { PHOTOS_NOTE } from './photos';
+import { SUBAGENTS_NOTE } from './subagents';
+import { mayUsePaid, MODELS_NOTE } from './chat-models';
 import { AGENT_LIBRARY_NOTE } from './agent-library';
 import { AGENT_WORK_NOTE } from './goal-work';
 import { AGENT_APPLY_NOTE, AGENT_FORM_NOTE } from './applications';
 import { AGENT_RESEARCH_NOTE } from './web-search';
 import {
-  ANSWER_LIMIT,
   AGENT_WEB_NOTE,
   AGENT_ADDED_NOTE,
   AGENT_HISTORY_NOTE,
@@ -29,19 +30,12 @@ import {
   assistantTranscriptSchema,
   NO_SPEECH,
   type AssistantOutbound,
-  type AssistantRequest,
   type AssistantSpeechRequest,
   type AssistantTranscriptionRequest,
 } from './assistant';
 import { readAgentReply } from './agent-reply';
 import { vaultDecode } from './vault-crypto';
-import {
-  AGENT_STREAM_TYPE,
-  EMPTY_REPLY,
-  answerPreview,
-  type AgentStreamEvent,
-} from './agent-stream';
-import { type CourseLearningRequest } from './course-learning';
+import { EMPTY_REPLY } from './agent-stream';
 import { ApiError, loggable } from './api-error';
 
 /** A service and the way this device reaches it. */
@@ -50,7 +44,6 @@ export type Provider = {
   key: string;
   /** Answers unless the request names another model. */
   model: string;
-  chatModel?: string;
   transcriptionModel?: string;
   speechModel?: string;
   speechVoice?: string;
@@ -89,7 +82,7 @@ type Upstream = {
   reply: Response;
   alive: () => void;
   done: () => void;
-  /** The last lines of a streamed reply, or a whole one: why it ended. */
+  /** A whole reply: why it ended. */
   ending?: string;
 };
 
@@ -236,7 +229,8 @@ export async function requestProvider(
     console.error(
       `Assistant provider ${new URL(provider.url).host}/${path} returned ${upstream.status}${codes ? ` (${codes})` : ''}, attempt ${attempt}`,
     );
-    // Models differ in the levels they know: without one, it thinks as usual.
+    // Models differ in the levels they know. One it does not know never makes
+    // it think longer than wanted: then as short as it can, else as usual.
     if (
       upstream.status === 400 &&
       !isForm &&
@@ -245,7 +239,8 @@ export async function requestProvider(
       !signal.aborted
     ) {
       const rest = { ...body };
-      delete rest.reasoning_effort;
+      if (rest.reasoning_effort === 'medium') rest.reasoning_effort = 'low';
+      else delete rest.reasoning_effort;
       return requestProvider(
         ...([provider, path, rest, signal, firstResponse, attempt] as const),
       );
@@ -275,59 +270,9 @@ export async function requestProvider(
 const streamed = (reply: Response) =>
   !!reply.headers.get('content-type')?.includes('text/event-stream');
 
-/**
- * Most pieces of a reasoning model are its hidden thoughts. They are skipped
- * unread, since decoding them would use up the Worker's computing time.
- */
-const VISIBLE = /"(?:content|refusal)":\s*"/;
-
-/** The text pieces of a streamed reply, as the model writes them. */
-async function* replyPieces(upstream: Upstream) {
-  const { reply, alive } = upstream;
-  let ending: string[] = [];
-  const reader = reply.body!.pipeThrough(new TextDecoderStream()).getReader();
-  let pending = '';
-  const pieces = (lines: string[]) =>
-    lines.flatMap((line) => {
-      if (!VISIBLE.test(line)) return [];
-      const data = line.match(/^data:\s?(.*)$/)?.[1]?.trim();
-      if (!data || data === '[DONE]') return [];
-      let chunk: unknown;
-      try {
-        chunk = JSON.parse(data);
-      } catch {
-        return [];
-      }
-      const parsed = streamChunkSchema.safeParse(chunk);
-      const delta = parsed.success ? parsed.data.choices[0]?.delta : null;
-      return [delta?.content ?? delta?.refusal ?? ''];
-    });
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    alive();
-    pending += value;
-    const lines = pending.split('\n');
-    pending = lines.pop() ?? '';
-    ending = [...ending, ...lines.filter(Boolean).slice(-6)].slice(-6);
-    yield pieces(lines).join('');
-  }
-  upstream.ending = [...ending, pending].join('\n');
-  yield pieces([pending]).join('');
-}
-
-/** The complete reply text, whether the provider streamed it or not. */
+/** The text of a reply that came whole. */
 async function replyText(upstream: Upstream) {
   try {
-    if (streamed(upstream.reply)) {
-      let text = '';
-      for await (const piece of replyPieces(upstream)) {
-        text += piece;
-        if (text.length > 200_000)
-          throw new ApiError(502, 'The assistant reply was too long.');
-      }
-      return text;
-    }
     const whole: unknown = await upstream.reply.json().catch(() => null);
     const completion = completionSchema.safeParse(whole);
     const message = completion.success
@@ -385,33 +330,14 @@ export async function transcribeAssistant(
   return Response.json(transcript.data);
 }
 
-export async function answerAssistant(
-  provider: Provider,
-  body: AssistantRequest | CourseLearningRequest,
-  signal: AbortSignal,
-) {
-  // Streamed from the provider so a long answer is not cut by a fixed
-  // deadline; the app still receives it complete.
-  const upstream = await requestProvider(
-    provider,
-    'chat/completions',
-    {
-      model:
-        body.kind === 'course'
-          ? provider.model
-          : (provider.chatModel ?? provider.model),
-      messages: body.messages,
-      store: body.store,
-      max_tokens: body.max_tokens,
-      stream: true,
-    },
-    signal,
-    ASSISTANT_FIRST_RESPONSE_TIMEOUT,
-  );
-  const text = (await replyText(upstream)).trim();
-  if (!text) throw emptyReply(upstream);
-  return Response.json({ text });
-}
+/** A text, with photos in the form every service with such models takes. */
+const withImages = (images: string[] | undefined, text: string) =>
+  images?.length
+    ? [
+        { type: 'text', text },
+        ...images.map((url) => ({ type: 'image_url', image_url: { url } })),
+      ]
+    : text;
 
 export async function runAssistantAgent(
   provider: Provider,
@@ -439,46 +365,56 @@ export async function runAssistantAgent(
       store: body.store,
       max_tokens: body.max_tokens,
       ...(body.effort && { reasoning_effort: body.effort }),
-      ...(body.stream && { stream: true }),
-      ...(body.raw && { stream_options: { include_usage: true } }),
+      ...(body.stream && {
+        stream: true,
+        stream_options: { include_usage: true },
+      }),
+
       messages: [
         { role: 'system', content: body.system },
         {
           role: 'user',
-          content: JSON.stringify({
-            instructions: body.instructions,
-            ...(body.context.web?.length && { web: AGENT_WEB_NOTE }),
-            // A working session has its own instructions for the same tools.
-            ...(body.context.work && { work: AGENT_WORK_NOTE }),
-            ...(body.context.canSearch &&
-              !body.context.work && { research: AGENT_RESEARCH_NOTE }),
-            ...(body.context.history?.length && {
-              history: AGENT_HISTORY_NOTE,
+          content: withImages(
+            body.images,
+            JSON.stringify({
+              instructions: body.instructions,
+              ...(body.context.web?.length && { web: AGENT_WEB_NOTE }),
+              // A working session has its own instructions for the same tools.
+              ...(body.context.work && { work: AGENT_WORK_NOTE }),
+              ...(body.context.canSearch &&
+                !body.context.work && { research: AGENT_RESEARCH_NOTE }),
+              ...(body.context.history?.length && {
+                history: AGENT_HISTORY_NOTE,
+              }),
+              ...(body.context.searchProblem && {
+                noResults: AGENT_NO_RESULTS_NOTE,
+              }),
+              ...(body.context.added?.length && { added: AGENT_ADDED_NOTE }),
+              ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
+              ...(body.context.form && { form: AGENT_FORM_NOTE }),
+              ...(body.context.canApply && { applying: AGENT_APPLY_NOTE }),
+              ...(body.context.library && { library: AGENT_LIBRARY_NOTE }),
+              ...(body.context.memory && { memory: MEMORY_NOTE }),
+              ...(body.context.untilStopped && {
+                untilStopped: UNTIL_STOPPED_NOTE,
+              }),
+              ...(body.context.mail && { mail: AGENT_MAIL_NOTE }),
+              ...(body.context.contents && { brief: AGENT_BRIEF_NOTE }),
+              ...(body.context.memory &&
+                body.context.memoryPlaces && { places: MEMORY_PLACES_NOTE }),
+              ...(body.steps && { steps: AGENT_STEPS_NOTE }),
+              output: AGENT_DOCUMENT_NOTE,
+              ...(body.context.contents && {
+                longDocuments: LONG_DOCUMENT_NOTE,
+              }),
+              ...(body.context.models && { models: MODELS_NOTE }),
+              ...(body.context.canDelegate && { subagents: SUBAGENTS_NOTE }),
+              planning: AGENT_PLANNING_NOTE,
+              task: body.task,
+              ...(body.images?.length && { photos: PHOTOS_NOTE }),
+              reference: body.context,
             }),
-            ...(body.context.searchProblem && {
-              noResults: AGENT_NO_RESULTS_NOTE,
-            }),
-            ...(body.context.added?.length && { added: AGENT_ADDED_NOTE }),
-            ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
-            ...(body.context.form && { form: AGENT_FORM_NOTE }),
-            ...(body.context.canApply && { applying: AGENT_APPLY_NOTE }),
-            ...(body.context.library && { library: AGENT_LIBRARY_NOTE }),
-            ...(body.context.memory && { memory: MEMORY_NOTE }),
-            ...(body.context.untilStopped && {
-              untilStopped: UNTIL_STOPPED_NOTE,
-            }),
-            ...(body.context.mail && { mail: AGENT_MAIL_NOTE }),
-            ...(body.context.contents && { brief: AGENT_BRIEF_NOTE }),
-            ...(body.context.memory &&
-              body.context.memoryPlaces && { places: MEMORY_PLACES_NOTE }),
-            ...(body.steps && { steps: AGENT_STEPS_NOTE }),
-            output: AGENT_DOCUMENT_NOTE,
-            ...(body.context.contents && { longDocuments: LONG_DOCUMENT_NOTE }),
-            ...(body.context.models && { models: PAID_MODELS_NOTE }),
-            planning: AGENT_PLANNING_NOTE,
-            task: body.task,
-            reference: body.context,
-          }),
+          ),
         },
       ],
     },
@@ -490,19 +426,14 @@ export async function runAssistantAgent(
     return Response.json(
       agentResult(await replyText(upstream), body, upstream),
     );
-  if (body.raw) {
-    // Passed on unread: decoding a long answer here took more computing time
-    // than a request may use, and the reply broke off.
-    upstream.done();
-    return new Response(upstream.reply.body, {
-      headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-store',
-      },
-    });
-  }
-  // Tabs opened before the browser could decode it.
-  return streamAgentReply(upstream, body);
+  // The browser decodes it as it arrives: see readModelStream.
+  upstream.done();
+  return new Response(upstream.reply.body, {
+    headers: {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-store',
+    },
+  });
 }
 
 /** Checks the complete model reply and keeps only what the request allows. */
@@ -517,83 +448,6 @@ function agentResult(raw: string, body: AgentRequest, upstream: Upstream) {
   }
   if (!result) throw emptyReply(upstream);
   return result;
-}
-
-const streamChunkSchema = z.object({
-  choices: z
-    .array(
-      z.object({
-        delta: z
-          .object({
-            content: z.string().nullish(),
-            refusal: z.string().nullish(),
-          })
-          .nullish(),
-      }),
-    )
-    .catch([]),
-});
-
-/**
- * Relays the answer as the model writes it. Only the answer text is sent
- * while streaming; proposals arrive with the final, fully checked result.
- */
-function streamAgentReply(upstream: Upstream, body: AgentRequest) {
-  const encoder = new TextEncoder();
-  const events = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      const send = (event: AgentStreamEvent) =>
-        controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
-      let raw = '';
-      let shown = '';
-      let thought = '';
-      let previewed = 0;
-      const relay = () => {
-        // It comes before the answer, so it is complete once that begins.
-        const approach =
-          body.steps && !shown
-            ? answerPreview(raw, 'approach').slice(0, AGENT_STEPS.chars)
-            : '';
-        if (approach && approach !== thought) {
-          thought = approach;
-          send({ type: 'thought', text: thought });
-        }
-        const preview = answerPreview(raw).slice(0, ANSWER_LIMIT);
-        if (preview === shown) return;
-        send(
-          preview.startsWith(shown)
-            ? { type: 'text', text: preview.slice(shown.length) }
-            : { type: 'reset', text: preview },
-        );
-        shown = preview;
-      };
-      try {
-        for await (const piece of replyPieces(upstream)) {
-          raw += piece;
-          if (raw.length > 200_000)
-            throw new ApiError(502, 'The assistant reply was too long.');
-          // The preview re-reads the whole reply, so it is taken at most
-          // every 150 ms (and once more at the end).
-          if (Date.now() - previewed < 150) continue;
-          previewed = Date.now();
-          relay();
-        }
-        relay();
-        send({ type: 'done', ...agentResult(raw, body, upstream) });
-      } catch (error) {
-        send({ type: 'error', error: interrupted(error).message });
-      } finally {
-        upstream.done();
-        controller.close();
-      }
-    },
-  });
-  return new Response(events, {
-    headers: {
-      'Content-Type': AGENT_STREAM_TYPE,
-      'Cache-Control': 'no-store',
-    },
-  });
 }
 
 export async function speakAssistant(
@@ -637,9 +491,7 @@ export async function askService(
       return await runAssistantAgent(provider, request, signal, models, isPaid);
     if (request.kind === 'transcription')
       return await transcribeAssistant(provider, request, signal);
-    if (request.kind === 'speech')
-      return await speakAssistant(provider, request, signal);
-    return await answerAssistant(provider, request, signal);
+    return await speakAssistant(provider, request, signal);
   } catch (error) {
     if (error instanceof ApiError)
       return Response.json({ error: error.message }, { status: error.status });

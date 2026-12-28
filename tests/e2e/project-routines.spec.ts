@@ -788,7 +788,7 @@ test('the assistant works on a goal, learns from feedback and says what it is mi
       requests.push(route.request().postDataJSON());
       const { web = [] } = requests.at(-1)!.context;
       // Two rounds of searching in the first session. Streamed, as the
-      // server does, so that every field has to survive that way.
+      // service does, so that every field has to survive that way.
       const reply =
         requests.length <= 2
           ? {
@@ -799,8 +799,8 @@ test('the assistant works on a goal, learns from feedback and says what it is mi
             }
           : { ...sessions[requests.length - 3] };
       await route.fulfill({
-        contentType: 'application/x-ndjson',
-        body: `${JSON.stringify({ type: 'done', ...reply })}\n`,
+        contentType: 'text/event-stream',
+        body: `data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(reply) } }] })}\n\n`,
       });
     });
     await page.goto('/#settings');

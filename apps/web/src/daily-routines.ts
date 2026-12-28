@@ -37,6 +37,8 @@ import { vaultList } from './vault-list';
 import { workOnGoal, worksBetterElsewhere } from './goal-work';
 import { runAgent } from './assistant-api';
 import type { AgentStep } from '../../../packages/domain/src/agent-steps';
+import type { ModelWork } from './chat-models';
+import type { Helper } from './subagents';
 import type { PrivateVaultController } from './private-vault-controller';
 import type { T } from './ui';
 import {
@@ -268,6 +270,8 @@ export async function runRoutine(options: {
   messages: RoutineMessages;
   /** Shows what a session on the goal does while it runs. */
   onSteps?: (steps: AgentStep[]) => void;
+  onWork?: (work: ModelWork) => void;
+  onHelpers?: (helpers: Helper[]) => void;
   signal: AbortSignal;
 }): Promise<{ run: RoutineRun; news: boolean }> {
   const { vault, project, routine, today, assistant, messages, signal } =
@@ -278,6 +282,8 @@ export async function runRoutine(options: {
     const { run, save } = await workOnGoal({
       ...{ vault, project, routine, today, assistant, runs, signal },
       onSteps: options.onSteps,
+      onWork: options.onWork,
+      onHelpers: options.onHelpers,
     });
     await runList.save(vault, [run]);
     await save();

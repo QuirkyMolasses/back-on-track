@@ -1,0 +1,169 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { AgentScope } from '../packages/domain/src/agent';
+import { KIT_OWN_MODELS } from '../packages/domain/src/kit-models';
+import type { AiService } from '../packages/domain/src/ai-connection';
+
+const account = crypto.randomUUID();
+const now = vi.hoisted(() => ({
+  services: [] as unknown[],
+  settings: { model: null as string | null },
+}));
+vi.mock('../apps/web/src/ai-services', async (original) => ({
+  ...(await original<object>()),
+  loadServices: async () => now.services,
+  servicesNow: () => now.services,
+  externalModelStatus: async () => ({
+    ...{ local: 'kit-a', credit: null },
+    models: [{ id: 'azure.gpt', input: 1, output: 10 }],
+  }),
+}));
+vi.mock('../apps/web/src/assistant-store', async (original) => ({
+  ...(await original<object>()),
+  readAgentSettings: async () => now.settings,
+}));
+import {
+  modelChoice,
+  limitEffort,
+  pickModel,
+  type ModelWork,
+} from '../apps/web/src/chat-models';
+
+const kit = {
+  ...{ id: 'kit', url: 'https://kit.example', key: 'k' },
+  ...{ model: 'kit-a', chatModel: 'kit-b' },
+} as AiService;
+const sealed = { id: 'privatemode', key: 'p' } as AiService;
+const vault = {
+  account,
+  api: async () => ({ memory: [], settings: null }),
+} as never;
+const course: AgentScope = `course:${crypto.randomUUID()}`;
+const start = async (scope: AgentScope, picked = '') => {
+  pickModel(account, scope, picked);
+  const seen: ModelWork[] = [];
+  const models = await modelChoice({
+    ...{ account, vault, key: {} as CryptoKey, scopes: [scope] },
+    onWork: (work) => seen.push(work),
+  });
+  const offered = models.context()?.available.map(({ id }) => id) ?? [];
+  return { models, seen, offered };
+};
+beforeEach(() => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => kept.set(key, value),
+    removeItem: (key: string) => kept.delete(key),
+  });
+  now.services = [kit, sealed];
+});
+
+it('offers models of other companies only to the external agent', async () => {
+  const everywhere = [
+    ...['kit-a', 'kit-b', ...KIT_OWN_MODELS],
+    ...['glm-latest', 'glm-flash-latest', 'gpt-oss-120b'],
+  ];
+  for (const scope of ['personal', course] as const)
+    expect((await start(scope)).offered).toEqual(everywhere);
+  expect((await start('external')).offered).toEqual([
+    ...everywhere,
+    'azure.gpt',
+  ]);
+  // One picked for a course before counts no longer.
+  const { models } = await start(course, 'azure.gpt');
+  expect(models.now()).toBe('kit-a');
+  expect(models.next(10, 10).by).toBe('kit');
+  expect(models.change('azure.gpt')).toBe(false);
+});
+
+it('changes the model for the rest of a question and shows it', async () => {
+  const { models, seen } = await start('personal');
+  expect(models.next(10, 10).model).toBeUndefined();
+  expect(models.change('glm-latest')).toBe(true);
+  expect(models.change('glm-latest')).toBe(false);
+  expect(models.next(10, 10)).toMatchObject({
+    ...{ model: 'glm-latest', by: 'privatemode' },
+  });
+  expect(seen.at(-1)!.model).toBe('glm-latest');
+  // It fails: the one before goes on, and it is not offered again.
+  expect(models.failed()).toBe(true);
+  expect(models.now()).toBe('kit-a');
+  expect(models.change('glm-latest')).toBe(false);
+  expect(models.failed()).toBe(false);
+});
+
+it('keeps a question that begins encrypted with Privatemode', async () => {
+  const { models, offered } = await start('personal', 'gpt-oss-120b');
+  expect(offered).toEqual(['glm-latest', 'glm-flash-latest', 'gpt-oss-120b']);
+  expect(models.change('kit-a')).toBe(false);
+  // Never replaced by another service, also when it fails.
+  expect(models.failed()).toBe(false);
+  expect(models.fork({ model: 'kit-a' }, () => {}).now()).toBe('gpt-oss-120b');
+  // Without a key nothing takes its place unasked either.
+  now.services = [kit];
+  expect((await start('personal', 'glm-latest')).models.now()).toBe(
+    'glm-latest',
+  );
+});
+
+it('counts the cost of all subagents against one limit', async () => {
+  const { models, seen } = await start('external', 'azure.gpt');
+  // What is on its way counts as well: no two together go over it.
+  expect(models.next(30_000, 30_000)).toMatchObject({ by: 'company' });
+  const second = models.fork({}, () => {});
+  expect(second.next(30_000, 30_000)).toMatchObject({ by: 'kit' });
+  models.charge({ input: 0, output: 0, cost: 0 }, 0, 0);
+  const helper = models.fork({}, () => {});
+  helper.next(30_000, 1_000);
+  helper.charge({ input: 0, output: 0, cost: 0.495 }, 0, 0);
+  expect(seen.at(-1)).toMatchObject({ model: 'azure.gpt', cost: 0.495 });
+  expect(models.next(30_000, 1_000)).toMatchObject({ by: 'kit' });
+  expect(seen.at(-1)).toMatchObject({ model: 'kit-a', left: true });
+});
+
+it('lets the agent think as long as the user allows each model', async () => {
+  const { models, seen } = await start('personal');
+  const levels = (id: string) =>
+    models.context()!.available.find((one) => one.id === id)!.efforts;
+  // Without a limit the model decides until the agent takes a level.
+  expect(models.next(10, 10).effort).toBeUndefined();
+  expect(levels('kit-a')).toEqual(['low', 'medium', 'high']);
+  expect(models.think('high')).toBe(true);
+  // A limit set while it works counts from the next step on.
+  limitEffort(account, 'kit-a', 'medium');
+  expect(models.next(10, 10).effort).toBe('medium');
+  expect(levels('kit-a')).toEqual(['low', 'medium']);
+  expect(models.think('high')).toBe(false);
+  expect(models.think('low')).toBe(true);
+  expect(seen.at(-1)).toMatchObject({ model: 'kit-a', effort: 'low' });
+  // Each model has its own, and starts with it.
+  limitEffort(account, 'glm-latest', 'low');
+  models.change('glm-latest');
+  expect(models.next(10, 10).effort).toBe('low');
+  expect(levels('glm-latest')).toEqual(['low']);
+  expect(levels('glm-flash-latest')).toEqual(['low', 'high']);
+  expect(models.fork({ effort: 'high' }, () => {}).effort()).toBe('low');
+});
+
+it('gives photos only to models that read them, and to the same service first', async () => {
+  const { models } = await start('personal');
+  models.look(true);
+  expect(models.next(10, 10)).toMatchObject({
+    ...{ model: 'alias.medium-local', by: 'kit' },
+  });
+  expect(models.context()!.available.map(({ id }) => id)).toEqual([
+    ...['alias.medium-local', 'alias.complex-local', 'glm-flash-latest'],
+  ]);
+  // It cannot after all; a service that is down is no reason to give up on it.
+  expect(models.failed()).toBe(true);
+  expect(models.next(10, 10).model).toBe('alias.complex-local');
+  // What begins encrypted stays there.
+  const own = (await start('personal', 'gpt-oss-120b')).models;
+  own.look(true);
+  expect(own.next(10, 10).model).toBe('glm-flash-latest');
+  expect(own.failed(true)).toBe(true);
+  expect(() => own.next(10, 10)).toThrow('can read the photos');
+  // Without photos in the question everything is as before.
+  models.look(false);
+  expect(models.change('gpt-oss-120b')).toBe(true);
+});

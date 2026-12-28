@@ -9,6 +9,7 @@ import {
 } from '../../../packages/domain/src/assistant-chats';
 import { archivedChat } from '../../../packages/domain/src/external-archive';
 import { externalChatSchema } from '../../../packages/domain/src/external-agent';
+import { namedPhotos } from '../../../packages/domain/src/photos';
 import { textParts, type Openable } from './agent-desk';
 import type { PrivateVaultController } from './private-vault-controller';
 
@@ -24,7 +25,7 @@ const transcript = ({ turns }: AssistantChat) =>
   turns
     .map(({ at, question, answer, document }) =>
       [
-        `[${at.slice(0, 16).replace('T', ' ')} UTC] User: ${question}`,
+        `[${at.slice(0, 16).replace('T', ' ')} UTC] User: ${namedPhotos(question)}`,
         `Assistant: ${answer}`,
         ...(document
           ? [`Document "${document.title}":\n${document.markdown}`]

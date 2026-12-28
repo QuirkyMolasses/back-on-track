@@ -1,5 +1,7 @@
 import { externalChatSchema } from '../../../packages/domain/src/external-agent';
 import { archivedChat } from '../../../packages/domain/src/external-archive';
+import { photosIn } from '../../../packages/domain/src/photos';
+import { forgetPhotos } from './photos';
 import type { PrivateVaultController } from './private-vault-controller';
 import { CHATS_CHANGED, chatsChanged } from './chats-changed';
 import { useMemo, useEffect, useState } from 'react';
@@ -50,6 +52,11 @@ async function deleteChat(vault: PrivateVaultController, chat: AssistantChat) {
   if (chat.scope === 'external')
     await vault.api('/api/external', 'PUT', { deleteChat: chat.id });
   await vault.api('/api/assistant/chats', 'DELETE', { id: chat.id });
+  // Its photos on this device go with it.
+  await forgetPhotos(
+    vault.account,
+    chat.turns.flatMap(({ question }) => photosIn(question)),
+  ).catch(() => {});
 }
 
 const chatMarks = vaultList(

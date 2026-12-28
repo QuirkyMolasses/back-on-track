@@ -373,7 +373,48 @@ main:has(.course-learn.fullscreen) .page-footer {
 .course-learn-input {
   flex: 1;
   min-width: 0;
+}
+.course-learn-input > label {
   display: flex;
+  margin: 0;
+}
+
+.chat-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.chat-photos li {
+  position: relative;
+}
+.chat-photos img {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 10px;
+}
+.course-learn-input .chat-photos img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+}
+/* The button to remove one is larger for fingers. */
+@media (pointer: coarse) {
+  .course-learn-input .chat-photos img {
+    width: 112px;
+    height: 112px;
+  }
+}
+.course-learn-input .chat-photos button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  color: var(--text);
+  background: var(--surface);
+  border-radius: 50%;
 }
 
 .course-learn-input textarea {

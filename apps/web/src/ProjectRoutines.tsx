@@ -1,5 +1,8 @@
 import type { AgentStep } from '../../../packages/domain/src/agent-steps';
 import { AgentSteps } from './AgentSteps';
+import { AtWork } from './AtWork';
+import type { ModelWork } from './chat-models';
+import type { Helper } from './subagents';
 import { useState } from 'react';
 import {
   Pencil,
@@ -39,6 +42,8 @@ export function ProjectRoutines({
   const [checking, setChecking] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [steps, setSteps] = useState<AgentStep[]>([]);
+  const [work, setWork] = useState<ModelWork | null>(null);
+  const [helpers, setHelpers] = useState<Helper[]>([]);
   const routines = project.routines ?? [];
   const change = (next: Routine[]) =>
     save({ ...project, routines: next.length ? next : undefined } as Project);
@@ -59,6 +64,8 @@ export function ProjectRoutines({
           : null,
         messages: routineMessages(t),
         onSteps: setSteps,
+        onWork: setWork,
+        onHelpers: setHelpers,
         signal: new AbortController().signal,
       });
       setStatus(
@@ -75,6 +82,8 @@ export function ProjectRoutines({
     } finally {
       setChecking(null);
       setSteps([]);
+      setWork(null);
+      setHelpers([]);
     }
   }
 
@@ -173,6 +182,7 @@ export function ProjectRoutines({
         </p>
       )}
       <AgentSteps live steps={steps} t={t} />
+      <AtWork work={work} helpers={helpers} t={t} />
       {editing && (
         <RoutineForm
           routine={typeof editing === 'string' ? undefined : editing}

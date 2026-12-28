@@ -6,6 +6,8 @@ import type { ExternalStatus } from '../../packages/domain/src/external-agent';
 
 export {
   followServices,
+  kitModels,
+  loadServices,
   onServices,
   removeService,
   saveService,
@@ -13,10 +15,8 @@ export {
 } from '../../apps/web/src/ai-services.ts';
 
 const paths = {
-  question: '',
   transcription: '/transcription',
   speech: '/speech',
-  course: '/course',
   agent: '/agent',
 };
 export const serve = (

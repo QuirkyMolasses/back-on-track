@@ -1,4 +1,6 @@
 import { QUESTION_LIMIT } from '../../../packages/domain/src/agent';
+import { photosIn, withoutPhotos } from '../../../packages/domain/src/photos';
+import { Photos } from './ChatPhotos';
 import { Quoted } from './Quoted';
 import type { T } from './ui';
 
@@ -21,7 +23,8 @@ export function AddedMessages({
       {added.map((text, index) => (
         <div key={index} className="course-learn-message user">
           <strong className="sr-only">{t('learnYou')}</strong>
-          <Quoted text={text} />
+          <Photos ids={photosIn(text)} t={t} />
+          <Quoted text={withoutPhotos(text)} />
         </div>
       ))}
       {added.length > read && <AddedWaiting t={t} />}

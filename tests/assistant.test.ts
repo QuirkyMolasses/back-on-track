@@ -1,16 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from '../apps/worker/src/index';
-import { assistantRequest } from '../packages/domain/src/assistant';
-import { courseLearningRequest } from '../packages/domain/src/course-learning';
 import type { Env } from '../apps/worker/src/env';
-import { askHere, fixtureProvider } from './device-service';
+import { agentQuestion, askHere, fixtureProvider } from './device-service';
 
 afterEach(() => vi.unstubAllGlobals());
 
 const provider = fixtureProvider({
   url: 'https://assistant.example/api/v1',
-  model: 'course-model-fixture',
-  chatModel: 'chat-model-fixture',
+  model: 'model-fixture',
   transcriptionModel: 'transcription-model-fixture',
   speechModel: 'speech-model-fixture',
   speechVoice: 'voice-fixture',
@@ -45,7 +42,7 @@ it('has no way for questions through the app’s own server', async () => {
           Authorization: 'Bearer owner',
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(assistantRequest('My question')),
+        body: JSON.stringify(agentQuestion('My question')),
       }),
       env,
       { waitUntil: vi.fn() },
@@ -72,26 +69,19 @@ it('sends each kind of request in the form the service expects', async () => {
     upstream(new Request(input, init)),
   );
   const last = () => upstream.mock.calls.at(-1)![0];
-  const body = assistantRequest('My question', 'Keep the answer short.');
+  const body = agentQuestion('My question');
   expect((await askHere({ ...body, store: true }, provider)).status).toBe(400);
   expect(upstream).not.toHaveBeenCalled();
 
   expect(await (await askHere(body, provider)).json()).toEqual({
-    text: 'Written reply',
+    answer: 'Written reply',
   });
   expect(last().url).toBe('https://assistant.example/api/v1/chat/completions');
   expect(last().redirect).toBe('error');
   expect(last().headers.get('authorization')).toBe('Bearer fixture-key');
-  expect(await last().json()).toEqual({
-    model: 'chat-model-fixture',
-    messages: body.messages,
-    max_tokens: body.max_tokens,
-    store: false,
-    stream: true,
+  expect(await last().json()).toMatchObject({
+    ...{ model: 'model-fixture', max_tokens: 2_000, store: false },
   });
-  expect(body.messages[0].content).toBe(
-    'Keep the answer short.\n\nMy question',
-  );
 
   const recording = {
     kind: 'transcription',
@@ -123,13 +113,6 @@ it('sends each kind of request in the form the service expects', async () => {
     voice: 'voice-fixture',
   });
 
-  const study = courseLearningRequest('Explain this', '', 'An excerpt', []);
-  expect((await askHere({ ...study, model: 'mine' }, provider)).status).toBe(
-    400,
-  );
-  expect((await askHere(study, provider)).status).toBe(200);
-  expect(await last().json()).toMatchObject({ model: 'course-model-fixture' });
-
   upstream.mockResolvedValueOnce(
     Response.json({ error: 'private details' }, { status: 401 }),
   );
@@ -145,25 +128,9 @@ describe('long messages', () => {
     vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
       service(new Request(input, init)),
     );
-    return askHere(assistantRequest('x'.repeat(3_000), ''));
+    return askHere(agentQuestion('x'.repeat(3_000)));
   };
   afterEach(() => vi.useRealTimers());
-
-  it('assembles a streamed answer into one reply', async () => {
-    const events = [
-      { choices: [{ delta: { content: 'Long ' } }] },
-      { choices: [{ delta: { content: 'answer' } }] },
-    ]
-      .map((e) => `data: ${JSON.stringify(e)}\n\n`)
-      .join('');
-    const response = await ask(
-      async () =>
-        new Response(`${events}data: [DONE]\n\n`, {
-          headers: { 'Content-Type': 'text/event-stream' },
-        }),
-    );
-    expect(await response.json()).toEqual({ text: 'Long answer' });
-  });
 
   it('waits minutes for a slow start and then names the timeout', async () => {
     vi.useFakeTimers();
@@ -219,7 +186,7 @@ describe('long messages', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     const response = await pending;
     expect(calls).toBe(2);
-    expect(await response.json()).toEqual({ text: 'Answer' });
+    expect(await response.json()).toEqual({ answer: 'Answer' });
   });
 
   it('shows the status and error code of other refusals, not their text', async () => {
