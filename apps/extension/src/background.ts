@@ -10,6 +10,7 @@ import {
   privateExtensionLockSchema,
 } from '../../../packages/domain/src/private-vault';
 import { acceptPrivateConfiguration } from './private-sync';
+import { relayAiRequests } from './ai-relay';
 import { answerWebSearch } from './web-search';
 import { requireIlias } from './features';
 import { AppAccessMissing, pairWithToken } from './pairing';
@@ -47,6 +48,7 @@ import {
   localAIProgress,
 } from './local-ai';
 declare const __APP_ORIGIN__: string;
+relayAiRequests();
 chrome.tabs?.onRemoved?.addListener((tab) => {
   void revokePrivateTab(tab).catch(() => {});
 });

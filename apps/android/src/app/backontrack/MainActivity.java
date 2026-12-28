@@ -46,7 +46,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
@@ -76,6 +78,11 @@ public final class MainActivity extends Activity {
     private byte[] saving;
     /** What was downloaded for the page, until it fetches it. */
     private final Map<String, String> results = new ConcurrentHashMap<>();
+    /** Pieces of answers the page has not fetched yet, and who writes them. */
+    private final Map<String, Queue<String>> answers = new ConcurrentHashMap<>();
+    private final Map<String, AiService> asked = new ConcurrentHashMap<>();
+    /** Answers can take minutes and must not hold up anything else. */
+    private final ExecutorService asking = Executors.newCachedThreadPool();
     private final ExecutorService loading = Executors.newFixedThreadPool(4);
 
     @Override
@@ -208,6 +215,7 @@ public final class MainActivity extends Activity {
             // The page that asked for it is gone; the new one asks again.
             KeepAliveService.stop(MainActivity.this);
             results.clear();
+            stopAsking();
         }
 
         @Override
@@ -503,9 +511,47 @@ public final class MainActivity extends Activity {
             });
         }
 
+        /**
+         * Sends a question straight to the AI service. The same event as for
+         * download() tells the page to fetch pieces until none is left.
+         */
+        @JavascriptInterface
+        public void ask(String id, String request) {
+            if (!ID.matcher(id).matches()) return;
+            Queue<String> parts = new ConcurrentLinkedQueue<>();
+            JSONObject wanted;
+            try {
+                wanted = new JSONObject(request);
+            } catch (JSONException broken) {
+                return;
+            }
+            AiService service = new AiService(wanted, part -> {
+                parts.add(part.toString());
+                runOnUiThread(() -> {
+                    if (!isDestroyed()) tell("web-" + id);
+                });
+            });
+            answers.put(id, parts);
+            asked.put(id, service);
+            asking.execute(service);
+        }
+
+        /** The page has read everything or wants no more of it. */
+        @JavascriptInterface
+        public void stopAsking(String id) {
+            answers.remove(id);
+            AiService service = asked.remove(id);
+            if (service != null) service.stop();
+        }
+
         /** The result, once; empty if there is none. */
         @JavascriptInterface
         public String downloaded(String id) {
+            Queue<String> parts = answers.get(id);
+            if (parts != null) {
+                String part = parts.poll();
+                return part == null ? "" : part;
+            }
             String result = results.remove(id);
             return result == null ? "" : result;
         }
@@ -570,6 +616,13 @@ public final class MainActivity extends Activity {
                 bars(dark);
             });
         }
+    }
+
+    /** The page that asked is gone. */
+    private void stopAsking() {
+        answers.clear();
+        for (AiService service : asked.values()) service.stop();
+        asked.clear();
     }
 
     private static JSONObject failed(Throwable failure) {
@@ -741,6 +794,8 @@ public final class MainActivity extends Activity {
     protected void onDestroy() {
         KeepAliveService.stop(this);
         loading.shutdownNow();
+        stopAsking();
+        asking.shutdownNow();
         root.removeView(web);
         web.destroy();
         super.onDestroy();

@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import worker from '../apps/worker/src/index';
-import type { Env } from '../apps/worker/src/env';
+import { askHere } from './device-service';
 import { AGENT_PROMPT, agentRequestSchema } from '../packages/domain/src/agent';
 import {
   AGENT_STREAM_TYPE,
@@ -29,41 +28,17 @@ it('shows only the answer text while a JSON reply is still arriving', () => {
   );
 });
 
-const env = (account: string): Env => ({
-  ASSETS: { fetch: vi.fn() },
-  APP_ORIGIN: 'https://app.example',
-  SUPABASE_URL: 'https://auth.example',
-  SUPABASE_ANON_KEY: 'public-fixture',
-  SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
-  ASSISTANT_USER_ID: account,
-  ASSISTANT_AGENT_BASE_URL: 'https://provider.example/v1',
-  ASSISTANT_AGENT_API_KEY: 'fixture-key',
-  ASSISTANT_AGENT_MODEL: 'fixture-model',
-});
-
 const request = (stream: boolean, steps = false) =>
-  new Request('https://app.example/api/assistant/agent', {
-    method: 'POST',
-    headers: {
-      Authorization: 'Bearer fixture',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(
-      agentRequestSchema.parse({
-        kind: 'agent',
-        system: AGENT_PROMPT,
-        instructions: '',
-        task: 'Explain.',
-        context: {
-          global: { documents: '' },
-          project: { documents: '' },
-        },
-        store: false,
-        max_tokens: 2_000,
-        ...(stream && { stream: true }),
-        ...(steps && { steps: true }),
-      }),
-    ),
+  agentRequestSchema.parse({
+    kind: 'agent',
+    system: AGENT_PROMPT,
+    instructions: '',
+    task: 'Explain.',
+    context: { global: { documents: '' }, project: { documents: '' } },
+    store: false,
+    max_tokens: 2_000,
+    ...(stream && { stream: true }),
+    ...(steps && { steps: true }),
   });
 
 const sse = (parts: string[]) => {
@@ -97,14 +72,11 @@ async function events(response: Response) {
 }
 
 it('relays the answer while the model writes it and checks the rest at the end', async () => {
-  const account = crypto.randomUUID();
   const forwarded: unknown[] = [];
   vi.stubGlobal(
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const call = new Request(input, init);
-      if (new URL(call.url).hostname === 'auth.example')
-        return Response.json({ id: account });
       forwarded.push(await call.json());
       return sse([
         '{"answer": "Light ',
@@ -114,9 +86,7 @@ it('relays the answer while the model writes it and checks the rest at the end',
       ]);
     },
   );
-  const response = await worker.fetch(request(true), env(account), {
-    waitUntil: vi.fn(),
-  });
+  const response = await askHere(request(true));
   const received = await events(response);
   expect(forwarded[0]).toMatchObject({ stream: true, model: 'fixture-model' });
   expect(
@@ -134,72 +104,56 @@ it('relays the answer while the model writes it and checks the rest at the end',
 });
 
 it('reports a dropped stream as an error event and keeps whole replies working', async () => {
-  const account = crypto.randomUUID();
   let mode: 'broken' | 'whole' = 'broken';
-  vi.stubGlobal(
-    'fetch',
-    async (input: RequestInfo | URL, init?: RequestInit) => {
-      const call = new Request(input, init);
-      if (new URL(call.url).hostname === 'auth.example')
-        return Response.json({ id: account });
-      if (mode === 'whole')
-        return Response.json({
-          choices: [
-            {
-              message: {
-                content: '{"answer":"Whole reply","proposals":[]}',
-              },
+  vi.stubGlobal('fetch', async () => {
+    if (mode === 'whole')
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: '{"answer":"Whole reply","proposals":[]}',
             },
-          ],
-        });
-      // The connection to the provider drops in the middle of the reply.
-      let sent = false;
-      const first = new TextEncoder().encode(
-        `data: ${JSON.stringify({ choices: [{ delta: { content: '{"answer": "Half' } }] })}\n\n`,
-      );
-      return new Response(
-        new ReadableStream({
-          async pull(controller) {
-            if (sent) {
-              controller.error(new TypeError('network connection lost'));
-              return;
-            }
-            sent = true;
-            controller.enqueue(first);
           },
-        }),
-        { headers: { 'Content-Type': 'text/event-stream' } },
-      );
-    },
-  );
-  const broken = await events(
-    await worker.fetch(request(true), env(account), { waitUntil: vi.fn() }),
-  );
+        ],
+      });
+    // The connection to the provider drops in the middle of the reply.
+    let sent = false;
+    const first = new TextEncoder().encode(
+      `data: ${JSON.stringify({ choices: [{ delta: { content: '{"answer": "Half' } }] })}\n\n`,
+    );
+    return new Response(
+      new ReadableStream({
+        async pull(controller) {
+          if (sent) {
+            controller.error(new TypeError('network connection lost'));
+            return;
+          }
+          sent = true;
+          controller.enqueue(first);
+        },
+      }),
+      { headers: { 'Content-Type': 'text/event-stream' } },
+    );
+  });
+  const broken = await events(await askHere(request(true)));
   expect(broken.at(-1)).toEqual({
     type: 'error',
     error: 'The assistant reply was interrupted.',
   });
   // A provider that ignores `stream` still gets a normal JSON answer through.
   mode = 'whole';
-  const whole = await worker.fetch(request(true), env(account), {
-    waitUntil: vi.fn(),
-  });
+  const whole = await askHere(request(true));
   expect(await whole.json()).toEqual({ answer: 'Whole reply' });
-  const plain = await worker.fetch(request(false), env(account), {
-    waitUntil: vi.fn(),
-  });
+  const plain = await askHere(request(false));
   expect(await plain.json()).toEqual({ answer: 'Whole reply' });
 });
 
 it('uses the changed system prompt, reply length and model, but only allowed models', async () => {
-  const account = crypto.randomUUID();
   const forwarded: Record<string, unknown>[] = [];
   vi.stubGlobal(
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const call = new Request(input, init);
-      if (new URL(call.url).hostname === 'auth.example')
-        return Response.json({ id: account });
       forwarded.push(await call.json());
       return Response.json({
         choices: [{ message: { content: '{"answer":"Ok","proposals":[]}' } }],
@@ -207,30 +161,19 @@ it('uses the changed system prompt, reply length and model, but only allowed mod
     },
   );
   const send = (changes: Record<string, unknown>) =>
-    worker.fetch(
-      new Request('https://app.example/api/assistant/agent', {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer fixture',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          kind: 'agent',
-          system: AGENT_PROMPT,
-          instructions: '',
-          task: 'Explain.',
-          context: {
-            global: { documents: '' },
-            project: { documents: '' },
-          },
-          store: false,
-          max_tokens: 2_000,
-          ...changes,
-        }),
-      }),
-      env(account),
-      { waitUntil: vi.fn() },
-    );
+    askHere({
+      kind: 'agent',
+      system: AGENT_PROMPT,
+      instructions: '',
+      task: 'Explain.',
+      context: {
+        global: { documents: '' },
+        project: { documents: '' },
+      },
+      store: false,
+      max_tokens: 2_000,
+      ...changes,
+    });
   const changed = await send({
     system: 'Answer in one sentence.',
     max_tokens: 500,
@@ -254,25 +197,17 @@ it('uses the changed system prompt, reply length and model, but only allowed mod
 });
 
 it('says why a reply was empty and shows only the answer of a cut one', async () => {
-  const account = crypto.randomUUID();
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   let lines: unknown[] = [];
-  vi.stubGlobal(
-    'fetch',
-    async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (new URL(new Request(input, init).url).hostname === 'auth.example')
-        return Response.json({ id: account });
-      return new Response(
-        lines.map((line) => `data: ${JSON.stringify(line)}\n\n`).join(''),
-        { headers: { 'Content-Type': 'text/event-stream' } },
-      );
-    },
-  );
+  vi.stubGlobal('fetch', async () => {
+    return new Response(
+      lines.map((line) => `data: ${JSON.stringify(line)}\n\n`).join(''),
+      { headers: { 'Content-Type': 'text/event-stream' } },
+    );
+  });
   const last = async (...sent: unknown[]) => {
     lines = sent;
-    const response = await worker.fetch(request(true), env(account), {
-      waitUntil: vi.fn(),
-    });
+    const response = await askHere(request(true));
     return (await events(response)).at(-1);
   };
   const thought = { choices: [{ delta: { reasoning_content: 'private' } }] };
@@ -306,24 +241,17 @@ it('says why a reply was empty and shows only the answer of a cut one', async ()
 });
 
 it('relays the approach before the answer, only when asked for', async () => {
-  const account = crypto.randomUUID();
   const sent: string[] = [];
   vi.stubGlobal(
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const call = new Request(input, init);
-      if (new URL(call.url).hostname === 'auth.example')
-        return Response.json({ id: account });
       sent.push(await call.text());
       return sse(['{"approach": "I compare both.", ', '"answer": "B."}']);
     },
   );
   const run = async (steps: boolean) =>
-    events(
-      await worker.fetch(request(true, steps), env(account), {
-        waitUntil: vi.fn(),
-      }),
-    );
+    events(await askHere(request(true, steps)));
   const shown = await run(true);
   expect(shown[0]!.type).toBe('thought');
   expect(shown.filter(({ type }) => type === 'thought').at(-1)).toEqual({
@@ -342,30 +270,21 @@ it('relays the approach before the answer, only when asked for', async () => {
 });
 
 it('tells the model why there are no search results', async () => {
-  const account = crypto.randomUUID();
   const sent: string[] = [];
   vi.stubGlobal(
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const call = new Request(input, init);
-      if (new URL(call.url).hostname === 'auth.example')
-        return Response.json({ id: account });
       sent.push(await call.text());
       return sse(['{"answer": "Ok"}']);
     },
   );
-  const body = (await request(true).json()) as { context: object };
+  const body = request(true) as { context: object };
   for (const context of [
     body.context,
     { ...body.context, searchProblem: 'It found no pages.' },
   ]) {
-    const response = await worker.fetch(
-      new Request(request(true), {
-        body: JSON.stringify({ ...body, context }),
-      }),
-      env(account),
-      { waitUntil: vi.fn() },
-    );
+    const response = await askHere({ ...body, context });
     await events(response);
   }
   expect(sent[0]).not.toContain('Never claim that you have no search tool');
@@ -374,23 +293,10 @@ it('tells the model why there are no search results', async () => {
 });
 
 it('passes the stream of the model on unread when the browser decodes it', async () => {
-  const account = crypto.randomUUID();
   const parts = ['{"answer": "Lo', 'ng"}'];
-  vi.stubGlobal(
-    'fetch',
-    async (input: RequestInfo | URL, init?: RequestInit) =>
-      new URL(new Request(input, init).url).hostname === 'auth.example'
-        ? Response.json({ id: account })
-        : sse(parts),
-  );
-  const body = (await request(true).json()) as object;
-  const response = await worker.fetch(
-    new Request(request(true), {
-      body: JSON.stringify({ ...body, raw: true }),
-    }),
-    env(account),
-    { waitUntil: vi.fn() },
-  );
+  vi.stubGlobal('fetch', async () => sse(parts));
+  const body = request(true);
+  const response = await askHere({ ...body, raw: true });
   expect(response.headers.get('content-type')).toBe('text/event-stream');
   expect(await response.text()).toBe(await sse(parts).text());
 });

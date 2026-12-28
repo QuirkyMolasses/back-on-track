@@ -5,11 +5,13 @@ import type { Workspace } from '../../../packages/domain/src/index';
 import { cloud } from './persistence';
 import { IntegrationPanel } from './IntegrationPanel';
 import { MailboxSettings } from './MailboxSettings';
+import { AiServiceSettings } from './AiServiceSettings';
 import { ExtensionPairing } from './ExtensionPairing';
 import { SavedData } from './SavedData';
 import { DailyReminderSettings } from './DailyReminderSettings';
 import { followSystem, useTheme } from './theme';
 import { DataSecurity } from './DataSecurity';
+import { PrivacyTable } from './PrivacyTable';
 import { RecoveryPanel } from './RecoveryPanel';
 import { PrivateVaultSettings } from './PrivateVault';
 import {
@@ -131,7 +133,9 @@ export function SettingsPage({
       </section>
       {user && admin && <AccountApprovals account={user.id} t={t} />}
       {user && <PrivateVaultSettings />}
+      <AiServiceSettings t={t} />
       <MailboxSettings t={t} />
+      <PrivacyTable locale={workspace.preferences.locale} />
       <DataSecurity
         email={user?.email ?? tour?.email ?? null}
         locale={workspace.preferences.locale}

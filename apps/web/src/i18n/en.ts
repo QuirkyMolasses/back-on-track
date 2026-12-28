@@ -674,6 +674,26 @@ export const en: Record<MessageKey, string> = {
     'The mail server could not be reached. Nothing was sent.',
   mailProblemUnsure:
     'The connection broke while sending, so it may have been sent. Look into the “Sent” folder of the mailbox before you send it again.',
+  servicesTitle: 'AI services',
+  servicesText:
+    'Your devices ask the AI services directly with these keys: on a computer through the browser extension, on the phone through the Android app. Keys are stored in your encrypted vault. No question passes through the server of this app.',
+  serviceKit: 'KIT KI-Toolbox',
+  servicePrivatemode: 'Privatemode (encrypted on this device)',
+  serviceUrl: 'Address (ends before /chat/completions)',
+  serviceKey: 'API key',
+  serviceModel: 'Model for the assistant',
+  serviceChatModel: 'Second model (optional)',
+  serviceTranscription: 'Model for voice input (optional)',
+  serviceSpeech: 'Model for reading aloud (optional)',
+  serviceVoice: 'Voice (optional)',
+  serviceSaved: 'Saved in your encrypted vault.',
+  serviceConnected: 'A key is saved.',
+  serviceInvalid: 'Check the address, key and model.',
+  serviceRemove: 'Remove key',
+  serviceSave: 'Save',
+  serviceCheck: 'Check connection',
+  serviceChecked:
+    'This device has checked Privatemode’s servers: they run the published, protected software. Your questions are encrypted for them alone.',
   mailboxTitle: 'Mailbox of the assistant',
   mailboxText:
     'With its own mailbox, the assistant can ask authorities and other offices questions by email. It shows you every email first; only your click sends it. Answers come back to the project or chat.',

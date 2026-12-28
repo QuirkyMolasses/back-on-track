@@ -1,6 +1,7 @@
 // What the assistant stores in the encrypted vault: chats, notes, questions,
 // emails, applications and the results of routines.
 import { z } from 'zod';
+import { aiServiceSchema } from '../../../packages/domain/src/ai-connection';
 import { assistantQuestionSchema } from '../../../packages/domain/src/agent-plans';
 import { longDocument } from '../../../packages/domain/src/agent-document';
 import {
@@ -215,6 +216,23 @@ export function assistantContentApi(
       pages.write(
         [...without(pages.read(), incoming), ...incoming].slice(-200),
       );
+      return { ok: true };
+    }
+  }
+  // The keys this account's devices use to reach the AI services themselves.
+  if (route === '/api/assistant/services') {
+    const services = tableOf(database, 'assistant_services', aiServiceSchema);
+    if (method === 'GET') return { services: services.read() };
+    if (method === 'PUT') {
+      const service = aiServiceSchema.parse(body);
+      services.write([...without(services.read(), [service]), service]);
+      return { ok: true };
+    }
+    if (method === 'DELETE') {
+      const { id } = z
+        .strictObject({ id: z.enum(['kit', 'privatemode']) })
+        .parse(body);
+      services.write(without(services.read(), [{ id }]), id);
       return { ok: true };
     }
   }

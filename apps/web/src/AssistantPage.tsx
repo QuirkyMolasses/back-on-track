@@ -44,7 +44,7 @@ import { backToComposer, TooLong, tooLong } from './AddedMessages';
 import { MemoryNotes } from './MemoryNotes';
 import { answerCard, chosenReach, submitMessage } from './chat-actions';
 import { ChatTurn, LiveTurn, MemoryReview, MessageField } from './ChatParts';
-import { CreditBar } from './ExternalSettings';
+import { CreditBar, ModelBar } from './ExternalSettings';
 import { mayUsePaid } from '../../../packages/domain/src/paid-models';
 import { ask } from './ask';
 import { SideChat } from './SideChat';
@@ -732,6 +732,14 @@ function AssistantTurn({
         {vault && mayUsePaid(scope) && (
           <CreditBar
             vault={vault}
+            scope={scope}
+            busy={phase !== 'idle'}
+            t={t}
+          />
+        )}
+        {!mayUsePaid(scope) && (
+          <ModelBar
+            account={account}
             scope={scope}
             busy={phase !== 'idle'}
             t={t}

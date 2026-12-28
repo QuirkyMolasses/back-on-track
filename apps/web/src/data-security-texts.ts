@@ -28,11 +28,11 @@ export const dataSecurityTexts: Record<
       {
         title: 'Assistent und externer Agent',
         points: [
-          'Eine KI kann nur lesen, was sie unverschlüsselt bekommt. Deine Frage, die dafür ausgewählten Projektdaten, Dokumente und gemerkten Angaben, gelesene Webseiten und Formulare sowie Aufnahmen gehen deshalb über unseren Server an den KI-Dienst. Unser Server speichert sie nicht.',
+          'Eine KI kann nur lesen, was sie unverschlüsselt bekommt. Deine Frage, die dafür ausgewählten Projektdaten, Dokumente und gemerkten Angaben, gelesene Webseiten und Formulare sowie Aufnahmen gehen deshalb direkt von deinem Gerät an den KI-Dienst: am Computer über die Browser-Erweiterung, am Handy über die Android-App. Unser Server bekommt sie nicht.',
           'Jede Text-Anfrage bittet den Dienst ausdrücklich, nichts zu speichern. Ob er sich daran hält, können wir nicht prüfen.',
           'Routinen mit Webseiten fragen den Assistenten von selbst, wenn es dort etwas Neues gibt.',
           'E-Mails an Behörden schlägt der Assistent nur vor; gesendet wird erst mit deinem Klick. Das App-Passwort des Postfachs liegt verschlüsselt im Konto. Zum Senden und Abholen geht es kurz über unseren Server, der es weder speichert noch protokolliert. Antworten liest auch der KI-Dienst.',
-          'Der externe Agent kann, wenn du es erlaubst, Modelle anderer Firmen benutzen. Er bekommt nichts aus deinen Kursen und Projekten, nur seine eigenen Chats und Notizen und was du ihm dort selbst gibst; das kann auch bei diesen Firmen ankommen. Alle anderen Chats können solche Modelle nicht benutzen. Dein Assistent kann seine Dokumente, Notizen, Quellen, Antworten und Erinnerungen lesen; was zu deiner Frage passt, geht mit ihr an den KI-Dienst.',
+          'Der externe Agent kann, wenn du es erlaubst, Modelle anderer Firmen benutzen. Er bekommt nichts aus deinen Kursen und Projekten, nur seine eigenen Chats und Notizen und was du ihm dort selbst gibst; das kann auch bei diesen Firmen ankommen. Außer ihm können das nur Kurs-Chats. Die Modelle von Privatemode kannst du in jedem Chat wählen; dafür verschlüsselt dein Gerät die Fragen selbst. Dein Assistent kann seine Dokumente, Notizen, Quellen, Antworten und Erinnerungen lesen; was zu deiner Frage passt, geht mit ihr an den KI-Dienst.',
         ],
       },
       {
@@ -56,7 +56,7 @@ export const dataSecurityTexts: Record<
         title: 'Zugang und Schutz der Website',
         points: [
           'Anmeldung per E-Mail-Link, jedes neue Konto muss freigegeben werden, und jedes Konto kann nur seine eigenen Daten abrufen.',
-          'Alle Verbindungen laufen über HTTPS. Die Seite darf nur mit ihrem eigenen Server und ihrer eigenen Datenbank sprechen und lädt keine fremden Skripte.',
+          'Alle Verbindungen laufen über HTTPS. Die Seite darf nur mit ihrem eigenen Server, ihrer eigenen Datenbank und Privatemode sprechen und lädt keine fremden Skripte.',
           'Keine Werbung, keine Analyse-Dienste, kein Tracking.',
         ],
       },
@@ -92,11 +92,11 @@ export const dataSecurityTexts: Record<
       {
         title: 'Assistant and external agent',
         points: [
-          'An AI can only read what it receives unencrypted. Your question, the project data, documents and memories chosen for it, web pages and forms it reads, and recordings therefore go through our server to the AI service. Our server does not store them.',
+          'An AI can only read what it receives unencrypted. Your question, the project data, documents and memories chosen for it, web pages and forms it reads, and recordings therefore go straight from your device to the AI service: on a computer through the browser extension, on the phone through the Android app. Our server does not receive them.',
           'Every text request explicitly asks the service not to store anything. We cannot check whether it complies.',
           'Routines with websites ask the assistant by themselves when there is something new.',
           'The assistant only proposes emails to offices; your click sends them. The app password of the mailbox is stored encrypted in your account. For sending and fetching it briefly passes our server, which neither stores nor logs it. Answers are also read by the AI service.',
-          'If you allow it, the external agent can use models of other companies. It receives nothing from your courses and projects, only its own chats and notes and what you give it there yourself; that can reach those companies too. No other chat can use such models. Your assistant can read its documents, notes, sources, answers and memory; the parts that fit your question go to the AI service with it.',
+          'If you allow it, the external agent can use models of other companies. It receives nothing from your courses and projects, only its own chats and notes and what you give it there yourself; that can reach those companies too. Apart from it, only course chats can. You can pick Privatemode’s models in every chat; for them your device encrypts the questions itself. Your assistant can read its documents, notes, sources, answers and memory; the parts that fit your question go to the AI service with it.',
         ],
       },
       {
@@ -120,7 +120,7 @@ export const dataSecurityTexts: Record<
         title: 'Access and protection of the website',
         points: [
           'Sign-in by email link, every new account has to be approved, and every account can only fetch its own data.',
-          'All connections use HTTPS. The page may only talk to its own server and its own database and loads no foreign scripts.',
+          'All connections use HTTPS. The page may only talk to its own server, its own database and Privatemode and loads no foreign scripts.',
           'No advertising, no analytics services, no tracking.',
         ],
       },

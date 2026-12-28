@@ -55,6 +55,7 @@ async function setup({ ilias = true } = {}) {
           handlers.internal = fn;
         },
       },
+      onConnectExternal: { addListener: vi.fn() },
       onMessageExternal: {
         addListener: (fn: Listener) => {
           handlers.external = fn;

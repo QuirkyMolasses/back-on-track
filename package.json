@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "vite --config apps/web/vite.config.ts",
-    "build": "vite build --config apps/web/vite.config.ts && node scripts/build-extension.mjs && node scripts/build-worker.mjs",
+    "build": "node scripts/pack-privatemode.mjs && vite build --config apps/web/vite.config.ts && node scripts/build-extension.mjs && node scripts/build-worker.mjs",
     "build:android": "node scripts/build-android.mjs",
     "check:android": "node scripts/check-android.mjs",
     "typecheck": "tsc --noEmit",
@@ -40,9 +40,11 @@
     "fast-xml-parser": "^5.11.2",
     "fflate": "0.8.4",
     "lucide-react": "^0.468.0",
+    "openai": "7.74.1",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "6.5.438",
     "postal-mime": "^4.3.0",
+    "privatemode-ai": "1.70.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "zod": "^4.6.7"

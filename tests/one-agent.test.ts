@@ -3,8 +3,7 @@ import { agentDesk } from '../apps/web/src/agent-desk';
 import { workInSteps } from '../apps/web/src/agent-loop';
 import { PrivateContentDatabase } from '../apps/web/src/private-content-db';
 import { privateContentApi } from '../apps/web/src/private-content-api';
-import worker from '../apps/worker/src/index';
-import type { Env } from '../apps/worker/src/env';
+import { askHere, fixtureProvider } from './device-service';
 import {
   AGENT_PROMPT,
   agentContextSchema,
@@ -128,16 +127,11 @@ it('goes on with the free model when the picked one fails', async () => {
 });
 
 it('refuses models of other companies wherever private memory is in reach', async () => {
-  const account = crypto.randomUUID();
   const sent: { model: string; reasoning_effort?: string }[] = [];
   vi.stubGlobal(
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
-      const { hostname, pathname } = new URL(request.url);
-      if (hostname === 'auth.example') return Response.json({ id: account });
-      if (pathname.endsWith('/models'))
-        return Response.json({ data: [{ id: 'alias.complex-gpt' }] });
       const body = (await request.json()) as (typeof sent)[number];
       sent.push(body);
       // As KIT's free model answers to a level it does not know.
@@ -151,17 +145,6 @@ it('refuses models of other companies wherever private memory is in reach', asyn
       });
     },
   );
-  const env = {
-    ASSETS: { fetch: vi.fn() },
-    APP_ORIGIN: 'https://app.example',
-    SUPABASE_URL: 'https://auth.example',
-    SUPABASE_ANON_KEY: 'public-fixture',
-    SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
-    ASSISTANT_USER_ID: account,
-    ASSISTANT_AGENT_BASE_URL: 'https://provider.example/v1',
-    ASSISTANT_AGENT_API_KEY: 'fixture-key',
-    ASSISTANT_AGENT_MODEL: 'local-model',
-  } as unknown as Env;
   const course = `course:${crypto.randomUUID()}` as const;
   const ask = async (
     scope: AgentScope | null,
@@ -169,25 +152,19 @@ it('refuses models of other companies wherever private memory is in reach', asyn
     effort?: string,
   ) =>
     (
-      await worker.fetch(
-        new Request('https://app.example/api/assistant/agent', {
-          method: 'POST',
-          headers: {
-            Authorization: 'Bearer fixture',
-            'Content-Type': 'application/json',
+      await askHere(
+        {
+          ...{ kind: 'agent', system: AGENT_PROMPT, instructions: '' },
+          ...{ task: 'Go', store: false, max_tokens: 2_000, model },
+          ...(effort && { effort }),
+          context: {
+            ...{ global: empty, project: empty },
+            ...(scope && { memoryPlaces: memoryAccess(scope, 'Own', []) }),
           },
-          body: JSON.stringify({
-            ...{ kind: 'agent', system: AGENT_PROMPT, instructions: '' },
-            ...{ task: 'Go', store: false, max_tokens: 2_000, model },
-            ...(effort && { effort }),
-            context: {
-              ...{ global: empty, project: empty },
-              ...(scope && { memoryPlaces: memoryAccess(scope, 'Own', []) }),
-            },
-          }),
-        }),
-        env,
-        { waitUntil: vi.fn() },
+        },
+        fixtureProvider({ model: 'local-model' }),
+        undefined,
+        async (id) => id === 'alias.complex-gpt',
       )
     ).status;
   expect(await ask('personal', 'alias.complex-gpt')).toBe(400);

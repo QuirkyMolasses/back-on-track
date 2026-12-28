@@ -54,11 +54,15 @@ export function AssistantSettings({
     };
   }, [account, encryptionKey, savedPreprompt]);
   useEffect(() => {
-    const controller = new AbortController();
-    void assistantModels(account, controller.signal)
-      .then(setModels)
+    let active = true;
+    void assistantModels(account)
+      .then((found) => {
+        if (active) setModels(found);
+      })
       .catch(() => {});
-    return () => controller.abort();
+    return () => {
+      active = false;
+    };
   }, [account]);
   return (
     <div className="assistant-settings">

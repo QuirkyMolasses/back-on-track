@@ -14,8 +14,7 @@ import {
   saveCourseDocument,
   unlockAssistant,
 } from '../apps/web/src/assistant-store';
-import worker from '../apps/worker/src/index';
-import type { Env } from '../apps/worker/src/env';
+import { askHere, fixtureProvider } from './device-service';
 import {
   AGENT_HISTORY_NOTE,
   AGENT_PROMPT,
@@ -71,22 +70,11 @@ it('preserves existing encrypted documents when linking the account password', a
 });
 
 it('sends the same request to any HTTPS provider and keeps notes only where allowed', async () => {
-  const account = crypto.randomUUID();
-  const env: Env = {
-    ASSETS: { fetch: vi.fn() },
-    APP_ORIGIN: 'https://app.example',
-    SUPABASE_URL: 'https://auth.example',
-    SUPABASE_ANON_KEY: 'public-fixture',
-    SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
-    ASSISTANT_USER_ID: account,
-  };
   const calls: Request[] = [];
   vi.stubGlobal(
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
-      if (new URL(request.url).hostname === 'auth.example')
-        return Response.json({ id: account });
       calls.push(request);
       return Response.json({
         choices: [
@@ -115,22 +103,13 @@ it('sends the same request to any HTTPS provider and keeps notes only where allo
       store: false,
       max_tokens: 2_000,
     });
-    const response = await worker.fetch(
-      new Request(`${env.APP_ORIGIN}/api/assistant/agent`, {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer fixture',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
+    const response = await askHere(
+      body,
+      fixtureProvider({
+        url: `https://${provider}.example/api/v1`,
+        key: `${provider}-fixture-key`,
+        model: `${provider}-model`,
       }),
-      {
-        ...env,
-        ASSISTANT_AGENT_BASE_URL: `https://${provider}.example/api/v1`,
-        ASSISTANT_AGENT_API_KEY: `${provider}-fixture-key`,
-        ASSISTANT_AGENT_MODEL: `${provider}-model`,
-      },
-      { waitUntil: vi.fn() },
     );
     expect(await response.json()).toEqual({
       answer: 'Agent answer',
@@ -166,25 +145,11 @@ it('sends the same request to any HTTPS provider and keeps notes only where allo
 });
 
 it('marks web pages as untrusted when they reach the model', async () => {
-  const account = crypto.randomUUID();
-  const env: Env = {
-    ASSETS: { fetch: vi.fn() },
-    APP_ORIGIN: 'https://app.example',
-    SUPABASE_URL: 'https://auth.example',
-    SUPABASE_ANON_KEY: 'public-fixture',
-    SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
-    ASSISTANT_USER_ID: account,
-    ASSISTANT_AGENT_BASE_URL: 'https://model.example/api/v1',
-    ASSISTANT_AGENT_API_KEY: 'fixture-key',
-    ASSISTANT_AGENT_MODEL: 'fixture-model',
-  };
   const calls: Request[] = [];
   vi.stubGlobal(
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
-      if (new URL(request.url).hostname === 'auth.example')
-        return Response.json({ id: account });
       calls.push(request);
       return Response.json({
         choices: [
@@ -209,18 +174,7 @@ it('marks web pages as untrusted when they reach the model', async () => {
     store: false,
     max_tokens: 2_000,
   });
-  const response = await worker.fetch(
-    new Request(`${env.APP_ORIGIN}/api/assistant/agent`, {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer fixture',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    }),
-    env,
-    { waitUntil: vi.fn() },
-  );
+  const response = await askHere(body);
   expect(await response.json()).toEqual({
     answer: 'From the web',
   });
@@ -238,26 +192,12 @@ it('marks web pages as untrusted when they reach the model', async () => {
 });
 
 it('passes linked pages and returns a written document', async () => {
-  const account = crypto.randomUUID();
-  const env: Env = {
-    ASSETS: { fetch: vi.fn() },
-    APP_ORIGIN: 'https://app.example',
-    SUPABASE_URL: 'https://auth.example',
-    SUPABASE_ANON_KEY: 'public-fixture',
-    SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
-    ASSISTANT_USER_ID: account,
-    ASSISTANT_AGENT_BASE_URL: 'https://model.example/api/v1',
-    ASSISTANT_AGENT_API_KEY: 'fixture-key',
-    ASSISTANT_AGENT_MODEL: 'fixture-model',
-  };
   const calls: Request[] = [];
   const document = { title: 'Eigen notes', markdown: '# Eigen\n\n- one' };
   vi.stubGlobal(
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
-      if (new URL(request.url).hostname === 'auth.example')
-        return Response.json({ id: account });
       calls.push(request);
       return Response.json({
         choices: [
@@ -288,18 +228,7 @@ it('passes linked pages and returns a written document', async () => {
     store: false,
     max_tokens: 6_000,
   });
-  const response = await worker.fetch(
-    new Request(`${env.APP_ORIGIN}/api/assistant/agent`, {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer fixture',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    }),
-    env,
-    { waitUntil: vi.fn() },
-  );
+  const response = await askHere(body);
   expect(await response.json()).toEqual({
     answer: 'Here are your notes.',
     document,
@@ -314,25 +243,11 @@ it('passes linked pages and returns a written document', async () => {
 });
 
 it('lets the agent ask for a web search only when the app can run one', async () => {
-  const account = crypto.randomUUID();
-  const env: Env = {
-    ASSETS: { fetch: vi.fn() },
-    APP_ORIGIN: 'https://app.example',
-    SUPABASE_URL: 'https://auth.example',
-    SUPABASE_ANON_KEY: 'public-fixture',
-    SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
-    ASSISTANT_USER_ID: account,
-    ASSISTANT_AGENT_BASE_URL: 'https://model.example/api/v1',
-    ASSISTANT_AGENT_API_KEY: 'fixture-key',
-    ASSISTANT_AGENT_MODEL: 'fixture-model',
-  };
   const calls: Request[] = [];
   vi.stubGlobal(
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
-      if (new URL(request.url).hostname === 'auth.example')
-        return Response.json({ id: account });
       calls.push(request);
       return Response.json({
         choices: [
@@ -360,18 +275,7 @@ it('lets the agent ask for a web search only when the app can run one', async ()
       store: false,
       max_tokens: 2_000,
     });
-    const response = await worker.fetch(
-      new Request(`${env.APP_ORIGIN}/api/assistant/agent`, {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer fixture',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
-      }),
-      env,
-      { waitUntil: vi.fn() },
-    );
+    const response = await askHere(body);
     const sent = JSON.parse(
       ((await calls.at(-1)!.json()) as { messages: { content: string }[] })
         .messages[1]!.content,

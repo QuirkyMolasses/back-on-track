@@ -181,6 +181,11 @@ export class PrivateVaultController {
         ...row,
         password: '(hidden)',
       }));
+    if (tables.assistant_services)
+      tables.assistant_services = tables.assistant_services.map((row) => ({
+        ...row,
+        key: '(hidden)',
+      }));
     return {
       tables,
       server: {

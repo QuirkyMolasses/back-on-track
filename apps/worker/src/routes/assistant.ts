@@ -1,32 +1,7 @@
-// The assistant: chat, course learning, the memory agent, speech and
-// transcription. Only the configured owner account may use it.
-import {
-  answerAssistant,
-  assistantProvider,
-  agentModelChoices,
-  assistantAgentProvider,
-  runAssistantAgent,
-  speakAssistant,
-  transcribeAssistant,
-} from '../assistant';
-import {
-  AGENT_REQUEST_LIMIT,
-  agentRequestSchema,
-} from '../../../../packages/domain/src/agent';
-import {
-  ASSISTANT_BODY_LIMIT,
-  ASSISTANT_JSON_LIMIT,
-  assistantRequestSchema,
-  assistantSpeechRequestSchema,
-  assistantTranscriptionRequestSchema,
-} from '../../../../packages/domain/src/assistant';
-import {
-  COURSE_REQUEST_LIMIT,
-  courseLearningRequestSchema,
-} from '../../../../packages/domain/src/course-learning';
+// The assistant's mailbox, for the configured owner account. Questions to AI
+// services never come here: the devices send them (apps/web/src/ai-services.ts).
 import { mailRequestSchema } from '../../../../packages/domain/src/mail';
 import { handleMail } from '../mail';
-import { externalModels, externalStatus } from '../external';
 import { ApiError } from '../env';
 import {
   jsonBody,
@@ -57,61 +32,7 @@ function owned(get: Assistant | null, post: Assistant | null): Assistant {
   });
 }
 
-/**
- * The model names the settings need (the agent's choices). Never the key,
- * the service address, or the speech models.
- */
-const describe: Assistant = ({ env }) => {
-  const agentProvider = assistantAgentProvider(env);
-  const agent = agentProvider.model;
-  const provider = assistantProvider(env);
-  return Response.json({
-    available: true,
-    model: agent,
-    models: {
-      agent,
-      agentChoices: agentModelChoices(env),
-      chat: provider.model,
-      course: provider.courseModel,
-    },
-  });
-};
-
 export const assistantRoutes: Routes<RouteContext> = {
-  '/api/assistant': {
-    '*': owned(describe, async ({ env, request }) =>
-      answerAssistant(
-        assistantProvider(env),
-        assistantRequestSchema.parse(
-          await jsonBody(request, ASSISTANT_JSON_LIMIT),
-        ),
-        request.signal,
-      ),
-    ),
-  },
-  '/api/assistant/agent': {
-    '*': owned(null, async ({ env, request }) =>
-      runAssistantAgent(
-        assistantAgentProvider(env),
-        agentRequestSchema.parse(await jsonBody(request, AGENT_REQUEST_LIMIT)),
-        request.signal,
-        agentModelChoices(env),
-        async (model) =>
-          (await externalModels(assistantAgentProvider(env), env)).some(
-            ({ id }) => id === model,
-          ),
-      ),
-    ),
-  },
-  '/api/assistant/external': {
-    '*': owned(
-      async ({ env }) =>
-        Response.json(await externalStatus(env), {
-          headers: { 'Cache-Control': 'no-store' },
-        }),
-      null,
-    ),
-  },
   // Only what the user allowed in the app; the reply says what went wrong.
   '/api/assistant/mail': {
     '*': owned(null, async ({ request }) =>
@@ -120,39 +41,6 @@ export const assistantRoutes: Routes<RouteContext> = {
           mailRequestSchema.parse(await jsonBody(request, 1_000_000)),
         ),
         { headers: { 'Cache-Control': 'no-store' } },
-      ),
-    ),
-  },
-  '/api/assistant/transcription': {
-    '*': owned(null, async ({ env, request }) =>
-      transcribeAssistant(
-        assistantProvider(env),
-        assistantTranscriptionRequestSchema.parse(
-          await jsonBody(request, ASSISTANT_BODY_LIMIT),
-        ),
-        request.signal,
-      ),
-    ),
-  },
-  '/api/assistant/course': {
-    '*': owned(null, async ({ env, request }) =>
-      answerAssistant(
-        assistantProvider(env),
-        courseLearningRequestSchema.parse(
-          await jsonBody(request, COURSE_REQUEST_LIMIT),
-        ),
-        request.signal,
-      ),
-    ),
-  },
-  '/api/assistant/speech': {
-    '*': owned(null, async ({ env, request }) =>
-      speakAssistant(
-        assistantProvider(env),
-        assistantSpeechRequestSchema.parse(
-          await jsonBody(request, ASSISTANT_JSON_LIMIT),
-        ),
-        request.signal,
       ),
     ),
   },
