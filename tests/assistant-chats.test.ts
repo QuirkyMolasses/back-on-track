@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ASSISTANT_CHAT_BUDGET,
   keepChats,
+  toReadFirst,
   type AssistantChat,
 } from '../packages/domain/src/assistant-chats';
 import { privateContentApi } from '../apps/web/src/private-content-api';
@@ -35,6 +36,33 @@ function chat(id: number, updated: string, answer = 'Answer'): AssistantChat {
 }
 
 describe('recorded assistant chats in the encrypted vault', () => {
+  it('keeps marks apart from the chats and lists chats to read first', async () => {
+    const database = new PrivateContentDatabase(account, {
+      version: 1,
+      tables: {},
+    });
+    const api = (path: string, method: string, body?: unknown) =>
+      privateContentApi(database, `/api/assistant/${path}`, method, body);
+    const chats = [3, 2, 1].map((n) => chat(n, `2026-12-0${n}T10:00:00.000Z`));
+    for (const one of chats) await api('chats', 'PUT', one);
+    const mark = (id: string, toRead: boolean, minute: number) =>
+      api('chat-marks', 'PUT', [
+        { id, toRead, changedAt: `2026-12-05T10:0${minute}:00.000Z` },
+      ]);
+    const listed = async () => {
+      const saved = (await api('chats', 'GET')) as { chats: AssistantChat[] };
+      // Unchanged, so an earlier version can still read them.
+      expect(saved.chats).toEqual(chats);
+      const { marks } = (await api('chat-marks', 'GET')) as {
+        marks: Parameters<typeof toReadFirst>[1];
+      };
+      return toReadFirst(saved.chats, marks).map(({ title }) => title);
+    };
+    await mark(chats[2]!.id, true, 0);
+    expect(await listed()).toEqual(['Chat 1', 'Chat 3', 'Chat 2']);
+    await mark(chats[2]!.id, false, 1);
+    expect(await listed()).toEqual(['Chat 3', 'Chat 2', 'Chat 1']);
+  });
   it('stores, lists newest first, replaces and deletes chats', async () => {
     const database = new PrivateContentDatabase(account, {
       version: 1,

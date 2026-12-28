@@ -11,7 +11,8 @@ export function vaultList<T extends { id: string }>(
   field: string,
   schema: z.ZodType<T>,
   /**
-   * The user's decision on an entry (never its content), or null. It is noted
+   * The user's decision on an entry (never its content), or null. An entry
+   * that is nothing but a decision is noted whole. It is noted
    * on this device until the vault has it, so closing the page right after a
    * click does not lose it.
    */
@@ -126,12 +127,13 @@ export function vaultList<T extends { id: string }>(
   function resume(vault: PrivateVaultController, rows: T[]) {
     const all = notes();
     const changes = local.get(vault);
-    const missed = rows.filter(({ id }) => all[id] && !changes?.has(id));
-    if (missed.length)
-      void save(
-        vault,
-        missed.map((row) => ({ ...row, ...all[row.id] })),
-      ).catch(() => {});
+    const stored = new Map(rows.map((row) => [row.id, row]));
+    const missed = Object.entries(all)
+      .filter(([id]) => !changes?.has(id))
+      // An entry the vault never got counts if the note holds all of it.
+      .map(([id, noted]) => schema.safeParse({ ...stored.get(id), ...noted }))
+      .flatMap(({ data }) => (data ? [data] : []));
+    if (missed.length) void save(vault, missed).catch(() => {});
   }
 
   return {

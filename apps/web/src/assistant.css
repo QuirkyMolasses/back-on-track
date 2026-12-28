@@ -458,6 +458,11 @@
 .workspace-chats .icon-button {
   opacity: 0.55;
 }
+.assistant-chats .to-read .chat-mark,
+.workspace-chats .to-read .chat-mark {
+  color: var(--accent);
+  opacity: 1;
+}
 .assistant-chats li:hover .icon-button,
 .assistant-chats .icon-button:focus-visible {
   opacity: 1;

@@ -112,6 +112,8 @@ Goal sessions keep their summary with the session. The external agent writes the
 
 **Follow-up questions.** When it lacks something that matters for a good answer, the agent may ask questions: a few in a chat, and in a daily task as many as it really needs. Each appears as a card with an answer field; once answered, the card leaves; the answer is saved in the background and stands in the chat as the next message, or is added to the answer that is just coming. **Skip** puts a question away without a message, for example when it was already answered in the message field; the agent is told so and does not ask it again. The agent may also ask while it works and never waits for the answer: it goes on with an assumption, the card appears at once, and an answer given in the chat or on the overview reaches it with its next step. Questions and answers are stored in the encrypted vault (`assistant_questions`) and the latest 30 are sent with later questions, so the agent does not ask the same thing twice.
 
+**Chats to read.** The bookmark in the chat list puts a chat on top until it is taken off again. The marks are encrypted in the vault (`chat_marks`), apart from the chats, and apply on every device.
+
 **Long answers.** The browser decodes and checks the model's stream (`raw`) itself (`readModelStream`, `packages/domain/src/agent-reply.ts`). A reply that breaks off is asked for once more by itself.
 
 **Due dates.** Deliverables have an optional due date (Projects → edit a deliverable); overdue open ones are shown in red.

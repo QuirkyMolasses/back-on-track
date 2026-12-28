@@ -4,6 +4,8 @@ import type { PrivateVaultController } from './private-vault-controller';
 import { CHATS_CHANGED, chatsChanged } from './chats-changed';
 import { useMemo, useEffect, useState } from 'react';
 import {
+  Bookmark,
+  BookmarkCheck,
   History,
   Loader2,
   PanelLeftClose,
@@ -13,6 +15,8 @@ import {
 import { z } from 'zod';
 import {
   assistantChatSchema,
+  chatMarkSchema,
+  toReadFirst,
   type AssistantChat,
 } from '../../../packages/domain/src/assistant-chats';
 import type { AgentScope } from '../../../packages/domain/src/agent';
@@ -28,6 +32,7 @@ import {
 } from './assistant-runs';
 import { usePrivateVault } from './PrivateVault';
 import { followVault } from './vault-changes';
+import { vaultList } from './vault-list';
 import { errorText, type Confirm, type T } from './ui';
 
 /** Whether the chat list is open; remembered on this device. */
@@ -46,6 +51,13 @@ async function deleteChat(vault: PrivateVaultController, chat: AssistantChat) {
     await vault.api('/api/external', 'PUT', { deleteChat: chat.id });
   await vault.api('/api/assistant/chats', 'DELETE', { id: chat.id });
 }
+
+const chatMarks = vaultList(
+  '/api/assistant/chat-marks',
+  'marks',
+  chatMarkSchema,
+  (mark) => mark,
+);
 
 /** The recorded chats, kept current; also those open here. */
 export function useSavedChats(t: T) {
@@ -99,6 +111,92 @@ export function useSavedChats(t: T) {
     );
   }, [recorded, archive]);
   return { chats, error, setError };
+}
+
+/** The recorded chats for a list: those the user wants to read come first. */
+function useListedChats(t: T) {
+  const vault = usePrivateVault().controller;
+  const { chats, error, setError } = useSavedChats(t);
+  const marks = chatMarks.useList(vault);
+  const mark = ({ id, toRead }: ListedChat) => {
+    if (!vault) return;
+    const changedAt = new Date().toISOString();
+    chatMarks
+      .save(vault, [{ id, toRead: !toRead, changedAt }])
+      .catch((failure: unknown) => setError(errorText(failure)));
+  };
+  return { chats: chats && toReadFirst(chats, marks), mark, error, setError };
+}
+
+type ListedChat = AssistantChat & { toRead: boolean };
+
+/** One recorded chat in a list. */
+function ChatRow({
+  chat,
+  detail,
+  current,
+  disabled,
+  onOpen,
+  onMark,
+  onDelete,
+  t,
+}: {
+  chat: ListedChat;
+  detail: string;
+  current: boolean;
+  disabled?: boolean;
+  onOpen: () => void;
+  onMark: () => void;
+  onDelete: () => void;
+  t: T;
+}) {
+  const title = chat.title || t('assistantHistoryUntitled');
+  const mark = t(
+    chat.toRead ? 'assistantHistoryUnmark' : 'assistantHistoryMark',
+  );
+  const Mark = chat.toRead ? BookmarkCheck : Bookmark;
+  return (
+    <li
+      className={
+        [current && 'current', chat.toRead && 'to-read']
+          .filter(Boolean)
+          .join(' ') || undefined
+      }
+    >
+      <button
+        type="button"
+        className="assistant-history-open"
+        disabled={disabled}
+        onClick={onOpen}
+      >
+        <strong>{title}</strong>
+        <small>
+          {chat.toRead && <b>{t('assistantHistoryToRead')} · </b>}
+          {detail}
+        </small>
+      </button>
+      <button
+        type="button"
+        className="icon-button chat-mark"
+        disabled={disabled}
+        aria-label={`${mark}: ${title}`}
+        title={mark}
+        onClick={onMark}
+      >
+        <Mark size={14} />
+      </button>
+      <button
+        type="button"
+        className="icon-button"
+        disabled={disabled}
+        aria-label={`${t('assistantHistoryDelete')}: ${title}`}
+        title={t('assistantHistoryDelete')}
+        onClick={onDelete}
+      >
+        <Trash2 size={14} />
+      </button>
+    </li>
+  );
 }
 
 /** Chats at work, and those the recorded ones do not hold (yet). */
@@ -170,7 +268,7 @@ export function ChatSidebar({
 }) {
   const vault = usePrivateVault().controller;
   const current = useConversation(conversationKey(account, scope));
-  const { chats: all, error, setError } = useSavedChats(t);
+  const { chats: all, mark, error, setError } = useListedChats(t);
   // The external agent's chats are a world of their own.
   const here = (chat: { scope: string }) =>
     (chat.scope === 'external') === (scope === 'external');
@@ -250,31 +348,16 @@ export function ChatSidebar({
         {chats
           ?.filter((chat) => !open.some(({ chatId }) => chatId === chat.id))
           .map((chat) => (
-            <li
+            <ChatRow
               key={chat.id}
-              className={chat.id === current.chatId ? 'current' : undefined}
-            >
-              <button
-                type="button"
-                className="assistant-history-open"
-                onClick={() => openRecorded(chat)}
-              >
-                <strong>{chat.title || t('assistantHistoryUntitled')}</strong>
-                <small>
-                  {workspace(chat)} ·{' '}
-                  {new Date(chat.updated_at).toLocaleDateString()}
-                </small>
-              </button>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={t('assistantHistoryDelete')}
-                title={t('assistantHistoryDelete')}
-                onClick={() => remove(chat)}
-              >
-                <Trash2 size={14} />
-              </button>
-            </li>
+              chat={chat}
+              detail={`${workspace(chat)} · ${new Date(chat.updated_at).toLocaleDateString()}`}
+              current={chat.id === current.chatId}
+              onOpen={() => openRecorded(chat)}
+              onMark={() => mark(chat)}
+              onDelete={() => remove(chat)}
+              t={t}
+            />
           ))}
       </ul>
     </nav>
@@ -301,7 +384,7 @@ export function WorkspaceChats({
   const vault = usePrivateVault().controller;
   const key = conversationKey(account, scope);
   const current = useConversation(key);
-  const { chats, error, setError } = useSavedChats(t);
+  const { chats, mark, error, setError } = useListedChats(t);
   const open = useOpenList(account, chats).filter(
     (chat) => chat.scope === scope,
   );
@@ -347,33 +430,20 @@ export function WorkspaceChats({
           t={t}
         />
         {own.map((chat) => (
-          <li
+          <ChatRow
             key={chat.id}
-            className={chat.id === current.chatId ? 'current' : undefined}
-          >
-            <button
-              type="button"
-              className="assistant-history-open"
-              disabled={disabled}
-              onClick={() => {
-                openChat(key, chat);
-                onOpen();
-              }}
-            >
-              <strong>{chat.title || t('assistantHistoryUntitled')}</strong>
-              <small>{new Date(chat.updated_at).toLocaleDateString()}</small>
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              disabled={disabled}
-              aria-label={`${t('assistantHistoryDelete')}: ${chat.title}`}
-              title={t('assistantHistoryDelete')}
-              onClick={() => remove(chat)}
-            >
-              <Trash2 size={14} />
-            </button>
-          </li>
+            chat={chat}
+            detail={new Date(chat.updated_at).toLocaleDateString()}
+            current={chat.id === current.chatId}
+            disabled={disabled}
+            onOpen={() => {
+              openChat(key, chat);
+              onOpen();
+            }}
+            onMark={() => mark(chat)}
+            onDelete={() => remove(chat)}
+            t={t}
+          />
         ))}
       </ul>
     </nav>
