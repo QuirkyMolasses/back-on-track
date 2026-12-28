@@ -62,15 +62,6 @@ export function offeredModels(
   ];
 }
 
-/**
- * Those the agent may change to. A question the user started encrypted stays
- * encrypted: from Privatemode it only goes to Privatemode.
- */
-export const switchable = (offered: OfferedModel[], start: string | null) =>
-  isPrivatemode(start)
-    ? offered.filter(({ id }) => isPrivatemode(id))
-    : offered;
-
 /** Sent as reference.models. */
 export const modelsContextSchema = z.strictObject({
   current: z.string().max(200),

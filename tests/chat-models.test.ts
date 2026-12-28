@@ -92,18 +92,43 @@ it('changes the model for the rest of a question and shows it', async () => {
   expect(models.failed()).toBe(false);
 });
 
-it('keeps a question that begins encrypted with Privatemode', async () => {
+it('leaves Privatemode only when the agent decides so', async () => {
   const { models, offered } = await start('personal', 'gpt-oss-120b');
-  expect(offered).toEqual(['glm-latest', 'glm-flash-latest', 'gpt-oss-120b']);
-  expect(models.change('kit-a')).toBe(false);
-  // Never replaced by another service, also when it fails.
+  expect(offered).toEqual([
+    ...['kit-a', 'kit-b', ...KIT_OWN_MODELS],
+    ...['glm-latest', 'glm-flash-latest', 'gpt-oss-120b'],
+  ]);
+  // The app never puts another service in its place, also when it fails.
   expect(models.failed()).toBe(false);
-  expect(models.fork({ model: 'kit-a' }, () => {}).now()).toBe('gpt-oss-120b');
+  // A subagent gets a small model of KIT; the agent itself stays.
+  const helper = models.fork({ model: 'alias.simple-local' }, () => {});
+  expect(helper.next(10, 10)).toMatchObject({
+    ...{ model: 'alias.simple-local', by: 'kit' },
+  });
+  expect(models.next(10, 10).by).toBe('privatemode');
+  // Its model fails: it goes on with the one of the agent that sent it.
+  expect(helper.failed()).toBe(true);
+  expect(helper.next(10, 10)).toMatchObject({
+    ...{ model: 'gpt-oss-120b', by: 'privatemode' },
+  });
+  // There and back again.
+  expect(models.change('kit-a')).toBe(true);
+  expect(models.next(10, 10).by).toBe('kit');
+  expect(models.change('glm-latest')).toBe(true);
+  expect(models.next(10, 10).by).toBe('privatemode');
   // Without a key nothing takes its place unasked either.
   now.services = [kit];
   expect((await start('personal', 'glm-latest')).models.now()).toBe(
     'glm-latest',
   );
+});
+
+it('goes back to Privatemode when a paid model gets too expensive', async () => {
+  const { models } = await start('external', 'glm-latest');
+  expect(models.change('azure.gpt')).toBe(true);
+  expect(models.next(3_000_000, 100_000)).toMatchObject({
+    ...{ model: 'glm-latest', by: 'privatemode' },
+  });
 });
 
 it('counts the cost of all subagents against one limit', async () => {
@@ -157,7 +182,7 @@ it('gives photos only to models that read them, and to the same service first', 
   // It cannot after all; a service that is down is no reason to give up on it.
   expect(models.failed()).toBe(true);
   expect(models.next(10, 10).model).toBe('alias.complex-local');
-  // What begins encrypted stays there.
+  // Unasked, Privatemode is not left for them.
   const own = (await start('personal', 'gpt-oss-120b')).models;
   own.look(true);
   expect(own.next(10, 10).model).toBe('glm-flash-latest');

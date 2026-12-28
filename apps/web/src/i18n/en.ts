@@ -582,7 +582,7 @@ export const en: Record<MessageKey, string> = {
   externalEffortMedium: 'medium',
   externalEffortHigh: 'high',
   externalLeft:
-    'The free model took over: the picked one failed or would have gone over the limit per question or the credit.',
+    'Another model took over: the picked one failed or would have gone over the limit per question or the credit.',
   externalModelNow: 'Model',
   externalModelLocal: 'local (free)',
   externalTaskCost: 'This task',
@@ -591,7 +591,7 @@ export const en: Record<MessageKey, string> = {
     'The agent works alone until the task is finished, also while you are elsewhere in the app. If you close the tab, it goes on when you open the app here again. Searches go to the internet without asking.',
   modelNow: 'At work',
   modelStartHint:
-    'Every question starts with this model. The agent may change to another one of this list while it works; a question that starts with Privatemode stays with Privatemode.',
+    'Every question starts with this model. The agent may change to another one of this list while it works, also from Privatemode to KIT and back. KIT can read what its models get.',
   atWork: 'At work now',
   helpersWorking: 'Subagents at work: {count}',
   helpers_waiting: '{count} waiting',

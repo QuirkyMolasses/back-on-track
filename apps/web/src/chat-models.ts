@@ -16,7 +16,6 @@ import {
   mayUsePaid,
   modelBy,
   offeredModels,
-  switchable,
   type Effort,
   type ModelsContext,
 } from '../../../packages/domain/src/chat-models';
@@ -185,7 +184,7 @@ export async function modelChoice(options: {
   const place = modelsAt(options.account, scopes, services);
   const free = [...place.own, ...(settings.model ? [settings.model] : [])];
   const standard = settings.model ?? place.own[0] ?? '';
-  const allowed = switchable(place.offered, place.start);
+  const allowed = place.offered;
   const paid = (id: string | null) =>
     id !== null && !isPrivatemode(id) && !free.includes(id);
   /** All models of this question together. */
@@ -203,10 +202,10 @@ export async function modelChoice(options: {
     start: string | null,
     onWork?: (work: ModelWork) => void,
     think?: Effort,
+    /** Where it goes on when a model it changed to fails. */
+    home = start,
   ): ModelChoice {
     let now = start;
-    /** Where it goes on when a model it changed to fails. */
-    let home = start;
     let left = false;
     /** The level the agent took; without one the most that is allowed. */
     let wish = think;
@@ -231,16 +230,21 @@ export async function modelChoice(options: {
       });
     };
     const price = () => shown.status?.models.find(({ id }) => id === now);
-    /** The free model does the rest. */
+    /** One without costs does the rest. */
     const leave = () => {
-      now = home = null;
+      now = home = paid(home) ? null : home;
       left = true;
     };
-    /** Changes to a model that reads the photos; a paid one is never taken. */
+    /**
+     * Changes to a model that reads the photos. Unasked, it never takes a paid
+     * one, and never leaves Privatemode: only the agent decides that.
+     */
     const see = () => {
       const model = now ?? standard;
       if (!looking || (seesPhotos(model) && !broken.has(model))) return;
-      const free = usable().filter(({ id }) => !paid(id));
+      const free = usable().filter(
+        ({ id }) => !paid(id) && (!isPrivatemode(model) || isPrivatemode(id)),
+      );
       const next = free.find(({ by }) => by === modelBy(model)) ?? free[0];
       if (!next)
         throw new Error(
@@ -350,6 +354,7 @@ export async function modelChoice(options: {
             report();
           },
           level ?? wish,
+          now,
         );
       },
     };

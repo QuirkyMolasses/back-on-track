@@ -142,7 +142,7 @@ test('the external agent is a chat like the others with its own memory and paid 
     ]);
     expect(sent[3]!.context.memory.total).toBe(1);
     // The user is told what became of the picked model.
-    await expect(status).toContainText('The free model took over');
+    await expect(status).toContainText('Another model took over');
     await expect(model).toHaveValue('alias.complex-claude');
     // Nothing of the account reaches it, not even names of places.
     expect(JSON.stringify(sent)).not.toContain('Secret course name');
