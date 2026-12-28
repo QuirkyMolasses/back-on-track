@@ -599,7 +599,7 @@ export const de = {
   externalEffortMedium: 'mittel',
   externalEffortHigh: 'hoch',
   externalLeft:
-    'Das kostenlose Modell hat übernommen: Das gewählte ist ausgefallen oder hätte das Limit pro Frage oder das Guthaben überschritten.',
+    'Ein anderes Modell hat übernommen: Das gewählte ist ausgefallen oder hätte das Limit pro Frage oder das Guthaben überschritten.',
   externalModelNow: 'Modell',
   externalModelLocal: 'lokal (kostenlos)',
   externalTaskCost: 'Diese Aufgabe',
@@ -608,7 +608,7 @@ export const de = {
     'Der Agent arbeitet allein, bis die Aufgabe fertig ist, auch wenn du in der App woanders bist. Schließt du den Tab, macht er weiter, sobald du die App hier wieder öffnest. Suchanfragen gehen ohne Rückfrage ins Internet.',
   modelNow: 'Arbeitet gerade',
   modelStartHint:
-    'Jede Frage beginnt mit diesem Modell. Der Agent darf bei der Arbeit zu einem anderen aus dieser Liste wechseln; eine Frage, die mit Privatemode beginnt, bleibt bei Privatemode.',
+    'Jede Frage beginnt mit diesem Modell. Der Agent darf bei der Arbeit zu einem anderen aus dieser Liste wechseln, auch von Privatemode zu KIT und zurück. KIT kann lesen, was seine Modelle bekommen.',
   atWork: 'Gerade bei der Arbeit',
   helpersWorking: 'Unteragenten bei der Arbeit: {count}',
   helpers_waiting: '{count} warten',

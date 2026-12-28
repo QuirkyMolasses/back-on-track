@@ -10,7 +10,7 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
   context,
   page,
 }, testInfo) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const backend = await startWorkspaceBackend();
   try {
     const workspace = emptyWorkspace();
@@ -132,6 +132,36 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     expect(sent).toHaveLength(16);
     expect(sent.at(-1)).toMatchObject({ model: 'glm-latest', effort: 'low' });
     expect(sent[0]!.effort).toBe('medium');
+
+    // From Privatemode, subagents may work with a small model of KIT.
+    await page.unroute('**/api/assistant{,/agent}');
+    const mixed: typeof sent = [];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ status: 503, json: {} });
+      mixed.push(route.request().postDataJSON() as (typeof sent)[number]);
+      await route.fulfill({
+        json:
+          mixed.length === 1
+            ? {
+                answer: 'One helps.',
+                subagents: [
+                  {
+                    ...{ title: 'Count', task: 'Count the pages' },
+                    model: 'alias.simple-local',
+                  },
+                ],
+              }
+            : { answer: mixed.length === 2 ? '300 pages.' : 'It is long.' },
+      });
+    });
+    await model.selectOption('glm-latest');
+    await message.fill('How long is it?');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(page.getByText('It is long.')).toBeVisible();
+    expect(mixed.map((request) => request.model)).toEqual([
+      ...['glm-latest', 'alias.simple-local', 'glm-latest'],
+    ]);
 
     // Everything the server stores is encrypted.
     const { rows } = await backend.db.query(
