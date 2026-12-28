@@ -126,7 +126,12 @@ test('the assistant asks an office by email only after a yes, and goes on with t
     await settings.getByLabel('Your name').fill('Test Person');
     await settings.getByLabel('Email address').fill('helper@gmail.com');
     await expect(settings.getByLabel('Provider')).toHaveValue('gmail');
-    await settings.getByLabel('App password').fill('abcd efgh ijkl mnop');
+    const secret = settings.getByLabel('App password');
+    await secret.fill('abcd efgh ijkl mnop');
+    await expect(secret).toHaveAttribute('type', 'password');
+    await settings.getByLabel('Show password').check();
+    await expect(secret).toHaveAttribute('type', 'text');
+    await expect(secret).toHaveValue('abcd efgh ijkl mnop');
     await page.screenshot({
       path: test.info().outputPath('mailbox.png'),
       fullPage: true,

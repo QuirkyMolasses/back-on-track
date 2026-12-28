@@ -18,6 +18,7 @@ export function MailboxSettings({ t }: { t: T }) {
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
   const [chosen, setChosen] = useState<MailProvider | ''>('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ text: '', failed: false });
@@ -47,6 +48,7 @@ export function MailboxSettings({ t }: { t: T }) {
     act(async () => {
       await connectMailbox(vault, mailbox.data);
       setPassword('');
+      setVisible(false);
       return t('mailboxConnected');
     });
   };
@@ -129,13 +131,23 @@ export function MailboxSettings({ t }: { t: T }) {
             </Field>
             <Field label={t('mailboxPassword')}>
               <input
-                type="password"
+                type={visible ? 'text' : 'password'}
                 value={password}
                 autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 onChange={(event) => setPassword(event.target.value)}
               />
             </Field>
           </div>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={visible}
+              onChange={(event) => setVisible(event.target.checked)}
+            />
+            {t('mailboxShowPassword')}
+          </label>
           <p className="subtle">
             {t('mailboxHint')}{' '}
             {provider === 'gmail' && (

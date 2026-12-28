@@ -699,6 +699,7 @@ export const de = {
   mailboxAddress: 'E-Mail-Adresse',
   mailboxProvider: 'Anbieter',
   mailboxPassword: 'App-Passwort',
+  mailboxShowPassword: 'Passwort anzeigen',
   mailboxHint:
     'Nimm am besten eine eigene Adresse, nicht deine private. Benutze ein App-Passwort, nicht dein normales; es wird verschlüsselt gespeichert. Bei GMX und WEB.DE musst du POP3/IMAP zuerst in deren Einstellungen erlauben.',
   mailboxGoogle:

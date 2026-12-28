@@ -681,6 +681,7 @@ export const en: Record<MessageKey, string> = {
   mailboxAddress: 'Email address',
   mailboxProvider: 'Provider',
   mailboxPassword: 'App password',
+  mailboxShowPassword: 'Show password',
   mailboxHint:
     'Best use a separate address, not your private one. Use an app password, not your normal one; it is stored encrypted. With GMX and WEB.DE, first allow POP3/IMAP in their settings.',
   mailboxGoogle: 'Create an app password at Google (needs 2-step verification)',
