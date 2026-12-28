@@ -19,6 +19,8 @@ test('encrypts existing history and all new edits, stays unlocked on reload, loc
   context,
   browser,
 }, info) => {
+  // Long by nature; the default limit is too tight on a busy computer.
+  test.setTimeout(60_000);
   const backend = await startWorkspaceBackend(),
     otherContext = await browser.newContext();
   try {
@@ -30,8 +32,6 @@ test('encrypts existing history and all new edits, stays unlocked on reload, loc
     await connectBrowser(otherContext, backend);
     await context.addInitScript(
       ({ account }) => {
-  // Long by nature; the default limit is too tight on a busy computer.
-  test.setTimeout(60_000);
         const key = `back-on-track:v1:${account}:recovery`;
         if (localStorage.getItem(key) === null)
           localStorage.setItem(key, 'Legacy-Private-Recovery-Record');
