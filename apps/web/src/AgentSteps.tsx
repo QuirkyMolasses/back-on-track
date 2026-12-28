@@ -15,7 +15,13 @@ const labels = {
   trimmed: 'stepTrimmed',
   noted: 'stepNoted',
   wrote: 'externalLogWrote',
+  model: 'stepModel',
+  subagents: 'stepSubagents',
 } as const satisfies Record<Exclude<AgentStep['kind'], 'thought'>, string>;
+
+/** One step in words. */
+export const stepText = ({ kind, text }: AgentStep, t: T) =>
+  kind === 'thought' ? text : `${t(labels[kind])}${text ? `: ${text}` : ''}`;
 
 /** What the assistant did: open while it works, folded under its answer. */
 export function AgentSteps({
@@ -33,11 +39,12 @@ export function AgentSteps({
   if (!steps.length && !brief) return null;
   const list = steps.length > 0 && (
     <ol className="agent-steps" aria-label={live ? t('stepsLive') : undefined}>
-      {steps.map(({ kind, text }, index) => (
-        <li key={index} className={kind === 'thought' ? 'thought' : undefined}>
-          {kind === 'thought'
-            ? text
-            : `${t(labels[kind])}${text ? `: ${text}` : ''}`}
+      {steps.map((step, index) => (
+        <li
+          key={index}
+          className={step.kind === 'thought' ? 'thought' : undefined}
+        >
+          {stepText(step, t)}
         </li>
       ))}
     </ol>

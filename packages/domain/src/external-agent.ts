@@ -46,9 +46,6 @@ Write the thesis
 Remember
 - Save lasting facts about the user and their projects (field, level, university rules, citation style, preferences, decisions) to your memory without being asked, and use them next time.`;
 
-/** What a course's chat is told instead of the assistant's preprompt. */
-export const COURSE_PREPROMPT = `You help a student with one university course. Explain clearly and correctly, starting from what they already understand, with examples and the steps in between. Work from the course's documents where they cover the question and say when something comes from elsewhere or is uncertain. Summaries keep definitions, formulas and conditions exact. When it helps, check their understanding with a question or an exercise. Answer in the language of the question. How the user wants it differently stands in your pinned notes; note it there when they tell you.`;
-
 export const externalSettingsSchema = z.strictObject({
   /** null uses EXTERNAL_PREPROMPT, also when it improves later. */
   preprompt: z.string().trim().min(1).max(EXTERNAL.preprompt).nullable(),
@@ -192,9 +189,7 @@ const streamChunkSchema = z.object({
     .catch(null),
 });
 /**
- * One line of the model's stream. The Worker passes it on unread: decoding
- * every small piece there would use up its computing time per request.
- */
+ * One line of the model's stream. */
 export function readStreamLine(line: string) {
   const data = line.replace(/^data:\s*/, '').trim();
   if (!data.startsWith('{')) return null;

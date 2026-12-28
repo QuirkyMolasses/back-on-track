@@ -317,37 +317,27 @@ test('keeps course documents encrypted and includes selected sources in summarie
     await page
       .getByRole('textbox', { name: 'Your question' })
       .fill('What applies here?');
-    await page.getByLabel('Model').selectOption('alias.simple-gpt');
-    await page.getByLabel('Effort').selectOption('high');
+    // Models of other companies are not offered in a course.
+    const model = page.getByLabel('Model:');
+    await expect(model.locator('option[value$="-gpt"]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Study reply 5 [Source 1]')).toBeVisible();
-    // The user picked it here only; the other course stays with the free one.
     expect(requests.map(({ model }) => model)).toEqual([
-      ...Array<undefined>(4),
-      'alias.simple-gpt',
+      ...Array<undefined>(5),
     ]);
-    expect(requests.map(({ effort }) => effort)).toEqual([
-      ...Array<undefined>(4),
-      'high',
-    ]);
-    // Nothing of the first course or the assistant: only its own place.
-    expect(JSON.stringify(requests[4]!.context)).not.toContain(projectMemory);
+    // Like a project: the global memory and its own, nothing of other courses.
     expect(requests[4]!.context).toMatchObject({
       memory: {
-        ...{ total: 0, notes: [] },
-        pinned: [
-          { id: `note:method-course:${second.id}` },
-          { id: `note:core-course:${second.id}` },
-        ],
-        check: { review: [] },
+        pinned: [{ id: 'note:method-global' }, { id: 'note:core-global' }],
       },
-      mail: { messages: [] },
       project: { documents: '' },
-      global: { documents: '' },
       memoryPlaces: {
         current: `course:${second.id}`,
         default: `course:${second.id}`,
-        places: [{ id: `course:${second.id}`, name: second.name }],
+        places: [
+          { id: 'global' },
+          { id: `course:${second.id}`, name: second.name },
+        ],
       },
       questions: [],
       today: expect.any(String),

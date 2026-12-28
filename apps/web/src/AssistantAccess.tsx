@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -7,6 +8,7 @@ import {
 } from 'react';
 import { Lock } from 'lucide-react';
 import { readAssistantHeader, unlockAssistant } from './assistant-store';
+import { PhotoAccess } from './ChatPhotos';
 import { errorText, Field, type T } from './ui';
 import { usePrivateVault } from './PrivateVault';
 import './assistant.css';
@@ -53,6 +55,23 @@ function withHeader(header: ReactNode, node: ReactNode) {
   ) : (
     node
   );
+}
+
+/** Photos in the chats within are read with this key. */
+function Opened({
+  account,
+  encryptionKey,
+  children,
+}: {
+  account: string;
+  encryptionKey: CryptoKey;
+  children: ReactNode;
+}) {
+  const access = useMemo(
+    () => ({ account, encryptionKey }),
+    [account, encryptionKey],
+  );
+  return <PhotoAccess value={access}>{children}</PhotoAccess>;
 }
 
 function AssistantUnlock({
@@ -128,6 +147,11 @@ function AssistantUnlock({
     }
   }
 
+  const opened = (encryptionKey: CryptoKey, onLock: () => void) => (
+    <Opened account={account} encryptionKey={encryptionKey}>
+      {children(account, encryptionKey, onLock)}
+    </Opened>
+  );
   if (setupError)
     return withHeader(
       header,
@@ -147,7 +171,7 @@ function AssistantUnlock({
   if (hasPassword === undefined)
     return withHeader(header, <p role="status">{t('assistantLoading')}</p>);
   if (accountUnlocked && vault.assistantKey)
-    return children(account, vault.assistantKey, vault.lock);
+    return opened(vault.assistantKey, vault.lock);
   if (accountUnlocked && !usesLegacyPassword)
     return withHeader(
       header,
@@ -171,7 +195,7 @@ function AssistantUnlock({
         </button>
       </section>,
     );
-  if (key) return children(account, key, () => setKey(null));
+  if (key) return opened(key, () => setKey(null));
   const action = t(
     accountUnlocked
       ? 'assistantLink'

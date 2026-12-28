@@ -40,6 +40,7 @@ export function fitContext(context: AgentContext, budget: number) {
     () => thin(fitted.mail?.messages, 'last', 3),
     () => thin(fitted.contents, 'last'),
     () => thin(fitted.opened, 'first', 1),
+    () => thin(fitted.subagents, 'first', 1),
     () => thin(fitted.history, 'first', 1),
     () => thin(fitted.projects, 'last'),
   ];

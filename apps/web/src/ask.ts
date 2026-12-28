@@ -21,7 +21,7 @@ import {
   documentSections,
   LONG_DOCUMENT,
 } from '../../../packages/domain/src/long-document';
-import { mayUsePaid } from '../../../packages/domain/src/paid-models';
+import { mayUsePaid } from '../../../packages/domain/src/chat-models';
 import { recordingAsWavs } from './assistant-audio';
 import { transcribeAssistantRecording } from './assistant-api';
 import {
@@ -50,7 +50,7 @@ import {
 import { documentPlace } from './document-place';
 import { memoryList } from './memory';
 import { copyOldMemory } from './old-memory';
-import { modelChoice } from './paid-models';
+import { modelChoice } from './chat-models';
 import {
   alone,
   markChat,
@@ -236,7 +236,10 @@ export function ask(
                 ),
                 ...{ signal, progress, t },
               }),
-              vault && mayUsePaid(scope) ? modelChoice(vault, scope) : null,
+              modelChoice({
+                ...{ account, key: encryptionKey, vault },
+                ...{ scopes: [scope], onWork: progress.models },
+              }),
               options.meanwhile?.(),
             ]);
             const { excerpts, sourceNames, sourceIds } = reach;

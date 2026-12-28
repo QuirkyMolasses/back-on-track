@@ -56,12 +56,31 @@ export function openableDocuments(
   });
 }
 
+export type AgentDesk = {
+  /** What the brief asked for with this message; opened at once. */
+  prepared: string[];
+  open: (ids: string[], again?: boolean) => string[];
+  /** Its newest summary, also from the middle of long work. */
+  rewrite: (next: Brief) => void;
+  elements: MemoryElement[];
+  here: string | undefined;
+  /** The same reach for a subagent, with nothing on it yet. */
+  fork: (more?: Openable[]) => AgentDesk;
+  /** What was opened so far, to go on after an interruption. */
+  onDesk: () => Opened;
+  restore: (earlier: Opened) => void;
+  /** Things that change while it works, besides those from the start. */
+  lay: (changing: Openable[], notes?: (id: string) => string[]) => void;
+  available: () => boolean;
+  context: () => Pick<AgentContext, 'contents' | 'opened' | 'brief'>;
+};
+
 export function agentDesk(options: {
   things: Openable[];
   brief?: Brief;
   /** The chat it works in, which notes can link to before it is recorded. */
   chat?: string;
-}) {
+}): AgentDesk {
   let { things, brief } = options;
   const fixed = things;
   const here = options.chat && `chat:${short(options.chat)}`;
@@ -194,25 +213,23 @@ export function agentDesk(options: {
   }
 
   return {
-    /** What the brief asked for with this message; opened at once. */
     prepared: open(
       (brief?.now ?? []).flatMap(({ ids }) => ids),
       false,
     ),
     open,
-    /** Its newest summary, also from the middle of long work. */
     rewrite(next: Brief) {
       brief = next;
       wanted = new Set(briefIds(next));
     },
     elements,
     here,
-    /** What was opened so far, to go on after an interruption. */
+    fork: (more = []) =>
+      agentDesk({ things: [...fixed, ...more], chat: options.chat }),
     onDesk: () => opened,
     restore(earlier: Opened) {
       opened = earlier;
     },
-    /** Things that change while it works, besides those from the start. */
     lay(changing: Openable[], notes = about) {
       about = notes;
       things = [...fixed, ...changing];
@@ -241,4 +258,3 @@ export function agentDesk(options: {
     }),
   };
 }
-export type AgentDesk = ReturnType<typeof agentDesk>;

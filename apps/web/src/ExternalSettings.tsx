@@ -1,6 +1,6 @@
-// What only chats cut off from the account have: paid models to pick with
-// their limits, and the external agent's instructions and older memory.
-import { useEffect, useState, useSyncExternalStore } from 'react';
+// The model bar above every chat, and what only the external agent has: the
+// limits of paid models, its instructions and its older memory.
+import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import {
   DEFAULT_EXTERNAL_SETTINGS,
@@ -12,20 +12,26 @@ import {
 } from '../../../packages/domain/src/external-agent';
 import type { AgentScope } from '../../../packages/domain/src/agent-scope';
 import {
-  isPrivatemode,
-  PRIVATEMODE_MODELS,
-} from '../../../packages/domain/src/ai-connection';
-import { onServices, servicesNow } from './ai-services';
+  effortsOf,
+  mayUsePaid,
+  modelBy,
+  type OfferedModel,
+} from '../../../packages/domain/src/chat-models';
+import type { Conversation } from './assistant-runs';
+import { effortText, HelperCount, ModelNow, shortName } from './AtWork';
+import { mostEffort } from './model-pick';
 import { modelHost } from '../../../packages/domain/src/fair-use';
 import {
   externalOwn,
   forgetExternal,
-  pick,
+  modelsAt,
+  limitEffort,
+  pickModel,
   refreshCredit,
   saveExternalSettings,
-  usePaidModels,
-  usePicked,
-} from './paid-models';
+  showStandard,
+  useModels,
+} from './chat-models';
 import type { PrivateVaultController } from './private-vault-controller';
 import { errorText, Field, type T } from './ui';
 import { onVaultContent } from './vault-changes';
@@ -48,84 +54,66 @@ function creditText(status: ExternalStatus | null, t: T) {
       });
 }
 
-/** The model for this place, where nothing but Privatemode can be picked. */
+/**
+ * The model of a place: the one to start with, and while a question is
+ * answered the one at work. Credit and cost only where models cost money.
+ */
 export function ModelBar({
   account,
+  encryptionKey,
   scope,
+  chat,
   busy,
   t,
 }: {
   account: string;
+  encryptionKey: CryptoKey;
   scope: AgentScope;
+  chat: Pick<Conversation, 'work' | 'helpers'>;
   busy: boolean;
   t: T;
 }) {
-  const chosen = usePicked('model', account, scope);
-  const services = useSyncExternalStore(onServices, servicesNow);
-  const offered = services.some(({ id }) => id === 'privatemode');
-  if (!offered && !isPrivatemode(chosen)) return null;
-  return (
-    <div className="external-status">
-      <label>
-        {t('externalModelNow')}:{' '}
-        <select
-          value={isPrivatemode(chosen) ? chosen! : ''}
-          disabled={busy}
-          onChange={(event) =>
-            pick('model', account, scope, event.target.value)
-          }
-        >
-          <option value="">{t('externalModelLocal')}</option>
-          <PrivatemodeOptions />
-        </select>
-      </label>
-    </div>
-  );
-}
-const PrivatemodeOptions = () => (
-  <optgroup label="Privatemode">
-    {PRIVATEMODE_MODELS.map((id) => (
-      <option key={id} value={id}>
-        {id}
-      </option>
-    ))}
-  </optgroup>
-);
-
-/** The remaining credit, the model to pick and the cost; always visible. */
-export function CreditBar({
-  vault,
-  scope,
-  busy,
-  t,
-}: {
-  vault: PrivateVaultController;
-  scope: AgentScope;
-  busy: boolean;
-  t: T;
-}) {
-  const { status, runs } = usePaidModels();
-  const { cost = 0, left = false } = runs[scope] ?? {};
-  const picked = usePicked('model', vault.account, scope);
-  const effort = usePicked('effort', vault.account, scope);
-  const models = status?.models ?? [];
-  const services = useSyncExternalStore(onServices, servicesNow);
-  const sealed =
-    isPrivatemode(picked) || services.some(({ id }) => id === 'privatemode');
+  const { status, standard } = useModels();
+  const paid = mayUsePaid(scope);
+  const { offered, start, own } = modelsAt(account, [scope]);
+  const [limits, setLimits] = useState(false);
+  const { model = '', cost = 0, left = false } = chat.work ?? {};
   useEffect(() => {
-    void refreshCredit(vault.account, 5_000);
+    void showStandard(account, encryptionKey);
+  }, [account, encryptionKey]);
+  useEffect(() => {
+    if (!paid) return;
+    void refreshCredit(account, 5_000);
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible')
-        void refreshCredit(vault.account, 60_000);
+        void refreshCredit(account, 60_000);
     }, 120_000);
     return () => clearInterval(timer);
-  }, [vault]);
-  const credit = status?.credit;
+  }, [account, paid]);
+  const credit = paid ? status?.credit : null;
+  const usual = standard ?? own[0];
+  const all: OfferedModel[] = [
+    ...(usual ? [{ id: usual, by: modelBy(usual) }] : []),
+    ...offered.filter(({ id }) => id !== usual),
+    // One that is no longer offered stays to be seen, and changed.
+    ...(start && !offered.some(({ id }) => id === start)
+      ? [{ id: start, by: modelBy(start) }]
+      : []),
+  ];
+  const limitText = (id: string) => {
+    const most = mostEffort(account, id);
+    return most ? effortText(most, t) : t('mostEffortNone');
+  };
+  const groups = new Map<string, OfferedModel[]>();
+  for (const one of all.filter(({ id }) => id !== usual))
+    groups.set(one.by, [...(groups.get(one.by) ?? []), one]);
   return (
     <div className="external-status">
-      <span>
-        {t('externalCredit')}: <strong>{creditText(status, t)}</strong>
-      </span>
+      {paid && (
+        <span>
+          {t('externalCredit')}: <strong>{creditText(status, t)}</strong>
+        </span>
+      )}
       {credit?.resetAt && (
         <span>
           {fill(t('externalCreditReset'), {
@@ -133,44 +121,39 @@ export function CreditBar({
           })}
         </span>
       )}
-      <label>
+      <label title={t('modelStartHint')}>
         {t('externalModelNow')}:{' '}
         <select
-          value={picked ?? ''}
+          value={start ?? ''}
           disabled={busy}
-          onChange={(event) =>
-            pick('model', vault.account, scope, event.target.value)
-          }
+          onChange={(event) => pickModel(account, scope, event.target.value)}
         >
-          <option value="">{t('externalModelLocal')}</option>
-          {models.map(({ id, input, output }) => (
-            <option key={id} value={id}>
-              {`${id.replace(/^[a-z]+\./, '')} ($${input} / $${output})`}
-            </option>
+          <option value="">
+            {usual ? `${shortName(usual)} (KIT)` : t('externalModelLocal')}
+          </option>
+          {[...groups].map(([by, models]) => (
+            <optgroup key={by} label={by}>
+              {models.map(({ id, input, output }) => (
+                <option key={id} value={id}>
+                  {shortName(id)}
+                  {input !== undefined && ` ($${input} / $${output})`}
+                </option>
+              ))}
+            </optgroup>
           ))}
-          {sealed && <PrivatemodeOptions />}
-          {picked &&
-            !isPrivatemode(picked) &&
-            !models.some(({ id }) => id === picked) && (
-              <option value={picked}>{picked.replace(/^[a-z]+\./, '')}</option>
-            )}
         </select>
       </label>
-      <label title={t('externalEffortHint')}>
-        {t('externalEffort')}:{' '}
-        <select
-          value={effort ?? ''}
-          disabled={busy}
-          onChange={(event) =>
-            pick('effort', vault.account, scope, event.target.value)
-          }
-        >
-          <option value="">{t('externalEffortAuto')}</option>
-          <option value="low">{t('externalEffortLow')}</option>
-          <option value="medium">{t('externalEffortMedium')}</option>
-          <option value="high">{t('externalEffortHigh')}</option>
-        </select>
-      </label>
+      <button
+        type="button"
+        className="text-button"
+        aria-expanded={limits}
+        title={t('externalEffortHint')}
+        onClick={() => setLimits(!limits)}
+      >
+        {t('mostEffort')}: {limitText(start ?? usual ?? '')}
+      </button>
+      {busy && model && <ModelNow work={chat.work!} t={t} />}
+      {chat.helpers.length > 0 && <HelperCount helpers={chat.helpers} t={t} />}
       {cost > 0 && (
         <span>
           {t('externalTaskCost')}: <strong>{money(cost)}</strong>
@@ -178,20 +161,45 @@ export function CreditBar({
       )}
       {left && <span role="status">{t('externalLeft')}</span>}
       {credit?.remaining === 0 && <span>{t('externalCreditNone')}</span>}
+      {limits && (
+        <fieldset className="effort-limits">
+          <legend>{t('mostEffort')}</legend>
+          <p className="hint">{t('externalEffortHint')}</p>
+          {all.map(({ id, by }) => (
+            <label key={id}>
+              <span>
+                {shortName(id)} <small>({by})</small>
+              </span>
+              <select
+                aria-label={`${t('mostEffort')} · ${shortName(id)}`}
+                value={mostEffort(account, id) ?? ''}
+                onChange={(event) =>
+                  limitEffort(account, id, event.target.value)
+                }
+              >
+                <option value="">{t('mostEffortNone')}</option>
+                {effortsOf(id).map((level) => (
+                  <option key={level} value={level}>
+                    {effortText(level, t)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </fieldset>
+      )}
     </div>
   );
 }
 
 export function ExternalSettings({
   vault,
-  scope,
   t,
 }: {
   vault: PrivateVaultController;
-  scope: AgentScope;
   t: T;
 }) {
-  const { status } = usePaidModels();
+  const { status } = useModels();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [memory, setMemory] = useState<ExternalMemory[]>([]);
   const [preprompt, setPreprompt] = useState('');
@@ -243,48 +251,46 @@ export function ExternalSettings({
           {error}
         </p>
       )}
-      {scope === 'external' && (
-        <section>
-          <Field label={t('externalPreprompt')}>
-            <textarea
-              className="external-preprompt"
-              aria-label={t('externalPreprompt')}
-              maxLength={EXTERNAL.preprompt}
-              value={preprompt}
-              onChange={(event) => setPreprompt(event.target.value)}
-            />
-          </Field>
-          <div className="assistant-actions">
+      <section>
+        <Field label={t('externalPreprompt')}>
+          <textarea
+            className="external-preprompt"
+            aria-label={t('externalPreprompt')}
+            maxLength={EXTERNAL.preprompt}
+            value={preprompt}
+            onChange={(event) => setPreprompt(event.target.value)}
+          />
+        </Field>
+        <div className="assistant-actions">
+          <button
+            type="button"
+            className="secondary"
+            disabled={!preprompt.trim() || preprompt.trim() === saved}
+            onClick={() =>
+              save({
+                preprompt:
+                  preprompt.trim() === EXTERNAL_PREPROMPT
+                    ? null
+                    : preprompt.trim(),
+              })
+            }
+          >
+            {t('assistantSavePreprompt')}
+          </button>
+          {settings.preprompt !== null && (
             <button
               type="button"
-              className="secondary"
-              disabled={!preprompt.trim() || preprompt.trim() === saved}
-              onClick={() =>
-                save({
-                  preprompt:
-                    preprompt.trim() === EXTERNAL_PREPROMPT
-                      ? null
-                      : preprompt.trim(),
-                })
-              }
+              className="text-button"
+              onClick={() => {
+                save({ preprompt: null });
+                setPreprompt(EXTERNAL_PREPROMPT);
+              }}
             >
-              {t('assistantSavePreprompt')}
+              {t('externalPrepromptReset')}
             </button>
-            {settings.preprompt !== null && (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  save({ preprompt: null });
-                  setPreprompt(EXTERNAL_PREPROMPT);
-                }}
-              >
-                {t('externalPrepromptReset')}
-              </button>
-            )}
-          </div>
-        </section>
-      )}
+          )}
+        </div>
+      </section>
       <section>
         <h3>{t('externalModels')}</h3>
         <p className="subtle">{t('externalPaidHint')}</p>
@@ -323,7 +329,7 @@ export function ExternalSettings({
           <p className="subtle">{t('externalModelsNone')}</p>
         )}
       </section>
-      {scope === 'external' && memory.length > 0 && (
+      {memory.length > 0 && (
         <section>
           <h3>{t('externalMemory')}</h3>
           <ul className="external-memory">

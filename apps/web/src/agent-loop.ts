@@ -2,7 +2,15 @@
 // asked, may search the web, open pages or things from its table of contents,
 // and is asked again with what was found, until it answers. What differs between chats is only the memory
 // they may reach (inReach in packages/domain/src/memory.ts).
-import type { StepLog } from '../../../packages/domain/src/agent-steps';
+import {
+  stepLog,
+  type StepLog,
+} from '../../../packages/domain/src/agent-steps';
+import {
+  SUBAGENTS,
+  subagentTask,
+} from '../../../packages/domain/src/subagents';
+import { runHelpers, type Helper, type Sent } from './subagents';
 import {
   AGENT_LOOP,
   type AgentContext,
@@ -12,7 +20,8 @@ import {
   joinSections,
   type Section,
 } from '../../../packages/domain/src/long-document';
-import type { ModelChoice } from './paid-models';
+import type { ModelChoice } from './chat-models';
+import type { Effort } from '../../../packages/domain/src/chat-models';
 import type { WorkingQuestions } from './assistant-questions';
 import { untilStopped } from '../../../packages/domain/src/until-stopped';
 import { joinChanges, type NoteBox } from './memory';
@@ -64,6 +73,23 @@ export type LoopState = {
   last: Reply;
   kept: Pick<Reply, 'emails' | 'applications'>;
   remembered: NoteChange[];
+  /** The model it changed to. */
+  model?: string;
+  effort?: Effort;
+  /** Its subagents, those of now among them, and the pages they read. */
+  sent?: Sent[];
+  theirs?: Theirs;
+};
+type Theirs = {
+  web: WebSource[];
+  links: (LinkedPage & { links?: PageLink[] })[];
+};
+/** Who is asked, when it is not the agent itself but one it sent out. */
+export type AskedHelper = {
+  task: string;
+  steps: StepLog;
+  models?: ModelChoice;
+  signal: AbortSignal;
 };
 type Found = Pick<
   AgentContext,
@@ -83,6 +109,9 @@ type Found = Pick<
   | 'writing'
   | 'untilStopped'
   | 'report'
+  | 'models'
+  | 'canDelegate'
+  | 'subagents'
 >;
 type Pages = {
   pages: (LinkedPage & { links?: PageLink[] })[];
@@ -109,7 +138,7 @@ function newest<P extends { text: string }>(pages: P[], room: number) {
   return kept;
 }
 
-export async function workInSteps(options: {
+type Work = {
   extensions: string[];
   /** Pages the user linked to, already read. */
   pages: (LinkedPage & { links?: PageLink[] })[];
@@ -124,10 +153,14 @@ export async function workInSteps(options: {
   signal: AbortSignal;
   read: (urls: string[]) => Promise<Pages>;
   phase?: (phase: 'searching' | 'reading' | 'sending') => void;
-  ask: (found: Found) => Promise<Reply>;
+  ask: (found: Found, helper?: AskedHelper) => Promise<Reply>;
+  /** Shows the subagents at work; an empty list when they are done. */
+  helpers?: (helpers: Helper[]) => void;
+  /** For a subagent: what the agent that sent it has seen. */
+  from?: { found: Iterable<string>; addresses: Map<string, string> };
   /** The long document it goes on with. */
   writing?: { title: string; sections: Section[] };
-  /** The model the user picked, where that is possible. */
+  /** The models it may use, and the one at work. */
   models?: ModelChoice | null;
   /** Called whenever there is more to lose. */
   progress?: (state: {
@@ -156,7 +189,17 @@ export async function workInSteps(options: {
   endless?: () => void;
   /** How long to wait after a failed request in long work. */
   pause?: (attempt: number) => Promise<void>;
-}) {
+};
+type Outcome = {
+  result: Reply;
+  web: WebSource[];
+  links: (LinkedPage & { links?: PageLink[] })[];
+  failure: WebSearchProblem | null;
+  added: string[];
+  remembered: NoteChange[];
+};
+
+export async function workInSteps(options: Work): Promise<Outcome> {
   const { extensions, desk, steps, signal, phase, notes, questions } = options;
   const pause =
     options.pause ??
@@ -176,7 +219,7 @@ export async function workInSteps(options: {
         signal.addEventListener('abort', done);
         globalThis.addEventListener?.('online', done);
       }));
-  const { resume } = options;
+  const { resume, models } = options;
   let added: string[] = [];
   let unsent = resume?.unsent ?? '';
   let typed = options.typed;
@@ -194,7 +237,10 @@ export async function workInSteps(options: {
   ]);
   /** Every page seen, also those that made room for newer ones. */
   const seen = new Set([...opened, ...(resume?.seen ?? [])]);
-  const found = new Set<string>(resume?.found);
+  const found = new Set<string>([
+    ...(options.from?.found ?? []),
+    ...(resume?.found ?? []),
+  ]);
   const learn = (pages: { url: string; title: string; text: string }[]) => {
     for (const { url, title, text } of pages) {
       seen.add(url);
@@ -229,6 +275,19 @@ export async function workInSteps(options: {
   const kept: Pick<Reply, 'emails' | 'applications'> = {
     ...(resume?.kept ?? { emails: [], applications: [] }),
   };
+  /** Every subagent sent out so far, with its report once it is done. */
+  let sent: Sent[] = resume?.sent ?? [];
+  const theirs: Theirs = resume?.theirs ?? { web: [], links: [] };
+  let delegates = !options.from;
+  /** Ends the subagents when the user stops work without another end. */
+  const crew = new AbortController();
+  const endCrew = () => crew.abort(signal.reason);
+  signal.addEventListener('abort', endCrew);
+  if (resume?.model) models?.change(resume.model);
+  if (resume?.effort) models?.think(resume.effort);
+  /** The model at work, as a step says it. */
+  const atWork = () =>
+    [models!.now(), models!.effort()].filter(Boolean).join(' · ');
   if (resume) desk.restore(resume.desk);
   if (brief) desk.rewrite(brief);
   // There is something to keep already when the user stops it.
@@ -242,11 +301,13 @@ export async function workInSteps(options: {
     kept.emails = together(kept.emails, reply.emails);
     kept.applications = together(kept.applications, reply.applications);
   };
-  const outcome = (result: Reply) => ({
+  const outcome = (result: Reply): Outcome => ({
     // The newest summary counts, also one from the middle of the work.
     result: {
       ...result,
-      ...(endless && kept),
+      // What came with earlier reports or from subagents counts as well.
+      emails: together(kept.emails, result.emails),
+      applications: together(kept.applications, result.applications),
       brief: result.brief ?? brief,
       ...(wrote &&
         writing.sections.length && {
@@ -260,8 +321,8 @@ export async function workInSteps(options: {
           },
         }),
     },
-    web,
-    links,
+    web: [...web, ...theirs.web],
+    links: [...links, ...theirs.links],
     failure: failure as WebSearchProblem | null,
     added,
     remembered,
@@ -269,11 +330,12 @@ export async function workInSteps(options: {
   if (desk.prepared.length) steps.add('opened', desk.prepared.join(', '));
   /** Only addresses from the user or from pages: none the agent made up. */
   const addresses = () => {
-    const known = new Map<string, string>();
+    const known = new Map<string, string>(options.from?.addresses);
     for (const url of typed.flatMap((text) => linksInText(text)))
       known.set(url, '');
-    for (const { url, title } of web) known.set(url, title);
-    for (const page of links)
+    for (const { url, title } of [...web, ...theirs.web, ...theirs.links])
+      known.set(url, title);
+    for (const page of [...links, ...theirs.links])
       for (const { url, text } of page.links ?? [])
         if (!known.has(url)) known.set(url, text);
     for (const url of opened) known.delete(url);
@@ -297,7 +359,84 @@ export async function workInSteps(options: {
     // Missing or not allowed: no use in trying again.
     if (error.reason !== 'failed') able = false;
   };
-  const loop = async (): Promise<ReturnType<typeof outcome>> => {
+  const save = () => {
+    if (last)
+      options.save?.({
+        ...{ web, links, searched, about, problem, unsent, brief, writing },
+        ...{ wrote, idle, endless, report, last, kept, remembered },
+        ...{ opened: [...opened], seen: [...seen], found: [...found] },
+        ...{ looked: [...looked], desk: desk.onDesk(), sent, theirs },
+        ...(models && { model: models.now(), effort: models.effort() }),
+      });
+  };
+  /** Draft and reports, to open like everything else on the desk. */
+  const sections = (name: string) =>
+    writing.sections.map(({ title, markdown }, index) => ({
+      id: `${name}:${index + 1}`,
+      title: `§ ${title}`.slice(0, 160),
+      parts: textParts(markdown),
+    }));
+  const reports = () =>
+    sent.flatMap(({ title, report }) =>
+      report === undefined ? [] : [{ title, text: report }],
+    );
+  /** Lets the subagents work that have no report yet. */
+  const delegate = async () => {
+    const down = new Map<Sent, string>();
+    const known = new Map([
+      ...addresses(),
+      ...links.map(({ url, title }) => [url, title] as const),
+    ]);
+    await runHelpers({
+      tasks: sent.filter(({ report }) => report === undefined),
+      signal: crew.signal,
+      onHelpers: options.helpers,
+      onReport: save,
+      work: async (task, show) => {
+        const own = models?.fork(task, ({ model, effort }) =>
+          show({ model, effort }),
+        );
+        show({ model: own?.now() ?? '', effort: own?.effort() });
+        const log = stepLog((list) => show({ step: list.at(-1) }));
+        const done = await workInSteps({
+          ...{ extensions, typed, notes, pause: options.pause },
+          ...{ fallback: options.fallback, read: options.read },
+          ...{ pages: [], desk: desk.fork(sections('draft')), steps: log },
+          ...{ signal: crew.signal, models: own, resumed: true },
+          from: { found, addresses: known },
+          ...(options.waiting && {
+            waiting: (reason: string | null) => {
+              if (reason === null) down.delete(task);
+              else down.set(task, reason);
+              options.waiting!([...down.values()][0] ?? null);
+            },
+          }),
+          ask: (request) =>
+            options.ask(request, {
+              task: subagentTask(task.task),
+              ...{ steps: log, models: own, signal: crew.signal },
+            }),
+        }).finally(() => {
+          if (down.delete(task) && !down.size) options.waiting?.(null);
+        });
+        const { result } = done;
+        learn([...done.web, ...done.links]);
+        // The agent may open these pages itself to check them.
+        theirs.web = [...theirs.web, ...done.web].slice(-200);
+        theirs.links = [...theirs.links, ...done.links].slice(-100);
+        remembered = joinChanges(remembered, done.remembered);
+        keep(result);
+        return [result.answer, result.document?.markdown]
+          .filter(Boolean)
+          .join('\n\n')
+          .slice(0, 100_000);
+      },
+    });
+    if (over) throw new Error('Stopped');
+  };
+  const loop = async (): Promise<Outcome> => {
+    // Those that were at work when it was interrupted.
+    if (sent.some(({ report }) => report === undefined)) await delegate();
     for (let round = 1; ; round++) {
       if (over) throw new Error('Stopped');
       const now = options.additions?.take() ?? [];
@@ -316,13 +455,7 @@ export async function workInSteps(options: {
       ) {
         endless = true;
       }
-      if (last)
-        options.save?.({
-          ...{ web, links, searched, about, problem, unsent, brief, writing },
-          ...{ wrote, idle, endless, report, last, kept, remembered },
-          ...{ opened: [...opened], seen: [...seen], found: [...found] },
-          ...{ looked: [...looked], desk: desk.onDesk() },
-        });
+      save();
       const on = endless && able;
       // Nothing new for a while: it goes on, but not at full speed.
       if (on && idle > AGENT_LOOP.idle) await pause(idle);
@@ -339,16 +472,30 @@ export async function workInSteps(options: {
       desk.lay(
         [
           ...(known?.things ?? []),
-          ...writing.sections.map(({ title, markdown }, index) => ({
-            id: `section:${index + 1}`,
-            title: `§ ${title}`.slice(0, 160),
-            parts: textParts(markdown),
+          ...sections('section'),
+          ...reports().map(({ title, text }, index) => ({
+            id: `report:${index + 1}`,
+            title: `Report: ${title}`.slice(0, 160),
+            parts: textParts(text),
           })),
         ],
         known?.about,
       );
       const canOpen = opens && desk.available();
+      // Changing and sending alone do not lead on forever either.
+      const choices = idle < AGENT_LOOP.idle && models?.context();
+      const canDelegate = delegates && idle < AGENT_LOOP.idle;
+      const shownReports = newest(
+        reports().map(({ title, text }) => ({
+          title,
+          text: text.slice(0, SUBAGENTS.report),
+        })),
+        SUBAGENTS.reports,
+      );
       const request: Found = {
+        ...(choices && { models: choices }),
+        ...(canDelegate && { canDelegate: true as const }),
+        ...(shownReports.length && { subagents: shownReports }),
         ...desk.context(),
         ...(known && {
           memory: { ...known.context, ...(desk.here && { here: desk.here }) },
@@ -394,8 +541,12 @@ export async function workInSteps(options: {
           break;
         } catch (error) {
           signal.throwIfAborted();
-          // When a paid model fails, the free one goes on.
-          if (options.models?.failed()) continue;
+          // When a paid model or one it changed to fails, another goes on.
+          if (models?.failed(error instanceof ServiceDown)) {
+            steps.add('model', atWork());
+            attempt--;
+            continue;
+          }
           // Nothing is wrong with the work: it goes on when the service is back.
           if (begun && options.waiting && error instanceof ServiceDown) {
             if (!down++) steps.add('retry');
@@ -410,7 +561,8 @@ export async function workInSteps(options: {
           // is down is waited for: about an hour in work that only the user
           // ends, else a few minutes.
           // At its start only briefly, so that a real problem is shown.
-          const attempts = round > 2 || resume ? (on ? 65 : 10) : on ? 5 : 1;
+          const attempts =
+            round > 2 || resume || options.from ? (on ? 65 : 10) : on ? 5 : 1;
           if (attempt >= attempts) throw error;
           steps.add('retry');
           await pause(attempt);
@@ -453,10 +605,29 @@ export async function workInSteps(options: {
         const titles = joinChanges([], changes).map(({ after }) => after.title);
         if (titles.length) steps.add('noted', titles.join(', '));
       }
+      const switched =
+        !!choices && !!result.model && models!.change(result.model);
+      const rethought =
+        !!choices && !!result.effort && models!.think(result.effort);
+      const changed = switched || rethought;
+      if (changed) steps.add('model', atWork());
+      const tasks = canDelegate
+        ? (result.subagents ?? []).filter(
+            ({ task }) => !sent.some((earlier) => earlier.task === task),
+          )
+        : [];
       about = `${result.answer}\n${result.notes?.map(({ title = '' }) => title).join('\n') ?? ''}`;
       const wanted = (result.read ?? []).filter((url) => addresses().has(url));
       const online = canGoOn && (result.search || result.read?.length);
-      if (!online && !(canOpen && result.open?.length) && !working) {
+      if (canDelegate && result.subagents?.length && !tasks.length)
+        delegates = false;
+      if (
+        !online &&
+        !(canOpen && result.open?.length) &&
+        !working &&
+        !changed &&
+        !(canDelegate && result.subagents?.length)
+      ) {
         if (on && !result.stop) {
           // A report, not the end: the user decides about that.
           report = result;
@@ -493,6 +664,24 @@ export async function workInSteps(options: {
         // Nothing there that it does not have already.
         else opens = false;
       }
+      if (tasks.length) {
+        sent = [
+          ...sent,
+          ...tasks.map(({ title, task, model, effort }) => ({
+            title: title || task.replace(/\s+/g, ' ').slice(0, 80),
+            task,
+            ...(model && { model }),
+            ...(effort && { effort }),
+          })),
+        ];
+        save();
+        const titles = sent.slice(-tasks.length).map(({ title }) => title);
+        steps.add('subagents', `${titles.length} (${titles.join(', ')})`);
+        phase?.('sending');
+        await delegate();
+        idle = 0;
+        opens = true;
+      } else if (changed && !working && !online && !result.open?.length) idle++;
       if (!online) continue;
       problem = '';
       let progressed = false;
@@ -566,10 +755,14 @@ export async function workInSteps(options: {
       phase?.('sending');
     }
   };
-  const work = loop();
+  const work = loop().finally(() =>
+    signal.removeEventListener('abort', endCrew),
+  );
   if (!options.ended) return work;
   const stopped = options.ended.then(() => {
     over = true;
+    crew.abort();
+    options.helpers?.([]);
     // The latest report; before there is one, what it was doing.
     return outcome((report ?? last)!);
   });

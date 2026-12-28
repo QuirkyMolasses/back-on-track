@@ -7,11 +7,11 @@ import {
   fullest,
 } from '../../../packages/domain/src/fair-use';
 import { setSpent } from './model-usage';
-import { refreshCredit, usePaidModels } from './paid-models';
+import { refreshCredit, useModels } from './chat-models';
 import type { T } from './ui';
 
 function useUsage(account: string) {
-  const { status } = usePaidModels();
+  const { status } = useModels();
   useEffect(() => {
     const look = () => {
       if (document.visibilityState === 'visible')

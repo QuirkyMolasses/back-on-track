@@ -1,7 +1,7 @@
 // How a device reaches an AI service by itself. The keys lie in the encrypted
 // vault; no server of this app takes part in it or sees a request.
 import { z } from 'zod';
-import type { Effort } from './paid-models';
+import type { Effort } from './chat-models';
 
 /**
  * The only services the extension and the phone send requests to. A free
@@ -52,12 +52,9 @@ export const PRIVATEMODE_MODELS = [
 ] as const;
 export const isPrivatemode = (model: string | null | undefined) =>
   (PRIVATEMODE_MODELS as readonly string[]).includes(model ?? '');
-/**
- * GLM knows no "medium" and would take it for its longest thinking.
- * https://docs.privatemode.ai/models/overview/ (28 December 2026)
- */
+/** GLM knows no "medium" and would take it for its longest thinking. */
 export const privatemodeEffort = (model: string, effort: Effort): Effort =>
-  model.startsWith('glm') && effort === 'medium' ? 'high' : effort;
+  model.startsWith('glm') && effort === 'medium' ? 'low' : effort;
 
 /** Between the page and the extension, over one port for each request. */
 export const AI_PORT = 'back-on-track/ai';

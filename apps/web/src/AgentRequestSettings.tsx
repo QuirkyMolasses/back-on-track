@@ -17,6 +17,7 @@ import {
   readLastAgentRequest,
   saveAgentSettings,
 } from './assistant-store';
+import { showStandard } from './chat-models';
 import { errorText, Field, type T } from './ui';
 
 export function AgentRequestSettings({
@@ -61,6 +62,7 @@ export function AgentRequestSettings({
     setSaving(true);
     try {
       await saveAgentSettings(account, encryptionKey, value);
+      void showStandard(account, encryptionKey);
       if (!value) setDraft(DEFAULT_AGENT_SETTINGS);
       setStatus(t('assistantSettingsSaved'));
     } catch (error) {

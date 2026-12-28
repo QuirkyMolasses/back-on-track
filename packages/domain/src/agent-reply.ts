@@ -1,5 +1,4 @@
-// Reads a complete reply of the model. The browser does this; the Worker only
-// where the reply was not streamed, or for tabs opened before.
+// Reads a complete reply of the model.
 import type { z } from 'zod';
 import { agentResultSchema, ANSWER_LIMIT, type AgentRequest } from './agent';
 import { answerPreview, replyForm } from './agent-stream';
@@ -43,7 +42,9 @@ const FIELDS: Record<
   document: { step: true },
   project: {},
   questions: {},
-  model: { when: ({ context }) => context.models },
+  model: { when: ({ context }) => context.models, step: true },
+  effort: { when: ({ context }) => context.models, step: true },
+  subagents: { when: ({ context }) => context.canDelegate, step: true },
   notes: { when: ({ context }) => context.memory },
   emails: { when: ({ context }) => context.mail },
   brief: { when: ({ context }) => context.contents },

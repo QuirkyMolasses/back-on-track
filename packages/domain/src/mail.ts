@@ -4,7 +4,7 @@
 // chat or project that asked.
 import { z } from 'zod';
 import { agentScopeSchema } from './agent-scope';
-import { mayUsePaid } from './paid-models';
+import { mayUsePaid } from './chat-models';
 
 export const MAIL = {
   /** Proposed with one reply. */

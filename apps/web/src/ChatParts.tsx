@@ -1,7 +1,15 @@
 // What every chat looks like: a finished turn, the one being answered, what
 // waits for a decision afterwards, and the field to write in. The pages differ
 // in what stands around it.
-import { memo, useState, type ReactNode, type RefObject } from 'react';
+import {
+  memo,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import type { NoteChange } from '../../../packages/domain/src/memory';
 import { undoChange } from './memory';
 import type { PrivateVaultController } from './private-vault-controller';
@@ -9,6 +17,7 @@ import { RotateCcw } from 'lucide-react';
 import type { AssistantQuestion } from '../../../packages/domain/src/agent-plans';
 import { AddedMessages } from './AddedMessages';
 import { AgentSteps } from './AgentSteps';
+import { AtWork } from './AtWork';
 import {
   updateConversation,
   type Conversation,
@@ -19,13 +28,22 @@ import { QuestionCard } from './AssistantPlans';
 import { isWebNote, SourceLabel } from './AssistantReplyParts';
 import { Markdown, StreamingMarkdown } from './Markdown';
 import { Quoted } from './Quoted';
+import { PhotoAccess, Photos } from './ChatPhotos';
+import { savePhoto } from './photos';
+import {
+  PHOTOS,
+  photosIn,
+  withoutPhotos,
+  withPhotos,
+} from '../../../packages/domain/src/photos';
 import { errorText, type T } from './ui';
 
 function UserMessage({ text, t }: { text: string | null; t: T }) {
   return (
     <div className="course-learn-message user">
       <strong className="sr-only">{t('learnYou')}</strong>
-      <Quoted text={text} />
+      <Photos ids={photosIn(text ?? '')} t={t} />
+      <Quoted text={withoutPhotos(text ?? '')} />
     </div>
   );
 }
@@ -188,6 +206,7 @@ export function LiveTurn({
         </p>
       )}
       <AgentSteps live steps={chat.steps} t={t} />
+      <AtWork work={chat.work} helpers={chat.helpers} t={t} />
       {chat.waiting && (
         <p className="alert warning" role="status">
           {t('serviceWaiting')} ({chat.waiting})
@@ -274,7 +293,54 @@ export function MemoryReview({
   );
 }
 
-/** Grows with its text; Enter sends, Shift+Enter begins a new line. */
+/**
+ * Adds pictures to a message that is being written. They are read one after
+ * the other; meanwhile the user can go on writing.
+ */
+export function usePhotos(
+  value: string,
+  onChange: (value: string) => void,
+  t: T,
+) {
+  const access = useContext(PhotoAccess);
+  const [problem, setProblem] = useState('');
+  const [reading, setReading] = useState(0);
+  const latest = useRef(value);
+  useEffect(() => {
+    latest.current = value;
+  }, [value]);
+  const add = async (files: File[]) => {
+    if (!access) return;
+    setProblem('');
+    for (const file of files) {
+      if (photosIn(latest.current).length >= PHOTOS.message) {
+        setProblem(t('photoMany').replace('{count}', String(PHOTOS.message)));
+        return;
+      }
+      setReading((count) => count + 1);
+      try {
+        const id = await savePhoto(access.account, access.encryptionKey, file);
+        latest.current = withPhotos(withoutPhotos(latest.current), [
+          ...photosIn(latest.current),
+          id,
+        ]);
+        onChange(latest.current);
+      } catch {
+        setProblem(t('photoFailed'));
+      } finally {
+        setReading((count) => count - 1);
+      }
+    }
+  };
+  return { add, problem, reading: reading > 0 };
+}
+export const pictures = (files: Iterable<File>) =>
+  [...files].filter(({ type }) => type.startsWith('image/'));
+
+/**
+ * Grows with its text; Enter sends, Shift+Enter begins a new line. Pasted or
+ * dropped pictures become part of the message.
+ */
 export function MessageField({
   field,
   value,
@@ -290,32 +356,69 @@ export function MessageField({
   disabled?: boolean;
   t: T;
 }) {
+  const photos = usePhotos(value, onChange, t);
+  const ids = photosIn(value);
+  const text = withoutPhotos(value);
   return (
-    <label className="course-learn-input">
-      <span className="sr-only">{t('assistantMessage')}</span>
-      <textarea
-        ref={field}
-        rows={1}
-        placeholder={placeholder}
-        disabled={disabled}
-        value={value}
-        onChange={(event) => {
-          onChange(event.target.value);
-          const { style } = event.currentTarget;
-          style.height = 'auto';
-          style.height = `${Math.min(event.currentTarget.scrollHeight, 220)}px`;
-        }}
-        onKeyDown={(event) => {
-          if (
-            event.key === 'Enter' &&
-            !event.shiftKey &&
-            !event.nativeEvent.isComposing
-          ) {
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }
-        }}
+    <div className="course-learn-input">
+      <Photos
+        ids={ids}
+        onRemove={(id) =>
+          onChange(
+            withPhotos(
+              text,
+              ids.filter((other) => other !== id),
+            ),
+          )
+        }
+        t={t}
       />
-    </label>
+      {photos.reading && <small role="status">{t('photoReading')}</small>}
+      {photos.problem && <small role="alert">{photos.problem}</small>}
+      <label>
+        <span className="sr-only">{t('assistantMessage')}</span>
+        <textarea
+          ref={field}
+          rows={1}
+          placeholder={placeholder}
+          disabled={disabled}
+          value={text}
+          onPaste={(event) => {
+            const files = pictures(event.clipboardData.files);
+            // Text from Word or a table comes with a picture of itself.
+            if (!files.length || event.clipboardData.getData('text/plain'))
+              return;
+            event.preventDefault();
+            void photos.add(files);
+          }}
+          onDragOver={(event) => {
+            if (event.dataTransfer.types.includes('Files'))
+              event.preventDefault();
+          }}
+          onDrop={(event) => {
+            const files = pictures(event.dataTransfer.files);
+            if (!event.dataTransfer.types.includes('Files')) return;
+            event.preventDefault();
+            void photos.add(files);
+          }}
+          onChange={(event) => {
+            onChange(withPhotos(event.target.value, ids));
+            const { style } = event.currentTarget;
+            style.height = 'auto';
+            style.height = `${Math.min(event.currentTarget.scrollHeight, 220)}px`;
+          }}
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Enter' &&
+              !event.shiftKey &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+      </label>
+    </div>
   );
 }

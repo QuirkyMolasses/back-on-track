@@ -2,8 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { askHere } from './device-service';
 import { AGENT_PROMPT, agentRequestSchema } from '../packages/domain/src/agent';
 import {
-  AGENT_STREAM_TYPE,
-  agentStreamEventSchema,
   EMPTY_REPLY,
   answerPreview,
 } from '../packages/domain/src/agent-stream';
@@ -28,7 +26,7 @@ it('shows only the answer text while a JSON reply is still arriving', () => {
   );
 });
 
-const request = (stream: boolean, steps = false) =>
+const request = (stream: boolean) =>
   agentRequestSchema.parse({
     kind: 'agent',
     system: AGENT_PROMPT,
@@ -38,115 +36,7 @@ const request = (stream: boolean, steps = false) =>
     store: false,
     max_tokens: 2_000,
     ...(stream && { stream: true }),
-    ...(steps && { steps: true }),
   });
-
-const sse = (parts: string[]) => {
-  const encoder = new TextEncoder();
-  const lines = [
-    ...parts.map(
-      (content) =>
-        `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
-    ),
-    'data: [DONE]\n\n',
-  ].join('');
-  // Split mid-line to check that partial network chunks are reassembled.
-  const chunks = lines.match(/[\s\S]{1,7}/g)!;
-  return new Response(
-    new ReadableStream({
-      start(controller) {
-        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
-        controller.close();
-      },
-    }),
-    { headers: { 'Content-Type': 'text/event-stream' } },
-  );
-};
-
-async function events(response: Response) {
-  expect(response.headers.get('content-type')).toBe(AGENT_STREAM_TYPE);
-  return (await response.text())
-    .trim()
-    .split('\n')
-    .map((line) => agentStreamEventSchema.parse(JSON.parse(line)));
-}
-
-it('relays the answer while the model writes it and checks the rest at the end', async () => {
-  const forwarded: unknown[] = [];
-  vi.stubGlobal(
-    'fetch',
-    async (input: RequestInfo | URL, init?: RequestInit) => {
-      const call = new Request(input, init);
-      forwarded.push(await call.json());
-      return sse([
-        '{"answer": "Light ',
-        'bends',
-        ' [Source 1].", "document": {"title": "T", "markdown": "# T"},',
-        '"notes": [{"title":"No memory here","text":"x"}]}',
-      ]);
-    },
-  );
-  const response = await askHere(request(true));
-  const received = await events(response);
-  expect(forwarded[0]).toMatchObject({ stream: true, model: 'fixture-model' });
-  expect(
-    received
-      .filter((event) => event.type === 'text')
-      .map((event) => event.text)
-      .join(''),
-  ).toBe('Light bends [Source 1].');
-  // Only the answer is streamed; the final event carries what is allowed.
-  expect(received.at(-1)).toEqual({
-    type: 'done',
-    answer: 'Light bends [Source 1].',
-    document: { title: 'T', markdown: '# T' },
-  });
-});
-
-it('reports a dropped stream as an error event and keeps whole replies working', async () => {
-  let mode: 'broken' | 'whole' = 'broken';
-  vi.stubGlobal('fetch', async () => {
-    if (mode === 'whole')
-      return Response.json({
-        choices: [
-          {
-            message: {
-              content: '{"answer":"Whole reply","proposals":[]}',
-            },
-          },
-        ],
-      });
-    // The connection to the provider drops in the middle of the reply.
-    let sent = false;
-    const first = new TextEncoder().encode(
-      `data: ${JSON.stringify({ choices: [{ delta: { content: '{"answer": "Half' } }] })}\n\n`,
-    );
-    return new Response(
-      new ReadableStream({
-        async pull(controller) {
-          if (sent) {
-            controller.error(new TypeError('network connection lost'));
-            return;
-          }
-          sent = true;
-          controller.enqueue(first);
-        },
-      }),
-      { headers: { 'Content-Type': 'text/event-stream' } },
-    );
-  });
-  const broken = await events(await askHere(request(true)));
-  expect(broken.at(-1)).toEqual({
-    type: 'error',
-    error: 'The assistant reply was interrupted.',
-  });
-  // A provider that ignores `stream` still gets a normal JSON answer through.
-  mode = 'whole';
-  const whole = await askHere(request(true));
-  expect(await whole.json()).toEqual({ answer: 'Whole reply' });
-  const plain = await askHere(request(false));
-  expect(await plain.json()).toEqual({ answer: 'Whole reply' });
-});
 
 it('uses the changed system prompt, reply length and model, but only allowed models', async () => {
   const forwarded: Record<string, unknown>[] = [];
@@ -196,79 +86,6 @@ it('uses the changed system prompt, reply length and model, but only allowed mod
   expect(forwarded).toHaveLength(calls);
 });
 
-it('says why a reply was empty and shows only the answer of a cut one', async () => {
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  let lines: unknown[] = [];
-  vi.stubGlobal('fetch', async () => {
-    return new Response(
-      lines.map((line) => `data: ${JSON.stringify(line)}\n\n`).join(''),
-      { headers: { 'Content-Type': 'text/event-stream' } },
-    );
-  });
-  const last = async (...sent: unknown[]) => {
-    lines = sent;
-    const response = await askHere(request(true));
-    return (await events(response)).at(-1);
-  };
-  const thought = { choices: [{ delta: { reasoning_content: 'private' } }] };
-  const end = (finish_reason: string) => ({
-    choices: [{ delta: {}, finish_reason }],
-  });
-  const usage = { choices: [], usage: { completion_tokens: 6_000 } };
-  expect(await last(thought, end('length'), usage)).toEqual({
-    type: 'error',
-    error: EMPTY_REPLY.NO_ROOM,
-  });
-  expect(await last(thought, end('stop'))).toMatchObject({
-    error: EMPTY_REPLY.EMPTY,
-  });
-  expect(await last({ error: { message: 'private' } })).toMatchObject({
-    error: EMPTY_REPLY.EMPTY,
-  });
-  expect(log.mock.calls.flat()).toEqual([
-    'Assistant reply was empty: finish length',
-    'Assistant reply was empty: finish stop',
-    'Assistant reply was empty: finish unknown, provider error',
-  ]);
-  const text = (content: string) => ({ choices: [{ delta: { content } }] });
-  expect(
-    await last(text('{"answer": "Half an ans'), end('length')),
-  ).toMatchObject({ type: 'done', answer: 'Half an ans' });
-  expect(await last(text('{"ans'), end('length'))).toMatchObject({
-    error: EMPTY_REPLY.NO_ROOM,
-  });
-  log.mockRestore();
-});
-
-it('relays the approach before the answer, only when asked for', async () => {
-  const sent: string[] = [];
-  vi.stubGlobal(
-    'fetch',
-    async (input: RequestInfo | URL, init?: RequestInit) => {
-      const call = new Request(input, init);
-      sent.push(await call.text());
-      return sse(['{"approach": "I compare both.", ', '"answer": "B."}']);
-    },
-  );
-  const run = async (steps: boolean) =>
-    events(await askHere(request(true, steps)));
-  const shown = await run(true);
-  expect(shown[0]!.type).toBe('thought');
-  expect(shown.filter(({ type }) => type === 'thought').at(-1)).toEqual({
-    type: 'thought',
-    text: 'I compare both.',
-  });
-  expect(shown.at(-1)).toMatchObject({
-    answer: 'B.',
-    approach: 'I compare both.',
-  });
-  const plain = await run(false);
-  expect(plain.some(({ type }) => type === 'thought')).toBe(false);
-  expect(plain.at(-1)).not.toHaveProperty('approach');
-  expect(sent[0]).toContain('Begin the JSON object with approach');
-  expect(sent[1]).not.toContain('Begin the JSON object with approach');
-});
-
 it('tells the model why there are no search results', async () => {
   const sent: string[] = [];
   vi.stubGlobal(
@@ -276,7 +93,9 @@ it('tells the model why there are no search results', async () => {
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const call = new Request(input, init);
       sent.push(await call.text());
-      return sse(['{"answer": "Ok"}']);
+      return Response.json({
+        choices: [{ message: { content: '{"answer":"Ok"}' } }],
+      });
     },
   );
   const body = request(true) as { context: object };
@@ -284,19 +103,51 @@ it('tells the model why there are no search results', async () => {
     body.context,
     { ...body.context, searchProblem: 'It found no pages.' },
   ]) {
-    const response = await askHere({ ...body, context });
-    await events(response);
+    await askHere({ ...body, context });
   }
   expect(sent[0]).not.toContain('Never claim that you have no search tool');
   expect(sent[1]).toContain('Never claim that you have no search tool');
   expect(sent[1]).toContain('It found no pages.');
 });
 
-it('passes the stream of the model on unread when the browser decodes it', async () => {
-  const parts = ['{"answer": "Lo', 'ng"}'];
-  vi.stubGlobal('fetch', async () => sse(parts));
-  const body = request(true);
-  const response = await askHere({ ...body, raw: true });
+it('passes the stream of the model on for the browser to decode', async () => {
+  const sent = 'data: {"choices":[{"delta":{"content":"{"}}]}\n\n';
+  const asked: unknown[] = [];
+  vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+    asked.push(JSON.parse(init.body as string));
+    return new Response(sent, {
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+  });
+  const response = await askHere(request(true));
   expect(response.headers.get('content-type')).toBe('text/event-stream');
-  expect(await response.text()).toBe(await sse(parts).text());
+  expect(await response.text()).toBe(sent);
+  expect(asked).toMatchObject([
+    { stream: true, stream_options: { include_usage: true } },
+  ]);
+});
+
+it('says why a whole reply was empty', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  let finish = 'length';
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      choices: [
+        {
+          message: { content: '', thoughts: 'private' },
+          finish_reason: finish,
+        },
+      ],
+    }),
+  );
+  const error = async () =>
+    ((await (await askHere(request(true))).json()) as { error: string }).error;
+  expect(await error()).toBe(EMPTY_REPLY.NO_ROOM);
+  finish = 'stop';
+  expect(await error()).toBe(EMPTY_REPLY.EMPTY);
+  expect(log.mock.calls.flat()).toEqual([
+    'Assistant reply was empty: finish length',
+    'Assistant reply was empty: finish stop',
+  ]);
+  log.mockRestore();
 });

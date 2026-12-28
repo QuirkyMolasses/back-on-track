@@ -31,6 +31,8 @@ import { agentDesk, openableDocuments } from './agent-desk';
 import { documentContext, startingExcerpts } from './course-context';
 import { readMail, recordMails } from './mails';
 import { workInSteps } from './agent-loop';
+import { modelChoice, type ModelWork } from './chat-models';
+import type { Helper } from './subagents';
 import { readLibrary } from './agent-library';
 import { readOldChats } from './old-chats';
 import { applicationList, projectContext } from './applications';
@@ -149,6 +151,8 @@ export async function workOnGoal(options: {
   continued?: boolean;
   /** Shows what is done while the session runs. */
   onSteps?: (steps: AgentStep[]) => void;
+  onWork?: (work: ModelWork) => void;
+  onHelpers?: (helpers: Helper[]) => void;
   signal: AbortSignal;
 }): Promise<{ run: RoutineRun; save: () => Promise<void> }> {
   const { vault, project, routine, today, assistant, runs, signal } = options;
@@ -187,6 +191,11 @@ export async function workOnGoal(options: {
       readNoteBox(vault, scope),
       readOldChats(vault, scope),
     ]);
+  const models = await modelChoice({
+    ...{ account: assistant.account, key: assistant.key, vault },
+    // Its project's pick, else the one of the general assistant.
+    ...{ scopes: [scope, 'personal'], onWork: options.onWork },
+  });
   signal.throwIfAborted();
   const steps = stepLog(options.onSteps);
   const selected = startingExcerpts(
@@ -262,24 +271,28 @@ export async function workOnGoal(options: {
     steps,
     signal,
     read,
-    ask: (found) =>
+    models,
+    helpers: options.onHelpers,
+    ask: (found, helper) =>
       runAgent(
         assistant.account,
         assistant.key,
-        task.slice(0, 4_000),
+        helper?.task ?? task.slice(0, 4_000),
         {
           ...context,
           ...found,
-          work,
+          // A subagent knows only what its task says.
+          ...(!helper && { work }),
           ...(research && { library: research.library }),
           ...(mail && { mail }),
           today,
         },
-        signal,
+        helper?.signal ?? signal,
         undefined,
         // Streamed, so that a long answer does not run into the time limit.
         () => {},
-        steps,
+        helper?.steps ?? steps,
+        helper?.models ?? models,
       ),
   }).finally(() => {
     working.set(routine.id, working.get(routine.id)! - 1);

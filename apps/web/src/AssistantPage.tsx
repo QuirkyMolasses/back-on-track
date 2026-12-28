@@ -43,9 +43,16 @@ import { courseFileTypes } from './course-documents';
 import { backToComposer, TooLong, tooLong } from './AddedMessages';
 import { MemoryNotes } from './MemoryNotes';
 import { answerCard, chosenReach, submitMessage } from './chat-actions';
-import { ChatTurn, LiveTurn, MemoryReview, MessageField } from './ChatParts';
-import { CreditBar, ModelBar } from './ExternalSettings';
-import { mayUsePaid } from '../../../packages/domain/src/paid-models';
+import {
+  ChatTurn,
+  LiveTurn,
+  MemoryReview,
+  MessageField,
+  pictures,
+  usePhotos,
+} from './ChatParts';
+import { ModelBar } from './ExternalSettings';
+import { mayUsePaid } from '../../../packages/domain/src/chat-models';
 import { ask } from './ask';
 import { SideChat } from './SideChat';
 import { FairUseWarning } from './FairUse';
@@ -312,6 +319,7 @@ function AssistantTurn({
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const attachInput = useRef<HTMLInputElement>(null);
+  const attachPhotos = usePhotos(text, setText, t);
   const attached = (sources.documents ?? []).filter(({ id }) =>
     sources.selected.includes(id),
   );
@@ -729,22 +737,10 @@ function AssistantTurn({
             <Lock size={16} />
           </button>
         </header>
-        {vault && mayUsePaid(scope) && (
-          <CreditBar
-            vault={vault}
-            scope={scope}
-            busy={phase !== 'idle'}
-            t={t}
-          />
-        )}
-        {!mayUsePaid(scope) && (
-          <ModelBar
-            account={account}
-            scope={scope}
-            busy={phase !== 'idle'}
-            t={t}
-          />
-        )}
+        <ModelBar
+          {...{ account, encryptionKey, scope, chat, t }}
+          busy={phase !== 'idle'}
+        />
         <FairUseWarning account={account} t={t} />
         <div
           ref={log}
@@ -848,14 +844,23 @@ function AssistantTurn({
           <input
             ref={attachInput}
             type="file"
-            accept={courseFileTypes}
+            accept={`${courseFileTypes},image/*`}
             multiple
             hidden
             onChange={(event) => {
-              sources.upload([...(event.target.files ?? [])], 'project');
+              const files = [...(event.target.files ?? [])];
+              const photos = pictures(files);
+              if (photos.length) void attachPhotos.add(photos);
+              const documents = files.filter((file) => !photos.includes(file));
+              if (documents.length) sources.upload(documents, 'project');
               event.target.value = '';
             }}
           />
+          {attachPhotos.problem && (
+            <p className="alert error course-learn-error" role="alert">
+              {attachPhotos.problem}
+            </p>
+          )}
           <TooLong text={text} t={t} />
           <form
             className="course-learn-composer"

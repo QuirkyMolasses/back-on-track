@@ -22,6 +22,8 @@ import {
 } from '../../../packages/domain/src/assistant-chats';
 import { QUESTION_LIMIT, withAdded } from '../../../packages/domain/src/agent';
 import type { Additions } from './agent-loop';
+import type { ModelWork } from './chat-models';
+import type { Helper } from './subagents';
 import { errorText } from './ui';
 import { answering, keepAwake } from './native-app';
 
@@ -67,6 +69,10 @@ export type Conversation = {
   asked: { id: string; text: string }[];
   /** What the assistant has done so far for the running question. */
   steps: AgentStep[];
+  /** The model at work, and what the question cost; stays after the answer. */
+  work: ModelWork | null;
+  /** The subagents at work for the running question. */
+  helpers: Helper[];
   phase: RunPhase;
   error: string;
   /** What the last answer changed in the memory, to undo it. */
@@ -147,6 +153,7 @@ const nothingAdded = {
   asked: [],
   waiting: '',
   endless: false,
+  helpers: [],
 };
 function fresh(): Conversation {
   return {
@@ -156,6 +163,7 @@ function fresh(): Conversation {
     draft: null,
     ...nothingAdded,
     steps: [],
+    work: null,
     phase: 'idle',
     error: '',
     remembered: [],
@@ -379,6 +387,8 @@ export type RunProgress = {
     watch: (listener: (added: string[]) => void) => void;
   };
   waiting: (reason: string | null) => void;
+  models: (work: ModelWork) => void;
+  helpers: (helpers: Helper[]) => void;
   /** Only the user ends this work; Stop then keeps what there is. */
   endless: () => void;
   ended: Promise<void>;
@@ -451,6 +461,7 @@ export async function runTurn(
     draft: question === null ? null : { question, text: '' },
     ...nothingAdded,
     steps: [],
+    work: null,
   });
   const steps = stepLog((list) => {
     if (!controller.signal.aborted && runs.get(chatId) === controller)
@@ -466,6 +477,12 @@ export async function runTurn(
     ended: new Promise((resolve) => (end = resolve)),
     asked: (asked) => {
       if (active()) updateChat(chatId, { asked });
+    },
+    models: (work) => {
+      if (active()) updateChat(chatId, { work });
+    },
+    helpers: (helpers) => {
+      if (active()) updateChat(chatId, { helpers });
     },
     waiting: (reason) => {
       if (!active()) return;

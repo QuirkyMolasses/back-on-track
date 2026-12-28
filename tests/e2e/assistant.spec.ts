@@ -114,14 +114,10 @@ test('prefixes typed questions and transcripts and encrypts each request before 
         // Typed questions ask for a streamed reply, relayed in parts.
         expect(request.stream).toBe(true);
         await route.fulfill({
-          contentType: 'application/x-ndjson',
-          body: [
-            { type: 'text', text: 'Reply ' },
-            { type: 'text', text: 'to ques' },
-            { type: 'reset', text: 'Reply to question' },
-            { type: 'done', answer: 'Reply to question' },
-          ]
-            .map((event) => JSON.stringify(event) + '\n')
+          contentType: 'text/event-stream',
+          body: ['{"answer": "Reply ', 'to ques', 'tion"}']
+            .map((content) => ({ choices: [{ delta: { content } }] }))
+            .map((event) => `data: ${JSON.stringify(event)}\n\n`)
             .join(''),
         });
       },

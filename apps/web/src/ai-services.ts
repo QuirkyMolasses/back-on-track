@@ -19,7 +19,10 @@ import {
   type ExternalModel,
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
-import { KIT_EXTERNAL_MODELS } from '../../../packages/domain/src/kit-models';
+import {
+  KIT_EXTERNAL_MODELS,
+  KIT_OWN_MODELS,
+} from '../../../packages/domain/src/kit-models';
 import { extensionFetch } from './direct-fetch';
 import { phoneFetch, reachesServices } from './native-app';
 import type { PrivateVaultController } from './private-vault-controller';
@@ -78,6 +81,9 @@ export async function removeService(
   await refresh();
 }
 
+/** The saved keys, read anew; for a question that begins. */
+export const loadServices = refresh;
+
 async function service<I extends AiService['id']>(account: string, id: I) {
   if (vault?.account !== account)
     throw new ApiError(503, 'Unlock your account to use the assistant.');
@@ -95,17 +101,15 @@ function kitProvider(kit: KitService, from: PrivateVaultController): Provider {
       : extensionFetch(() => pairedExtensionIds(from)),
   };
 }
-const kitModels = ({ model, chatModel }: KitService) => [
-  ...new Set([model, ...(chatModel ? [chatModel] : [])]),
+/** Those KIT hosts itself; the first one answers unless another is picked. */
+export const kitModels = ({ model, chatModel }: KitService) => [
+  ...new Set([model, ...(chatModel ? [chatModel] : []), ...KIT_OWN_MODELS]),
 ];
 
 /** The models named in the settings; null before a key was entered. */
 export async function serviceModels(account: string) {
   const kit = await service(account, 'kit');
-  return {
-    ...{ agent: kit.model, agentChoices: kitModels(kit) },
-    ...{ chat: kit.chatModel ?? kit.model, course: kit.model },
-  };
+  return { agent: kit.model, agentChoices: kitModels(kit) };
 }
 
 const listSchema = z.object({ data: z.array(z.object({ id: z.string() })) });

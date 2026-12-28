@@ -1,12 +1,4 @@
-import { z } from 'zod';
 import { agentResultSchema } from './agent';
-
-/**
- * Streamed agent replies arrive as newline-delimited JSON events:
- * `text` appends to the visible answer, `reset` replaces it, `done` carries
- * the checked final result, and `error` ends the stream with a message.
- */
-export const AGENT_STREAM_TYPE = 'application/x-ndjson';
 
 /**
  * Why a reply had no text. The browser recognizes these and asks again by
@@ -19,20 +11,6 @@ export const EMPTY_REPLY = {
   /** It broke off; asked again once. */
   INTERRUPTED: 'The assistant reply was interrupted.',
 } as const;
-
-export const agentStreamEventSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('text'), text: z.string() }),
-  z.object({ type: z.literal('reset'), text: z.string() }),
-  /** The agent's note on its approach so far; only sent when asked for. */
-  z.object({ type: z.literal('thought'), text: z.string() }),
-  /** The checked reply; the browser reads it with agentResultSchema. */
-  z.looseObject({
-    type: z.literal('done'),
-    answer: z.string(),
-  }),
-  z.object({ type: z.literal('error'), error: z.string() }),
-]);
-export type AgentStreamEvent = z.infer<typeof agentStreamEventSchema>;
 
 const escapes: Record<string, string> = {
   n: '\n',

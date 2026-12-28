@@ -1,0 +1,383 @@
+// The models of a place, the one picked there, and the one at work.
+import { useSyncExternalStore } from 'react';
+import { z } from 'zod';
+import {
+  DEFAULT_EXTERNAL_SETTINGS,
+  EXTERNAL_PREPROMPT,
+  externalMemorySchema,
+  externalSettingsSchema,
+  type ExternalMemory,
+  type ExternalSettings,
+  type ExternalStatus,
+} from '../../../packages/domain/src/external-agent';
+import { isPrivatemode } from '../../../packages/domain/src/ai-connection';
+import {
+  effortsOf,
+  mayUsePaid,
+  modelBy,
+  offeredModels,
+  switchable,
+  type Effort,
+  type ModelsContext,
+} from '../../../packages/domain/src/chat-models';
+import { seesPhotos } from '../../../packages/domain/src/photos';
+import type { AgentScope } from '../../../packages/domain/src/agent-scope';
+import {
+  externalModelStatus as externalStatus,
+  kitModels,
+  loadServices,
+  onServices,
+  servicesNow,
+} from './ai-services';
+import { readAgentSettings } from './assistant-store';
+import {
+  keepModel,
+  keepMostEffort,
+  mostEffort,
+  pickedModel,
+} from './model-pick';
+import { onUsage, usageNow } from './model-usage';
+import type { PrivateVaultController } from './private-vault-controller';
+
+const PATH = '/api/external';
+const storedSchema = z.object({
+  memory: z.array(externalMemorySchema).catch([]),
+  settings: externalSettingsSchema.nullable().catch(null),
+});
+export async function externalOwn(
+  vault: PrivateVaultController,
+): Promise<{ memory: ExternalMemory[]; settings: ExternalSettings }> {
+  const { memory, settings } = storedSchema.parse(await vault.api(PATH, 'GET'));
+  return { memory, settings: settings ?? DEFAULT_EXTERNAL_SETTINGS };
+}
+export const saveExternalSettings = (
+  vault: PrivateVaultController,
+  settings: ExternalSettings,
+) =>
+  vault.api(PATH, 'PUT', { settings: externalSettingsSchema.parse(settings) });
+export const forgetExternal = (vault: PrivateVaultController, ids: string[]) =>
+  vault.api(PATH, 'PUT', { forget: ids });
+
+type Shown = {
+  status: ExternalStatus | null;
+  /** The model named in the assistant's settings, for places without a pick. */
+  standard: string | null;
+};
+let shown: Shown = { status: null, standard: null };
+let account = '';
+const listeners = new Set<() => void>();
+const show = (change: Partial<Shown>) => {
+  shown = { ...shown, ...change };
+  if (shown.status) shown.status = { ...shown.status, ...usageNow(account) };
+  listeners.forEach((listener) => listener());
+};
+onUsage(() => show({}));
+onServices(() => show({}));
+export const useModels = () =>
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => shown,
+  );
+
+export function pickModel(owner: string, scope: AgentScope, id: string) {
+  keepModel(owner, scope, id);
+  show({});
+}
+export function limitEffort(owner: string, model: string, most: string) {
+  keepMostEffort(owner, model, most);
+  show({});
+}
+/** Shows which model answers where none was picked. */
+export const showStandard = (owner: string, key: CryptoKey) =>
+  readAgentSettings(owner, key)
+    .then(({ model }) => show({ standard: model }))
+    .catch(() => {});
+
+let askedAt = 0;
+/** Models and credit; asked again only after `age` milliseconds. */
+export async function refreshCredit(owner: string, age = 0) {
+  if (owner !== account) {
+    account = owner;
+    askedAt = 0;
+    show({ status: null });
+  }
+  if (Date.now() - askedAt < age) return show({});
+  askedAt = Date.now();
+  try {
+    show({
+      status: await externalStatus(owner),
+    });
+  } catch {
+    // The last known credit stays; the next refresh tries again.
+    askedAt = 0;
+  }
+}
+
+/** What a place offers with these keys, and the model it starts with. */
+export function modelsAt(
+  owner: string,
+  scopes: AgentScope[],
+  services = servicesNow(),
+) {
+  const kit = services.find((one) => one.id === 'kit');
+  const own = kit ? kitModels(kit) : [];
+  const offered = offeredModels(scopes[0]!, {
+    kit: own,
+    privatemode: services.some(({ id }) => id === 'privatemode'),
+    external: shown.status?.models ?? [],
+  });
+  const wanted =
+    scopes.map((scope) => pickedModel(owner, scope)).find(Boolean) ?? null;
+  // One that is not offered here any more does not count, such as a model of
+  // another company in a course. Privatemode is never replaced unasked.
+  const start =
+    wanted &&
+    (isPrivatemode(wanted) ||
+      mayUsePaid(scopes[0]!) ||
+      offered.some(({ id }) => id === wanted))
+      ? wanted
+      : null;
+  return { offered, start, own };
+}
+
+export type Usage = { input: number; output: number; cost: number | null };
+
+/** What a step costs at most: about three characters are one token. */
+const highest = (
+  price: { input: number; output: number },
+  characters: number,
+  tokens: number,
+) =>
+  // Storing the input for the next request costs a quarter more at KIT.
+  ((characters / 3) * price.input * 1.25 + tokens * price.output) / 1_000_000;
+
+/** What the user sees of the models while a question is answered. */
+export type ModelWork = {
+  /** At work now; empty for the service's own choice. */
+  model: string;
+  /** How long it thinks; missing: as it does by itself. */
+  effort?: Effort;
+  cost: number;
+  /** The free model had to take over from a paid one. */
+  left: boolean;
+};
+
+/** The models of one question or session: the one at work, and the others. */
+export async function modelChoice(options: {
+  account: string;
+  key: CryptoKey;
+  vault: PrivateVaultController | null;
+  /** The place it works for, and places whose pick counts without one. */
+  scopes: AgentScope[];
+  onWork?: (work: ModelWork) => void;
+}) {
+  const { vault, scopes } = options;
+  const paidHere = vault && mayUsePaid(scopes[0]!);
+  const [own, settings, services] = await Promise.all([
+    paidHere ? externalOwn(vault).then(({ settings }) => settings) : null,
+    readAgentSettings(options.account, options.key),
+    loadServices().catch(() => servicesNow()),
+    paidHere ? refreshCredit(options.account, 60_000) : null,
+  ]);
+  const place = modelsAt(options.account, scopes, services);
+  const free = [...place.own, ...(settings.model ? [settings.model] : [])];
+  const standard = settings.model ?? place.own[0] ?? '';
+  const allowed = switchable(place.offered, place.start);
+  const paid = (id: string | null) =>
+    id !== null && !isPrivatemode(id) && !free.includes(id);
+  /** All models of this question together. */
+  let spent = 0;
+  /** The most that requests on their way may still cost. */
+  let reserved = 0;
+  /** Failed while this question was answered; not offered to it again. */
+  const broken = new Set<string>();
+  /** There are photos in the question: only models that read them will do. */
+  let looking = false;
+  const usable = () =>
+    allowed.filter(({ id }) => !broken.has(id) && (!looking || seesPhotos(id)));
+
+  function agent(
+    start: string | null,
+    onWork?: (work: ModelWork) => void,
+    think?: Effort,
+  ): ModelChoice {
+    let now = start;
+    /** Where it goes on when a model it changed to fails. */
+    let home = start;
+    let left = false;
+    /** The level the agent took; without one the most that is allowed. */
+    let wish = think;
+    let held = 0;
+    const release = () => {
+      reserved -= held;
+      held = 0;
+    };
+    // Read anew each time: the user may change the limit while it works.
+    const effort = () => {
+      const model = now ?? standard;
+      const most = mostEffort(options.account, model);
+      if (!wish) return most;
+      const levels = effortsOf(model, most);
+      return levels.includes(wish) ? wish : levels.at(-1);
+    };
+    const report = () => {
+      const level = effort();
+      onWork?.({
+        ...{ model: now ?? standard, cost: spent, left },
+        ...(level && { effort: level }),
+      });
+    };
+    const price = () => shown.status?.models.find(({ id }) => id === now);
+    /** The free model does the rest. */
+    const leave = () => {
+      now = home = null;
+      left = true;
+    };
+    /** Changes to a model that reads the photos; a paid one is never taken. */
+    const see = () => {
+      const model = now ?? standard;
+      if (!looking || (seesPhotos(model) && !broken.has(model))) return;
+      const free = usable().filter(({ id }) => !paid(id));
+      const next = free.find(({ by }) => by === modelBy(model)) ?? free[0];
+      if (!next)
+        throw new Error(
+          'None of the models allowed here can read the photos. Pick another model above the chat, or send the text without them.',
+        );
+      now = next.id;
+      wish = undefined;
+    };
+    return {
+      /** Instead of the assistant's preprompt. */
+      instructions: own ? (own.preprompt ?? EXTERNAL_PREPROMPT) : null,
+      /** The model of the next request; undefined: the service's own. */
+      next(characters: number, tokens: number) {
+        release();
+        see();
+        if (paid(now)) {
+          const known = price();
+          const most = known ? highest(known, characters, tokens) : 0;
+          const remaining = shown.status?.credit?.remaining ?? Infinity;
+          if (
+            !known ||
+            most > Math.min((own?.maxCost ?? 0) - spent, remaining) - reserved
+          )
+            leave();
+          else reserved += held = most;
+          see();
+        }
+        report();
+        return {
+          model: now ?? settings.model ?? undefined,
+          effort: effort(),
+          by: isPrivatemode(now)
+            ? ('privatemode' as const)
+            : paid(now)
+              ? ('company' as const)
+              : ('kit' as const),
+        };
+      },
+      /** What an answer cost: KIT says it, else it is estimated. */
+      charge(usage: Usage | null, characters: number, answered: number) {
+        release();
+        const known = paid(now) ? price() : undefined;
+        if (!known) return 0;
+        const cost =
+          usage?.cost ??
+          ((usage?.input ?? characters / 3) * known.input +
+            (usage?.output ?? answered / 3) * known.output) /
+            1_000_000;
+        spent += cost;
+        report();
+        return cost;
+      },
+      /** Leaves a model that failed; false if there is no other to go on with. */
+      failed(down = false) {
+        release();
+        const failing = now ?? standard;
+        if (paid(now)) leave();
+        else if (now !== home) now = home;
+        // It may not read photos after all: another one can try.
+        else if (looking && !down && usable().length > 1) now = failing;
+        else return false;
+        broken.add(failing);
+        report();
+        return true;
+      },
+      /** The agent's own wish; false if it changes nothing or is not allowed. */
+      change(id: string) {
+        if (id === (now ?? standard) || !usable().some((one) => one.id === id))
+          return false;
+        now = id;
+        wish = undefined;
+        left = false;
+        report();
+        return true;
+      },
+      /** Takes a level, at most the highest allowed; false if nothing changes. */
+      think(level: Effort) {
+        const before = effort();
+        wish = level;
+        if (effort() === before) return false;
+        report();
+        return true;
+      },
+      look(photos: boolean) {
+        looking = photos;
+      },
+      now: () => now ?? standard,
+      effort,
+      context: (): ModelsContext | undefined =>
+        allowed.length
+          ? {
+              current: now ?? standard,
+              ...(effort() && { effort: effort() }),
+              available: usable().map((one) => ({
+                ...one,
+                efforts: effortsOf(one.id, mostEffort(options.account, one.id)),
+              })),
+              ...(own && { left: Math.max(0, own.maxCost - spent) }),
+            }
+          : undefined,
+      /** For a subagent: a model of its own, the same limit for the costs. */
+      fork({ model, effort: level }, onWork) {
+        return agent(
+          usable().some(({ id }) => id === model) ? model! : now,
+          (work) => {
+            onWork(work);
+            report();
+          },
+          level ?? wish,
+        );
+      },
+    };
+  }
+  return agent(place.start, options.onWork);
+}
+export type ModelChoice = {
+  instructions: string | null;
+  next: (
+    characters: number,
+    tokens: number,
+  ) => {
+    model: string | undefined;
+    effort: Effort | undefined;
+    by: 'kit' | 'privatemode' | 'company';
+  };
+  charge: (usage: Usage | null, characters: number, answered: number) => number;
+  /** `down`: the service was not reached, whatever the model. */
+  failed: (down?: boolean) => boolean;
+  /** Whether the question has photos. */
+  look: (photos: boolean) => void;
+  change: (id: string) => boolean;
+  think: (level: Effort) => boolean;
+  now: () => string;
+  effort: () => Effort | undefined;
+  context: () => ModelsContext | undefined;
+  fork: (
+    wanted: { model?: string; effort?: Effort },
+    onWork: (work: ModelWork) => void,
+  ) => ModelChoice;
+};

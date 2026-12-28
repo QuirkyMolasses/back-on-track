@@ -141,8 +141,7 @@ test('the external agent is a chat like the others with its own memory and paid 
       { title: '1 Introduction' },
     ]);
     expect(sent[3]!.context.memory.total).toBe(1);
-    // The user picks, not the agent, and is told what became of it.
-    expect(sent[0]!.context.models).toBeUndefined();
+    // The user is told what became of the picked model.
     await expect(status).toContainText('The free model took over');
     await expect(model).toHaveValue('alias.complex-claude');
     // Nothing of the account reaches it, not even names of places.
@@ -192,7 +191,8 @@ test('the external agent is a chat like the others with its own memory and paid 
     // The assistant has other chats, other notes and no paid models.
     await page.getByRole('button', { name: 'To the assistant' }).click();
     await expect(page.getByText('Write a battery thesis')).toHaveCount(0);
-    await expect(status).toHaveCount(0);
+    await expect(status).not.toContainText('credit');
+    await expect(model.locator('option[value$="-claude"]')).toHaveCount(0);
     await input.fill('Say something');
     await send.click();
     await expect(log).toContainText('Private answer.');

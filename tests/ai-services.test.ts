@@ -7,8 +7,8 @@ import {
   type AiPortReply,
   type AiPortRequest,
 } from '../packages/domain/src/ai-connection';
-import { AGENT_PROMPT, agentRequestSchema } from '../packages/domain/src/agent';
-import { assistantRequest } from '../packages/domain/src/assistant';
+import { KIT_OWN_MODELS } from '../packages/domain/src/kit-models';
+import { agentQuestion } from './device-service';
 import {
   externalModelStatus,
   followServices,
@@ -117,22 +117,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 const signal = () => new AbortController().signal;
-const agent = (change: Record<string, unknown> = {}) =>
-  agentRequestSchema.parse({
-    ...{ kind: 'agent', system: AGENT_PROMPT, instructions: '', task: 'Go' },
-    context: { global: { documents: '' }, project: { documents: '' } },
-    ...{ store: false, max_tokens: 2_000 },
-    ...change,
-  });
+const agent = (change: object) => agentQuestion('Go', change);
 
 it('asks for a key first, and lets the device’s own extension send the question', async () => {
-  const question = assistantRequest('Hello');
+  const question = agentQuestion('Hello');
   const without = await serve(account, question, signal());
   expect(await without.json()).toEqual({ error: NO_KEY });
 
   await saveService(vault, kit);
   const reply = await serve(account, question, signal());
-  expect(await reply.json()).toEqual({ text: 'From KIT' });
+  expect(await reply.json()).toEqual({ answer: 'From KIT' });
   expect(asked).toHaveLength(1);
   expect(asked[0]).toMatchObject({
     id: 'here',
@@ -146,11 +140,14 @@ it('asks for a key first, and lets the device’s own extension send the questio
     },
   });
   expect(JSON.parse(atob(asked[0]!.request.body!))).toMatchObject({
-    model: 'kit-chat',
+    model: 'kit-model',
     store: false,
   });
   expect(await serviceModels(account)).toMatchObject({
-    ...{ agent: 'kit-model', agentChoices: ['kit-model', 'kit-chat'] },
+    ...{
+      agent: 'kit-model',
+      agentChoices: ['kit-model', 'kit-chat', ...KIT_OWN_MODELS],
+    },
   });
   // Another account's page cannot use the keys of this one.
   const foreign = await serve(crypto.randomUUID(), question, signal());
@@ -163,7 +160,7 @@ it('asks for a key first, and lets the device’s own extension send the questio
 it('says what is missing instead of taking another way', async () => {
   await saveService(vault, kit);
   const problem = async () => {
-    const reply = await serve(account, assistantRequest('Hello'), signal());
+    const reply = await serve(account, agentQuestion('Hello'), signal());
     expect(reply.status).toBe(503);
     return ((await reply.json()) as { error: string }).error;
   };
@@ -192,7 +189,7 @@ it('answers with Privatemode only when it was picked, with its own key', async (
   expect(sealed.calls).toMatchObject([
     {
       key: 'sealed-key-fixture',
-      body: { model: 'glm-latest', reasoning_effort: 'high' },
+      body: { model: 'glm-latest', reasoning_effort: 'low' },
     },
   ]);
   expect(asked).toEqual([]);

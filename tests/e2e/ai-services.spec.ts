@@ -9,7 +9,7 @@ const password = 'E2E encryption passphrase 2026';
 test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
   context,
   page,
-}) => {
+}, testInfo) => {
   test.setTimeout(60_000);
   const backend = await startWorkspaceBackend();
   try {
@@ -79,6 +79,59 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Understood.')).toHaveCount(2);
     expect(asked.at(-1)).not.toHaveProperty('model');
+
+    // The agent changes the model and sends out subagents; both are shown.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.unroute('**/api/assistant{,/agent}');
+    const sent: { model?: string; effort?: string; task: string }[] = [];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ status: 503, json: {} });
+      const request = route.request().postDataJSON() as (typeof sent)[number];
+      sent.push(request);
+      const helper = /Read chapter (\d+)/.exec(request.task)?.[1];
+      if (helper) await held;
+      await route.fulfill({
+        json: helper
+          ? { answer: `Chapter ${helper} is read.` }
+          : sent.length === 1
+            ? {
+                ...{ answer: 'I split it.', model: 'glm-latest' },
+                subagents: Array.from({ length: 14 }, (_, index) => ({
+                  title: `Chapter ${index + 1}`,
+                  task: `Read chapter ${index + 1}`,
+                  ...(!index && { model: 'gpt-oss-120b' }),
+                })),
+              }
+            : { answer: 'The whole book is read.' },
+      });
+    });
+    // The user decides how long each model may think at most.
+    await page.getByRole('button', { name: /^Max\. effort/ }).click();
+    const most = (name: string) => page.getByLabel(`Max. effort · ${name}`);
+    await most('glm-latest').selectOption('low');
+    await expect(most('glm-latest').locator('option')).toHaveCount(3);
+    await most('kit-model').selectOption('medium');
+    await page.screenshot({ path: testInfo.outputPath('effort.png') });
+    await page.getByRole('button', { name: 'Max. effort: medium' }).click();
+    await message.fill('Read the book');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    const work = page.getByRole('region', { name: 'At work now' });
+    await expect(work).toContainText('Subagents at work: 12 · 2 waiting');
+    await expect(work.getByRole('listitem').first()).toContainText(
+      'at work · gpt-oss-120b (Privatemode)',
+    );
+    await expect(page.locator('.external-status')).toContainText(
+      'At work: glm-latest (Privatemode) · Effort: lowSubagents at work: 12 · 2 waiting',
+    );
+    await page.screenshot({ path: testInfo.outputPath('subagents.png') });
+    release();
+    await expect(page.getByText('The whole book is read.')).toBeVisible();
+    await expect(work).toHaveCount(0);
+    expect(sent).toHaveLength(16);
+    expect(sent.at(-1)).toMatchObject({ model: 'glm-latest', effort: 'low' });
+    expect(sent[0]!.effort).toBe('medium');
 
     // Everything the server stores is encrypted.
     const { rows } = await backend.db.query(

@@ -5,6 +5,13 @@
 // by KIT with every answer. The aliases always point at KIT's current models.
 import type { ExternalModel } from './external-agent';
 
+/** Those KIT runs itself, from the same page; free, and offered in every chat. */
+export const KIT_OWN_MODELS = [
+  'alias.simple-local',
+  'alias.medium-local',
+  'alias.complex-local',
+];
+
 export const KIT_EXTERNAL_MODELS: ExternalModel[] = [
   { id: 'alias.simple-claude', input: 0.11, output: 0.55 },
   { id: 'alias.simple-gpt', input: 0.12, output: 0.6 },
