@@ -1,6 +1,6 @@
 // Sends an email the user allowed and fetches the answers, over SMTP and
-// IMAP. The mailbox password comes with each request from the browser, where
-// it is stored encrypted; nothing of a request is stored or logged here.
+// IMAP. Runs on the user's device; the connection it gets is encrypted from
+// there to the mail server (apps/web/src/mail-transport.ts).
 import {
   MAIL,
   MAIL_PROVIDERS,
@@ -9,23 +9,15 @@ import {
   type MailProblem,
   type MailRequest,
   type MailResult,
-} from '../../../packages/domain/src/mail';
+} from './mail';
 
-type Socket = {
+export type MailSocket = {
   readable: ReadableStream<Uint8Array>;
   writable: WritableStream<Uint8Array>;
   close(): Promise<void>;
 };
-export type Connect = (hostname: string, port: number) => Promise<Socket>;
+export type Connect = (hostname: string, port: number) => Promise<MailSocket>;
 type Login = Omit<Mailbox, 'id'>;
-
-const connectTls: Connect = async (hostname, port) => {
-  const { connect } = await import('cloudflare:sockets');
-  return connect(
-    { hostname, port },
-    { secureTransport: 'on', allowHalfOpen: false },
-  );
-};
 
 class MailError extends Error {
   constructor(
@@ -47,7 +39,7 @@ class Wire {
   private buffer = '';
   private reader;
   private writer;
-  constructor(private socket: Socket) {
+  constructor(private socket: MailSocket) {
     this.reader = socket.readable.getReader();
     this.writer = socket.writable.getWriter();
   }
@@ -343,7 +335,7 @@ async function replies(
 
 export async function handleMail(
   request: MailRequest,
-  connect: Connect = connectTls,
+  connect: Connect,
 ): Promise<MailResult> {
   try {
     if (request.action === 'replies') return await replies(connect, request);

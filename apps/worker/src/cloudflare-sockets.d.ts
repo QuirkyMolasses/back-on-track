@@ -1,7 +1,7 @@
 declare module 'cloudflare:sockets' {
   export function connect(
     address: { hostname: string; port: number },
-    options: { secureTransport: 'on'; allowHalfOpen: boolean },
+    options: { secureTransport: 'off'; allowHalfOpen: boolean },
   ): {
     readable: ReadableStream<Uint8Array>;
     writable: WritableStream<Uint8Array>;

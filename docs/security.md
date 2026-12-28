@@ -14,6 +14,7 @@ What the app promises under **Settings → Data security**, and where the code k
 | The AI service is asked not to store text requests          | `store: z.literal(false)` in the request schemas                                                   | the schema tests                                                                                   |
 | The assistant searches the web only with the user's words   | `packages/domain/src/web-search.ts`                                                                | `tests/web-search.test.ts`                                                                         |
 | Emails leave only after the user's click                    | `sendMail` in `apps/web/src/mails.ts`, `Mails.tsx`; fixed servers in `packages/domain/src/mail.ts` | `tests/mail.test.ts`, `tests/e2e/assistant-mail.spec.ts`                                           |
+| The server cannot read emails or the mailbox password       | `apps/web/src/mail-tls/tls.ts`, `apps/worker/src/mail-relay.ts`                                    | `tests/mail-tls.test.ts`                                                                           |
 | The extension gets no password or main key                  | `publishExtensionConfiguration()` in the vault controller                                          | `tests/extension-private-sync.test.ts`                                                             |
 | The server cannot read when study time ends                 | `packages/domain/src/study-signal.ts`, the secret lies in the vault                                | `tests/study-signal.test.ts`                                                                       |
 | Signal names and times stay on the phone                    | `apps/android/src/app/backontrack/Contacts.java`, `apps/web/src/useContacts.ts`                    | –                                                                                                  |
@@ -31,7 +32,7 @@ What the app promises under **Settings → Data security**, and where the code k
 - Email address, approval, times, sizes, connected devices and the reminder time are readable on the server.
 - What the assistant is asked goes from the device straight to the AI service, which reads it; the app cannot check what it stores. Privatemode's models get it encrypted for attested enclaves only. The app's host still delivers the code that does this.
 - Backups of the database provider keep deleted accounts until they expire; content in them is encrypted. A copy made before an account activated encryption would be readable.
-- Emails to offices and their answers, and the mailbox's app password, pass the server readable for the moment of sending and fetching. It neither stores nor logs them. The mail provider keeps the emails.
+- Emails to offices, their answers and the mailbox's app password are encrypted between the device and the mail provider. The server carries the connection and sees only which provider, when and how much. The mail provider keeps the emails.
 - An unlocked device, malware or a manipulated browser extension can read unlocked content.
 - There has been no independent security audit.
 - Settings → **Companies and what they can see** (`apps/web/src/privacy-partners.ts`) lists every outside party. Change it together with the code.
