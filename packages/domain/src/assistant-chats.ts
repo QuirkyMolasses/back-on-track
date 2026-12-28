@@ -56,6 +56,30 @@ export const assistantChatSchema = z
 export type AssistantChat = z.infer<typeof assistantChatSchema>;
 
 /**
+ * The user's mark on a chat to read later. Kept apart from the chat, so that
+ * tabs of an earlier version can still read it.
+ */
+export const chatMarkSchema = z.strictObject({
+  id: z.uuid(),
+  toRead: z.boolean(),
+  changedAt: z.iso.datetime(),
+});
+export type ChatMark = z.infer<typeof chatMarkSchema>;
+
+/** Chats to read come first, each part in the order it had. */
+export function toReadFirst<T extends { id: string }>(
+  chats: T[],
+  marks: ChatMark[],
+) {
+  const marked = new Set(
+    marks.filter(({ toRead }) => toRead).map(({ id }) => id),
+  );
+  return chats
+    .map((chat) => ({ ...chat, toRead: marked.has(chat.id) }))
+    .sort((a, b) => Number(b.toRead) - Number(a.toRead));
+}
+
+/**
  * Tabs opened before the external agent became a chat, or before long
  * documents, drop chats they cannot read when they save. Such chats are kept
  * in a table of their own, which those tabs do not know.

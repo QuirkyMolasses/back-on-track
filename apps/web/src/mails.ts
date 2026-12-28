@@ -16,7 +16,7 @@ import {
   type MailRequest,
   type OfferedMail,
 } from '../../../packages/domain/src/mail';
-import { accountAccessToken } from './api-transport';
+import { askMail } from './mail-transport';
 import type { PrivateVaultController } from './private-vault-controller';
 import { vaultList } from './vault-list';
 
@@ -55,34 +55,15 @@ export class MailFailure extends Error {
 }
 
 async function request(vault: PrivateVaultController, body: MailRequest) {
-  const token = await accountAccessToken(vault.account);
   let raw: unknown;
-  let status = 0;
   try {
-    const response = await fetch('/api/assistant/mail', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(90_000),
-    });
-    status = response.status;
-    raw = await response.json();
+    raw = await askMail(vault.account, body);
   } catch {
     // Without an answer nobody knows how far it got.
   }
   const result = mailResultSchema.safeParse(raw);
-  // 4xx: the app's own server refused before it contacted any mail server.
   if (!result.success)
-    throw new MailFailure(
-      body.action === 'send' && !(status >= 400 && status < 500)
-        ? 'unsure'
-        : 'connection',
-    );
+    throw new MailFailure(body.action === 'send' ? 'unsure' : 'connection');
   if (!result.data.ok)
     throw new MailFailure(
       result.data.problem ?? 'refused',

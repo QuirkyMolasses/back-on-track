@@ -17,3 +17,6 @@ supabase/.temp
 # Written by scripts/build-android.mjs
 apps/web/public/.well-known/
 apps/web/public/android.json
+
+# Go's own file, written by scripts/build-mail-tls.mjs
+apps/web/src/mail-tls/go-runtime.js

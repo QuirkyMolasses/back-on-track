@@ -9,7 +9,7 @@ import {
   handleMail,
   headerText,
   type Connect,
-} from '../apps/worker/src/mail';
+} from '../packages/domain/src/mail-client';
 import { addressOrigin, readableMail } from '../apps/web/src/mails';
 import {
   agentMailSchema,

@@ -37,9 +37,9 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
         name: 'Cloudflare',
         purpose:
           'Delivers the app; passes on sync, account checks and reminders',
-        sees: 'Your email address and login token, when and how much you save, connected devices and extensions, the time and time zone of your daily reminder. With the assistant’s mailbox also its emails and app password while they pass through; they are not stored.',
+        sees: 'Your email address and login token, when and how much you save, connected devices and extensions, the time and time zone of your daily reminder. With the assistant’s mailbox also which mail provider your device contacts, when, and how much data flows',
         hidden:
-          'Questions to the AI and its answers, AI keys, your encrypted content, your passwords for this app',
+          'Questions to the AI and its answers, AI keys, your encrypted content, emails and the mailbox password, your passwords for this app',
       },
       {
         name: 'Supabase',
@@ -131,9 +131,9 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
         name: 'Cloudflare',
         purpose:
           'Liefert die App aus; leitet Synchronisierung, Kontoprüfung und Erinnerungen weiter',
-        sees: 'Deine E-Mail-Adresse und dein Anmelde-Token, wann und wie viel du speicherst, verbundene Geräte und Erweiterungen, Uhrzeit und Zeitzone der täglichen Erinnerung. Mit dem Postfach des Assistenten auch dessen E-Mails und App-Passwort beim Durchleiten; sie werden nicht gespeichert.',
+        sees: 'Deine E-Mail-Adresse und dein Anmelde-Token, wann und wie viel du speicherst, verbundene Geräte und Erweiterungen, Uhrzeit und Zeitzone der täglichen Erinnerung. Mit dem Postfach des Assistenten auch, welchen E-Mail-Anbieter dein Gerät wann kontaktiert und wie viele Daten fließen',
         hidden:
-          'Fragen an die KI und ihre Antworten, KI-Schlüssel, deine verschlüsselten Inhalte, deine Passwörter für diese App',
+          'Fragen an die KI und ihre Antworten, KI-Schlüssel, deine verschlüsselten Inhalte, E-Mails und das Postfach-Passwort, deine Passwörter für diese App',
       },
       {
         name: 'Supabase',

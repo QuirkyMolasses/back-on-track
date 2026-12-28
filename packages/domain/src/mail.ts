@@ -69,6 +69,19 @@ export const MAIL_PROVIDERS = {
   },
 } as const;
 export type MailProvider = keyof typeof MAIL_PROVIDERS;
+
+/** The app's server carries the device's encrypted mail connection. */
+export const MAIL_RELAY = 'back-on-track-mail';
+export const mailRelayPath = (host: string, port: number) =>
+  `/api/assistant/mail?server=${encodeURIComponent(`${host}:${port}`)}`;
+/** The mail server a connection is for; null for any other address. */
+export const relayedServer = (server: string | null) =>
+  Object.values(MAIL_PROVIDERS)
+    .flatMap(({ smtp, imap }) => [
+      { host: smtp as string, port: 465 },
+      { host: imap as string, port: 993 },
+    ])
+    .find(({ host, port }) => `${host}:${port}` === server) ?? null;
 export const providerOf = (address: string) => {
   const domain = address.split('@')[1]?.trim().toLowerCase() ?? '';
   return (Object.keys(MAIL_PROVIDERS) as MailProvider[]).find((key) =>
@@ -97,7 +110,7 @@ export const messageIdSchema = z
 export const mailboxSchema = z.strictObject({
   id: z.literal('mailbox'),
   address: mailAddressSchema,
-  /** An app password; stored encrypted, sent along with each request. */
+  /** An app password; stored encrypted, sent only to the mail provider. */
   password: z
     .string()
     .min(1)

@@ -196,6 +196,25 @@ test('an encrypted account keeps answered chats in its history', async ({
       page.getByRole('region', { name: 'Eigen notes' }),
     ).toBeVisible();
 
+    // A chat marked as to read is on top, also after a reload, until unmarked.
+    const rows = chats.getByRole('listitem');
+    await expect(rows.first()).toContainText('Write notes on eigenvalues');
+    await chats
+      .getByRole('button', { name: 'Mark as to read: What are eigenvalues?' })
+      .click();
+    await expect(rows.first()).toContainText('What are eigenvalues?');
+    await expect(rows.first()).toContainText('To read');
+    await page.screenshot({ path: test.info().outputPath('to-read.png') });
+    await page.reload();
+    await expect(rows.first()).toContainText('What are eigenvalues?');
+    await chats
+      .getByRole('button', {
+        name: 'Remove from to read: What are eigenvalues?',
+      })
+      .click();
+    await expect(rows.first()).toContainText('Write notes on eigenvalues');
+    await chats.getByText('Write notes on eigenvalues').click();
+
     // However long the chat, only its messages scroll, not the page around.
     for (const text of ['Tell me a lot', 'Tell me a lot more']) {
       await question.fill(text);

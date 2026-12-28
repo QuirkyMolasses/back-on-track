@@ -845,6 +845,9 @@ export const de = {
   assistantHistoryLocked:
     'Entsperre dein Konto, um den Gesprächsverlauf zu sehen.',
   assistantHistoryUntitled: 'Gespräch',
+  assistantHistoryToRead: 'Zu lesen',
+  assistantHistoryMark: 'Als „zu lesen“ markieren',
+  assistantHistoryUnmark: 'Nicht mehr „zu lesen“',
   assistantHistoryDelete: 'Gespräch löschen',
   assistantHistoryDeleteConfirm: 'Dieses Gespräch endgültig löschen?',
   assistantChatsShow: 'Gespräche anzeigen',

@@ -93,6 +93,12 @@ export default defineConfig(({ mode }) => ({
             new URL('../../tests/e2e/fixture-services.ts', import.meta.url),
           ),
         },
+        {
+          find: /^\.\/mail-transport$/,
+          replacement: fileURLToPath(
+            new URL('../../tests/e2e/fixture-mail.ts', import.meta.url),
+          ),
+        },
       ],
     },
   }),
@@ -101,6 +107,12 @@ export default defineConfig(({ mode }) => ({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false } },
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8787',
+        changeOrigin: false,
+        ws: true,
+      },
+    },
   },
 }));

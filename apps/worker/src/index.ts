@@ -48,9 +48,12 @@ import { deviceRoutes, notificationRoutes } from './routes/notifications';
 import { privateRoutes, vaultRoutes } from './routes/private-vault';
 
 async function identity(request: Request, env: Env, db: Admin) {
-  const token = request.headers
-    .get('authorization')
-    ?.match(/^Bearer (.+)$/)?.[1];
+  const token =
+    request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1] ??
+    // A page can set no other header for a WebSocket.
+    request.headers
+      .get('sec-websocket-protocol')
+      ?.match(/^back-on-track-mail, ?([\w.-]+)$/)?.[1];
   if (!token)
     throw new ApiError(401, 'Bitte anmelden oder Erweiterung verbinden.');
   if (token.startsWith('bot_sync_')) {

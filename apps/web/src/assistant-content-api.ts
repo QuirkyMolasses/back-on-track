@@ -12,6 +12,7 @@ import {
 import {
   ASSISTANT_CHAT_TURNS,
   assistantChatSchema,
+  chatMarkSchema,
   keepChats,
   mergeTurns,
   newerChat,
@@ -123,6 +124,11 @@ const LISTS: Record<string, List> = {
     ...{ table: 'assistant_questions', field: 'questions' },
     ...{ schema: assistantQuestionSchema, by: 'askedAt', kept: 500 },
     deletable: true,
+  },
+  // Which chats the user wants to read later.
+  '/api/assistant/chat-marks': {
+    ...{ table: 'chat_marks', field: 'marks' },
+    ...{ schema: chatMarkSchema, by: 'changedAt', kept: 500 },
   },
   // Abilities the assistant is missing, with the user's decision.
   '/api/assistant/wishes': {

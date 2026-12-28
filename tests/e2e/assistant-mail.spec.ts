@@ -30,7 +30,7 @@ test('the assistant asks an office by email only after a yes, and goes on with t
       { ok: false, problem: 'recipient' },
       { ok: true },
     ];
-    await page.route('**/api/assistant/mail', (route) => {
+    await page.route('**/fixture/mail', (route) => {
       const body = route.request().postDataJSON() as Mail;
       mails.push(body);
       if (body.action === 'check') return route.fulfill({ json: { ok: true } });

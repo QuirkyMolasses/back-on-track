@@ -2,28 +2,22 @@
 // enclaves whose code this device has checked before (remote attestation).
 // Loaded when the first question for them is asked; it is 6 MB.
 import { PrivatemodeAI } from 'privatemode-ai';
+import { unpacked } from './packed-code';
 
 /** Packed by scripts/pack-privatemode.mjs: the host takes no larger files. */
 const PACKED = '/privatemode.packed.bin';
-
-async function unpacked() {
-  const packed = await fetch(PACKED);
-  if (!packed.ok || !packed.body)
-    throw new Error("Privatemode's encryption could not be loaded.");
-  const code = await new Response(
-    packed.body.pipeThrough(new DecompressionStream('gzip')),
-  ).arrayBuffer();
-  return URL.createObjectURL(new Blob([code], { type: 'application/wasm' }));
-}
 
 let open: { key: string; client: Promise<PrivatemodeAI> } | null = null;
 function clientFor(key: string) {
   if (open?.key === key) return open.client;
   void open?.client.then((client) => client.close()).catch(() => {});
-  const client = unpacked().then(
-    (browserWasmURL) =>
+  const client = unpacked(PACKED).then(
+    (code) =>
       new PrivatemodeAI({
-        ...{ apiKey: key, browserWasmURL },
+        apiKey: key,
+        browserWasmURL: URL.createObjectURL(
+          new Blob([code], { type: 'application/wasm' }),
+        ),
         // The key is the user's own, from their encrypted vault.
         dangerouslyAllowBrowser: true,
         enableWasmLogging: false,
