@@ -6,7 +6,6 @@ import {
   type ReactNode,
 } from 'react';
 import { Lock } from 'lucide-react';
-import { checkAssistant } from './assistant-api';
 import { readAssistantHeader, unlockAssistant } from './assistant-store';
 import { errorText, Field, type T } from './ui';
 import { usePrivateVault } from './PrivateVault';
@@ -81,11 +80,8 @@ function AssistantUnlock({
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller.signal;
-    void Promise.all([
-      checkAssistant(account, controller.signal),
-      readAssistantHeader(account),
-    ])
-      .then(([, header]) => {
+    void readAssistantHeader(account)
+      .then((header) => {
         if (!controller.signal.aborted) {
           setHasPassword(Boolean(header));
           setUsesLegacyPassword(header?.version === 1);

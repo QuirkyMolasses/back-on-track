@@ -1,26 +1,17 @@
-import { UNTIL_STOPPED_NOTE } from '../../../packages/domain/src/until-stopped';
-import { MEMORY_NOTE } from '../../../packages/domain/src/memory';
-import { AGENT_MAIL_NOTE } from '../../../packages/domain/src/mail';
-import { AGENT_BRIEF_NOTE } from '../../../packages/domain/src/agent-brief';
-import {
-  AGENT_STEPS,
-  AGENT_STEPS_NOTE,
-} from '../../../packages/domain/src/agent-steps';
+import { UNTIL_STOPPED_NOTE } from './until-stopped';
+import { MEMORY_NOTE } from './memory';
+import { AGENT_MAIL_NOTE } from './mail';
+import { AGENT_BRIEF_NOTE } from './agent-brief';
+import { AGENT_STEPS, AGENT_STEPS_NOTE } from './agent-steps';
 import { z } from 'zod';
-import { AGENT_DOCUMENT_NOTE } from '../../../packages/domain/src/agent-document';
-import { AGENT_PLANNING_NOTE } from '../../../packages/domain/src/agent-plans';
-import { LONG_DOCUMENT_NOTE } from '../../../packages/domain/src/long-document';
-import {
-  mayUsePaid,
-  PAID_MODELS_NOTE,
-} from '../../../packages/domain/src/paid-models';
-import { AGENT_LIBRARY_NOTE } from '../../../packages/domain/src/agent-library';
-import { AGENT_WORK_NOTE } from '../../../packages/domain/src/goal-work';
-import {
-  AGENT_APPLY_NOTE,
-  AGENT_FORM_NOTE,
-} from '../../../packages/domain/src/applications';
-import { AGENT_RESEARCH_NOTE } from '../../../packages/domain/src/web-search';
+import { AGENT_DOCUMENT_NOTE } from './agent-document';
+import { AGENT_PLANNING_NOTE } from './agent-plans';
+import { LONG_DOCUMENT_NOTE } from './long-document';
+import { mayUsePaid, PAID_MODELS_NOTE } from './paid-models';
+import { AGENT_LIBRARY_NOTE } from './agent-library';
+import { AGENT_WORK_NOTE } from './goal-work';
+import { AGENT_APPLY_NOTE, AGENT_FORM_NOTE } from './applications';
+import { AGENT_RESEARCH_NOTE } from './web-search';
 import {
   ANSWER_LIMIT,
   AGENT_WEB_NOTE,
@@ -30,101 +21,42 @@ import {
   AGENT_NO_RESULTS_NOTE,
   MEMORY_PLACES_NOTE,
   type AgentRequest,
-} from '../../../packages/domain/src/agent';
+} from './agent';
 import {
   ASSISTANT_FIRST_RESPONSE_TIMEOUT,
   ASSISTANT_IDLE_TIMEOUT,
   ASSISTANT_TOTAL_TIMEOUT,
   assistantTranscriptSchema,
   NO_SPEECH,
+  type AssistantOutbound,
   type AssistantRequest,
   type AssistantSpeechRequest,
   type AssistantTranscriptionRequest,
-} from '../../../packages/domain/src/assistant';
-import { readAgentReply } from '../../../packages/domain/src/agent-reply';
-import { vaultDecode } from '../../../packages/domain/src/vault-crypto';
+} from './assistant';
+import { readAgentReply } from './agent-reply';
+import { vaultDecode } from './vault-crypto';
 import {
   AGENT_STREAM_TYPE,
   EMPTY_REPLY,
   answerPreview,
   type AgentStreamEvent,
-} from '../../../packages/domain/src/agent-stream';
-import { type CourseLearningRequest } from '../../../packages/domain/src/course-learning';
-import { ApiError, loggable, type Env } from './env';
+} from './agent-stream';
+import { type CourseLearningRequest } from './course-learning';
+import { ApiError, loggable } from './api-error';
 
-function assistantConnection(
-  baseUrl: string | undefined,
-  apiKey: string | undefined,
-  modelName: string | undefined,
-) {
-  const base = URL.parse(baseUrl?.trim() ?? '');
-  const key = apiKey?.trim();
-  const model = modelName?.trim();
-  if (
-    !base ||
-    base.protocol !== 'https:' ||
-    base.username ||
-    base.password ||
-    base.search ||
-    base.hash ||
-    !model ||
-    !key
-  )
-    throw new ApiError(
-      503,
-      'The assistant service needs valid server-side configuration.',
-    );
-  return {
-    key,
-    url: base.origin + base.pathname.replace(/\/+$/, ''),
-    model,
-  };
-}
-
-export function assistantProvider(env: Env) {
-  if (!env.ASSISTANT_API_KEY?.trim())
-    throw new ApiError(503, 'Add ASSISTANT_API_KEY to enable the assistant.');
-  const connection = assistantConnection(
-    env.ASSISTANT_API_BASE_URL,
-    env.ASSISTANT_API_KEY,
-    env.ASSISTANT_CHAT_MODEL,
-  );
-  return {
-    ...connection,
-    courseModel: env.ASSISTANT_COURSE_MODEL?.trim() || connection.model,
-    transcriptionModel: env.ASSISTANT_TRANSCRIPTION_MODEL?.trim(),
-    speechModel: env.ASSISTANT_SPEECH_MODEL?.trim(),
-    speechVoice: env.ASSISTANT_SPEECH_VOICE?.trim(),
-  };
-}
-type Provider = ReturnType<typeof assistantProvider>;
-
-/** Models the agent may use; the first is the default. */
-export function agentModelChoices(env: Env) {
-  const agent = assistantAgentProvider(env).model;
-  const separate =
-    env.ASSISTANT_AGENT_BASE_URL !== undefined ||
-    env.ASSISTANT_AGENT_API_KEY !== undefined ||
-    env.ASSISTANT_AGENT_MODEL !== undefined;
-  if (separate) return [agent];
-  const provider = assistantProvider(env);
-  return [...new Set([agent, provider.courseModel, provider.model])];
-}
-
-export function assistantAgentProvider(env: Env) {
-  if (
-    env.ASSISTANT_AGENT_BASE_URL !== undefined ||
-    env.ASSISTANT_AGENT_API_KEY !== undefined ||
-    env.ASSISTANT_AGENT_MODEL !== undefined
-  )
-    return assistantConnection(
-      env.ASSISTANT_AGENT_BASE_URL,
-      env.ASSISTANT_AGENT_API_KEY,
-      env.ASSISTANT_AGENT_MODEL,
-    );
-  const { url, key, courseModel } = assistantProvider(env);
-  return { url, key, model: courseModel };
-}
+/** A service and the way this device reaches it. */
+export type Provider = {
+  url: string;
+  key: string;
+  /** Answers unless the request names another model. */
+  model: string;
+  chatModel?: string;
+  transcriptionModel?: string;
+  speechModel?: string;
+  speechVoice?: string;
+  /** The extension, the phone or Privatemode's encryption; never a server. */
+  fetch: (url: string, init: RequestInit) => Promise<Response>;
+};
 
 const completionSchema = z.object({
   choices: z.array(
@@ -254,7 +186,7 @@ function providerRefusal(status: number, problem: string) {
 }
 
 export async function requestProvider(
-  provider: Pick<Provider, 'key' | 'url'>,
+  provider: Provider,
   path: 'chat/completions' | 'audio/transcriptions' | 'audio/speech',
   body: Record<string, unknown> | FormData,
   signal: AbortSignal,
@@ -263,33 +195,37 @@ export async function requestProvider(
 ): Promise<Upstream> {
   const isForm = body instanceof FormData;
   const waiting = timeLimit(firstResponse);
-  const upstream = await fetch(`${provider.url}/${path}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${provider.key}`,
-      ...(!isForm && { 'Content-Type': 'application/json' }),
-    },
-    body: isForm ? body : JSON.stringify(body),
-    redirect: 'error',
-    signal: AbortSignal.any([
-      signal,
-      waiting.signal,
-      AbortSignal.timeout(ASSISTANT_TOTAL_TIMEOUT),
-    ]),
-  }).catch((error: unknown) => {
-    waiting.clear();
-    // Log the transport failure (never the key) so operators can diagnose it.
-    console.error(
-      `Assistant provider ${new URL(provider.url).host}/${path} unreachable:`,
-      loggable(error),
-    );
-    if (waiting.signal.aborted)
-      throw new ApiError(
-        504,
-        `The assistant did not start answering within ${Math.round(firstResponse / 60_000) || 1} minute(s). The service may be busy; please try again.`,
+  const upstream = await provider
+    .fetch(`${provider.url}/${path}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${provider.key}`,
+        ...(!isForm && { 'Content-Type': 'application/json' }),
+      },
+      body: isForm ? body : JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.any([
+        signal,
+        waiting.signal,
+        AbortSignal.timeout(ASSISTANT_TOTAL_TIMEOUT),
+      ]),
+    })
+    .catch((error: unknown) => {
+      waiting.clear();
+      // The device already knows what it lacks, such as the extension.
+      if (error instanceof ApiError) throw error;
+      // Log the transport failure (never the key) so operators can diagnose it.
+      console.error(
+        `Assistant provider ${new URL(provider.url).host}/${path} unreachable:`,
+        loggable(error),
       );
-    throw new ApiError(502, 'The assistant provider could not be reached.');
-  });
+      if (waiting.signal.aborted)
+        throw new ApiError(
+          504,
+          `The assistant did not start answering within ${Math.round(firstResponse / 60_000) || 1} minute(s). The service may be busy; please try again.`,
+        );
+      throw new ApiError(502, 'The assistant provider could not be reached.');
+    });
   if (!upstream.ok) {
     waiting.clear();
     // The provider's error text tells a too-long message from other
@@ -460,7 +396,10 @@ export async function answerAssistant(
     provider,
     'chat/completions',
     {
-      model: body.kind === 'course' ? provider.courseModel : provider.model,
+      model:
+        body.kind === 'course'
+          ? provider.model
+          : (provider.chatModel ?? provider.model),
       messages: body.messages,
       store: body.store,
       max_tokens: body.max_tokens,
@@ -475,7 +414,7 @@ export async function answerAssistant(
 }
 
 export async function runAssistantAgent(
-  provider: ReturnType<typeof assistantAgentProvider>,
+  provider: Provider,
   body: AgentRequest,
   signal: AbortSignal,
   allowedModels: string[] = [provider.model],
@@ -683,4 +622,27 @@ export async function speakAssistant(
     );
   }
   return new Response(reply.body, { headers: { 'Content-Type': type } });
+}
+
+/** One request to a service; what goes wrong is a reply with its reason. */
+export async function askService(
+  provider: Provider,
+  request: AssistantOutbound,
+  signal: AbortSignal,
+  models?: string[],
+  isPaid?: (model: string) => Promise<boolean>,
+): Promise<Response> {
+  try {
+    if (request.kind === 'agent')
+      return await runAssistantAgent(provider, request, signal, models, isPaid);
+    if (request.kind === 'transcription')
+      return await transcribeAssistant(provider, request, signal);
+    if (request.kind === 'speech')
+      return await speakAssistant(provider, request, signal);
+    return await answerAssistant(provider, request, signal);
+  } catch (error) {
+    if (error instanceof ApiError)
+      return Response.json({ error: error.message }, { status: error.status });
+    throw error;
+  }
 }

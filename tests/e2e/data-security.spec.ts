@@ -19,8 +19,18 @@ test('explains data security in the settings and deletes the account everywhere'
     const panel = page.getByRole('region', { name: 'Data security' });
     await panel.getByText('Assistant and external agent').click();
     await expect(
-      panel.getByText(/go through our server to the AI service/),
+      panel.getByText(/go straight from your device to the AI service/),
     ).toBeVisible();
+    const companies = page.getByRole('region', {
+      name: 'Companies and what they can see',
+    });
+    await expect(
+      companies.getByRole('row').filter({ hasText: 'Cloudflare' }).first(),
+    ).toContainText('Questions to the AI and its answers');
+    // Readable on a phone without scrolling sideways.
+    expect(
+      await companies.evaluate((e) => e.scrollWidth - e.clientWidth),
+    ).toBeLessThanOrEqual(0);
     await page.screenshot({
       path: test.info().outputPath('data-security.png'),
       fullPage: true,

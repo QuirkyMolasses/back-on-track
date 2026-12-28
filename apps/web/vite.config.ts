@@ -83,6 +83,19 @@ export default defineConfig(({ mode }) => ({
     },
   ],
   envDir,
+  // Only the server of the browser tests; never a build.
+  ...(process.env.BOT_E2E_BUILD === '1' && {
+    resolve: {
+      alias: [
+        {
+          find: /^\.\/ai-services$/,
+          replacement: fileURLToPath(
+            new URL('../../tests/e2e/fixture-services.ts', import.meta.url),
+          ),
+        },
+      ],
+    },
+  }),
   build: { outDir: 'dist', emptyOutDir: true },
   server: {
     host: '127.0.0.1',

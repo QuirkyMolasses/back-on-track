@@ -79,7 +79,7 @@ const store = (name, content) =>
     `<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>${content}</map>`,
   );
 /** Starts afresh with Anna as the only picked person. */
-async function begin(anna = {}) {
+async function begin(anna = {}, attempt = 1) {
   key('WAKEUP');
   shell(`am force-stop ${APP}`);
   // The last check's message would be read again.
@@ -99,6 +99,12 @@ async function begin(anna = {}) {
   await page(
     `BackOnTrackAndroid.studySource('x','${secret.toString('base64url')}')`,
   );
+  // Android may start the app while its storage is written; then the app
+  // writes back what it had read before, without Anna.
+  if (!saved().includes('"name":"Anna"')) {
+    if (attempt === 6) throw new Error('The phone does not keep Anna.');
+    return begin(anna, attempt + 1);
+  }
   key('HOME');
   return now();
 }

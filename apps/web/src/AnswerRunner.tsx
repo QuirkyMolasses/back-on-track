@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Workspace } from '../../../packages/domain/src/index';
 import { resumeAnswers } from './ask';
+import { followServices } from './ai-services';
 import { followUsage } from './model-usage';
 import { usePrivateVault } from './PrivateVault';
 import type { T } from './ui';
@@ -37,6 +38,11 @@ export function AnswerRunner({
       ],
     });
   }, [controller, assistantKey]);
+  // The keys are at hand on every page, before anything is asked.
+  useEffect(
+    () => (controller ? followServices(controller) : undefined),
+    [controller],
+  );
   // What the models are used for is counted on every page, too.
   useEffect(
     () => (controller && assistantKey ? followUsage(controller) : undefined),

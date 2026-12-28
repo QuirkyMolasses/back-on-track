@@ -12,9 +12,11 @@ import {
   type ExternalSettings,
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
+import { isPrivatemode } from '../../../packages/domain/src/ai-connection';
 import { effortSchema } from '../../../packages/domain/src/paid-models';
 import type { AgentScope } from '../../../packages/domain/src/agent-scope';
 import { externalStatus } from './assistant-api';
+import { keepPick, picked, type Pick } from './model-pick';
 import { onUsage, usageNow } from './model-usage';
 import type { PrivateVaultController } from './private-vault-controller';
 
@@ -63,32 +65,13 @@ export const usePaidModels = () =>
     () => shown,
   );
 
-type Pick = 'model' | 'effort';
-const pickKey = (what: Pick, owner: string, scope: AgentScope) =>
-  `back-on-track:${what}:${owner}:${scope}`;
-/**
- * What was picked for this place in this browser. No model is the free one, no
- * effort what the model does by itself.
- */
-function picked(what: Pick, owner: string, scope: AgentScope) {
-  try {
-    return localStorage.getItem(pickKey(what, owner, scope));
-  } catch {
-    return null;
-  }
-}
 export function pick(
   what: Pick,
   owner: string,
   scope: AgentScope,
   value: string,
 ) {
-  try {
-    if (value) localStorage.setItem(pickKey(what, owner, scope), value);
-    else localStorage.removeItem(pickKey(what, owner, scope));
-  } catch {
-    // Without storage nothing can be picked.
-  }
+  keepPick(what, owner, scope, value);
   show({ runs: { ...shown.runs, [scope]: { cost: 0, left: false } } });
 }
 export const usePicked = (what: Pick, owner: string, scope: AgentScope) => {
@@ -108,7 +91,7 @@ export async function refreshCredit(owner: string, age = 0) {
   askedAt = Date.now();
   try {
     show({
-      status: await externalStatus(owner, new AbortController().signal),
+      status: await externalStatus(owner),
     });
   } catch {
     // The last known credit stays; the next refresh tries again.
@@ -136,6 +119,8 @@ export async function modelChoice(
     refreshCredit(vault.account, 60_000),
   ]);
   let model = picked('model', vault.account, scope);
+  // It has its own key and no price here: see runAgent.
+  if (isPrivatemode(model)) model = null;
   const effort = effortSchema.safeParse(picked('effort', vault.account, scope));
   let spent = 0;
   const report = (left: boolean) =>

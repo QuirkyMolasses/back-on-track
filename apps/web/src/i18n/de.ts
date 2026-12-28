@@ -692,6 +692,26 @@ export const de = {
     'Der Mailserver war nicht erreichbar. Es wurde nichts gesendet.',
   mailProblemUnsure:
     'Die Verbindung brach beim Senden ab, die E-Mail kann also gesendet worden sein. Sieh im Ordner „Gesendet“ des Postfachs nach, bevor du sie noch einmal sendest.',
+  servicesTitle: 'KI-Dienste',
+  servicesText:
+    'Deine Geräte fragen die KI-Dienste mit diesen Schlüsseln direkt: am Computer über die Browser-Erweiterung, am Handy über die Android-App. Die Schlüssel liegen in deinem verschlüsselten Speicher. Keine Frage läuft über den Server dieser App.',
+  serviceKit: 'KIT KI-Toolbox',
+  servicePrivatemode: 'Privatemode (auf diesem Gerät verschlüsselt)',
+  serviceUrl: 'Adresse (endet vor /chat/completions)',
+  serviceKey: 'API-Schlüssel',
+  serviceModel: 'Modell für den Assistenten',
+  serviceChatModel: 'Zweites Modell (optional)',
+  serviceTranscription: 'Modell für Spracheingabe (optional)',
+  serviceSpeech: 'Modell zum Vorlesen (optional)',
+  serviceVoice: 'Stimme (optional)',
+  serviceSaved: 'In deinem verschlüsselten Speicher gesichert.',
+  serviceConnected: 'Ein Schlüssel ist gespeichert.',
+  serviceInvalid: 'Prüfe Adresse, Schlüssel und Modell.',
+  serviceRemove: 'Schlüssel entfernen',
+  serviceSave: 'Speichern',
+  serviceCheck: 'Verbindung prüfen',
+  serviceChecked:
+    'Dieses Gerät hat die Server von Privatemode geprüft: Sie führen die veröffentlichte, geschützte Software aus. Deine Fragen werden nur für sie verschlüsselt.',
   mailboxTitle: 'Postfach des Assistenten',
   mailboxText:
     'Mit einem eigenen Postfach kann der Assistent Behörden und anderen Stellen Fragen per E-Mail stellen. Er zeigt dir jede E-Mail zuerst; nur dein Klick sendet sie. Antworten kommen ins Projekt oder in den Chat zurück.',

@@ -50,26 +50,16 @@ The info button in the assistant's header explains these steps in plain language
 
 ## Configure or switch the provider
 
-Use the existing Worker configuration or set these server-side values in the gitignored `.dev.vars` for local development.
+**The devices ask the AI services themselves; the Worker has no route for it.** Keys and models are entered in **Settings → AI services** and stored in the encrypted vault (`assistant_services`; **Your saved data** hides the keys). `apps/web/src/ai-services.ts` picks the service, and `packages/domain/src/ai-service.ts` builds the request and reads the answer.
 
-```dotenv
-ASSISTANT_API_BASE_URL=https://your-assistant-service.example/api/v1
-ASSISTANT_API_KEY=your-assistant-api-key
-ASSISTANT_CHAT_MODEL=your-answer-model-id
-ASSISTANT_USER_ID=your-supabase-user-uuid
-```
+| Service     | How a request leaves the device                                                                                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| KIT         | It refuses web pages. On a computer the extension sends it (1.20 or newer, `apps/extension/src/ai-relay.ts`), on the phone the Android app (1.15 or newer, `AiService.java`)                  |
+| Privatemode | From the page itself, encrypted by Privatemode's SDK (`apps/web/src/privatemode.ts`), after it has checked the servers by remote attestation. The same on computer and phone, without a proxy |
 
-Run `npm run dev:worker` and `npm run dev` in separate terminals. The default agent uses `ASSISTANT_COURSE_MODEL` when configured and falls back to `ASSISTANT_CHAT_MODEL`. To configure the agent independently of transcription and speech, set all three of the following together.
+The extension and the phone send only to `AI_HOSTS` (`packages/domain/src/ai-connection.ts`, and the same list in `AiService.java`); a new service has to be added there. It must offer HTTPS `chat/completions`. Without extension or app, KIT's models say what is missing; nothing takes another way.
 
-```dotenv
-ASSISTANT_AGENT_BASE_URL=https://your-answer-service.example/api/v1
-ASSISTANT_AGENT_API_KEY=your-answer-api-key
-ASSISTANT_AGENT_MODEL=your-answer-model-id
-```
-
-The answer service must support the HTTPS `chat/completions` interface with system and user messages and ordinary text replies. Switching those three settings changes the answer provider. The next request carries the same prompt and selected memory from the browser, so switching requires no model-side data migration. The existing audio configuration can use `ASSISTANT_TRANSCRIPTION_MODEL`, `ASSISTANT_SPEECH_MODEL` and `ASSISTANT_SPEECH_VOICE` when the service requires them.
-
-Store production settings in the Worker environment. Keep service URLs, credentials and model selection out of the web client. [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+Privatemode's models can be picked in every chat. If one fails, no other model takes over. Its code is 28 MB, packed to 6.5 MB by `scripts/pack-privatemode.mjs` because Cloudflare hosts files up to 25 MiB, and loaded only when it is first needed. **Check connection** runs the attestation on this device.
 
 ## Projects, follow-up questions and the daily check-in
 
@@ -122,7 +112,7 @@ Goal sessions keep their summary with the session. The external agent writes the
 
 **Follow-up questions.** When it lacks something that matters for a good answer, the agent may ask questions: a few in a chat, and in a daily task as many as it really needs. Each appears as a card with an answer field; once answered, the card leaves; the answer is saved in the background and stands in the chat as the next message, or is added to the answer that is just coming. **Skip** puts a question away without a message, for example when it was already answered in the message field; the agent is told so and does not ask it again. The agent may also ask while it works and never waits for the answer: it goes on with an assumption, the card appears at once, and an answer given in the chat or on the overview reaches it with its next step. Questions and answers are stored in the encrypted vault (`assistant_questions`) and the latest 30 are sent with later questions, so the agent does not ask the same thing twice.
 
-**Long answers.** The Worker passes the model's stream on unread (`raw`) and the browser decodes and checks it (`readModelStream`, `packages/domain/src/agent-reply.ts`), because decoding a long answer would exceed the Worker's computing time per request. A reply that breaks off is asked for once more by itself.
+**Long answers.** The browser decodes and checks the model's stream (`raw`) itself (`readModelStream`, `packages/domain/src/agent-reply.ts`). A reply that breaks off is asked for once more by itself.
 
 **Due dates.** Deliverables have an optional due date (Projects → edit a deliverable); overdue open ones are shown in red.
 
@@ -149,7 +139,7 @@ Search queries follow the same rule as in chats; here your words are the project
 
 The button in the assistant's header switches to the **external agent**. It is the same agent in the same code. Its chats have the scope `external`, whose memory is cut off from the rest: it gets no courses, projects, documents, memories, chats or instructions of the account, not even names of places, and keeps its own notes and documents. The assistant can read its work, but not the other way round.
 
-**Models of other companies.** What a model works with reaches the company behind it. So they are offered only where nothing private is in reach (`mayUsePaid` in `packages/domain/src/paid-models.ts`); the Worker checks this again and refuses them for every other chat. That is the external agent and the chats of courses. These get only their own memory, chats and questions, the external agent's research and the documents the user selects, but no projects, no global memory, not the assistant's preprompt, and not the name or address of the mailbox (the app puts the name in for `{name}`). The user picks the model above the chat; the browser remembers it for each course and the external agent. The effort (`effort`, sent as `reasoning_effort`) is picked the same way: low, medium, high, or what the model does by itself. Models differ in the levels they know; if one refuses a level, the Worker asks again without it. The agent is not told of other models and cannot switch. KIT's model list fails now and then; until it answers, the last known one is used, or all models KIT names on its page. A paid step starts only if its highest possible cost fits the limit per question (default $0.50) and the remaining credit, which is shown there too. Otherwise, or if the picked model fails, the free one finishes the question and the app says so.
+**Models of other companies.** What a model works with reaches the company behind it. So they are offered only where nothing private is in reach (`mayUsePaid` in `packages/domain/src/paid-models.ts`); the request code (`ai-service.ts`) checks this again and refuses them for every other chat. That is the external agent and the chats of courses. These get only their own memory, chats and questions, the external agent's research and the documents the user selects, but no projects, no global memory, not the assistant's preprompt, and not the name or address of the mailbox (the app puts the name in for `{name}`). The user picks the model above the chat; the browser remembers it for each course and the external agent. The effort (`effort`, sent as `reasoning_effort`) is picked the same way: low, medium, high, or what the model does by itself. Models differ in the levels they know; if one refuses a level, the Worker asks again without it. The agent is not told of other models and cannot switch. KIT's model list fails now and then; until it answers, the last known one is used, or all models KIT names on its page. A paid step starts only if its highest possible cost fits the limit per question (default $0.50) and the remaining credit, which is shown there too. Otherwise, or if the picked model fails, the free one finishes the question and the app says so.
 
 **From before.** Until 26 December 2026 it had its own loop. Its chats from then stay stored as they were (`external_chats`), are shown among its chats and can be continued; what it remembered (`external_memory`) still reaches it and the assistant. `/api/assistant/external` now only reports the models.
 
@@ -165,7 +155,7 @@ The app uses the KI-Toolbox interface (`https://ki-toolbox.scc.kit.edu/api/v1`) 
 
 ## Where information is stored
 
-IndexedDB stores documents, preprompt and outgoing payloads encrypted on this device; recorded chats and the memory are in the encrypted account vault. The browser commits each outbound payload before decrypting it in memory for the HTTPS request. Storage failures block sending. The Worker forwards selected content over HTTPS. The configured AI service processes that content in readable form and applies its own retention policy. The agent requests that the service disable answer storage.
+IndexedDB stores documents, preprompt and outgoing payloads encrypted on this device; recorded chats and the memory are in the encrypted account vault. The browser commits each outbound payload before decrypting it in memory for the HTTPS request. Storage failures block sending. The device sends the selected content over HTTPS straight to the service. The configured AI service processes that content in readable form and applies its own retention policy. The agent requests that the service disable answer storage.
 
 Documents, prompts and memories stay in this browser profile. Clearing site data removes them. The account password unlocks any local assistant data already linked to that account on the device. See the [account encryption guide](private-encryption.md) for cloud migration and existing browser caches.
 
@@ -174,10 +164,10 @@ Documents, prompts and memories stay in this browser profile. Clearing site data
 Errors name the cause and, for provider refusals, its HTTP status and error code:
 
 - **The service gave up before the model started answering (HTTP 504/524).** A gateway in front of the model stopped waiting while the model was still reading a long message. Try again; shorten the message or reduce _Document text per request_ if it repeats.
-- **Temporarily unavailable (HTTP 500/502/503/529).** The service was overloaded or restarting. The Worker already retried once.
-- **Empty reply.** Hidden thoughts of the model count towards the reply length. If they use it up, or the service sends nothing, the browser asks again by itself, up to three times in all and with a longer reply (up to 16,000 tokens) when the length was the cause; that length is then kept until the page is reloaded. Only then does the message appear. The Worker's log names the reason (`Assistant reply was empty: finish length`), never content.
+- **Temporarily unavailable (HTTP 500/502/503/529).** The service was overloaded or restarting. The app already retried once.
+- **Empty reply.** Hidden thoughts of the model count towards the reply length. If they use it up, or the service sends nothing, the browser asks again by itself, up to three times in all and with a longer reply (up to 16,000 tokens) when the length was the cause; that length is then kept until the page is reloaded. Only then does the message appear. The browser's console names the reason (`Assistant reply was empty: finish length`), never content.
 - **Too long for the model (413).** The message plus selected documents and memories exceed the model's context window.
 - **Too many requests / usage limit (429).** Rate limit or exhausted quota at the provider.
 - **Could not process the request (HTTP …, code).** Any other refusal; the code says what the provider objected to.
 
-The Worker logs each failure's status and error code (never message content) in Cloudflare Workers Logs.
+Each failure's status and error code (never message content) are written to the browser's console.

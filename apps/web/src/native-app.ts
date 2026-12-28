@@ -5,6 +5,8 @@
 import { z } from 'zod';
 import type { StudySource } from '../../../packages/domain/src/study-signal';
 import type { Download } from '../../../packages/domain/src/web-reader';
+import type { AiPortRequest } from '../../../packages/domain/src/ai-connection';
+import { portable } from './direct-fetch';
 import androidVersion from '../../android/version.json';
 
 type Bridge = {
@@ -37,7 +39,11 @@ type Bridge = {
   download?(id: string, url: string, timeout: number): void;
   browse?(id: string, url: string): void;
   downloaded?(id: string): string;
+  // Since version 16:
+  ask?(id: string, request: string): void;
+  stopAsking?(id: string): void;
 };
+type ServiceRequest = Omit<AiPortRequest, 'type'>;
 export type PhoneScreen =
   'notifications' | 'app' | 'install' | 'overlay' | 'usage';
 const bridge = () =>
@@ -186,6 +192,80 @@ export async function phoneBrowse(url: string) {
   const failed = failedSchema.safeParse(result);
   if (failed.success) throw new Error(failed.data.error);
   return z.object({ html: z.string() }).parse(result).html;
+}
+
+/** The app sends requests to the AI service itself, without any server. */
+export const reachesServices = () => bridge()?.ask !== undefined;
+const partSchema = z.object({
+  status: z.number().optional(),
+  type: z.string().optional(),
+  data: z.string().optional(),
+  end: z.boolean().optional(),
+  error: z.string().optional(),
+});
+/** Like fetch(); the answer arrives in pieces while the service writes it. */
+export async function phoneFetch(url: string, init: RequestInit) {
+  const app = bridge()!;
+  const { method, headers, body } = await portable(url, init);
+  const request: ServiceRequest = { url, method, headers, body };
+  const signal = init.signal;
+  signal?.throwIfAborted();
+  const id = crypto.randomUUID();
+  const event = `back-on-track:web-${id}`;
+  return new Promise<Response>((resolve, reject) => {
+    let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
+    const close = () => {
+      window.removeEventListener(event, read);
+      signal?.removeEventListener('abort', stop);
+    };
+    const fail = (error: unknown) => {
+      close();
+      if (stream) stream.error(error);
+      else reject(error as Error);
+    };
+    const stop = () => {
+      app.stopAsking!(id);
+      fail(signal!.reason);
+    };
+    const read = () => {
+      // Several pieces can wait behind one event.
+      for (let text; (text = app.downloaded!(id));) {
+        const part = partSchema.parse(JSON.parse(text));
+        if (part.error !== undefined) {
+          app.stopAsking!(id);
+          return fail(new TypeError(part.error));
+        }
+        if (part.status !== undefined)
+          resolve(
+            new Response(
+              new ReadableStream<Uint8Array>({
+                start: (controller) => void (stream = controller),
+                cancel: () => {
+                  close();
+                  app.stopAsking!(id);
+                },
+              }),
+              {
+                status: part.status,
+                headers: { 'Content-Type': part.type ?? '' },
+              },
+            ),
+          );
+        if (part.data)
+          stream?.enqueue(
+            Uint8Array.from(atob(part.data), (char) => char.charCodeAt(0)),
+          );
+        if (part.end) {
+          close();
+          app.stopAsking!(id);
+          return stream?.close();
+        }
+      }
+    };
+    window.addEventListener(event, read);
+    signal?.addEventListener('abort', stop, { once: true });
+    app.ask!(id, JSON.stringify(request));
+  });
 }
 
 function show(title: string, options: NotificationOptions = {}) {

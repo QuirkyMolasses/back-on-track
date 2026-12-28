@@ -186,3 +186,47 @@
   max-width: 420px;
   margin-bottom: 14px;
 }
+.privacy-table table {
+  font-size: 0.875rem;
+  width: 100%;
+  border-collapse: collapse;
+  line-height: 1.5;
+}
+.privacy-table :is(th, td) {
+  padding: 10px 12px 10px 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.privacy-table thead th {
+  border-top: 0;
+}
+.privacy-table th small {
+  display: block;
+  font-weight: 400;
+  opacity: 0.75;
+}
+@media (max-width: 760px) {
+  .privacy-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .privacy-table :is(table, tbody, tr, th, td) {
+    display: block;
+  }
+  .privacy-table tr {
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+  }
+  .privacy-table :is(th, td) {
+    padding: 3px 0;
+    border: 0;
+  }
+  .privacy-table td::before {
+    content: attr(data-label) ': ';
+    font-weight: 600;
+  }
+}

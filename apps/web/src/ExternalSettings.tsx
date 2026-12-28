@@ -1,6 +1,6 @@
 // What only chats cut off from the account have: paid models to pick with
 // their limits, and the external agent's instructions and older memory.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Trash2 } from 'lucide-react';
 import {
   DEFAULT_EXTERNAL_SETTINGS,
@@ -11,6 +11,11 @@ import {
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
 import type { AgentScope } from '../../../packages/domain/src/agent-scope';
+import {
+  isPrivatemode,
+  PRIVATEMODE_MODELS,
+} from '../../../packages/domain/src/ai-connection';
+import { onServices, servicesNow } from './ai-services';
 import { modelHost } from '../../../packages/domain/src/fair-use';
 import {
   externalOwn,
@@ -43,6 +48,50 @@ function creditText(status: ExternalStatus | null, t: T) {
       });
 }
 
+/** The model for this place, where nothing but Privatemode can be picked. */
+export function ModelBar({
+  account,
+  scope,
+  busy,
+  t,
+}: {
+  account: string;
+  scope: AgentScope;
+  busy: boolean;
+  t: T;
+}) {
+  const chosen = usePicked('model', account, scope);
+  const services = useSyncExternalStore(onServices, servicesNow);
+  const offered = services.some(({ id }) => id === 'privatemode');
+  if (!offered && !isPrivatemode(chosen)) return null;
+  return (
+    <div className="external-status">
+      <label>
+        {t('externalModelNow')}:{' '}
+        <select
+          value={isPrivatemode(chosen) ? chosen! : ''}
+          disabled={busy}
+          onChange={(event) =>
+            pick('model', account, scope, event.target.value)
+          }
+        >
+          <option value="">{t('externalModelLocal')}</option>
+          <PrivatemodeOptions />
+        </select>
+      </label>
+    </div>
+  );
+}
+const PrivatemodeOptions = () => (
+  <optgroup label="Privatemode">
+    {PRIVATEMODE_MODELS.map((id) => (
+      <option key={id} value={id}>
+        {id}
+      </option>
+    ))}
+  </optgroup>
+);
+
 /** The remaining credit, the model to pick and the cost; always visible. */
 export function CreditBar({
   vault,
@@ -60,6 +109,9 @@ export function CreditBar({
   const picked = usePicked('model', vault.account, scope);
   const effort = usePicked('effort', vault.account, scope);
   const models = status?.models ?? [];
+  const services = useSyncExternalStore(onServices, servicesNow);
+  const sealed =
+    isPrivatemode(picked) || services.some(({ id }) => id === 'privatemode');
   useEffect(() => {
     void refreshCredit(vault.account, 5_000);
     const timer = setInterval(() => {
@@ -96,9 +148,12 @@ export function CreditBar({
               {`${id.replace(/^[a-z]+\./, '')} ($${input} / $${output})`}
             </option>
           ))}
-          {picked && !models.some(({ id }) => id === picked) && (
-            <option value={picked}>{picked.replace(/^[a-z]+\./, '')}</option>
-          )}
+          {sealed && <PrivatemodeOptions />}
+          {picked &&
+            !isPrivatemode(picked) &&
+            !models.some(({ id }) => id === picked) && (
+              <option value={picked}>{picked.replace(/^[a-z]+\./, '')}</option>
+            )}
         </select>
       </label>
       <label title={t('externalEffortHint')}>

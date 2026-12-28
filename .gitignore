@@ -53,3 +53,4 @@ supabase/.temp/
 # Isolated browser-test builds and private live-test profiles
 .test-artifacts/
 .test-auth/
+apps/web/public/privatemode.packed.bin

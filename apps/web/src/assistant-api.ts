@@ -5,10 +5,7 @@ import {
   type AssistantOutbound,
   ASSISTANT_CLIENT_TIMEOUT,
 } from '../../../packages/domain/src/assistant';
-import {
-  externalStatusSchema,
-  readStreamLine,
-} from '../../../packages/domain/src/external-agent';
+import { readStreamLine } from '../../../packages/domain/src/external-agent';
 import {
   readAgentReply,
   wholeReply,
@@ -16,7 +13,10 @@ import {
 import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import { CONTEXT_BUDGET, fitContext } from './context-budget';
 import type { ModelChoice, Usage } from './paid-models';
-import { accountAccessToken } from './api-transport';
+import { externalModelStatus, serve, serviceModels } from './ai-services';
+import { picked } from './model-pick';
+import { isPrivatemode } from '../../../packages/domain/src/ai-connection';
+import { effortSchema } from '../../../packages/domain/src/paid-models';
 import { countUsage } from './model-usage';
 import { paced } from './pace';
 import {
@@ -59,41 +59,13 @@ export const assistantModelsSchema = z.object({
 });
 export type AssistantModels = z.infer<typeof assistantModelsSchema>;
 
-/** The models configured on the server, for the settings view. */
-export async function assistantModels(account: string, signal: AbortSignal) {
-  const token = await accountAccessToken(account);
-  const reply = await readReply(
-    await fetch('/api/assistant', {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: 'no-store',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-    }),
-  );
-  const parsed = z.object({ models: assistantModelsSchema }).safeParse(reply);
-  return parsed.success ? parsed.data.models : null;
-}
-export async function checkAssistant(account: string, signal: AbortSignal) {
-  const token = await accountAccessToken(account);
-  const reply = await readReply(
-    await fetch('/api/assistant', {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: 'no-store',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-    }),
-  );
-  if (!(
-    typeof reply === 'object' &&
-    reply &&
-    'available' in reply &&
-    reply.available === true
-  ))
-    throw new Error('The assistant backend is unavailable.');
-}
+/** The models of the saved key, for the settings view. */
+export const assistantModels = (account: string): Promise<AssistantModels> =>
+  serviceModels(account);
 
 async function sendRecordedRequest(
   account: string,
   key: CryptoKey,
-  token: string,
   request: AssistantOutbound,
   signal: AbortSignal,
   onSending?: () => void,
@@ -104,33 +76,20 @@ async function sendRecordedRequest(
   );
   signal.throwIfAborted();
   onSending?.();
-  const paths = {
-    question: '/api/assistant',
-    transcription: '/api/assistant/transcription',
-    speech: '/api/assistant/speech',
-    course: '/api/assistant/course',
-    agent: '/api/assistant/agent',
-  };
-  return fetch(paths[request.kind], {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body,
-    cache: 'no-store',
-    redirect: 'error',
-    signal: AbortSignal.any([
+  return serve(
+    account,
+    JSON.parse(body) as AssistantOutbound,
+    AbortSignal.any([
       signal,
-      // Model replies may take minutes for long messages; the server
-      // enforces the real limits and reports them.
+      // Model replies may take minutes for long messages; the real limits
+      // are in ai-service.ts.
       AbortSignal.timeout(
         request.kind === 'transcription' || request.kind === 'speech'
           ? 65_000
           : ASSISTANT_CLIENT_TIMEOUT,
       ),
     ]),
-  }).catch((error: unknown) => {
+  ).catch((error: unknown) => {
     signal.throwIfAborted();
     throw new ServiceDown(errorText(error));
   });
@@ -142,11 +101,9 @@ export async function transcribeAssistantRecording(
   wav: string,
   signal: AbortSignal,
 ) {
-  const token = await accountAccessToken(account);
   const result = await sendRecordedRequest(
     account,
     key,
-    token,
     {
       kind: 'transcription',
       file: { data: wav, name: 'recording.wav', type: 'audio/wav' },
@@ -162,11 +119,9 @@ export async function synthesizeAssistantReply(
   input: string,
   signal: AbortSignal,
 ) {
-  const token = await accountAccessToken(account);
   const result = await sendRecordedRequest(
     account,
     key,
-    token,
     { kind: 'speech', input },
     signal,
   );
@@ -245,24 +200,34 @@ export async function runAgent(
   own?: ModelChoice,
 ) {
   steps?.next();
-  const [token, instructions, settings] = await Promise.all([
-    accountAccessToken(account),
+  const [instructions, settings] = await Promise.all([
     own ? own.instructions : readPrepromptForSend(account, key),
     readAgentSettings(account, key),
   ]);
+  const place = wanted.memoryPlaces?.current ?? 'personal';
+  // Picked for this place: no other model takes over if it fails.
+  const chosen = picked('model', account, place);
+  const sealed = isPrivatemode(chosen) ? chosen : null;
+  const effort =
+    own?.effort ??
+    (sealed
+      ? effortSchema.safeParse(picked('effort', account, place)).data
+      : undefined);
   let context = fitContext(wanted, budget);
   const ask = async (maxTokens: number) => {
     signal.throwIfAborted();
     const size = JSON.stringify(context).length + instructions.length + 20_000;
-    const picked = own?.model(size, maxTokens);
-    const model = picked ?? settings.model;
+    const paid = sealed ? undefined : own?.model(size, maxTokens);
+    const model = sealed ?? paid ?? settings.model;
     // The free models have KIT's limits, the others the credit.
-    const free = !picked;
+    const free = !sealed && !paid;
     if (free) await paced(account, size, signal);
     let counted = false;
     const count = (usage: Usage | null, answered: number) => {
       if (counted) return;
       counted = true;
+      // What Privatemode answers does not use up KIT's limits.
+      if (sealed) return;
       // Without KIT's numbers: about three characters are one token.
       const tokens = usage
         ? usage.input + usage.output
@@ -273,7 +238,6 @@ export async function runAgent(
     const response = await sendRecordedRequest(
       account,
       key,
-      token,
       {
         kind: 'agent',
         system: own ? AGENT_PROMPT : settings.systemPrompt,
@@ -283,7 +247,7 @@ export async function runAgent(
         store: false,
         max_tokens: maxTokens,
         ...(model && { model }),
-        ...(own?.effort && { effort: own.effort }),
+        ...(effort && { effort }),
         ...(onText &&
           settings.stream && {
             stream: true as const,
@@ -466,18 +430,7 @@ export class ExternalError extends Error {
 }
 
 /** The external agent's models and remaining credit. */
-export async function externalStatus(account: string, signal: AbortSignal) {
-  const token = await accountAccessToken(account);
-  return externalStatusSchema.parse(
-    await readReply(
-      await fetch('/api/assistant/external', {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
-      }),
-    ),
-  );
-}
+export const externalStatus = externalModelStatus;
 
 async function* streamLines(body: ReadableStream<Uint8Array>) {
   const reader = body

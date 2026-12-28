@@ -30,7 +30,7 @@ import { chatsChanged } from './chats-changed';
 import { WorkspaceChats } from './ChatSidebar';
 import { backToComposer, TooLong, tooLong } from './AddedMessages';
 import { MemoryNotes } from './MemoryNotes';
-import { CreditBar } from './ExternalSettings';
+import { CreditBar, ModelBar } from './ExternalSettings';
 import { modelChoice } from './paid-models';
 import { mayUsePaid } from '../../../packages/domain/src/paid-models';
 import { joinChanges, readNoteBox } from './memory';
@@ -478,6 +478,14 @@ function LearningWorkspace({
         </header>
         {vault && mayUsePaid(scope) && (
           <CreditBar vault={vault} scope={scope} busy={sending} t={t} />
+        )}
+        {vault && !mayUsePaid(scope) && (
+          <ModelBar
+            account={vault.account}
+            scope={scope}
+            busy={sending}
+            t={t}
+          />
         )}
         <div
           ref={log}

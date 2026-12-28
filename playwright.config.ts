@@ -31,6 +31,7 @@ export default defineConfig({
         'fitness.spec.ts',
         'private-vault.spec.ts',
         'data-security.spec.ts',
+        'ai-services.spec.ts',
         'file-details.spec.ts',
         'assistant.spec.ts',
         'external-agent.spec.ts',
@@ -61,6 +62,7 @@ export default defineConfig({
         'fitness.spec.ts',
         'private-vault.spec.ts',
         'data-security.spec.ts',
+        'ai-services.spec.ts',
         'file-details.spec.ts',
         'assistant.spec.ts',
         'external-agent.spec.ts',
@@ -75,6 +77,7 @@ export default defineConfig({
       testMatch: [
         'extension.spec.ts',
         'extension-runtime.spec.ts',
+        'ai-relay.spec.ts',
         'application-form.spec.ts',
         'local-ai.spec.ts',
         'private-extension.spec.ts',
