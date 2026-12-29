@@ -111,8 +111,19 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     await page.getByRole('button', { name: /^Max\. effort/ }).click();
     const most = (name: string) => page.getByLabel(`Max. effort · ${name}`);
     await most('glm-latest').selectOption('low');
-    await expect(most('glm-latest').locator('option')).toHaveCount(3);
+    await expect(most('glm-latest').locator('option')).toHaveCount(4);
     await most('kit-model').selectOption('medium');
+    // One that is off cannot be picked; the one in use cannot be turned off.
+    await expect(model.locator('option[value="glm-flash-latest"]')).toHaveCount(
+      1,
+    );
+    await most('glm-flash-latest').selectOption('off');
+    await expect(model.locator('option[value="glm-flash-latest"]')).toHaveCount(
+      0,
+    );
+    await expect(
+      most('kit-model').locator('option[value="off"]'),
+    ).toHaveAttribute('disabled');
     await page.screenshot({ path: testInfo.outputPath('effort.png') });
     await page.getByRole('button', { name: 'Max. effort: medium' }).click();
     await message.fill('Read the book');

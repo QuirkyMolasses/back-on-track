@@ -192,3 +192,27 @@ it('gives photos only to models that read them, and to the same service first', 
   models.look(false);
   expect(models.change('gpt-oss-120b')).toBe(true);
 });
+
+it('uses a model that is turned off only where the user picked it', async () => {
+  const { models } = await start('personal', 'glm-latest');
+  const offered = () => models.context()!.available.map(({ id }) => id);
+  expect(offered()).toContain('kit-b');
+  // Also while it works.
+  for (const id of ['kit-b', 'alias.medium-local', 'glm-latest'])
+    limitEffort(account, id, 'off');
+  expect(offered()).not.toContain('kit-b');
+  expect(models.change('kit-b')).toBe(false);
+  expect(models.fork({ model: 'kit-b' }, () => {}).now()).toBe('glm-latest');
+  // Picked for this place, it is not silently replaced, and can be gone back to.
+  expect(models.next(10, 10)).toMatchObject({ model: 'glm-latest' });
+  expect(models.change('kit-a')).toBe(true);
+  expect(models.change('glm-latest')).toBe(true);
+  // Elsewhere it is off, and the app takes it no more than the agent does.
+  const other = (await start('personal')).models;
+  expect(other.change('glm-latest')).toBe(false);
+  other.look(true);
+  expect(other.next(10, 10).model).toBe('alias.complex-local');
+  // On again.
+  limitEffort(account, 'kit-b', '');
+  expect(offered()).toContain('kit-b');
+});

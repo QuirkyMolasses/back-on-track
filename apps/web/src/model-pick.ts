@@ -36,3 +36,7 @@ export const mostEffort = (owner: string, model: string): Effort | undefined =>
   effortSchema.safeParse(read(mostKey(owner, model))).data;
 export const keepMostEffort = (owner: string, model: string, most: string) =>
   keep(mostKey(owner, model), most);
+/** Kept in place of a level: the model is not used, in any chat. */
+export const OFF = 'off';
+export const isOff = (owner: string, model: string) =>
+  read(mostKey(owner, model)) === OFF;

@@ -592,9 +592,10 @@ export const de = {
     'Externe Modelle sind gerade nicht möglich. Der Agent arbeitet mit dem kostenlosen lokalen Modell.',
   externalEffort: 'Aufwand',
   externalEffortHint:
-    'So lange darf jedes Modell höchstens nachdenken, bevor es antwortet, in jedem Chat. Der Agent darf jede Stufe bis dahin nehmen und beginnt mit ihr. Mehr dauert länger und kostet mehr. Ohne Grenze entscheidet das Modell, bis der Agent eine Stufe nimmt.',
+    'Gilt in jedem Chat. Der Agent beginnt mit dieser Stufe und darf niedriger gehen. Aus: Kein Agent benutzt das Modell, außer in Chats, in denen du es gewählt hast.',
   mostEffort: 'Max. Aufwand',
   mostEffortNone: 'keine Grenze',
+  modelOff: 'aus',
   externalEffortLow: 'niedrig',
   externalEffortMedium: 'mittel',
   externalEffortHigh: 'hoch',
