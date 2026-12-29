@@ -19,7 +19,7 @@ import {
 } from '../../../packages/domain/src/chat-models';
 import type { Conversation } from './assistant-runs';
 import { effortText, HelperCount, ModelNow, shortName } from './AtWork';
-import { mostEffort } from './model-pick';
+import { isOff, mostEffort, OFF } from './model-pick';
 import { modelHost } from '../../../packages/domain/src/fair-use';
 import {
   externalOwn,
@@ -100,12 +100,16 @@ export function ModelBar({
       ? [{ id: start, by: modelBy(start) }]
       : []),
   ];
+  /** Turned off, but picked for this place, it still answers here. */
+  const here = start ?? usual;
+  const shows = (id: string) => id === here || !isOff(account, id);
   const limitText = (id: string) => {
+    if (isOff(account, id)) return t('modelOff');
     const most = mostEffort(account, id);
     return most ? effortText(most, t) : t('mostEffortNone');
   };
   const groups = new Map<string, OfferedModel[]>();
-  for (const one of all.filter(({ id }) => id !== usual))
+  for (const one of all.filter(({ id }) => id !== usual && shows(id)))
     groups.set(one.by, [...(groups.get(one.by) ?? []), one]);
   return (
     <div className="external-status">
@@ -128,9 +132,11 @@ export function ModelBar({
           disabled={busy}
           onChange={(event) => pickModel(account, scope, event.target.value)}
         >
-          <option value="">
-            {usual ? `${shortName(usual)} (KIT)` : t('externalModelLocal')}
-          </option>
+          {(!usual || shows(usual)) && (
+            <option value="">
+              {usual ? `${shortName(usual)} (KIT)` : t('externalModelLocal')}
+            </option>
+          )}
           {[...groups].map(([by, models]) => (
             <optgroup key={by} label={by}>
               {models.map(({ id, input, output }) => (
@@ -150,7 +156,7 @@ export function ModelBar({
         title={t('externalEffortHint')}
         onClick={() => setLimits(!limits)}
       >
-        {t('mostEffort')}: {limitText(start ?? usual ?? '')}
+        {t('mostEffort')}: {limitText(here ?? '')}
       </button>
       {busy && model && <ModelNow work={chat.work!} t={t} />}
       {chat.helpers.length > 0 && <HelperCount helpers={chat.helpers} t={t} />}
@@ -172,7 +178,9 @@ export function ModelBar({
               </span>
               <select
                 aria-label={`${t('mostEffort')} · ${shortName(id)}`}
-                value={mostEffort(account, id) ?? ''}
+                value={
+                  isOff(account, id) ? OFF : (mostEffort(account, id) ?? '')
+                }
                 onChange={(event) =>
                   limitEffort(account, id, event.target.value)
                 }
@@ -183,6 +191,10 @@ export function ModelBar({
                     {effortText(level, t)}
                   </option>
                 ))}
+                {/* The one this place starts with has to answer. */}
+                <option value={OFF} disabled={id === here}>
+                  {t('modelOff')}
+                </option>
               </select>
             </label>
           ))}

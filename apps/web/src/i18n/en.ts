@@ -575,9 +575,10 @@ export const en: Record<MessageKey, string> = {
     'External models cannot be used right now. The agent works with the free local model.',
   externalEffort: 'Effort',
   externalEffortHint:
-    'The longest each model may think before it answers, in every chat. The agent may take any level up to it, and starts with it. More takes longer and costs more. Without a limit the model decides until the agent takes a level.',
+    'Counts in every chat. The agent starts with this level and may go lower. Off: no agent uses the model, except in chats where you picked it.',
   mostEffort: 'Max. effort',
   mostEffortNone: 'no limit',
+  modelOff: 'off',
   externalEffortLow: 'low',
   externalEffortMedium: 'medium',
   externalEffortHigh: 'high',

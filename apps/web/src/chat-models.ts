@@ -32,6 +32,7 @@ import { readAgentSettings } from './assistant-store';
 import {
   keepModel,
   keepMostEffort,
+  isOff,
   mostEffort,
   pickedModel,
 } from './model-pick';
@@ -195,8 +196,15 @@ export async function modelChoice(options: {
   const broken = new Set<string>();
   /** There are photos in the question: only models that read them will do. */
   let looking = false;
+  // One the user turned off is only used where they picked it themselves. Read
+  // anew each time, as they may do so while it works.
   const usable = () =>
-    allowed.filter(({ id }) => !broken.has(id) && (!looking || seesPhotos(id)));
+    allowed.filter(
+      ({ id }) =>
+        !broken.has(id) &&
+        (!looking || seesPhotos(id)) &&
+        (id === (place.start ?? standard) || !isOff(options.account, id)),
+    );
 
   function agent(
     start: string | null,
