@@ -3,12 +3,15 @@
 import { z } from 'zod';
 import {
   aiServiceSchema,
-  isPrivatemode,
+  plainModel,
+  serviceOf,
   privatemodeEffort,
   PRIVATEMODE_MODELS,
   type AiService,
   type KitService,
+  type OwnService,
 } from '../../../packages/domain/src/ai-connection';
+import { modelBy } from '../../../packages/domain/src/chat-models';
 import {
   askService,
   type Provider,
@@ -92,13 +95,49 @@ async function service<I extends AiService['id']>(account: string, id: I) {
   return found as Extract<AiService, { id: I }>;
 }
 
-function kitProvider(kit: KitService, from: PrivateVaultController): Provider {
+/** The device's own way to a service that refuses web pages. */
+const deviceFetch = (from: PrivateVaultController) =>
+  reachesServices()
+    ? phoneFetch
+    : extensionFetch(() => pairedExtensionIds(from));
+/** Also when the whole address of a request was entered. */
+const base = (url: string) =>
+  new URL(url).href.replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+const kitProvider = (kit: KitService, from: PrivateVaultController) => ({
+  ...{ ...kit, url: base(kit.url), fetch: deviceFetch(from) },
+});
+const ownProvider = (
+  { url, key }: OwnService,
+  model: string,
+  from: PrivateVaultController,
+): Provider => ({
+  ...{ url: base(url), key, model, fetch: deviceFetch(from) },
+});
+
+/** Who runs a model, as the user knows them. */
+export const runBy = (id: string) =>
+  serviceOf(id) === 'own' ? (ownService(known)?.name ?? 'API') : modelBy(id);
+export const ownService = (services: AiService[]) =>
+  services.find((one) => one.id === 'own') as OwnService | undefined;
+
+/** Asks the user's own service now; the models it names, if it names any. */
+export async function checkOwn(account: string) {
+  const own = await service(account, 'own');
+  const { url, key, fetch } = ownProvider(own, own.models[0]!, vault!);
+  const reply = await fetch(`${url}/models`, {
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (reply.status === 401 || reply.status === 403)
+    throw new Error('The service refused this key.');
+  const list = reply.ok
+    ? listSchema.safeParse(await reply.json().catch(() => null)).data
+    : undefined;
+  // Not every service has a list; that it answers is then all there is to say.
+  const ids = list?.data.map(({ id }) => id) ?? [];
   return {
-    ...kit,
-    url: kit.url.replace(/\/+$/, ''),
-    fetch: reachesServices()
-      ? phoneFetch
-      : extensionFetch(() => pairedExtensionIds(from)),
+    ids,
+    missing: ids.length ? own.models.filter((id) => !ids.includes(id)) : [],
   };
 }
 /** Those KIT hosts itself; the first one answers unless another is picked. */
@@ -157,7 +196,18 @@ export async function serve(
   signal: AbortSignal,
 ): Promise<Response> {
   try {
-    if (request.kind === 'agent' && isPrivatemode(request.model)) {
+    const at = request.kind === 'agent' ? serviceOf(request.model) : 'kit';
+    if (request.kind === 'agent' && at === 'own') {
+      const own = await service(account, 'own');
+      const model = plainModel(request.model!);
+      return await askService(
+        ownProvider(own, model, vault!),
+        { ...request, model },
+        signal,
+        own.models,
+      );
+    }
+    if (request.kind === 'agent' && at === 'privatemode') {
       const { key } = await service(account, 'privatemode');
       const { privatemodeFetch } = await import('./privatemode');
       const model = request.model!;

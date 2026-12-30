@@ -1,6 +1,7 @@
 // Requests to an AI service that refuses web pages: this device's extension
 // or the Android app sends them, straight to the service.
 import {
+  aiAddress,
   AI_PORT,
   aiPortReplySchema,
   type AiPortRequest,
@@ -9,6 +10,13 @@ import { ApiError } from '../../../packages/domain/src/api-error';
 
 export const NO_WAY =
   'This device cannot reach the AI service by itself. It needs the browser extension (version 1.20 or newer) or the Android app (version 1.15 or newer).';
+/** Older ones only know KIT's address. */
+export const NO_WAY_OWN =
+  'To reach your own API, this device needs the browser extension in version 1.21 or newer, or the Android app in version 1.16 or newer.';
+export const DENIED =
+  'Your own API was not allowed on this phone. Ask again to decide anew.';
+export const allowHost = (host: string) =>
+  `Open the menu of the browser extension and allow the AI service ${host}. The extension asks this once for every new address.`;
 const NOT_ALLOWED =
   'Allow web access in the menu of the browser extension, so that it can reach the AI service.';
 /** An extension without messages is put to sleep after 30 seconds. */
@@ -91,7 +99,10 @@ function through(id: string, request: AiPortRequest, signal: AbortSignal) {
       } else
         fail(
           data.reason === 'permission'
-            ? new ApiError(503, NOT_ALLOWED)
+            ? new ApiError(
+                503,
+                data.detail ? allowHost(data.detail) : NOT_ALLOWED,
+              )
             : new TypeError(data.detail || 'The service was not reached.'),
         );
     });
@@ -113,5 +124,5 @@ export const extensionFetch =
       } catch (error) {
         if (!(error instanceof NoAnswer)) throw error;
       }
-    throw new ApiError(503, NO_WAY);
+    throw new ApiError(503, aiAddress(url) ? NO_WAY : NO_WAY_OWN);
   };

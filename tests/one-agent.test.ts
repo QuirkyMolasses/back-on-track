@@ -124,6 +124,7 @@ it('goes on with the free model when the picked one fails', async () => {
           failed,
           now: () => 'free',
           effort: () => undefined,
+          sees: () => false,
           context: () => undefined,
         },
       } as never,

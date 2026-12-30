@@ -4,6 +4,7 @@ import {
   type AiPortReply,
   type AiPortRequest,
 } from '../../../packages/domain/src/ai-connection';
+import { mayAsk } from './ai-access';
 import { WEB_SEARCH_ORIGINS } from '../../../packages/domain/src/web-search';
 
 declare const __APP_ORIGIN__: string;
@@ -46,6 +47,11 @@ async function relay(
 ) {
   if (!(await chrome.permissions.contains({ origins: WEB_SEARCH_ORIGINS })))
     return send({ type: 'error', reason: 'permission' });
+  if (!(await mayAsk(url)))
+    return send({
+      ...{ type: 'error', reason: 'permission' },
+      detail: new URL(url).host.slice(0, 200),
+    });
   const response = await fetch(url, {
     ...{ method, headers, signal },
     ...(body !== undefined && {

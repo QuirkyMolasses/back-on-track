@@ -6,7 +6,8 @@ import { z } from 'zod';
 import type { StudySource } from '../../../packages/domain/src/study-signal';
 import type { Download } from '../../../packages/domain/src/web-reader';
 import type { AiPortRequest } from '../../../packages/domain/src/ai-connection';
-import { portable } from './direct-fetch';
+import { ApiError } from '../../../packages/domain/src/api-error';
+import { DENIED, NO_WAY_OWN, portable } from './direct-fetch';
 import androidVersion from '../../android/version.json';
 
 type Bridge = {
@@ -233,7 +234,14 @@ export async function phoneFetch(url: string, init: RequestInit) {
         const part = partSchema.parse(JSON.parse(text));
         if (part.error !== undefined) {
           app.stopAsking!(id);
-          return fail(new TypeError(part.error));
+          return fail(
+            part.error === 'Not allowed.'
+              ? new ApiError(400, DENIED)
+              : // An app from before other addresses were possible.
+                part.error === 'Not a known AI service.'
+                ? new ApiError(503, NO_WAY_OWN)
+                : new TypeError(part.error),
+          );
         }
         if (part.status !== undefined)
           resolve(

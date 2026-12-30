@@ -1,5 +1,7 @@
 package app.backontrack;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.util.Base64;
 import java.io.IOException;
 import java.io.InputStream;
@@ -7,8 +9,11 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -17,26 +22,51 @@ import org.json.JSONObject;
  * answer on in pieces while it is written. Nothing is stored or logged.
  */
 final class AiService implements Runnable {
-    /** The only services it talks to, as AI_HOSTS in ai-connection.ts. */
+    /** Known services, as AI_HOSTS in ai-connection.ts; the user allows others. */
     static final List<String> HOSTS = Arrays.asList("ki-toolbox.scc.kit.edu");
 
     interface Reader {
         void part(JSONObject part);
     }
 
+    private static final String ALLOWED = "hosts";
+
+    private final Context context;
     private final JSONObject request;
     private final Reader reader;
     private volatile HttpURLConnection connection;
     private volatile boolean stopped;
 
-    AiService(JSONObject request, Reader reader) {
+    AiService(Context context, JSONObject request, Reader reader) {
+        this.context = context.getApplicationContext();
         this.request = request;
         this.reader = reader;
     }
 
-    static boolean allowed(URL url) {
+    /** What the user can allow: encrypted, and without a login in the address. */
+    static boolean possible(URL url) {
         return "https".equals(url.getProtocol()) && url.getUserInfo() == null
-                && url.getPort() == -1 && HOSTS.contains(url.getHost());
+                && !url.getHost().isEmpty();
+    }
+
+    /** Only the dialog of the app adds an address; the page cannot. */
+    static boolean allowed(Context context, URL url) {
+        return possible(url) && (HOSTS.contains(url.getAuthority())
+                || allowed(context).contains(url.getAuthority()));
+    }
+
+    static void allow(Context context, URL url) {
+        Set<String> hosts = new HashSet<>(allowed(context));
+        hosts.add(url.getAuthority());
+        store(context).edit().putStringSet(ALLOWED, hosts).apply();
+    }
+
+    private static Set<String> allowed(Context context) {
+        return store(context).getStringSet(ALLOWED, Collections.emptySet());
+    }
+
+    private static SharedPreferences store(Context context) {
+        return context.getSharedPreferences("ai", Context.MODE_PRIVATE);
     }
 
     void stop() {
@@ -65,7 +95,7 @@ final class AiService implements Runnable {
 
     private void send() throws IOException, JSONException {
         URL url = new URL(request.getString("url"));
-        if (!allowed(url)) throw new IOException("Not a known AI service.");
+        if (!allowed(context, url)) throw new IOException("Not allowed.");
         if (stopped) return;
         connection = (HttpURLConnection) url.openConnection();
         connection.setInstanceFollowRedirects(false);

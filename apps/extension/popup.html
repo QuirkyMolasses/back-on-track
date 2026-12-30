@@ -72,6 +72,24 @@
           </div>
         </li>
       </ol>
+      <section id="ai-service" hidden aria-labelledby="ai-service-heading">
+        <h2 id="ai-service-heading">KI-Dienst erlauben</h2>
+        <p class="hint">
+          Back on Track möchte Fragen an diese Adresse senden. Erlaube sie nur,
+          wenn du sie selbst in den Einstellungen eingetragen hast.
+        </p>
+        <p><strong id="ai-service-asked"></strong></p>
+        <button id="allow-ai-service" type="button" class="primary">
+          Erlauben
+        </button>
+      </section>
+      <section id="ai-services" hidden aria-labelledby="ai-services-heading">
+        <h2 id="ai-services-heading">Erlaubte KI-Dienste</h2>
+        <p id="ai-services-allowed" class="hint"></p>
+        <button id="forget-ai-services" type="button" class="text-button">
+          Freigaben entfernen
+        </button>
+      </section>
       <p id="status" role="status" aria-live="polite" aria-atomic="true">
         Bereit.
       </p>

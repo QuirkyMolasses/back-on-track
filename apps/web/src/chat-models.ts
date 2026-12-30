@@ -10,11 +10,13 @@ import {
   type ExternalSettings,
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
-import { isPrivatemode } from '../../../packages/domain/src/ai-connection';
+import {
+  serviceOf,
+  type AiService,
+} from '../../../packages/domain/src/ai-connection';
 import {
   effortsOf,
   mayUsePaid,
-  modelBy,
   offeredModels,
   type Effort,
   type ModelsContext,
@@ -26,6 +28,7 @@ import {
   kitModels,
   loadServices,
   onServices,
+  ownService,
   servicesNow,
 } from './ai-services';
 import { readAgentSettings } from './assistant-store';
@@ -127,15 +130,17 @@ export function modelsAt(
   const offered = offeredModels(scopes[0]!, {
     kit: own,
     privatemode: services.some(({ id }) => id === 'privatemode'),
+    own: ownService(services),
     external: shown.status?.models ?? [],
   });
   const wanted =
     scopes.map((scope) => pickedModel(owner, scope)).find(Boolean) ?? null;
   // One that is not offered here any more does not count, such as a model of
-  // another company in a course. Privatemode is never replaced unasked.
+  // another company in a course. Those of a service beside KIT are never
+  // replaced unasked.
   const start =
     wanted &&
-    (isPrivatemode(wanted) ||
+    (serviceOf(wanted) !== 'kit' ||
       mayUsePaid(scopes[0]!) ||
       offered.some(({ id }) => id === wanted))
       ? wanted
@@ -187,7 +192,10 @@ export async function modelChoice(options: {
   const standard = settings.model ?? place.own[0] ?? '';
   const allowed = place.offered;
   const paid = (id: string | null) =>
-    id !== null && !isPrivatemode(id) && !free.includes(id);
+    id !== null && serviceOf(id) === 'kit' && !free.includes(id);
+  /** For the user's own service they said so themselves. */
+  const sees = (id: string) =>
+    serviceOf(id) === 'own' ? !!ownService(services)?.photos : seesPhotos(id);
   /** All models of this question together. */
   let spent = 0;
   /** The most that requests on their way may still cost. */
@@ -202,7 +210,7 @@ export async function modelChoice(options: {
     allowed.filter(
       ({ id }) =>
         !broken.has(id) &&
-        (!looking || seesPhotos(id)) &&
+        (!looking || sees(id)) &&
         (id === (place.start ?? standard) || !isOff(options.account, id)),
     );
 
@@ -245,15 +253,19 @@ export async function modelChoice(options: {
     };
     /**
      * Changes to a model that reads the photos. Unasked, it never takes a paid
-     * one, and never leaves Privatemode: only the agent decides that.
+     * one, and goes to no other service, but from KIT to Privatemode, which
+     * learns nothing: only the agent decides that.
      */
     const see = () => {
       const model = now ?? standard;
-      if (!looking || (seesPhotos(model) && !broken.has(model))) return;
-      const free = usable().filter(
-        ({ id }) => !paid(id) && (!isPrivatemode(model) || isPrivatemode(id)),
-      );
-      const next = free.find(({ by }) => by === modelBy(model)) ?? free[0];
+      if (!looking || (sees(model) && !broken.has(model))) return;
+      const at = serviceOf(model);
+      const free = usable().filter(({ id }) => !paid(id));
+      const next =
+        free.find(({ id }) => serviceOf(id) === at) ??
+        (at === 'kit'
+          ? free.find(({ id }) => serviceOf(id) === 'privatemode')
+          : undefined);
       if (!next)
         throw new Error(
           'None of the models allowed here can read the photos. Pick another model above the chat, or send the text without them.',
@@ -284,11 +296,7 @@ export async function modelChoice(options: {
         return {
           model: now ?? settings.model ?? undefined,
           effort: effort(),
-          by: isPrivatemode(now)
-            ? ('privatemode' as const)
-            : paid(now)
-              ? ('company' as const)
-              : ('kit' as const),
+          by: paid(now) ? ('company' as const) : serviceOf(now),
         };
       },
       /** What an answer cost: KIT says it, else it is estimated. */
@@ -339,6 +347,7 @@ export async function modelChoice(options: {
       look(photos: boolean) {
         looking = photos;
       },
+      sees: () => sees(now ?? standard),
       now: () => now ?? standard,
       effort,
       context: (): ModelsContext | undefined =>
@@ -377,13 +386,15 @@ export type ModelChoice = {
   ) => {
     model: string | undefined;
     effort: Effort | undefined;
-    by: 'kit' | 'privatemode' | 'company';
+    by: AiService['id'] | 'company';
   };
   charge: (usage: Usage | null, characters: number, answered: number) => number;
   /** `down`: the service was not reached, whatever the model. */
   failed: (down?: boolean) => boolean;
   /** Whether the question has photos. */
   look: (photos: boolean) => void;
+  /** Whether the model at work reads them. */
+  sees: () => boolean;
   change: (id: string) => boolean;
   think: (level: Effort) => boolean;
   now: () => string;

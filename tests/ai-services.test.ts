@@ -10,15 +10,18 @@ import {
 import { KIT_OWN_MODELS } from '../packages/domain/src/kit-models';
 import { agentQuestion } from './device-service';
 import {
+  checkOwn,
   externalModelStatus,
   followServices,
   NO_KEY,
   removeService,
+  runBy,
   saveService,
   serve,
   serviceModels,
 } from '../apps/web/src/ai-services';
-import { NO_WAY } from '../apps/web/src/direct-fetch';
+import { NO_WAY, NO_WAY_OWN } from '../apps/web/src/direct-fetch';
+import { adapted } from '../packages/domain/src/ai-service';
 import { privateContentApi } from '../apps/web/src/private-content-api';
 import { PrivateContentDatabase } from '../apps/web/src/private-content-db';
 import type { PrivateVaultController } from '../apps/web/src/private-vault-controller';
@@ -230,4 +233,112 @@ it('sends keys and questions to no other address', async () => {
     expect(aiAddress(url)).toBe(false);
     await expect(saveService(vault, { ...kit, url })).rejects.toThrow();
   }
+});
+
+const own = {
+  ...{ id: 'own' as const, name: 'Acme', key: 'own-key-fixture' },
+  url: 'https://api.acme.example:8443/v1/chat/completions/',
+  models: ['big-1', 'gpt-oss-120b'],
+};
+const says = (status: number, body: unknown): AiPortReply[] => [
+  { type: 'head', status, contentType: 'application/json' },
+  { type: 'data', data: btoa(JSON.stringify(body)) },
+  { type: 'end' },
+];
+
+it('asks the user’s own service with its own key, also for names others use too', async () => {
+  await saveService(vault, own);
+  for (const model of own.models) {
+    const reply = await serve(
+      account,
+      agent({ model: `own:${model}` }),
+      signal(),
+    );
+    expect(await reply.json()).toEqual({ answer: 'From KIT' });
+    const { url, headers, body } = asked.at(-1)!.request;
+    expect(url).toBe('https://api.acme.example:8443/v1/chat/completions');
+    expect(headers.authorization).toBe('Bearer own-key-fixture');
+    expect(JSON.parse(atob(body!)).model).toBe(model);
+  }
+  expect(sealed.calls).toEqual([]);
+  expect(runBy('own:big-1')).toBe('Acme');
+  // Only the models that were entered.
+  const other = await serve(account, agent({ model: 'own:x' }), signal());
+  expect(other.status).toBe(400);
+  // An extension from before this knows no such address.
+  installed = [];
+  const old = await serve(account, agent({ model: 'own:big-1' }), signal());
+  expect(await old.json()).toEqual({ error: NO_WAY_OWN });
+  installed = ['here'];
+  answer = () => [
+    { type: 'error', reason: 'permission', detail: 'api.acme.example:8443' },
+  ];
+  const asks = await serve(account, agent({ model: 'own:big-1' }), signal());
+  expect(((await asks.json()) as { error: string }).error).toContain(
+    'allow the AI service api.acme.example:8443',
+  );
+  await expect(
+    saveService(vault, { ...own, url: 'http://api.acme.example/v1' }),
+  ).rejects.toThrow();
+});
+
+it('checks the user’s own service', async () => {
+  await saveService(vault, own);
+  answer = () => says(200, { data: [{ id: 'big-1' }, { id: 'big-2' }] });
+  expect(await checkOwn(account)).toEqual({
+    ...{ ids: ['big-1', 'big-2'], missing: ['gpt-oss-120b'] },
+  });
+  expect(asked.at(-1)!.request.url).toBe(
+    'https://api.acme.example:8443/v1/models',
+  );
+  answer = () => says(404, {});
+  expect(await checkOwn(account)).toEqual({ ids: [], missing: [] });
+  answer = () => says(401, {});
+  await expect(checkOwn(account)).rejects.toThrow('refused this key');
+});
+
+it('leaves out what a service does not know, as its refusal names it', async () => {
+  const body = {
+    ...{ model: 'm', store: false, max_tokens: 64_000 },
+    ...{ reasoning_effort: 'medium', stream_options: {} },
+  };
+  expect(
+    adapted(body, "Unsupported 'max_tokens'. Use 'max_completion_tokens'."),
+  ).toMatchObject({ max_completion_tokens: 64_000 });
+  expect(
+    adapted(
+      body,
+      'max_tokens is too large: 64000. This model supports at most 16384 completion tokens, whereas you provided 64000.',
+    ),
+  ).toMatchObject({ max_tokens: 16_384 });
+  // A question that is too long has to become shorter instead.
+  expect(
+    adapted(body, 'maximum context length is 8192 tokens, see max_tokens'),
+  ).toBeNull();
+  expect(adapted(body, 'reasoning_effort: unknown')).toMatchObject({
+    reasoning_effort: 'low',
+  });
+  expect(
+    adapted({ ...body, reasoning_effort: 'high' }, 'reasoning_effort'),
+  ).not.toHaveProperty('reasoning_effort');
+  expect(adapted(body, 'Extra inputs: store')).not.toHaveProperty('store');
+  expect(adapted(body, 'Something else')).toBeNull();
+
+  await saveService(vault, own);
+  const refusals = [
+    "Use 'max_completion_tokens' instead of 'max_tokens'",
+    'Unknown parameter: store',
+  ];
+  answer = () => {
+    const message = refusals.shift();
+    return message
+      ? says(400, { error: { message } })
+      : says(200, { choices: [{ message: { content: 'Fits' } }] });
+  };
+  const reply = await serve(account, agent({ model: 'own:big-1' }), signal());
+  expect(await reply.json()).toEqual({ answer: 'Fits' });
+  const last = JSON.parse(atob(asked.at(-1)!.request.body!));
+  expect(last).toHaveProperty('max_completion_tokens');
+  expect(last).not.toHaveProperty('max_tokens');
+  expect(last).not.toHaveProperty('store');
 });

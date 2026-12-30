@@ -186,7 +186,7 @@ it('goes on with the model it changed to, but does not change forever', async ()
       available: ['a', 'b'].map((id) => ({ id, by: 'KIT' })),
     }),
     change: (id: string) => id !== current && ((current = id), true),
-    ...{ failed: () => false, effort: () => undefined },
+    ...{ failed: () => false, effort: () => undefined, sees: () => false },
   } as unknown as ModelChoice;
   const { main, steps } = await run(
     (found) => ({

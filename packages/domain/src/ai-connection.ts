@@ -4,8 +4,9 @@ import { z } from 'zod';
 import type { Effort } from './chat-models';
 
 /**
- * The only services the extension and the phone send requests to. A free
- * address would let injected code send anything anywhere through them.
+ * The services the extension and the phone send requests to unasked. For any
+ * other address they ask the user themselves, out of the page's reach: else
+ * injected code could send anything anywhere through them.
  */
 export const AI_HOSTS = ['ki-toolbox.scc.kit.edu'] as const;
 export const aiAddress = (address: string) => {
@@ -17,6 +18,12 @@ export const aiAddress = (address: string) => {
     !url.port &&
     (AI_HOSTS as readonly string[]).includes(url.hostname)
   );
+};
+
+/** Any address the user may allow: encrypted, and without a login in it. */
+export const serviceAddress = (address: string) => {
+  const url = URL.parse(address);
+  return url?.protocol === 'https:' && !url.username && !url.password;
 };
 
 const name = z.string().trim().min(1).max(200);
@@ -37,11 +44,24 @@ export const privatemodeServiceSchema = z.strictObject({
   id: z.literal('privatemode'),
   key,
 });
+/** Any service with the usual `chat/completions`, entered by the user. */
+export const ownServiceSchema = z.strictObject({
+  id: z.literal('own'),
+  /** What the user calls it. */
+  name: z.string().trim().min(1).max(60),
+  url: z.string().trim().max(300).refine(serviceAddress),
+  key,
+  models: z.array(z.string().trim().min(1).max(190)).min(1).max(20),
+  /** Whether its models read images. */
+  photos: z.boolean().optional(),
+});
 export const aiServiceSchema = z.discriminatedUnion('id', [
   kitServiceSchema,
   privatemodeServiceSchema,
+  ownServiceSchema,
 ]);
 export type KitService = z.infer<typeof kitServiceSchema>;
+export type OwnService = z.infer<typeof ownServiceSchema>;
 export type AiService = z.infer<typeof aiServiceSchema>;
 
 /** Encrypted on the device and read only inside Privatemode's enclaves. */
@@ -52,6 +72,17 @@ export const PRIVATEMODE_MODELS = [
 ] as const;
 export const isPrivatemode = (model: string | null | undefined) =>
   (PRIVATEMODE_MODELS as readonly string[]).includes(model ?? '');
+/** Its models carry a mark, as another service may use the same names. */
+const OWN = 'own:';
+export const ownModel = (model: string) => OWN + model;
+export const plainModel = (id: string) =>
+  id.startsWith(OWN) ? id.slice(OWN.length) : id;
+/**
+ * The service a model is asked at. Those beside KIT were chosen by the user
+ * for private things too, so the app never leaves them for another by itself.
+ */
+export const serviceOf = (model: string | null | undefined): AiService['id'] =>
+  model?.startsWith(OWN) ? 'own' : isPrivatemode(model) ? 'privatemode' : 'kit';
 /** GLM knows no "medium" and would take it for its longest thinking. */
 export const privatemodeEffort = (model: string, effort: Effort): Effort =>
   model.startsWith('glm') && effort === 'medium' ? 'low' : effort;
@@ -60,7 +91,7 @@ export const privatemodeEffort = (model: string, effort: Effort): Effort =>
 export const AI_PORT = 'back-on-track/ai';
 export const aiPortRequestSchema = z.strictObject({
   type: z.literal('request'),
-  url: z.string().max(400).refine(aiAddress),
+  url: z.string().max(400).refine(serviceAddress),
   method: z.enum(['GET', 'POST']),
   headers: z.record(z.string().max(60), z.string().max(1_000)),
   /** Base64 of the body's bytes. */

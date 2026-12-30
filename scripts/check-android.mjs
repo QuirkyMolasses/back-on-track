@@ -44,7 +44,10 @@ function seal(until) {
   ]).toString('base64url');
 }
 const site = http.createServer((request, response) => {
-  if (request.url === '/orders') response.end(orders.shift() ?? '');
+  // An order stays until it is carried out: the page that took it may be
+  // closed before that.
+  if (request.url === '/orders') response.end(orders[0] ?? '');
+  else if (request.url === '/done') response.end(orders.shift() && '');
   else if (request.url === '/api/study-time')
     response.end(
       JSON.stringify({
@@ -55,7 +58,7 @@ const site = http.createServer((request, response) => {
   else {
     response.setHeader('Content-Type', 'text/html');
     response.end(
-      '<script>setInterval(async()=>{const o=await(await fetch("/orders")).text();if(o)eval(o)},200)</script>',
+      '<script>(async()=>{for(;;){try{const o=await(await fetch("/orders")).text();if(o){eval(o);await fetch("/done")}}catch{}await new Promise(r=>setTimeout(r,200))}})()</script>',
     );
   }
 });
@@ -67,7 +70,11 @@ function elsewhere(until, age = 0) {
 async function page(order) {
   shell(`am start -n ${APP}/.MainActivity`);
   orders.push(order);
-  while (orders.length) await sleep(0.2);
+  try {
+    await within(30, 'the page did it', () => !orders.length);
+  } finally {
+    orders.length = 0;
+  }
   await sleep(0.7);
 }
 
@@ -100,9 +107,13 @@ async function begin(anna = {}, attempt = 1) {
     `BackOnTrackAndroid.studySource('x','${secret.toString('base64url')}')`,
   );
   // Android may start the app while its storage is written; then the app
-  // writes back what it had read before, without Anna.
-  if (!saved().includes('"name":"Anna"')) {
-    if (attempt === 6) throw new Error('The phone does not keep Anna.');
+  // writes back what it had read before, without Anna. Or a page that was just
+  // closed took the order, and the phone does not know where to ask.
+  if (
+    !saved().includes('"name":"Anna"') ||
+    !saved('study').includes('name="reader"')
+  ) {
+    if (attempt === 6) throw new Error('The phone does not keep its setup.');
     return begin(anna, attempt + 1);
   }
   key('HOME');
@@ -120,11 +131,8 @@ const sounds = () =>
   );
 const asking = () =>
   shell('dumpsys window | grep mCurrentFocus').includes('.Question');
-const saved = () =>
-  shell(`run-as ${APP} cat shared_prefs/contacts.xml`).replaceAll(
-    '&quot;',
-    '"',
-  );
+const saved = (name = 'contacts') =>
+  shell(`run-as ${APP} cat shared_prefs/${name}.xml`).replaceAll('&quot;', '"');
 /** Seconds until it is true; an error if it takes longer than allowed. */
 async function within(seconds, what, check) {
   const start = Date.now();
@@ -192,6 +200,44 @@ const checks = {
     elsewhere(time + HOUR, 280_000);
     await held(time);
     await within(90, 'announced', () => announced(time));
+  },
+  'a new AI service is only asked after the user allowed it': async () => {
+    const asks = (host) =>
+      page(
+        `BackOnTrackAndroid.ask(crypto.randomUUID(),JSON.stringify({url:'https://${host}/v1/models',method:'GET',headers:{}}))`,
+      );
+    /** The middle of what has this id on the screen; null if there is none. */
+    const find = (id) => {
+      shell('uiautomator dump /sdcard/screen.xml');
+      const bounds = new RegExp(
+        `resource-id="android:id/${id}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`,
+      ).exec(shell('cat /sdcard/screen.xml'));
+      if (!bounds) return null;
+      const [left, top, right, bottom] = bounds.slice(1).map(Number);
+      return `${(left + right) / 2} ${(top + bottom) / 2}`;
+    };
+    const allowed = () =>
+      shell(`run-as ${APP} cat shared_prefs/ai.xml 2>/dev/null || true`);
+    await begin();
+    await asks('new.example');
+    // Twice at once is one question.
+    await asks('new.example');
+    await within(10, 'asked', () => find('button2'));
+    not(
+      'without a word',
+      !shell('cat /sdcard/screen.xml').includes('new.example'),
+    );
+    shell(`input tap ${find('button2')}`);
+    await within(5, 'closed', () => !find('button2'));
+    not('allowed after a no', allowed().includes('new.example'));
+    await asks('new.example');
+    await within(10, 'asked again', () => find('button1'));
+    shell(`input tap ${find('button1')}`);
+    await within(5, 'allowed', () => allowed().includes('new.example'));
+    await asks('new.example');
+    not('asked although allowed', find('button1'));
+    await asks('ki-toolbox.scc.kit.edu');
+    not('asked for a known one', find('button1'));
   },
   'opening the chat counts as answered': async () => {
     const time = await begin();
