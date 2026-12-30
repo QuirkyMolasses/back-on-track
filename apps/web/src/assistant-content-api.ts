@@ -236,7 +236,7 @@ export function assistantContentApi(
     }
     if (method === 'DELETE') {
       const { id } = z
-        .strictObject({ id: z.enum(['kit', 'privatemode']) })
+        .strictObject({ id: z.enum(['kit', 'privatemode', 'own']) })
         .parse(body);
       services.write(without(services.read(), [{ id }]), id);
       return { ok: true };

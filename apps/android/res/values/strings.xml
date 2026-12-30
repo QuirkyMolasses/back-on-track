@@ -36,4 +36,8 @@
     <string name="light_title">Good morning</string>
     <string name="light_text">The light gets brighter. Tap to turn it off.</string>
     <string name="light_off">Light off</string>
+    <string name="service_title">New AI service</string>
+    <string name="service_text">Back on Track wants to send questions to %1$s. Allow this only if you entered this address in the settings yourself.</string>
+    <string name="service_allow">Allow</string>
+    <string name="service_deny">Do not allow</string>
 </resources>

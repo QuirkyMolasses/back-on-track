@@ -178,6 +178,38 @@ function providerRefusal(status: number, problem: string) {
   );
 }
 
+/**
+ * The request without what this service or model does not know, as its refusal
+ * names it; null if it says nothing of the kind.
+ */
+export function adapted(body: Record<string, unknown>, problem: string) {
+  const { max_tokens: room, ...rest } = body;
+  if (room !== undefined && /max_completion_tokens/.test(problem))
+    return { ...rest, max_completion_tokens: room };
+  const field = room === undefined ? 'max_completion_tokens' : 'max_tokens';
+  // It writes less at once. A too long question is another matter.
+  if (problem.includes(field) && !/context/i.test(problem)) {
+    const most = (problem.match(/\d{4,}/g) ?? [])
+      .map(Number)
+      .filter((number) => number < Number(body[field]));
+    if (most.length) return { ...body, [field]: Math.max(...most) };
+  }
+  // A level it does not know never makes it think longer than wanted: then as
+  // short as it can, else as usual.
+  if ('reasoning_effort' in body && /reasoning.?effort/i.test(problem)) {
+    const { reasoning_effort: effort, ...without } = body;
+    return effort === 'medium'
+      ? { ...without, reasoning_effort: 'low' }
+      : without;
+  }
+  for (const name of ['stream_options', 'store'])
+    if (name in body && new RegExp(`\\b${name}\\b`).test(problem))
+      return Object.fromEntries(
+        Object.entries(body).filter(([key]) => key !== name),
+      );
+  return null;
+}
+
 export async function requestProvider(
   provider: Provider,
   path: 'chat/completions' | 'audio/transcriptions' | 'audio/speech',
@@ -229,22 +261,14 @@ export async function requestProvider(
     console.error(
       `Assistant provider ${new URL(provider.url).host}/${path} returned ${upstream.status}${codes ? ` (${codes})` : ''}, attempt ${attempt}`,
     );
-    // Models differ in the levels they know. One it does not know never makes
-    // it think longer than wanted: then as short as it can, else as usual.
-    if (
-      upstream.status === 400 &&
-      !isForm &&
-      'reasoning_effort' in body &&
-      /reasoning.?effort/i.test(problem) &&
-      !signal.aborted
-    ) {
-      const rest = { ...body };
-      if (rest.reasoning_effort === 'medium') rest.reasoning_effort = 'low';
-      else delete rest.reasoning_effort;
+    const other =
+      !isForm && [400, 422].includes(upstream.status) && !signal.aborted
+        ? adapted(body, problem)
+        : null;
+    if (other)
       return requestProvider(
-        ...([provider, path, rest, signal, firstResponse, attempt] as const),
+        ...([provider, path, other, signal, firstResponse, attempt] as const),
       );
-    }
     // An overloaded or restarting service often succeeds a moment later;
     // one quiet retry saves the user from resending a long message.
     if (TEMPORARY.has(upstream.status) && attempt === 1 && !signal.aborted) {

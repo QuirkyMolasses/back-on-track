@@ -34,7 +34,6 @@ import {
   recordAssistantRequest,
 } from './assistant-store';
 
-import { seesPhotos } from '../../../packages/domain/src/photos';
 import { isDown, ServiceDown } from './service-down';
 
 async function readReply(response: Response): Promise<unknown> {
@@ -215,13 +214,13 @@ export async function runAgent(
     const looks = photos.length * 5_000;
     const { model, by, effort } = models.next(size + looks, maxTokens);
     // The free models have KIT's limits, those of companies the credit, and
-    // Privatemode neither.
+    // other services neither.
     if (by === 'kit') await paced(account, size + looks, signal);
     let counted = false;
     const count = (usage: Usage | null, answered: number) => {
       if (counted) return;
       counted = true;
-      if (by === 'privatemode') return;
+      if (by !== 'kit' && by !== 'company') return;
       // Without KIT's numbers: about three characters are one token.
       const tokens = usage
         ? usage.input + usage.output
@@ -242,7 +241,7 @@ export async function runAgent(
         max_tokens: maxTokens,
         ...(model && { model }),
         ...(effort && { effort }),
-        ...(photos.length && seesPhotos(models.now()) && { images: photos }),
+        ...(photos.length && models.sees() && { images: photos }),
         ...(onText && settings.stream && { stream: true as const }),
         ...(steps && { steps: true as const }),
       },

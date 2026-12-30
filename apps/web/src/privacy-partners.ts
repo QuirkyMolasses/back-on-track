@@ -71,6 +71,13 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
         optional: true,
       },
       {
+        name: 'Your own API',
+        purpose: 'AI models of a service you enter yourself',
+        sees: 'The same as KIT: your questions and what is sent with them, and the key you entered',
+        hidden: 'The rest of your account',
+        optional: true,
+      },
+      {
         name: 'DuckDuckGo',
         purpose: 'Web search of the assistant',
         sees: 'The search words',
@@ -162,6 +169,13 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
         sees: 'Deinen Privatemode-Schlüssel, die Zeit, das Modell und die ungefähre Länge einer Anfrage',
         hidden:
           'Fragen und Antworten: Sie werden auf deinem Gerät verschlüsselt und sind laut Privatemode nur in geschützter Hardware lesbar, die dein Gerät vorher prüft',
+        optional: true,
+      },
+      {
+        name: 'Deine eigene API',
+        purpose: 'KI-Modelle eines Dienstes, den du selbst einträgst',
+        sees: 'Dasselbe wie KIT: deine Fragen und was mit ihnen gesendet wird, und den eingetragenen Schlüssel',
+        hidden: 'Den Rest deines Kontos',
         optional: true,
       },
       {

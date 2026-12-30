@@ -52,12 +52,17 @@ The info button in the assistant's header explains these steps in plain language
 
 **The devices ask the AI services themselves; the Worker has no route for it.** Keys and models are entered in **Settings → AI services** and stored in the encrypted vault (`assistant_services`; **Your saved data** hides the keys). `apps/web/src/ai-services.ts` picks the service, and `packages/domain/src/ai-service.ts` builds the request and reads the answer.
 
-| Service     | How a request leaves the device                                                                                                                                                               |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| KIT         | It refuses web pages. On a computer the extension sends it (1.20 or newer, `apps/extension/src/ai-relay.ts`), on the phone the Android app (1.15 or newer, `AiService.java`)                  |
-| Privatemode | From the page itself, encrypted by Privatemode's SDK (`apps/web/src/privatemode.ts`), after it has checked the servers by remote attestation. The same on computer and phone, without a proxy |
+| Service      | How a request leaves the device                                                                                                                                                               |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| KIT          | It refuses web pages. On a computer the extension sends it (1.20 or newer, `apps/extension/src/ai-relay.ts`), on the phone the Android app (1.15 or newer, `AiService.java`)                  |
+| Your own API | Like KIT, after the user has allowed its address on the device                                                                                                                                |
+| Privatemode  | From the page itself, encrypted by Privatemode's SDK (`apps/web/src/privatemode.ts`), after it has checked the servers by remote attestation. The same on computer and phone, without a proxy |
 
-The extension and the phone send only to `AI_HOSTS` (`packages/domain/src/ai-connection.ts`, and the same list in `AiService.java`); a new service has to be added there. It must offer HTTPS `chat/completions`. Without extension or app, KIT's models say what is missing; nothing takes another way.
+**Your own API** takes any service with an OpenAI-compatible `chat/completions` over HTTPS: a name, the address, a key and its models. They are offered in every chat like Privatemode's, carry the mark `own:` inside the app so that equal names do not collide, and are never replaced by another service unless the agent decides so. The app does not count what they cost. Services differ in the parameters they take; what one refuses by name is left out or renamed (`adapted` in `ai-service.ts`). Whether its models read photos is a setting. **Check connection** asks for its list of models.
+
+The extension and the phone send to `AI_HOSTS` (`packages/domain/src/ai-connection.ts`, and the same list in `AiService.java`) unasked. For any other address they ask the user themselves, once on each device: the extension in its menu (1.21 or newer, `apps/extension/src/ai-access.ts`), the Android app in a dialog (1.16 or newer). The page cannot give this permission, so code injected into it could not send anything to an address of its own. Without extension or app, these models say what is missing; nothing takes another way.
+
+If the extension asks for an address you did not enter, do not allow it.
 
 Privatemode's models can be picked in every chat. If the picked one fails, the app takes no other in its place. Its code is 28 MB, packed to 6.5 MB by `scripts/pack-privatemode.mjs` because Cloudflare hosts files up to 25 MiB, and loaded only when it is first needed. **Check connection** runs the attestation on this device.
 

@@ -1,5 +1,7 @@
 // Who is at work right now: the model that answers and the subagents.
-import { modelBy, type Effort } from '../../../packages/domain/src/chat-models';
+import { plainModel } from '../../../packages/domain/src/ai-connection';
+import type { Effort } from '../../../packages/domain/src/chat-models';
+import { runBy } from './ai-services';
 import type { ModelWork } from './chat-models';
 import type { Helper } from './subagents';
 import { stepText } from './AgentSteps';
@@ -13,8 +15,9 @@ const LEVELS = {
 export const effortText = (level: Effort, t: T) => t(LEVELS[level]);
 /** A model by its name, with who runs it and how long it thinks. */
 const about = ({ model, effort }: { model: string; effort?: Effort }, t: T) =>
-  `(${modelBy(model)})${effort ? ` · ${t('externalEffort')}: ${effortText(effort, t)}` : ''}`;
-export const shortName = (id: string) => id.replace(/^[a-z]+\./, '');
+  `(${runBy(model)})${effort ? ` · ${t('externalEffort')}: ${effortText(effort, t)}` : ''}`;
+export const shortName = (id: string) =>
+  plainModel(id).replace(/^[a-z]+\./, '');
 
 export const ModelNow = ({ work, t }: { work: ModelWork; t: T }) => (
   <span className="model-now">

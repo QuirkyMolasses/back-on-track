@@ -14,11 +14,11 @@ import type { AgentScope } from '../../../packages/domain/src/agent-scope';
 import {
   effortsOf,
   mayUsePaid,
-  modelBy,
   type OfferedModel,
 } from '../../../packages/domain/src/chat-models';
 import type { Conversation } from './assistant-runs';
 import { effortText, HelperCount, ModelNow, shortName } from './AtWork';
+import { runBy } from './ai-services';
 import { isOff, mostEffort, OFF } from './model-pick';
 import { modelHost } from '../../../packages/domain/src/fair-use';
 import {
@@ -93,11 +93,11 @@ export function ModelBar({
   const credit = paid ? status?.credit : null;
   const usual = standard ?? own[0];
   const all: OfferedModel[] = [
-    ...(usual ? [{ id: usual, by: modelBy(usual) }] : []),
+    ...(usual ? [{ id: usual, by: runBy(usual) }] : []),
     ...offered.filter(({ id }) => id !== usual),
     // One that is no longer offered stays to be seen, and changed.
     ...(start && !offered.some(({ id }) => id === start)
-      ? [{ id: start, by: modelBy(start) }]
+      ? [{ id: start, by: runBy(start) }]
       : []),
   ];
   /** Turned off, but picked for this place, it still answers here. */

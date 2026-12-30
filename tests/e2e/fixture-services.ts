@@ -4,15 +4,8 @@
 import type { AssistantOutbound } from '../../packages/domain/src/assistant';
 import type { ExternalStatus } from '../../packages/domain/src/external-agent';
 
-export {
-  followServices,
-  kitModels,
-  loadServices,
-  onServices,
-  removeService,
-  saveService,
-  servicesNow,
-} from '../../apps/web/src/ai-services.ts';
+// Everything but what is replaced below.
+export * from '../../apps/web/src/ai-services.ts';
 
 const paths = {
   transcription: '/transcription',

@@ -7,6 +7,7 @@ import {
 } from '../../../packages/domain/src/index';
 import { KIT_ORIGIN } from '../../../packages/ilias/src/index';
 import { z } from 'zod';
+import { aiServices, allowAiService, forgetAiServices } from './ai-access';
 import { webSearchAllowed } from './web-search';
 import { ILIAS_FEATURES, iliasEnabled } from './features';
 import { appPattern, pairWithToken } from './pairing';
@@ -112,6 +113,35 @@ document.querySelector('#allow-web-search')!.addEventListener('click', () => {
   });
 });
 void refreshWebSearch();
+let asked: string | null = null;
+async function refreshAiServices() {
+  const services = await aiServices();
+  // What the button allows is exactly what stands above it.
+  asked = services.asked;
+  document.querySelector('#ai-service-asked')!.textContent = asked;
+  document.querySelector<HTMLElement>('#ai-service')!.hidden = !asked;
+  document.querySelector('#ai-services-allowed')!.textContent =
+    services.allowed.join(', ');
+  document.querySelector<HTMLElement>('#ai-services')!.hidden =
+    !services.allowed.length;
+}
+document.querySelector('#allow-ai-service')!.addEventListener('click', () => {
+  const origin = asked;
+  if (!origin) return;
+  void popupAction(async () => {
+    await allowAiService(origin);
+    await refreshAiServices();
+    return 'KI-Dienst erlaubt. Stelle deine Frage noch einmal.';
+  });
+});
+document.querySelector('#forget-ai-services')!.addEventListener('click', () => {
+  void popupAction(async () => {
+    await forgetAiServices();
+    await refreshAiServices();
+    return 'Freigaben entfernt.';
+  });
+});
+void refreshAiServices();
 let iliasOn = false;
 const iliasSwitch = document.querySelector<HTMLInputElement>('#ilias-enabled')!;
 function renderIlias(on: boolean) {
@@ -317,6 +347,8 @@ document.querySelector('#disconnect')!.addEventListener('click', () => {
       'localAICache',
       'localAISourceCache',
     ]);
+    await forgetAiServices();
+    await refreshAiServices();
     await chrome.alarms.clear('ilias-sync');
     await chrome.alarms.clear('ilias-files');
     await chrome.alarms.clear('ilias-upload');

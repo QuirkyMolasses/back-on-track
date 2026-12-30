@@ -216,3 +216,44 @@ it('uses a model that is turned off only where the user picked it', async () => 
   limitEffort(account, 'kit-b', '');
   expect(offered()).toContain('kit-b');
 });
+
+it('offers the user’s own service in every chat and never leaves it unasked', async () => {
+  const own = {
+    ...{ id: 'own', name: 'Acme', key: 'k', url: 'https://acme.example/v1' },
+    models: ['big', 'azure.gpt'],
+  };
+  now.services = [kit, sealed, own];
+  for (const scope of ['personal', course, 'external'] as const)
+    expect((await start(scope)).models.context()!.available).toContainEqual(
+      expect.objectContaining({ id: 'own:big', by: 'Acme' }),
+    );
+  const { models } = await start(course, 'own:big');
+  expect(models.next(10, 10)).toMatchObject({ model: 'own:big', by: 'own' });
+  // No model of another company, though one there has the same name.
+  expect(models.change('own:azure.gpt')).toBe(true);
+  expect(models.next(9_000_000, 10)).toMatchObject({ by: 'own' });
+  expect(models.failed()).toBe(true);
+  expect(models.now()).toBe('own:big');
+  expect(models.failed()).toBe(false);
+  // Its models read photos only if the user says so.
+  models.look(true);
+  expect(models.sees()).toBe(false);
+  expect(() => models.next(10, 10)).toThrow('can read the photos');
+  now.services = [kit, sealed, { ...own, photos: true }];
+  const seeing = (await start(course, 'own:big')).models;
+  seeing.look(true);
+  expect(seeing.next(10, 10)).toMatchObject({ model: 'own:big' });
+  // From KIT the app goes there no more than the user or the agent wants.
+  now.services = [
+    { ...kit, model: 'kit-a' },
+    { ...own, photos: true },
+  ];
+  const from = (await start('personal')).models;
+  for (const id of ['alias.medium-local', 'alias.complex-local'])
+    limitEffort(account, id, 'off');
+  from.look(true);
+  expect(() => from.next(10, 10)).toThrow('can read the photos');
+  // Taken out of the settings, it is not silently replaced either.
+  now.services = [kit];
+  expect((await start('personal', 'own:big')).models.now()).toBe('own:big');
+});

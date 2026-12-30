@@ -66,8 +66,26 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
       sealed.getByRole('button', { name: 'Check connection' }),
     ).toBeVisible();
 
+    const own = services.getByRole('form', { name: 'Your own API' });
+    await own.getByLabel('Name').fill('Acme');
+    await own.getByLabel('Address').fill('https://api.acme.example/v1');
+    await own.getByLabel('API key').fill('own-key-fixture');
+    await own.getByLabel('Models (').fill('big-1, big-2');
+    await own.getByLabel('Its models can read photos').check();
+    await own.getByRole('button', { name: 'Save' }).click();
+    await expect(own.getByText('A key is saved.')).toBeVisible();
+    await expect(own.getByLabel('Models (')).toHaveValue('big-1, big-2');
+    await own.screenshot({ path: testInfo.outputPath('own.png') });
+    // Its key does not go to another address.
+    await own.getByLabel('Address').fill('https://evil.example/v1');
+    await own.getByRole('button', { name: 'Save' }).click();
+    await expect(services.getByRole('alert')).toBeVisible();
+
     await openPage(page, 'Assistant');
     const model = page.getByLabel('Model:');
+    await expect(
+      model.locator('optgroup[label="Acme"] option').first(),
+    ).toHaveText('big-1');
     await model.selectOption('glm-latest');
     const message = page.getByLabel('Your question');
     await message.fill('Hello');

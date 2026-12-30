@@ -41,6 +41,7 @@ test('the real extension carries a question straight to the AI service and strea
         if (!response.writableEnded) hungUp++;
       });
       if (request.url === '/api/v1/endless') return;
+      if (request.url === '/v1/models') return response.end('own');
       // Longer than Chrome lets a silent extension live.
       await new Promise((done) => setTimeout(done, 45_000));
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -58,7 +59,7 @@ test('the real extension carries a question straight to the AI service and strea
       args: [
         '--no-proxy-server',
         '--ignore-certificate-errors',
-        `--host-resolver-rules=MAP ki-toolbox.scc.kit.edu:443 127.0.0.1:${port}`,
+        `--host-resolver-rules=MAP ki-toolbox.scc.kit.edu:443 127.0.0.1:${port},MAP own.example:443 127.0.0.1:${port}`,
         `--disable-extensions-except=${directory}`,
         `--load-extension=${directory}`,
       ],
@@ -71,7 +72,11 @@ test('the real extension carries a question straight to the AI service and strea
     const id = new URL(worker.url()).hostname;
     const page = await context.newPage();
     await page.goto('/');
-    const ask = (path: string, stopAfter = 0) =>
+    const ask = (
+      path: string,
+      stopAfter = 0,
+      host = 'ki-toolbox.scc.kit.edu',
+    ) =>
       page.evaluate(
         async ({ id, url, stopAfter }) => {
           const source = '/src/direct-fetch.ts';
@@ -104,12 +109,32 @@ test('the real extension carries a question straight to the AI service and strea
             return { error: String(error) };
           }
         },
-        { id, url: `https://ki-toolbox.scc.kit.edu${path}`, stopAfter },
+        { id, url: `https://${host}${path}`, stopAfter },
       );
+    // Any other address only after the user allowed it in the extension.
+    const ownAddress = async () => {
+      const own = () => ask('/v1/models', 0, 'own.example');
+      expect((await own()).error).toContain('allow the AI service own.example');
+      const popup = await context.newPage();
+      await popup.goto(`chrome-extension://${id}/popup.html`);
+      await expect(popup.getByText('https://own.example')).toBeVisible();
+      await popup
+        .getByRole('button', { name: 'Erlauben', exact: true })
+        .click();
+      await expect(popup.locator('#ai-services-allowed')).toHaveText(
+        'https://own.example',
+      );
+      await popup.screenshot({ path: test.info().outputPath('popup.png') });
+      expect(await own()).toEqual({ status: 200, pieces: ['own'] });
+      expect((await ask('/v1/models', 0, 'evil.example')).error).toContain(
+        'allow the AI service evil.example',
+      );
+    };
     // Independent of each other, so the slow one costs its time only once.
     const [answer, stopped] = await Promise.all([
       ask('/api/v1/chat/completions'),
       ask('/api/v1/endless', 2_000),
+      ownAddress(),
     ]);
     expect(answer).toEqual({
       status: 200,
@@ -117,7 +142,8 @@ test('the real extension carries a question straight to the AI service and strea
     });
     expect(stopped.error).toContain('Abort');
     await expect.poll(() => hungUp).toBe(1);
-    expect(received).toHaveLength(2);
+    // Never at the address that was not allowed.
+    expect(received).toHaveLength(3);
     expect(received[0]).toMatchObject({
       headers: { authorization: 'Bearer fixture-key' },
       body: '{"question":"ü"}',

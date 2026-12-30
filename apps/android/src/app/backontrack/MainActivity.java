@@ -2,6 +2,7 @@ package app.backontrack;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -44,6 +45,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
@@ -83,6 +89,8 @@ public final class MainActivity extends Activity {
     private final Map<String, AiService> asked = new ConcurrentHashMap<>();
     /** Answers can take minutes and must not hold up anything else. */
     private final ExecutorService asking = Executors.newCachedThreadPool();
+    /** Requests that wait until the user has decided about their address. */
+    private final Map<String, List<Runnable>> undecided = new HashMap<>();
     private final ExecutorService loading = Executors.newFixedThreadPool(4);
 
     @Override
@@ -520,12 +528,14 @@ public final class MainActivity extends Activity {
             if (!ID.matcher(id).matches()) return;
             Queue<String> parts = new ConcurrentLinkedQueue<>();
             JSONObject wanted;
+            URL url;
             try {
                 wanted = new JSONObject(request);
-            } catch (JSONException broken) {
+                url = new URL(wanted.getString("url"));
+            } catch (JSONException | MalformedURLException broken) {
                 return;
             }
-            AiService service = new AiService(wanted, part -> {
+            AiService service = new AiService(MainActivity.this, wanted, part -> {
                 parts.add(part.toString());
                 runOnUiThread(() -> {
                     if (!isDestroyed()) tell("web-" + id);
@@ -533,7 +543,9 @@ public final class MainActivity extends Activity {
             });
             answers.put(id, parts);
             asked.put(id, service);
-            asking.execute(service);
+            if (AiService.allowed(MainActivity.this, url) || !AiService.possible(url))
+                asking.execute(service);
+            else runOnUiThread(() -> allowService(url, () -> asking.execute(service)));
         }
 
         /** The page has read everything or wants no more of it. */
@@ -616,6 +628,32 @@ public final class MainActivity extends Activity {
                 bars(dark);
             });
         }
+    }
+
+    /**
+     * Asks once whether questions may go to a new address. Whatever the answer,
+     * the requests go on: without permission they only report that.
+     */
+    private void allowService(URL url, Runnable then) {
+        List<Runnable> waiting = undecided.get(url.getAuthority());
+        if (waiting != null) {
+            waiting.add(then);
+            return;
+        }
+        if (isFinishing() || isDestroyed()) return;
+        waiting = new ArrayList<>();
+        waiting.add(then);
+        undecided.put(url.getAuthority(), waiting);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.service_title)
+                .setMessage(getString(R.string.service_text, url.getAuthority()))
+                .setPositiveButton(R.string.service_allow,
+                        (dialog, button) -> AiService.allow(this, url))
+                .setNegativeButton(R.string.service_deny, null)
+                .setOnDismissListener(dialog -> {
+                    for (Runnable next : undecided.remove(url.getAuthority())) next.run();
+                })
+                .show();
     }
 
     /** The page that asked is gone. */

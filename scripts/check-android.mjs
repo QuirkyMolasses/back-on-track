@@ -193,6 +193,44 @@ const checks = {
     await held(time);
     await within(90, 'announced', () => announced(time));
   },
+  'a new AI service is only asked after the user allowed it': async () => {
+    const asks = (host) =>
+      page(
+        `BackOnTrackAndroid.ask(crypto.randomUUID(),JSON.stringify({url:'https://${host}/v1/models',method:'GET',headers:{}}))`,
+      );
+    /** The middle of what has this id on the screen; null if there is none. */
+    const find = (id) => {
+      shell('uiautomator dump /sdcard/screen.xml');
+      const bounds = new RegExp(
+        `resource-id="android:id/${id}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`,
+      ).exec(shell('cat /sdcard/screen.xml'));
+      if (!bounds) return null;
+      const [left, top, right, bottom] = bounds.slice(1).map(Number);
+      return `${(left + right) / 2} ${(top + bottom) / 2}`;
+    };
+    const allowed = () =>
+      shell(`run-as ${APP} cat shared_prefs/ai.xml 2>/dev/null || true`);
+    await begin();
+    await asks('new.example');
+    // Twice at once is one question.
+    await asks('new.example');
+    await within(10, 'asked', () => find('button2'));
+    not(
+      'without a word',
+      !shell('cat /sdcard/screen.xml').includes('new.example'),
+    );
+    shell(`input tap ${find('button2')}`);
+    await within(5, 'closed', () => !find('button2'));
+    not('allowed after a no', allowed().includes('new.example'));
+    await asks('new.example');
+    await within(10, 'asked again', () => find('button1'));
+    shell(`input tap ${find('button1')}`);
+    await within(5, 'allowed', () => allowed().includes('new.example'));
+    await asks('new.example');
+    not('asked although allowed', find('button1'));
+    await asks('ki-toolbox.scc.kit.edu');
+    not('asked for a known one', find('button1'));
+  },
   'opening the chat counts as answered': async () => {
     const time = await begin();
     post(time);
