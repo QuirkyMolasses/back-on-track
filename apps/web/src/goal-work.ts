@@ -31,7 +31,7 @@ import { agentDesk, openableDocuments } from './agent-desk';
 import { documentContext, startingExcerpts } from './course-context';
 import { readMail, recordMails } from './mails';
 import { workInSteps } from './agent-loop';
-import { modelChoice, type ModelWork } from './chat-models';
+import { projectModels, type ModelWork } from './chat-models';
 import type { Helper } from './subagents';
 import { readLibrary } from './agent-library';
 import { readOldChats } from './old-chats';
@@ -191,11 +191,10 @@ export async function workOnGoal(options: {
       readNoteBox(vault, scope),
       readOldChats(vault, scope),
     ]);
-  const models = await modelChoice({
-    ...{ account: assistant.account, key: assistant.key, vault },
-    // Its project's pick, else the one of the general assistant.
-    ...{ scopes: [scope, 'personal'], onWork: options.onWork },
-  });
+  const models = await projectModels(
+    { ...assistant, vault, onWork: options.onWork },
+    project.id,
+  );
   signal.throwIfAborted();
   const steps = stepLog(options.onSteps);
   const selected = startingExcerpts(
@@ -288,11 +287,12 @@ export async function workOnGoal(options: {
           today,
         },
         helper?.signal ?? signal,
-        undefined,
-        // Streamed, so that a long answer does not run into the time limit.
-        () => {},
-        helper?.steps ?? steps,
-        helper?.models ?? models,
+        {
+          // Streamed, so that a long answer does not run into the time limit.
+          onText: () => {},
+          steps: helper?.steps ?? steps,
+          models: helper?.models ?? models,
+        },
       ),
   }).finally(() => {
     working.set(routine.id, working.get(routine.id)! - 1);

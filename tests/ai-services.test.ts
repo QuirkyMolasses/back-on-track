@@ -341,4 +341,9 @@ it('leaves out what a service does not know, as its refusal names it', async () 
   expect(last).toHaveProperty('max_completion_tokens');
   expect(last).not.toHaveProperty('max_tokens');
   expect(last).not.toHaveProperty('store');
+  // It is not tried in vain again with every step.
+  const before = asked.length;
+  await serve(account, agent({ model: 'own:big-1' }), signal());
+  expect(asked).toHaveLength(before + 1);
+  expect(JSON.parse(atob(asked.at(-1)!.request.body!))).toEqual(last);
 });

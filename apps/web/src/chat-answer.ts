@@ -260,13 +260,15 @@ export async function answerInChat(options: {
           ...(vault && options.projects.length && { canApply: true as const }),
         },
         helper?.signal ?? signal,
-        () => progress.phase('waiting'),
-        (answer) => {
-          if (!helper) progress.draft(question, answer);
+        {
+          onSending: () => progress.phase('waiting'),
+          onText: (answer) => {
+            if (!helper) progress.draft(question, answer);
+          },
+          steps: helper?.steps ?? steps,
+          models: helper?.models ?? options.models,
+          photos,
         },
-        helper?.steps ?? steps,
-        helper?.models ?? options.models,
-        photos,
       );
     },
   });

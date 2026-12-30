@@ -454,6 +454,8 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         untilStopped([options.asked ?? '', ...added].join('\n'))
       ) {
         endless = true;
+        // Asked for in the middle of the work: there is something to keep.
+        if (last) options.endless?.();
       }
       save();
       const on = endless && able;

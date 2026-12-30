@@ -495,6 +495,27 @@ export async function connectionConfig() {
   await importerStorage.set({ connectionAccount: config.accountId });
   return config;
 }
+let changing: Promise<unknown> = Promise.resolve();
+/**
+ * Changes a waiting queue as it is now, one change after the other: written
+ * from an older copy, what was added meanwhile would be lost.
+ */
+function changeQueue(
+  name: 'pendingUploads' | 'fileCheckUploads',
+  change: (queue: { requestId: string }[]) => unknown[],
+) {
+  const job = async () => {
+    const stored = (await importerStorage.get(name))[name];
+    await importerStorage.set({
+      [name]: change(Array.isArray(stored) ? stored : []),
+    });
+  };
+  const result = changing.then(job, job);
+  changing = result.catch(() => {});
+  return result;
+}
+const without = (requestId: string) => (queue: { requestId: string }[]) =>
+  queue.filter((item) => item.requestId !== requestId);
 let uploading: Promise<void> | null = null;
 export async function flushPendingUploads(accountId?: string) {
   if (uploading) return uploading;
@@ -557,7 +578,6 @@ export async function flushPendingUploads(accountId?: string) {
         throw new Error(
           'Cloud hat nicht alle gelesenen Materialien bestätigt. Upload bleibt gespeichert und wird erneut versucht.',
         );
-      const current = await importerStorage.get('pendingUploads');
       // The original inventory is already acknowledged. Local inference never
       // delays its upload or shares ILIAS authentication with the model engine.
       if (!batch.courses.some((course) => course.sourceDiscovery))
@@ -567,13 +587,8 @@ export async function flushPendingUploads(accountId?: string) {
               'Lokale Zuordnung konnte nicht vorgemerkt werden. Die nächste Synchronisation versucht es erneut.',
           });
         });
-      const retained = ((current.pendingUploads as typeof queue) ?? []).filter(
-        (p) => p.requestId !== pending.requestId,
-      );
-      await importerStorage.set({
-        pendingUploads: retained,
-        lastCommittedRevision: applied.revision,
-      });
+      await changeQueue('pendingUploads', without(pending.requestId));
+      await importerStorage.set({ lastCommittedRevision: applied.revision });
       await desktopNotifications(applied.events).catch(() => {});
 
       if (!running)
@@ -587,14 +602,10 @@ export async function flushPendingUploads(accountId?: string) {
   return uploading;
 }
 async function publishMaterials(batch: ScanResult['batch'], accountId: string) {
-  const state = await importerStorage.get('pendingUploads');
-  const queue = Array.isArray(state.pendingUploads) ? state.pendingUploads : [];
-  await importerStorage.set({
-    pendingUploads: [
-      ...queue,
-      { requestId: crypto.randomUUID(), accountId, batch },
-    ],
-  });
+  await changeQueue('pendingUploads', (queue) => [
+    ...queue,
+    { requestId: crypto.randomUUID(), accountId, batch },
+  ]);
   await chrome.alarms.create('ilias-upload', { periodInMinutes: 1 });
   try {
     await flushPendingUploads(accountId);
@@ -718,38 +729,24 @@ export async function flushFileCheckUploads(accountId?: string) {
           error instanceof BackendError &&
           [404, 409].includes(error.status)
         ) {
-          const current = await importerStorage.get('fileCheckUploads');
           const work = await fileWork();
           if (work[pending.courseSourceId]?.requestId === pending.requestId)
             delete work[pending.courseSourceId];
-          await importerStorage.set({
-            fileCheckWork: work,
-            fileCheckUploads: z
-              .array(fileCheckRequestSchema)
-              .catch([])
-              .parse(current.fileCheckUploads)
-              .filter((q) => q.requestId !== pending.requestId),
-          });
+          await importerStorage.set({ fileCheckWork: work });
+          await changeQueue('fileCheckUploads', without(pending.requestId));
         }
         throw error;
       }
       // A receipt is durable before any desktop notification is attempted.
       await desktopNotifications(receipt.events).catch(() => {});
-      const current = await importerStorage.get('fileCheckUploads');
       const work = await fileWork();
       if (
         receipt.complete &&
         work[pending.courseSourceId]?.requestId === pending.requestId
       )
         delete work[pending.courseSourceId];
-      await importerStorage.set({
-        fileCheckWork: work,
-        fileCheckUploads: z
-          .array(fileCheckRequestSchema)
-          .catch([])
-          .parse(current.fileCheckUploads)
-          .filter((q) => q.requestId !== pending.requestId),
-      });
+      await importerStorage.set({ fileCheckWork: work });
+      await changeQueue('fileCheckUploads', without(pending.requestId));
     }
   })().finally(() => {
     fileUploading = null;
@@ -757,12 +754,7 @@ export async function flushFileCheckUploads(accountId?: string) {
   return fileUploading;
 }
 async function publishFileCheck(request: FileCheckRequest) {
-  const state = await importerStorage.get('fileCheckUploads');
-  const queue = z
-    .array(fileCheckRequestSchema)
-    .catch([])
-    .parse(state.fileCheckUploads);
-  await importerStorage.set({ fileCheckUploads: [...queue, request] });
+  await changeQueue('fileCheckUploads', (queue) => [...queue, request]);
   await chrome.alarms.create('ilias-upload', { periodInMinutes: 1 });
   await flushFileCheckUploads(request.accountId);
 }

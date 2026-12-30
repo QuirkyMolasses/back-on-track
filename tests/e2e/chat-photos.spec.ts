@@ -119,12 +119,39 @@ test('photos pasted into any chat are shown, kept and sent to a model that reads
     expect(sent[1]!.context.history![0]!.question).toContain('[Photo 1]');
     await page.screenshot({ path: testInfo.outputPath('chat.png') });
 
+    // Sent while a photo is still read, the message waits for it.
+    await page.evaluate(() => {
+      const read = window.createImageBitmap.bind(window);
+      const slow = window as unknown as { goOn: () => void };
+      const wait = new Promise<void>((done) => (slow.goOn = done));
+      window.createImageBitmap = (async (file: Blob) => {
+        await wait;
+        window.createImageBitmap = read as never;
+        return read(file);
+      }) as never;
+    });
+    await field.fill('And this?');
+    await paste(field);
+    await expect(page.getByText('Adding the photo')).toBeVisible();
+    await send.click();
+    await field.press('Enter');
+    await expect(field).toHaveValue('And this?');
+    expect(sent).toHaveLength(2);
+    await page.evaluate(() =>
+      (window as unknown as { goOn: () => void }).goOn(),
+    );
+    // Two of them are in the chat already.
+    await expect(photos.getByAltText('Photo')).toHaveCount(3);
+    await send.click();
+    await expect(page.getByText('Answer 3.')).toBeVisible();
+    expect(sent[2]!.images).toHaveLength(3);
+
     // Without one in the question, the usual model answers, which reads none.
     await field.fill('Thank you');
     await send.click();
-    await expect(page.getByText('Answer 3.')).toBeVisible();
-    expect(sent[2]!.model).toBeUndefined();
-    expect(sent[2]!.images).toBeUndefined();
+    await expect(page.getByText('Answer 4.')).toBeVisible();
+    expect(sent[3]!.model).toBeUndefined();
+    expect(sent[3]!.images).toBeUndefined();
 
     // The same in a course chat.
     await page.evaluate((id) => {
@@ -139,8 +166,8 @@ test('photos pasted into any chat are shown, kept and sent to a model that reads
       .locator('.course-learn.fullscreen')
       .getByRole('button', { name: 'Send question' })
       .click();
-    await expect(page.getByText('Answer 4.')).toBeVisible();
-    expect(sent[3]!.images).toHaveLength(1);
+    await expect(page.getByText('Answer 5.')).toBeVisible();
+    expect(sent[4]!.images).toHaveLength(1);
 
     // Neither the server nor the device's storage holds a readable photo.
     const { rows } = await backend.db.query(

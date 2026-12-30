@@ -592,3 +592,35 @@ it('waits for the service and goes on after a reload with everything it had', as
     }),
   ).rejects.toThrow('No access');
 });
+
+it('keeps the result when the user asks for endless work only while it runs', async () => {
+  search.mockImplementation(async () => [page('jobs')]);
+  let stop = () => {};
+  const ended = new Promise<void>((resolve) => (stop = resolve));
+  // What the page is told, so that Stop keeps the work instead of ending it.
+  const endless = vi.fn();
+  let calls = 0;
+  const outcome = await workInSteps({
+    extensions: ['extension'],
+    ...{ pages: [], typed: ['Find jobs'], fallback: 'jobs' },
+    ...{ asked: 'Find jobs', ended, endless, steps: stepLog() },
+    desk: agentDesk({ things: [] }),
+    signal: new AbortController().signal,
+    additions: {
+      take: () => (calls ? ['Go on until I stop you'] : []),
+      close: () => true,
+    },
+    read: async () => ({ pages: [], failed: [] }),
+    pause: async () => {},
+    ask: async () => {
+      if (++calls === 5) stop();
+      return (
+        calls === 1
+          ? { search: 'jobs', answer: 'Looking.' }
+          : { answer: `Report ${calls}` }
+      ) as never;
+    },
+  });
+  expect(endless).toHaveBeenCalledTimes(1);
+  expect(outcome.result.answer).toMatch(/^Report /);
+});

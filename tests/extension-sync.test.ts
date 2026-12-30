@@ -79,10 +79,11 @@ async function setup(initial: Record<string, unknown> = {}) {
   });
   const beginAI = vi.fn().mockResolvedValue(undefined);
   const drainAI = vi.fn().mockResolvedValue(undefined);
+  const enqueueAI = vi.fn().mockResolvedValue(undefined);
   vi.doMock('../apps/extension/src/local-ai', () => ({
     beginLocalSourceDiscovery: beginAI,
     endLocalSourceDiscovery: vi.fn(),
-    enqueueLocalAI: vi.fn().mockResolvedValue(undefined),
+    enqueueLocalAI: enqueueAI,
     flushLocalAI: drainAI,
     localAISettings: vi
       .fn()
@@ -163,6 +164,7 @@ async function setup(initial: Record<string, unknown> = {}) {
     rawRead,
     beginAI,
     drainAI,
+    enqueueAI,
     permission,
     scan,
   };
@@ -885,6 +887,33 @@ describe('durable acknowledged uploads', () => {
     expect(
       uploads.map(([, init]) => JSON.parse(String(init?.body)).requestId),
     ).toEqual([queued[0]!.requestId, queued[0]!.requestId]);
+  });
+  it('keeps courses that are read while an earlier upload is being finished', async () => {
+    const s = await dashboardSetup();
+    const normal = s.fetch.getMockImplementation()!;
+    let fail = true;
+    s.fetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.endsWith('/sync') && fail
+        ? Response.json({ error: 'offline' }, { status: 503 })
+        : normal(url, init),
+    );
+    await expect(s.runSync('dashboard')).rejects.toThrow();
+    const [first] = structuredClone(s.state.pendingUploads) as object[];
+    const second = { ...first, requestId: crypto.randomUUID() };
+    fail = false;
+    // The next courses arrive between the answer and the tidying up after it.
+    s.enqueueAI.mockImplementationOnce(async () => {
+      s.state.pendingUploads = [
+        ...(s.state.pendingUploads as object[]),
+        second,
+      ];
+    });
+    await s.flushPendingUploads(accountId);
+    const sent = s.fetch.mock.calls
+      .filter(([url]) => url.endsWith('/sync'))
+      .map(([, init]) => JSON.parse(String(init?.body)).requestId);
+    expect(sent).toContain(second.requestId);
+    expect(s.state.pendingUploads).toEqual([]);
   });
   it('does not report success if the cloud acknowledges fewer documents', async () => {
     const s = await dashboardSetup();
