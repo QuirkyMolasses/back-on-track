@@ -12,7 +12,7 @@ import {
 } from '../../../packages/domain/src/agent-reply';
 import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import { CONTEXT_BUDGET, fitContext } from './context-budget';
-import { modelChoice, type ModelChoice, type Usage } from './chat-models';
+import { type ModelChoice, type Usage } from './chat-models';
 import { serve, serviceModels } from './ai-services';
 import { countUsage } from './model-usage';
 import { paced } from './pace';
@@ -186,22 +186,21 @@ export async function runAgent(
   task: string,
   wanted: AgentContext,
   signal: AbortSignal,
-  /** Called once the encrypted request is recorded and leaves the browser. */
-  onSending?: () => void,
-  /** Receives the answer so far while the model writes it (streaming). */
-  onText?: (text: string) => void,
-  /** Notes the agent's approach and repeated requests for the user. */
-  steps?: StepLog,
-  /** The models of a longer work; one request alone finds its own. */
-  given?: ModelChoice,
-  /** Photos of the messages; a model that reads none does not get them. */
-  photos: string[] = [],
+  options: {
+    /** Called once the encrypted request is recorded and leaves the browser. */
+    onSending?: () => void;
+    /** Receives the answer so far while the model writes it (streaming). */
+    onText?: (text: string) => void;
+    /** Notes the agent's approach and repeated requests for the user. */
+    steps?: StepLog;
+    /** The models of its place or of a longer work. */
+    models: ModelChoice;
+    /** Photos of the messages; a model that reads none does not get them. */
+    photos?: string[];
+  },
 ) {
+  const { onSending, onText, steps, models, photos = [] } = options;
   steps?.next();
-  const place = wanted.memoryPlaces?.current ?? 'personal';
-  const models =
-    given ??
-    (await modelChoice({ account, key, vault: null, scopes: [place] }));
   const [instructions, settings] = await Promise.all([
     models.instructions ?? readPrepromptForSend(account, key),
     readAgentSettings(account, key),

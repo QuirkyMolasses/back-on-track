@@ -210,6 +210,17 @@ export function adapted(body: Record<string, unknown>, problem: string) {
   return null;
 }
 
+/** What services refused, by address, model and level, as long as this runs. */
+const refused = new Map<string, string[]>();
+const refusals = (provider: Provider, body: Record<string, unknown>) =>
+  [provider.url, body.model, body.reasoning_effort].join(' ');
+/** A request as this model took it the last time. */
+const fitted = (provider: Provider, body: Record<string, unknown>) =>
+  (refused.get(refusals(provider, body)) ?? []).reduce(
+    (known, problem) => adapted(known, problem) ?? known,
+    body,
+  );
+
 export async function requestProvider(
   provider: Provider,
   path: 'chat/completions' | 'audio/transcriptions' | 'audio/speech',
@@ -217,8 +228,14 @@ export async function requestProvider(
   signal: AbortSignal,
   firstResponse = 60_000,
   attempt = 1,
+  /** The request before anything was left out of it. */
+  whole = body,
 ): Promise<Upstream> {
-  const isForm = body instanceof FormData;
+  const sent =
+    body === whole && !(body instanceof FormData)
+      ? fitted(provider, body)
+      : body;
+  const isForm = sent instanceof FormData;
   const waiting = timeLimit(firstResponse);
   const upstream = await provider
     .fetch(`${provider.url}/${path}`, {
@@ -227,7 +244,7 @@ export async function requestProvider(
         Authorization: `Bearer ${provider.key}`,
         ...(!isForm && { 'Content-Type': 'application/json' }),
       },
-      body: isForm ? body : JSON.stringify(body),
+      body: isForm ? sent : JSON.stringify(sent),
       redirect: 'error',
       signal: AbortSignal.any([
         signal,
@@ -263,12 +280,16 @@ export async function requestProvider(
     );
     const other =
       !isForm && [400, 422].includes(upstream.status) && !signal.aborted
-        ? adapted(body, problem)
+        ? adapted(sent, problem)
         : null;
-    if (other)
+    if (other) {
+      const key = refusals(provider, whole as Record<string, unknown>);
+      refused.set(key, [...(refused.get(key) ?? []), problem]);
       return requestProvider(
-        ...([provider, path, other, signal, firstResponse, attempt] as const),
+        ...([provider, path, other, signal, firstResponse] as const),
+        ...([attempt, whole] as const),
       );
+    }
     // An overloaded or restarting service often succeeds a moment later;
     // one quiet retry saves the user from resending a long message.
     if (TEMPORARY.has(upstream.status) && attempt === 1 && !signal.aborted) {
@@ -277,10 +298,11 @@ export async function requestProvider(
       return requestProvider(
         provider,
         path,
-        body,
+        sent,
         signal,
         firstResponse,
         attempt + 1,
+        whole,
       );
     }
     throw providerRefusal(upstream.status, problem);

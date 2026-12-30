@@ -37,7 +37,7 @@ import { vaultList } from './vault-list';
 import { workOnGoal, worksBetterElsewhere } from './goal-work';
 import { runAgent } from './assistant-api';
 import type { AgentStep } from '../../../packages/domain/src/agent-steps';
-import type { ModelWork } from './chat-models';
+import { projectModels, type ModelWork } from './chat-models';
 import type { Helper } from './subagents';
 import type { PrivateVaultController } from './private-vault-controller';
 import type { T } from './ui';
@@ -129,6 +129,7 @@ async function askAssistant(options: {
   const earlier = (await readQuestions(vault).catch(() => [])).filter(
     ({ scope }) => scope === questionScope(project),
   );
+  const models = await projectModels({ ...assistant, vault }, project.id);
   const result = await runAgent(
     assistant.account,
     assistant.key,
@@ -148,6 +149,7 @@ async function askAssistant(options: {
       ...(earlier.length && { questions: questionsForAgent(earlier) }),
     },
     signal,
+    { models },
   );
   const offers: Application[] = result.applications.length
     ? newApplications(

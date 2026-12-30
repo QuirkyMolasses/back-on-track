@@ -856,11 +856,6 @@ function AssistantTurn({
               event.target.value = '';
             }}
           />
-          {attachPhotos.problem && (
-            <p className="alert error course-learn-error" role="alert">
-              {attachPhotos.problem}
-            </p>
-          )}
           <TooLong text={text} t={t} />
           <form
             className="course-learn-composer"
@@ -873,6 +868,7 @@ function AssistantTurn({
               field={input}
               value={text}
               onChange={setText}
+              attached={attachPhotos}
               placeholder={t(external ? 'externalEmpty' : 'assistantEmpty')}
               t={t}
             />

@@ -58,6 +58,9 @@ input::placeholder {
   font-size: 14px;
   color: var(--text);
 }
+.checkbox-label + .button-row {
+  margin-top: 16px;
+}
 .alert {
   padding: 13px 15px;
   background: var(--hover);

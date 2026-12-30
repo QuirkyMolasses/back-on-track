@@ -22,7 +22,10 @@ import {
   type ModelsContext,
 } from '../../../packages/domain/src/chat-models';
 import { seesPhotos } from '../../../packages/domain/src/photos';
-import type { AgentScope } from '../../../packages/domain/src/agent-scope';
+import {
+  agentScopeSchema,
+  type AgentScope,
+} from '../../../packages/domain/src/agent-scope';
 import {
   externalModelStatus as externalStatus,
   kitModels,
@@ -252,20 +255,25 @@ export async function modelChoice(options: {
       left = true;
     };
     /**
-     * Changes to a model that reads the photos. Unasked, it never takes a paid
-     * one, and goes to no other service, but from KIT to Privatemode, which
-     * learns nothing: only the agent decides that.
+     * Another model that reads the photos. Unasked, it is never a paid one,
+     * and of no other service, but from KIT to Privatemode, which learns
+     * nothing: only the agent decides that.
      */
-    const see = () => {
+    const reader = () => {
       const model = now ?? standard;
-      if (!looking || (sees(model) && !broken.has(model))) return;
       const at = serviceOf(model);
-      const free = usable().filter(({ id }) => !paid(id));
-      const next =
+      const free = usable().filter(({ id }) => id !== model && !paid(id));
+      return (
         free.find(({ id }) => serviceOf(id) === at) ??
         (at === 'kit'
           ? free.find(({ id }) => serviceOf(id) === 'privatemode')
-          : undefined);
+          : undefined)
+      );
+    };
+    const see = () => {
+      const model = now ?? standard;
+      if (!looking || (sees(model) && !broken.has(model))) return;
+      const next = reader();
       if (!next)
         throw new Error(
           'None of the models allowed here can read the photos. Pick another model above the chat, or send the text without them.',
@@ -320,7 +328,7 @@ export async function modelChoice(options: {
         if (paid(now)) leave();
         else if (now !== home) now = home;
         // It may not read photos after all: another one can try.
-        else if (looking && !down && usable().length > 1) now = failing;
+        else if (looking && !down && reader()) now = failing;
         else return false;
         broken.add(failing);
         report();
@@ -378,6 +386,15 @@ export async function modelChoice(options: {
   }
   return agent(place.start, options.onWork);
 }
+/** For work on a project: its own pick, else that of the general assistant. */
+export const projectModels = (
+  options: Omit<Parameters<typeof modelChoice>[0], 'scopes'>,
+  projectId: string,
+) =>
+  modelChoice({
+    ...options,
+    scopes: [agentScopeSchema.parse(`project:${projectId}`), 'personal'],
+  });
 export type ModelChoice = {
   instructions: string | null;
   next: (

@@ -188,6 +188,12 @@ it('gives photos only to models that read them, and to the same service first', 
   expect(own.next(10, 10).model).toBe('glm-flash-latest');
   expect(own.failed(true)).toBe(true);
   expect(() => own.next(10, 10)).toThrow('can read the photos');
+  // Nothing else could take over: the reason of the failure is the answer.
+  const last = (await start('personal', 'glm-flash-latest')).models;
+  last.look(true);
+  expect(last.next(10, 10).model).toBe('glm-flash-latest');
+  expect(last.failed()).toBe(false);
+  expect(last.next(10, 10).model).toBe('glm-flash-latest');
   // Without photos in the question everything is as before.
   models.look(false);
   expect(models.change('gpt-oss-120b')).toBe(true);

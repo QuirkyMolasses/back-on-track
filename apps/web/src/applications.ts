@@ -24,6 +24,7 @@ import {
 import { agentScopeSchema } from '../../../packages/domain/src/agent';
 import { readNoteBox } from './memory';
 import { runAgent } from './assistant-api';
+import { projectModels } from './chat-models';
 import { questionsForAgent, readQuestions } from './assistant-questions';
 import {
   listCourseDocuments,
@@ -235,6 +236,9 @@ export async function prepareApplication(options: {
     `${about}\nCV Lebenslauf\n${posting}`,
   );
   const signal = new AbortController().signal;
+  /** Each request has its own: they run at the same time. */
+  const models = () =>
+    projectModels({ account, key, vault }, application.projectId);
   const documents: { id: 'cv' | 'letter'; document: AgentDocument }[] = [];
   const files = read.files;
   if (known && files.length) {
@@ -261,6 +265,7 @@ export async function prepareApplication(options: {
             ],
           },
           signal,
+          { models: await models() },
         );
         return document ? [{ id: kind, document }] : [];
       }),
@@ -285,6 +290,7 @@ export async function prepareApplication(options: {
           `Fill in the application form in reference.form.\n${about}`,
           { ...context, form: { ...read.form, files, available }, today },
           signal,
+          { models: await models() },
         )
       : null;
   const byId = new Map(fields.map((field) => [field.id, field]));

@@ -347,6 +347,7 @@ export function MessageField({
   onChange,
   placeholder,
   disabled = false,
+  attached,
   t,
 }: {
   field: RefObject<HTMLTextAreaElement | null>;
@@ -354,9 +355,17 @@ export function MessageField({
   onChange: (value: string) => void;
   placeholder: string;
   disabled?: boolean;
+  /** Where photos can also be added in another way than here. */
+  attached?: ReturnType<typeof usePhotos>;
   t: T;
 }) {
-  const photos = usePhotos(value, onChange, t);
+  const here = usePhotos(value, onChange, t);
+  const photos = attached ?? here;
+  // Sent now, the message would go without the photo that is still read, and
+  // the next one would get it.
+  useEffect(() => {
+    field.current?.setCustomValidity(photos.reading ? t('photoReading') : '');
+  }, [field, photos.reading, t]);
   const ids = photosIn(value);
   const text = withoutPhotos(value);
   return (

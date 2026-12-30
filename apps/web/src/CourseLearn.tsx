@@ -256,14 +256,16 @@ function LearningWorkspace({
               ...(memory && { memory: memory.context }),
             },
             signal,
-            () => progress.phase('waiting'),
-            (text) => {
-              parts[part] = text;
-              progress.draft(prompt, parts.filter(Boolean).join('\n\n'));
+            {
+              onSending: () => progress.phase('waiting'),
+              onText: (text) => {
+                parts[part] = text;
+                progress.draft(prompt, parts.filter(Boolean).join('\n\n'));
+              },
+              // Parts run at the same time; their notes would mix.
+              ...(batches.length === 1 && { steps }),
+              models,
             },
-            // Parts run at the same time; their notes would mix.
-            batches.length === 1 ? steps : undefined,
-            models,
           ).then((result) => {
             if (batches.length > 1)
               steps.add('part', `${part + 1} / ${batches.length}`);
