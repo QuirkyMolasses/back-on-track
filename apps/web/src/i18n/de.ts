@@ -429,6 +429,9 @@ export const de = {
   bufferWeekFirst: 'Eine Woche vor der ersten Prüfung · alle Kurse',
   bufferDaysEach: 'N Tage vor jeder Prüfung',
   bufferDaysFirst: 'N Tage vor der ersten Prüfung · alle Kurse',
+  bufferDaysPlan: 'N Tage je Prüfung · nie Planzeit',
+  bufferPlanHint:
+    'Jeder Tag vor der letzten Prüfung, der in keinem Prüfungspuffer liegt, ist Zeit für den Plan. An Puffertagen läuft kein Plan weiter.',
   bufferNumberDays: 'Puffertage',
   bufferDaysRange: 'Ganze Zahl zwischen 0 und 730 eingeben.',
   bufferScenarioHint:

@@ -77,6 +77,15 @@ test('Statistics navigation shows historical daily pace, compares buffers, suppo
       name: 'Puffertage',
       exact: true,
     });
+    await page
+      .getByRole('combobox', { name: 'Puffer vergleichen' })
+      .selectOption('days-plan');
+    await expect(
+      page.getByText('An Puffertagen läuft kein Plan'),
+    ).toBeVisible();
+    await page
+      .getByRole('combobox', { name: 'Puffer vergleichen' })
+      .selectOption('days-each');
     await days.fill('14');
     await days.blur();
     await expect(row('2026-01-10')).toContainText('1,5 Tage voraus');

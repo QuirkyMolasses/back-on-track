@@ -64,6 +64,8 @@ export function calculateProgress(
   course: Course,
   today: string,
   documents?: StoredDocument[],
+  /** Days for the plan between two days; every calendar day unless given. */
+  between = (from: number, to: number) => to - from,
 ): Progress {
   const current = dayNumber(today);
   let work = workload(course.items, course.categories);
@@ -127,9 +129,10 @@ export function calculateProgress(
   if (!deadline) return { ...result, status: 'missing-deadline' };
   const start = dayNumber(course.startDate),
     end = dayNumber(deadline),
-    duration = end - start;
+    duration = between(start, end);
+  const elapsed = between(start, current);
   if (duration <= 0) return { ...result, status: 'invalid-interval', duration };
-  const expected = Math.min(1, Math.max(0, (current - start) / duration));
+  const expected = Math.min(1, Math.max(0, elapsed / duration));
   const overdueDays = Math.max(0, current - end);
   const status =
     work.actual >= 1
@@ -145,7 +148,7 @@ export function calculateProgress(
     expected,
     duration,
     overdueDays,
-    daysDelta: signedPaceDays(work.actual, duration, current - start),
+    daysDelta: signedPaceDays(work.actual, duration, elapsed),
   };
 }
 
@@ -154,8 +157,9 @@ export function coursePace(
   course: Course,
   today: string,
   documents?: StoredDocument[],
+  between?: (from: number, to: number) => number,
 ) {
-  const progress = calculateProgress(course, today, documents);
+  const progress = calculateProgress(course, today, documents, between);
   return {
     progress,
     days: progress.daysDelta,

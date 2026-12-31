@@ -417,6 +417,9 @@ export const en: Record<MessageKey, string> = {
   bufferWeekFirst: 'One week before the first exam · all courses',
   bufferDaysEach: 'N days before each exam',
   bufferDaysFirst: 'N days before the first exam · all courses',
+  bufferDaysPlan: 'N days per exam · never plan time',
+  bufferPlanHint:
+    'Every day before the last exam that is in no exam’s buffer is time for the plan. On buffer days no plan moves on.',
   bufferNumberDays: 'Buffer days',
   bufferDaysRange: 'Enter a whole number between 0 and 730.',
   bufferScenarioHint:

@@ -4,7 +4,7 @@ import type { StoredDocument } from './integration';
 import { storedDocumentSchema } from './api';
 import { addDays, dayNumber, todayInBerlin } from './dates';
 import { calculateProgress, signedPaceDays } from './progress';
-import type { ExamBuffer } from './exam-buffers';
+import { planDays, type ExamBuffer } from './exam-buffers';
 import { pomodoroSnapshotSchema, completedWorkMeasurement } from './pomodoro';
 
 export const paceHistoryInputsSchema = z.object({
@@ -222,6 +222,7 @@ export function dailyPaceHistory(
         .filter((course) => course.mode === 'exam' && course.examDate)
         .map((course) => course.examDate!)
         .sort()[0] ?? null;
+    const between = planDays(state.courses, buffer);
     const courses = state.courses.filter(
       (course) => !courseId || course.id === courseId,
     );
@@ -240,9 +241,11 @@ export function dailyPaceHistory(
           deadline = null;
         }
       }
-      const duration = deadline
-        ? dayNumber(deadline) - dayNumber(course.startDate)
-        : 0;
+      const planned = (until: string) =>
+        course.mode === 'exam'
+          ? between(dayNumber(course.startDate), dayNumber(until))
+          : dayNumber(until) - dayNumber(course.startDate);
+      const duration = deadline ? planned(deadline) : 0;
       if (
         course.actual === null ||
         !deadline ||
@@ -253,11 +256,8 @@ export function dailyPaceHistory(
         continue;
       }
       weighted +=
-        signedPaceDays(
-          course.actual,
-          duration,
-          dayNumber(addDays(date, 1)) - dayNumber(course.startDate),
-        ) * (courseId ? 1 : course.ects!);
+        signedPaceDays(course.actual, duration, planned(addDays(date, 1))) *
+        (courseId ? 1 : course.ects!);
       ects += course.ects ?? 0;
       included++;
     }

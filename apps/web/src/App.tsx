@@ -23,6 +23,7 @@ import {
   examBufferPaces,
   weightedPace,
   habitProgramBuffer,
+  habitProgramOptions,
   type Course,
   type WorkspaceConflict,
 } from '../../../packages/domain/src/index';
@@ -227,7 +228,7 @@ function WorkspaceApp({
   const habits = useHabits(today, user?.id);
   const fitness = useFitness(user?.id);
   const [legacyProgram] = useState(() =>
-    readBufferScenario('back-on-track:overview-buffer:v1'),
+    readBufferScenario('back-on-track:overview-buffer:v1', habitProgramOptions),
   );
   const overviewProgram = habits.snapshot.program ?? legacyProgram;
   useEffect(() => {
