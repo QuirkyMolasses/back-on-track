@@ -12,7 +12,9 @@ vi.mock('../apps/web/src/web-search', async (original) => ({
   ...(await original<object>()),
   searchWithExtension: search,
 }));
-beforeEach(() => search.mockReset());
+beforeEach(() => {
+  search.mockReset();
+});
 
 type Options = Parameters<typeof workInSteps>[0];
 type Found = Parameters<Options['ask']>[0];
@@ -91,7 +93,7 @@ it('searches as a subagent only with words of the user and hands on its pages', 
     if (helper)
       return found.web
         ? { answer: 'Found.' }
-        : { answer: '…', search: 'cells private-word' };
+        : { answer: '…', search: ['cells private-word'] };
     return asked === 1
       ? { answer: '…', subagents: tasks(1) }
       : { answer: 'Done.' };
@@ -101,6 +103,57 @@ it('searches as a subagent only with words of the user and hands on its pages', 
   // The agent can open the page itself to check it.
   expect(main[1]!.addresses).toEqual([{ text: 'Cells', url: page.url }]);
   expect(main[1]!.web).toBeUndefined();
+});
+
+it('searches while the subagents of the same reply work', async () => {
+  const page = { title: 'Cells', url: 'https://cells.example.org/', text: 'x' };
+  // Neither ends before the other has begun.
+  let searching = () => {};
+  const searched = new Promise<void>((resolve) => (searching = resolve));
+  let helping = () => {};
+  const helped = new Promise<void>((resolve) => (helping = resolve));
+  search.mockImplementation(async () => {
+    searching();
+    await helped;
+    return [page];
+  });
+  const { main } = await run(async (_, helper, asked) => {
+    if (helper) {
+      helping();
+      await searched;
+      return { answer: 'Report' };
+    }
+    return asked === 1
+      ? { answer: '…', search: ['cells'], subagents: tasks(2) }
+      : { answer: 'Done.' };
+  });
+  expect(main).toHaveLength(2);
+  expect(main[1]!.web).toMatchObject([page]);
+  expect(main[1]!.subagents).toHaveLength(2);
+});
+
+it('searches again after an interruption what had brought nothing yet', async () => {
+  let kept: LoopState | undefined;
+  const controller = new AbortController();
+  search.mockImplementation(async () => {
+    // A report arrives and is saved while the search is still running.
+    await pause();
+    await pause();
+    controller.abort(new Error('Closed'));
+    throw new Error('Closed');
+  });
+  await run(
+    (_, helper) =>
+      helper
+        ? { answer: 'Report' }
+        : { answer: '…', search: ['cells'], subagents: tasks(1) },
+    {
+      signal: controller.signal,
+      save: (state) => (kept = structuredClone(state)),
+    },
+  ).catch(() => {});
+  expect(kept!.sent![0]!.report).toBe('Report');
+  expect(kept!.searched).toEqual([]);
 });
 
 it('goes on when a subagent fails, and never sends the same task twice', async () => {

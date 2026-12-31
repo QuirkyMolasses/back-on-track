@@ -63,7 +63,7 @@ it('decodes the stream of the model and keeps only what was allowed', async () =
   );
   // It may search here, but nothing can be opened.
   expect(result).toEqual({
-    ...{ answer: 'Größe zählt.', approach: 'I compare.', search: 'size' },
+    ...{ answer: 'Größe zählt.', approach: 'I compare.', search: ['size'] },
   });
   expect(shown.at(-1)).toBe('Größe zählt.');
   expect(steps.list()).toEqual([{ kind: 'thought', text: 'I compare.' }]);

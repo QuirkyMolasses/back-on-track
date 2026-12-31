@@ -284,7 +284,7 @@ it('lets the agent ask for a web search only when the app can run one', async ()
   };
   const offered = await ask({ canSearch: true });
   expect(offered.sent.research).toBe(AGENT_RESEARCH_NOTE);
-  expect(offered.reply.search).toBe('library opening hours');
+  expect(offered.reply.search).toEqual(['library opening hours']);
   // Finding pages for a daily check is the agent's job, not the user's.
   expect(offered.sent.research).toContain('find suitable pages yourself');
   expect(offered.sent.planning).toContain('never ask the user which websites');
@@ -299,7 +299,7 @@ it('lets the agent ask for a web search only when the app can run one', async ()
   });
   expect(searched.sent.research).toBe(AGENT_RESEARCH_NOTE);
   expect(searched.sent.history).toBe(AGENT_HISTORY_NOTE);
-  expect(searched.reply.search).toBe('library opening hours');
+  expect(searched.reply.search).toEqual(['library opening hours']);
   expect(plain.sent).not.toHaveProperty('history');
   expect(searched.sent).not.toHaveProperty('work');
   // A working session has its own instructions for the same tools.
@@ -321,7 +321,7 @@ it('lets the agent ask for a web search only when the app can run one', async ()
     reference: { library },
   });
   expect(session.sent).not.toHaveProperty('research');
-  expect(session.reply.search).toBe('library opening hours');
+  expect(session.reply.search).toEqual(['library opening hours']);
 });
 
 it('sends only words the user typed to the search engine', () => {

@@ -434,6 +434,103 @@ export async function workInSteps(options: Work): Promise<Outcome> {
     });
     if (over) throw new Error('Stopped');
   };
+  /** Searches at the same time; whether there was anything new to search. */
+  const search = async (wanted: string[]) => {
+    const asked = [
+      ...new Set(
+        wanted.map((query) =>
+          searchQueryFrom(query, typed, options.fallback, found),
+        ),
+      ),
+    ];
+    // The same words again would find the same pages.
+    const again = asked.filter((query) => searched.includes(query));
+    const queries = asked.filter((query) => !searched.includes(query));
+    const quoted = (list: string[]) =>
+      list.map((query) => `"${query}"`).join(', ');
+    const problems: string[] = [];
+    if (again.length)
+      problems.push(
+        `The app already searched for ${quoted(again)}; only words the user wrote or that are on pages you read can be searched.`,
+      );
+    if (asked.length < new Set(wanted).size)
+      problems.push(
+        `Without the words that neither the user wrote nor a page you read has, some searches were the same; the app searched only for ${quoted(asked)}.`,
+      );
+    if (queries.length) {
+      phase?.('searching');
+      steps.add('search', queries.join('; '));
+      const replies = await Promise.allSettled(
+        queries.map((query) => searchWithExtension(extensions, query, signal)),
+      );
+      signal.throwIfAborted();
+      const pages = replies.flatMap((reply) =>
+        reply.status === 'fulfilled' ? reply.value : [],
+      );
+      const fresh = [
+        ...new Map(pages.map((page) => [page.url, page])).values(),
+      ].filter(({ url }) => !seen.has(url));
+      learn(fresh);
+      web.push(...fresh);
+      about += `\n${fresh.map(({ title }) => title).join('\n')}`;
+      steps.add(
+        'found',
+        [...new Set(pages.map(({ title, url }) => title || url))].join(', ') ||
+          '–',
+      );
+      const which = (test: (reply: (typeof replies)[number]) => boolean) =>
+        queries.filter((_, index) => test(replies[index]!));
+      const empty = which(
+        (reply) => reply.status === 'fulfilled' && !reply.value.length,
+      );
+      const broken = which(({ status }) => status === 'rejected');
+      // The same search may work once the web is back.
+      searched.push(
+        ...queries.filter((query) => !endless || !broken.includes(query)),
+      );
+      if (empty.length)
+        problems.push(
+          `The app searched the web for ${quoted(empty)}. It found no pages.`,
+        );
+      if (broken.length < queries.length) {
+        outages = 0;
+        if (broken.length)
+          problems.push(`The search for ${quoted(broken)} failed.`);
+      } else
+        await failed(
+          replies.find((reply) => reply.status === 'rejected')!.reason,
+        );
+    }
+    if (problems.length) problem = problems.join(' ');
+    return queries.length > 0;
+  };
+  /** Searches and opens pages; whether any of it was new. */
+  const lookUp = async (queries: string[], wanted: string[]) => {
+    const progressed = queries.length > 0 && (await search(queries));
+    if (!wanted.length || !able) return progressed;
+    phase?.('reading');
+    const urls = wanted.slice(0, WEB_LINKS.count);
+    try {
+      const { pages, failed: unread } = await options.read(urls);
+      outages = 0;
+      learn(pages);
+      links.push(...pages);
+      about += `\n${pages.map(({ title }) => title).join('\n')}`;
+      for (const page of pages) {
+        opened.add(page.url);
+        steps.add('read', page.title || page.url);
+      }
+      urls.forEach((url) => opened.add(url));
+      if (unread.length)
+        problem = `Not readable: ${unread
+          .map(({ url, reason }) => `${url} (${reason})`)
+          .join(', ')}`;
+    } catch (error) {
+      if (!endless) urls.forEach((url) => opened.add(url));
+      await failed(error);
+    }
+    return true;
+  };
   const loop = async (): Promise<Outcome> => {
     // Those that were at work when it was interrupted.
     if (sent.some(({ report }) => report === undefined)) await delegate();
@@ -620,7 +717,8 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         : [];
       about = `${result.answer}\n${result.notes?.map(({ title = '' }) => title).join('\n') ?? ''}`;
       const wanted = (result.read ?? []).filter((url) => addresses().has(url));
-      const online = canGoOn && (result.search || result.read?.length);
+      const queries = result.search ?? [];
+      const online = canGoOn && (queries.length || result.read?.length);
       if (canDelegate && result.subagents?.length && !tasks.length)
         delegates = false;
       if (
@@ -680,86 +778,34 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         const titles = sent.slice(-tasks.length).map(({ title }) => title);
         steps.add('subagents', `${titles.length} (${titles.join(', ')})`);
         phase?.('sending');
-        await delegate();
+      }
+      if (online) problem = '';
+      // What one reply asks for does not wait for each other.
+      const [, progressed] = await Promise.all([
+        tasks.length ? delegate() : null,
+        online ? lookUp(queries, wanted) : false,
+      ]);
+      if (tasks.length) {
         idle = 0;
         opens = true;
       } else if (changed && !working && !online && !result.open?.length) idle++;
       if (!online) continue;
-      problem = '';
-      let progressed = false;
-      if (result.search) {
-        const query = searchQueryFrom(
-          result.search,
-          typed,
-          options.fallback,
-          found,
-        );
-        // The same words again would find the same pages.
-        if (searched.includes(query))
-          problem = `The app already searched for "${query}"; only words the user wrote or that are on pages you read can be searched.`;
-        else {
-          searched.push(query);
-          progressed = true;
-          phase?.('searching');
-          steps.add('search', query);
-          try {
-            const pages = await searchWithExtension(extensions, query, signal);
-            outages = 0;
-            const fresh = pages.filter(({ url }) => !seen.has(url));
-            learn(fresh);
-            web.push(...fresh);
-            about += `\n${fresh.map(({ title }) => title).join('\n')}`;
-            steps.add(
-              'found',
-              pages.map(({ title, url }) => title || url).join(', ') || '–',
-            );
-            if (!pages.length)
-              problem = `The app searched the web for "${query}". It found no pages.`;
-          } catch (error) {
-            steps.add('found', '–');
-            await failed(error);
-            // The same search may work once the web is back.
-            if (endless) searched.pop();
-          }
-        }
-      }
-      if (wanted.length && able) {
-        progressed = true;
-        phase?.('reading');
-        const urls = wanted.slice(0, WEB_LINKS.count);
-        urls.forEach((url) => opened.add(url));
-        try {
-          const { pages, failed: unread } = await options.read(urls);
-          outages = 0;
-          learn(pages);
-          links.push(...pages);
-          about += `\n${pages.map(({ title }) => title).join('\n')}`;
-          for (const page of pages) {
-            opened.add(page.url);
-            steps.add('read', page.title || page.url);
-          }
-          if (unread.length)
-            problem = `Not readable: ${unread
-              .map(({ url, reason }) => `${url} (${reason})`)
-              .join(', ')}`;
-        } catch (error) {
-          await failed(error);
-          if (endless) urls.forEach((url) => opened.delete(url));
-        }
-      } else if (result.read?.length && !wanted.length)
+      if (result.read?.length && !wanted.length)
         problem ||=
           'These addresses were already read or are not in reference.addresses.';
       // Going round in circles: after a few times it has to answer.
-      idle = progressed ? 0 : idle + 1;
+      idle = progressed || tasks.length ? 0 : idle + 1;
       // Hours of work must not fill the memory of the device.
       web.splice(0, web.length - 60);
       links.splice(0, links.length - 40);
       phase?.('sending');
     }
   };
-  const work = loop().finally(() =>
-    signal.removeEventListener('abort', endCrew),
-  );
+  const work = loop().finally(() => {
+    signal.removeEventListener('abort', endCrew);
+    // Nobody waits for their reports any more, if a search ended it.
+    crew.abort();
+  });
   if (!options.ended) return work;
   const stopped = options.ended.then(() => {
     over = true;
