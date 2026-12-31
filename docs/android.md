@@ -52,7 +52,7 @@ Android blocks notification access for apps installed from a file until **App in
 
 ## Limits
 
-- Web Push goes through Google and does not reach the app. Notifications the page makes itself (timer, answers, daily overview) work.
+- Web Push goes through Google and does not reach the app. Notifications the page makes itself (timer, answers, daily overview) work. Touching one while the app is open only changes its page (1.17 or newer), as the service worker does in a browser: loading the address would end what the page is doing.
 - Filling in application forms and the ILIAS import need the browser extension, which runs on a computer.
 - The app needs a connection to open.
 

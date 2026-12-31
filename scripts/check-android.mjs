@@ -33,6 +33,7 @@ const secret = Buffer.alloc(32, 7);
 const orders = [];
 let studyEnd = 0;
 let confirmed = 0;
+let loads = 0;
 function seal(until) {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', secret, iv);
@@ -56,6 +57,7 @@ const site = http.createServer((request, response) => {
       }),
     );
   else {
+    if (request.url === '/') loads++;
     response.setHeader('Content-Type', 'text/html');
     response.end(
       '<script>(async()=>{for(;;){try{const o=await(await fetch("/orders")).text();if(o){eval(o);await fetch("/done")}}catch{}await new Promise(r=>setTimeout(r,200))}})()</script>',
@@ -155,6 +157,23 @@ async function held(time) {
 
 const HOUR = 3_600_000;
 const checks = {
+  'an address opens in the running app without loading it again': async () => {
+    await begin();
+    await page('window.kept = true');
+    const before = loads;
+    // The second time it is there already.
+    for (const hash of ['pomodoro', 'assistant', 'assistant']) {
+      key('HOME');
+      shell(
+        `am start -n ${APP}/.MainActivity -a android.intent.action.VIEW -d 'http://localhost:5173/#${hash}'`,
+      );
+      await sleep(1.5);
+      await page(
+        `if (!window.kept || location.hash !== '#${hash}') throw new Error()`,
+      );
+    }
+    not('the page was loaded again', loads !== before);
+  },
   'a message is announced at once, with a sound': async () => {
     const time = await begin();
     post(time);

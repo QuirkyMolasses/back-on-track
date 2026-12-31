@@ -161,8 +161,9 @@ worker.addEventListener('notificationclick', (event) => {
           includeUncontrolled: true,
         });
         if (open) {
-          await open.focus();
-          await open.navigate(target.href).catch(() => null);
+          // The page goes there itself (main.tsx): navigating would reload it.
+          open.postMessage({ openHash: target.hash });
+          await open.focus().catch(() => null);
           return;
         }
       }

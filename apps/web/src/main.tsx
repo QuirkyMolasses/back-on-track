@@ -40,6 +40,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 );
 
+// A clicked notification shows its page here, without loading the app again.
+navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+  const hash = (data as { openHash?: unknown } | null)?.openHash;
+  if (typeof hash === 'string') location.hash = hash;
+});
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     void navigator.serviceWorker

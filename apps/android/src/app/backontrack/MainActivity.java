@@ -189,10 +189,22 @@ public final class MainActivity extends Activity {
         if (target == null) return;
         String current = web.getUrl();
         boolean tokens = target.contains("access_token=") || target.contains("error");
+        // The app is open there already: it changes its page itself. Loading the
+        // address it shows would start it again and end what it is doing.
+        if (!tokens && current != null && offline == null && web.getProgress() == 100
+                && ours(Uri.parse(current)) && withoutHash(target).equals(withoutHash(current))) {
+            String hash = target.substring(withoutHash(target).length());
+            web.evaluateJavascript("location.hash = " + JSONObject.quote(hash), null);
+            return;
+        }
         web.loadUrl(target);
         // Only the part after # changed: the page has to start again to read it.
         if (tokens && current != null && ours(Uri.parse(current)))
             web.evaluateJavascript("location.reload()", null);
+    }
+
+    private static String withoutHash(String address) {
+        return address.split("#", 2)[0];
     }
 
     private void openOutside(Uri uri) {

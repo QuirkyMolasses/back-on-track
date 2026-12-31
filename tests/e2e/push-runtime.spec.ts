@@ -138,3 +138,58 @@ test('an active production service worker leaves API responses and new applicati
   });
   expect(revisions).toEqual([1, 2]);
 });
+
+test('a clicked notification shows its page in the open app without loading it again', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['notifications'], { origin });
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    await navigator.serviceWorker.ready;
+    (window as unknown as { kept: boolean }).kept = true;
+  });
+  const worker = context.serviceWorkers()[0]!;
+  const menu = page.getByRole('navigation', { name: 'Hauptnavigation' });
+  // Only a real click may bring a window to the front.
+  await worker.evaluate(() => {
+    WindowClient.prototype.focus = function () {
+      return Promise.resolve(this);
+    };
+  });
+  // The second time it is there already.
+  for (const hash of ['#pomodoro', '#overview', '#overview']) {
+    await worker.evaluate(async (hash) => {
+      const scope = self as unknown as ServiceWorkerGlobalScope;
+      await scope.registration.showNotification(hash, {
+        data: { url: `/${hash}` },
+      });
+      const notification = (await scope.registration.getNotifications()).find(
+        ({ title }) => title === hash,
+      )!;
+      const click = new NotificationEvent('notificationclick', {
+        notification,
+      });
+      // Only a real click may keep the worker awake.
+      let work: Promise<unknown> | undefined;
+      Object.defineProperty(click, 'waitUntil', {
+        value: (promise: Promise<unknown>) => (work = promise),
+      });
+      scope.dispatchEvent(click);
+      await work;
+    }, hash);
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe(hash);
+    await expect(
+      menu.getByRole('button', {
+        name: hash === '#pomodoro' ? 'Pomodoro' : 'Übersicht',
+        exact: true,
+      }),
+    ).toHaveClass(/selected/);
+  }
+  await page.waitForTimeout(1_000);
+  expect(
+    await page.evaluate(() => (window as unknown as { kept?: boolean }).kept),
+  ).toBe(true);
+  expect(context.pages()).toHaveLength(1);
+});
