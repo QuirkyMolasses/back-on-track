@@ -158,7 +158,13 @@ export function createBrowserReader(
           (changes.url && changes.url !== 'about:blank')
         )
           started = true;
-        if (started && changes.status === 'complete') {
+        // A new tab may still report its empty first page, which is not the one
+        // opened here and would be read as "not signed in".
+        if (
+          started &&
+          changes.status === 'complete' &&
+          tab.url !== 'about:blank'
+        ) {
           cleanup();
           resolve(tab);
         }

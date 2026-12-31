@@ -416,4 +416,20 @@ describe('background browser reader', () => {
     expect(s.create).not.toHaveBeenCalled();
     expect(s.update).not.toHaveBeenCalled();
   });
+
+  it('does not take the empty page a new tab starts with for the one it opens', async () => {
+    const s = setup();
+    const open = s.update.getMockImplementation()!;
+    s.update.mockImplementation(async (id, properties) => {
+      // Chrome may report these only now, after the tab was sent on.
+      for (const status of ['loading', 'complete'] as const)
+        s.updated.emit(id, { status }, {
+          ...{ id, status, url: 'about:blank' },
+        } as chrome.tabs.Tab);
+      await open(id, properties);
+    });
+    await expect(s.reader.readPage(course.url)).resolves.toMatchObject({
+      title: 'Analysis',
+    });
+  });
 });
