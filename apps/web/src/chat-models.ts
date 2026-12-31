@@ -182,6 +182,9 @@ export type ModelWork = {
   left: boolean;
 };
 
+/** After this long, KIT is tried again, or the service that stood in for it. */
+const STAND_IN = 10 * 60_000;
+
 /** The models of one question or session: the one at work, and the others. */
 export async function modelChoice(options: {
   account: string;
@@ -219,6 +222,8 @@ export async function modelChoice(options: {
   const broken = new Set<string>();
   /** There are photos in the question: only models that read them will do. */
   let looking = false;
+  /** Until then the user's own service is not asked to stand in for KIT. */
+  let ownDown = 0;
   // One the user turned off is only used where they picked it themselves. Read
   // anew each time, as they may do so while it works.
   const usable = () =>
@@ -241,6 +246,8 @@ export async function modelChoice(options: {
     /** The level the agent took; without one the most that is allowed. */
     let wish = think;
     let held = 0;
+    /** The user's own service works in place of this model of KIT. */
+    let standing: { from: string | null; until: number } | null = null;
     const release = () => {
       reserved -= held;
       held = 0;
@@ -282,6 +289,21 @@ export async function modelChoice(options: {
           : undefined)
       );
     };
+    /**
+     * KIT is paused or cannot be reached: the first model of the user's own
+     * service that is switched on goes on. The other way round it never
+     * happens unasked, because KIT can read what it gets.
+     */
+    const standIn = () => {
+      if (serviceOf(now ?? standard) !== 'kit' || Date.now() < ownDown)
+        return false;
+      const next = usable().find(({ id }) => serviceOf(id) === 'own');
+      if (!next) return false;
+      standing = { from: now, until: Date.now() + STAND_IN };
+      now = next.id;
+      report();
+      return true;
+    };
     const see = () => {
       const model = now ?? standard;
       if (!looking || (sees(model) && !broken.has(model))) return;
@@ -299,6 +321,10 @@ export async function modelChoice(options: {
       /** The model of the next request; undefined: the service's own. */
       next(characters: number, tokens: number) {
         release();
+        if (standing && Date.now() >= standing.until) {
+          now = standing.from;
+          standing = null;
+        }
         see();
         if (paid(now)) {
           const known = price();
@@ -337,11 +363,20 @@ export async function modelChoice(options: {
       failed(down = false) {
         release();
         const failing = now ?? standard;
+        if (standing && down) {
+          // Neither of them: the work waits for KIT.
+          now = standing.from;
+          standing = null;
+          ownDown = Date.now() + STAND_IN;
+          report();
+          return false;
+        }
+        standing = null;
         if (paid(now)) leave();
         else if (now !== home) now = home;
         // It may not read photos after all: another one can try.
         else if (looking && !down && reader()) now = failing;
-        else return false;
+        else return down && standIn();
         broken.add(failing);
         report();
         return true;
@@ -351,6 +386,7 @@ export async function modelChoice(options: {
         if (id === (now ?? standard) || !usable().some((one) => one.id === id))
           return false;
         now = id;
+        standing = null;
         wish = undefined;
         left = false;
         report();

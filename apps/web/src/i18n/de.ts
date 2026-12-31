@@ -612,7 +612,7 @@ export const de = {
     'Der Agent arbeitet allein, bis die Aufgabe fertig ist, auch wenn du in der App woanders bist. Schließt du den Tab, macht er weiter, sobald du die App hier wieder öffnest. Suchanfragen gehen ohne Rückfrage ins Internet.',
   modelNow: 'Arbeitet gerade',
   modelStartHint:
-    'Jede Frage beginnt mit diesem Modell. Der Agent darf bei der Arbeit zu einem anderen aus dieser Liste wechseln, auch von Privatemode zu KIT und zurück. KIT kann lesen, was seine Modelle bekommen.',
+    'Jede Frage beginnt mit diesem Modell. Der Agent darf bei der Arbeit zu einem anderen aus dieser Liste wechseln, auch von Privatemode zu KIT und zurück. KIT kann lesen, was seine Modelle bekommen. Ist KIT pausiert oder nicht erreichbar, macht das erste eingeschaltete Modell deiner eigenen API weiter, bis KIT wieder geht.',
   atWork: 'Gerade bei der Arbeit',
   helpersWorking: 'Unteragenten bei der Arbeit: {count}',
   helpers_waiting: '{count} warten',
