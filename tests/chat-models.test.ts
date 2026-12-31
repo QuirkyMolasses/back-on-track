@@ -315,3 +315,48 @@ it('keeps what was picked and turned off while Privatemode had its own entry', a
     'own:glm-latest',
   );
 });
+
+it('lets the own service stand in while KIT is paused, and goes back', async () => {
+  const clock = vi.spyOn(Date, 'now');
+  let time = 1_800_000_000_000;
+  clock.mockImplementation(() => time);
+  try {
+    localStorage.setItem(
+      `back-on-track:most-effort:${account}:own:glm-latest`,
+      'off',
+    );
+    const { models, seen } = await start('personal');
+    expect(models.next(10, 10).by).toBe('kit');
+    // A model of KIT that only answers badly is not the service being down.
+    expect(models.failed()).toBe(false);
+    expect(models.failed(true)).toBe(true);
+    // The first one that is switched on; the user sees it.
+    expect(models.next(10, 10)).toMatchObject({
+      ...{ model: 'own:glm-flash-latest', by: 'own' },
+    });
+    expect(seen.at(-1)!.model).toBe('own:glm-flash-latest');
+    time += 11 * 60_000;
+    expect(models.next(10, 10).by).toBe('kit');
+    // Still paused, and now the other one is down as well: it waits.
+    expect(models.failed(true)).toBe(true);
+    expect(models.failed(true)).toBe(false);
+    expect(models.next(10, 10).by).toBe('kit');
+    expect(models.failed(true)).toBe(false);
+    // Later both are tried again; none of them counts as broken.
+    time += 11 * 60_000;
+    expect(models.failed(true)).toBe(true);
+    expect(models.now()).toBe('own:glm-flash-latest');
+    // Subagents on their way do it on their own.
+    const helper = models.fork({ model: 'kit-b' }, () => {});
+    expect(helper.failed(true)).toBe(true);
+    expect(helper.next(10, 10).by).toBe('own');
+    // Without such a service it waits, and that one never goes to KIT.
+    const mine = (await start('personal', 'own:gpt-oss-120b')).models;
+    expect(mine.failed(true)).toBe(false);
+    expect(mine.next(10, 10).by).toBe('own');
+    now.services = [kit];
+    expect((await start('personal')).models.failed(true)).toBe(false);
+  } finally {
+    clock.mockRestore();
+  }
+});
