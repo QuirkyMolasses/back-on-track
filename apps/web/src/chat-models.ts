@@ -23,7 +23,10 @@ import {
   type Effort,
   type ModelsContext,
 } from '../../../packages/domain/src/chat-models';
-import { ownSeesPhotos } from '../../../packages/domain/src/own-models';
+import {
+  ownSeesPhotos,
+  isPrivatemode,
+} from '../../../packages/domain/src/own-models';
 import { seesPhotos } from '../../../packages/domain/src/photos';
 import {
   agentScopeSchema,
@@ -139,7 +142,6 @@ export function modelsAt(
   const own = kit ? kitModels(kit) : [];
   const offered = offeredModels(scopes[0]!, {
     kit: own,
-    privatemode: services.some(({ id }) => id === 'privatemode'),
     own: ownService(services),
     external: shown.status?.models ?? [],
   });
@@ -275,8 +277,8 @@ export async function modelChoice(options: {
       const free = usable().filter(({ id }) => id !== model && !paid(id));
       return (
         free.find(({ id }) => serviceOf(id) === at) ??
-        (at === 'kit'
-          ? free.find(({ id }) => serviceOf(id) === 'privatemode')
+        (at === 'kit' && isPrivatemode(mine)
+          ? free.find(({ id }) => serviceOf(id) === 'own')
           : undefined)
       );
     };

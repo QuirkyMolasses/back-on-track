@@ -2,7 +2,7 @@
 // vault; no server of this app takes part in it or sees a request.
 import { z } from 'zod';
 import type { Effort } from './chat-models';
-import { listedModelSchema, LISTED_MOST } from './own-models';
+import { listedModelSchema, LISTED_MOST, PRIVATEMODE_URL } from './own-models';
 
 /**
  * The services the extension and the phone send requests to unasked. For any
@@ -41,10 +41,6 @@ export const kitServiceSchema = z.strictObject({
   speechModel: optionalName,
   speechVoice: optionalName,
 });
-export const privatemodeServiceSchema = z.strictObject({
-  id: z.literal('privatemode'),
-  key,
-});
 /** Any service with the usual `chat/completions`, entered by the user. */
 export const ownServiceSchema = z.strictObject({
   id: z.literal('own'),
@@ -63,21 +59,27 @@ export const ownServiceSchema = z.strictObject({
 });
 export const aiServiceSchema = z.discriminatedUnion('id', [
   kitServiceSchema,
-  privatemodeServiceSchema,
   ownServiceSchema,
 ]);
 export type KitService = z.infer<typeof kitServiceSchema>;
 export type OwnService = z.infer<typeof ownServiceSchema>;
 export type AiService = z.infer<typeof aiServiceSchema>;
 
-/** Encrypted on the device and read only inside Privatemode's enclaves. */
-export const PRIVATEMODE_MODELS = [
-  'glm-latest',
-  'glm-flash-latest',
-  'gpt-oss-120b',
-] as const;
-export const isPrivatemode = (model: string | null | undefined) =>
-  (PRIVATEMODE_MODELS as readonly string[]).includes(model ?? '');
+/** What Privatemode offered while it had an entry of its own, without the mark `own:`. */
+const EARLIER_MODELS = ['glm-latest', 'glm-flash-latest', 'gpt-oss-120b'];
+export const isEarlierModel = (id: string) => EARLIER_MODELS.includes(id);
+/** A key saved in that entry, as the user's own service. */
+export function earlierPrivatemode(row: unknown): OwnService | null {
+  const saved = z
+    .object({ id: z.literal('privatemode'), key })
+    .safeParse(row).data;
+  return saved
+    ? {
+        ...{ id: 'own', name: 'Privatemode', url: PRIVATEMODE_URL },
+        ...{ key: saved.key, models: EARLIER_MODELS },
+      }
+    : null;
+}
 /** Its models carry a mark, as another service may use the same names. */
 const OWN = 'own:';
 export const ownModel = (model: string) => OWN + model;
@@ -88,7 +90,7 @@ export const plainModel = (id: string) =>
  * for private things too, so the app never leaves them for another by itself.
  */
 export const serviceOf = (model: string | null | undefined): AiService['id'] =>
-  model?.startsWith(OWN) ? 'own' : isPrivatemode(model) ? 'privatemode' : 'kit';
+  model?.startsWith(OWN) ? 'own' : 'kit';
 /** GLM knows no "medium" and would take it for its longest thinking. */
 export const privatemodeEffort = (model: string, effort: Effort): Effort =>
   model.startsWith('glm') && effort === 'medium' ? 'low' : effort;

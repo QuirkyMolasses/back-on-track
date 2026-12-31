@@ -3,16 +3,17 @@ import { KeyRound } from 'lucide-react';
 import {
   aiServiceSchema,
   type AiService,
+  type OwnService,
 } from '../../../packages/domain/src/ai-connection';
 import {
   loadOwnModels,
   onServices,
-  ownService,
   removeService,
   saveService,
   servicesNow,
 } from './ai-services';
 import { OwnModels } from './OwnModels';
+import { isPrivatemode } from '../../../packages/domain/src/own-models';
 import { usePrivateVault } from './PrivateVault';
 import type { MessageKey } from './i18n';
 import { errorText, Field, fill, type T } from './ui';
@@ -34,7 +35,6 @@ const FIELDS: Record<AiService['id'], FieldRow[]> = {
     { name: 'speechModel', label: 'serviceSpeech' },
     { name: 'speechVoice', label: 'serviceVoice' },
   ],
-  privatemode: [{ name: 'key', label: 'serviceKey', secret: true }],
   own: [
     { name: 'url', label: 'serviceUrl' },
     { name: 'key', label: 'serviceKey', secret: true },
@@ -47,36 +47,49 @@ const FIELDS: Record<AiService['id'], FieldRow[]> = {
 export function AiServiceSettings({ t, locale }: { t: T; locale: string }) {
   const vault = usePrivateVault().controller;
   const services = useSyncExternalStore(onServices, servicesNow);
-  const [message, setMessage] = useState({ text: '', failed: false });
+  /** Shown beside the button that was pressed. */
+  const [message, setMessage] = useState<{
+    id: AiService['id'];
+    text: string;
+    failed?: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   if (!vault) return null;
-  const own = ownService(services);
-  const failed = (error: unknown) =>
-    setMessage({ text: errorText(error), failed: true });
-  const act = (work: Promise<string | void>) => {
+  const act = (id: AiService['id'], work: Promise<string | void>) => {
     setBusy(true);
+    setMessage({ id, text: t('serviceBusy') });
     work
-      .then((said) => setMessage({ text: said ?? '', failed: false }), failed)
+      .then(
+        (text) => setMessage(text ? { id, text } : null),
+        (error: unknown) =>
+          setMessage({ id, text: errorText(error), failed: true }),
+      )
       .finally(() => setBusy(false));
   };
-  /** Each service in its own way; what to tell the user. */
-  const check = async (saved: AiService) => {
-    if (saved.id === 'privatemode') {
+  /** Loads its models; what to tell the user. */
+  const sync = async (service: OwnService) => {
+    let checked = '';
+    if (isPrivatemode(service)) {
       const { checkPrivatemode } = await import('./privatemode');
-      await checkPrivatemode(saved.key);
-      return t('serviceChecked');
+      await checkPrivatemode(service.key);
+      checked = t('serviceChecked');
     }
     const count = await loadOwnModels(vault.account);
-    return count === null
-      ? t('ownModelsNone')
-      : fill(t('ownModelsFound'), { count });
+    return [
+      count === null
+        ? t('ownModelsNone')
+        : fill(t('ownModelsFound'), { count }),
+      checked,
+    ]
+      .filter(Boolean)
+      .join(' ');
   };
   /** Its models are loaded at once; without them the key is saved all the same. */
   const save = async (service: AiService) => {
     await saveService(vault, service);
     if (service.id !== 'own') return t('serviceSaved');
     try {
-      return `${t('serviceSaved')} ${await check(service)}`;
+      return `${t('serviceSaved')} ${await sync(service)}`;
     } catch (error) {
       throw new Error(`${t('serviceSaved')} ${errorText(error)}`);
     }
@@ -132,7 +145,9 @@ export function AiServiceSettings({ t, locale }: { t: T; locale: string }) {
           const service = aiServiceSchema.safeParse({
             ...(keep && { key: saved.key }),
             ...(id === 'own' && {
-              name: URL.parse(rest.url ?? '')?.hostname.slice(0, 60),
+              name: isPrivatemode({ url: rest.url ?? '' })
+                ? 'Privatemode'
+                : URL.parse(rest.url ?? '')?.hostname.slice(0, 60),
               models: [
                 ...new Set((models ?? '').split(/[\s,;]+/).filter(Boolean)),
               ],
@@ -141,8 +156,8 @@ export function AiServiceSettings({ t, locale }: { t: T; locale: string }) {
             ...(photos && { photos: true }),
             id,
           });
-          if (service.success) act(save(service.data));
-          else setMessage({ text: t('serviceInvalid'), failed: true });
+          if (service.success) act(id, save(service.data));
+          else setMessage({ id, text: t('serviceInvalid'), failed: true });
         }}
       >
         <h3>{title}</h3>
@@ -165,18 +180,29 @@ export function AiServiceSettings({ t, locale }: { t: T; locale: string }) {
             </label>
           </details>
         )}
+        {saved?.id === 'own' && (
+          <OwnModels
+            service={saved}
+            account={vault.account}
+            locale={locale}
+            onError={(error) =>
+              setMessage({ id, text: errorText(error), failed: true })
+            }
+            t={t}
+          />
+        )}
         <div className="button-row">
           <button type="submit" className="primary" disabled={busy}>
             {t('serviceSave')}
           </button>
-          {saved && id !== 'kit' && (
+          {saved?.id === 'own' && (
             <button
               type="button"
               className="secondary"
               disabled={busy}
-              onClick={() => act(check(saved))}
+              onClick={() => act(id, sync(saved))}
             >
-              {t(id === 'own' ? 'ownModelsSync' : 'serviceCheck')}
+              {t('ownModelsSync')}
             </button>
           )}
           {saved && (
@@ -184,12 +210,20 @@ export function AiServiceSettings({ t, locale }: { t: T; locale: string }) {
               type="button"
               className="secondary"
               disabled={busy}
-              onClick={() => act(removeService(vault, id))}
+              onClick={() => act(id, removeService(vault, id))}
             >
               {t('serviceRemove')}
             </button>
           )}
         </div>
+        {message?.id === id && (
+          <p
+            className={`alert ${message.failed ? 'error' : 'success'}`}
+            role={message.failed ? 'alert' : 'status'}
+          >
+            {message.text}
+          </p>
+        )}
       </form>
     );
   };
@@ -200,25 +234,7 @@ export function AiServiceSettings({ t, locale }: { t: T; locale: string }) {
       </h2>
       <p>{t('servicesText')}</p>
       {form('kit', t('serviceKit'))}
-      {form('privatemode', t('servicePrivatemode'))}
       {form('own', t('serviceOwn'), t('serviceOwnText'))}
-      {own && (
-        <OwnModels
-          service={own}
-          account={vault.account}
-          locale={locale}
-          onError={failed}
-          t={t}
-        />
-      )}
-      {message.text && (
-        <p
-          className={`alert ${message.failed ? 'error' : 'success'}`}
-          role={message.failed ? 'alert' : 'status'}
-        >
-          {message.text}
-        </p>
-      )}
     </section>
   );
 }

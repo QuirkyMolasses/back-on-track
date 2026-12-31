@@ -4,6 +4,15 @@ import { z } from 'zod';
 import type { OwnService } from './ai-connection';
 import { seesPhotos } from './photos';
 
+/**
+ * Entered as the user's own service, Privatemode is asked in its own way:
+ * encrypted on the device, and read only inside its enclaves.
+ */
+export const PRIVATEMODE_URL = 'https://api.privatemode.ai/v1';
+export const isPrivatemode = (service: Pick<OwnService, 'url'> | undefined) =>
+  /(^|\.)privatemode\.ai$/.test(
+    URL.parse(service?.url ?? '')?.hostname.replace(/\.$/, '') ?? '',
+  );
 /** What a model is made for; only `chat` can answer in a chat. */
 export const modelUseSchema = z.enum([
   ...(['chat', 'embedding', 'rerank', 'moderation', 'transcription'] as const),
@@ -136,5 +145,8 @@ export const chatModelsOf = ({ listed = [], models }: OwnService) => [
 /** The provider's word counts first, then the user's, then the name. */
 export function ownSeesPhotos(service: OwnService, id: string) {
   const entry = service.listed?.find((one) => one.id === id);
-  return entry?.photos ?? (service.photos || (!!entry && seesPhotos(id)));
+  return (
+    entry?.photos ??
+    (service.photos || ((!!entry || isPrivatemode(service)) && seesPhotos(id)))
+  );
 }

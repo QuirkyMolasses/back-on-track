@@ -91,6 +91,9 @@ form > details > summary {
   display: block;
   color: var(--muted);
 }
+.button-row + .alert {
+  margin-top: 14px;
+}
 .checkbox-label + .button-row {
   margin-top: 16px;
 }

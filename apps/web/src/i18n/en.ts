@@ -704,16 +704,15 @@ export const en: Record<MessageKey, string> = {
   servicesText:
     'Your devices ask the AI services directly with these keys: on a computer through the browser extension, on the phone through the Android app. Keys are stored in your encrypted vault. No question passes through the server of this app.',
   serviceKit: 'KIT KI-Toolbox',
-  servicePrivatemode: 'Privatemode (encrypted on this device)',
   serviceOwn: 'Your own API',
   serviceOwnText:
-    'Any service with an OpenAI-compatible interface (chat/completions) over HTTPS. Its models are offered in every chat beside those of KIT and Privatemode, also to the agent and its subagents, so whoever runs it can read what they work with. Enter its address and key; its models are loaded from it. The app does not count its costs. The first time, the extension or the phone asks whether this address is allowed.',
+    'Any service with an OpenAI-compatible interface (chat/completions) over HTTPS. Its models are offered in every chat beside those of KIT, also to the agent and its subagents, so whoever runs it can read what they work with. Enter its address and key; its models are loaded from it. The app does not count its costs. The first time, the extension or the phone asks whether this address is allowed. For Privatemode enter https://api.privatemode.ai/v1: then your device encrypts every question itself, and nobody asks.',
   serviceName: 'Name above the chat (optional)',
   serviceModels: 'Models (separated by commas)',
   servicePhotos: 'Its models can read photos',
   ownModelsOn: '{on} of {all} models are on',
   ownModelsHint:
-    'What is on can be used in every chat, also by the agent and its subagents. New models are on; what you switch off stays off. The list is renewed about twice a day while the app is open.',
+    'What is on can be used in every chat, also by the agent and its subagents. New models are on. Each switch is saved at once; what you switch off stays off. The list is renewed about twice a day while the app is open.',
   ownModelsLoaded: 'Last loaded on this device: {date}.',
   ownModelsMany:
     'You can pick any of them above a chat. The agent itself chooses among the first {count} models that are on, so switch off what you do not need.',
@@ -746,12 +745,12 @@ export const en: Record<MessageKey, string> = {
   serviceTranscription: 'Model for voice input (optional)',
   serviceSpeech: 'Model for reading aloud (optional)',
   serviceVoice: 'Voice (optional)',
+  serviceBusy: 'Working …',
   serviceSaved: 'Saved in your encrypted vault.',
   serviceConnected: 'A key is saved.',
   serviceInvalid: 'Check the address, key and model.',
   serviceRemove: 'Remove key',
   serviceSave: 'Save',
-  serviceCheck: 'Check connection',
   serviceChecked:
     'This device has checked Privatemode’s servers: they run the published, protected software. Your questions are encrypted for them alone.',
   mailboxTitle: 'Mailbox of the assistant',

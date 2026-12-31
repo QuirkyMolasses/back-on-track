@@ -63,12 +63,8 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     await expect(kit.getByText('A key is saved.')).toBeVisible();
     // The saved key is never shown again, and an empty field keeps it.
     await expect(kit.getByLabel('API key')).toHaveValue('');
-    const sealed = services.getByRole('form', { name: /^Privatemode/ });
-    await sealed.getByLabel('API key').fill('sealed-key-fixture');
-    await sealed.getByRole('button', { name: 'Save' }).click();
-    await expect(
-      sealed.getByRole('button', { name: 'Check connection' }),
-    ).toBeVisible();
+    // Privatemode is entered like any other service.
+    await expect(services.getByRole('form')).toHaveCount(2);
 
     const own = services.getByRole('form', { name: 'Your own API' });
     // Only its address and key; where it cannot be reached, names can be typed.
@@ -102,12 +98,28 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
       model.locator('optgroup[label="Acme"] option').first(),
     ).toHaveText('big-1');
     await expect(model.locator('option[value="own:big-2"]')).toHaveCount(0);
-    await model.selectOption('glm-latest');
+    // Privatemode is such a service too, asked in its own way.
+    await page.route('https://api.privatemode.ai/**', (route) => route.abort());
+    await page.route('https://cdn.confidential.cloud/**', (route) =>
+      route.abort(),
+    );
+    await openPage(page, 'Settings');
+    await own.getByLabel('Address').fill('https://api.privatemode.ai/v1');
+    await own.getByLabel('API key').fill('sealed-key-fixture');
+    await own.getByLabel('Name').fill('');
+    await own
+      .getByLabel('Models (')
+      .fill('glm-latest, glm-flash-latest, gpt-oss-120b');
+    await own.getByRole('button', { name: 'Save' }).click();
+    await expect(own.getByLabel('Name')).toHaveValue('Privatemode');
+    await expect(models).toHaveAccessibleName('3 of 3 models are on');
+    await openPage(page, 'Assistant');
+    await model.selectOption('own:glm-latest');
     const message = page.getByLabel('Your question');
     await message.fill('Hello');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Understood.')).toBeVisible();
-    expect(asked.at(-1)!.model).toBe('glm-latest');
+    expect(asked.at(-1)!.model).toBe('own:glm-latest');
     await model.selectOption('');
     await message.fill('And now?');
     await page.getByRole('button', { name: 'Send question' }).click();
@@ -131,11 +143,11 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
           ? { answer: `Chapter ${helper} is read.` }
           : sent.length === 1
             ? {
-                ...{ answer: 'I split it.', model: 'glm-latest' },
+                ...{ answer: 'I split it.', model: 'own:glm-latest' },
                 subagents: Array.from({ length: 14 }, (_, index) => ({
                   title: `Chapter ${index + 1}`,
                   task: `Read chapter ${index + 1}`,
-                  ...(!index && { model: 'gpt-oss-120b' }),
+                  ...(!index && { model: 'own:gpt-oss-120b' }),
                 })),
               }
             : { answer: 'The whole book is read.' },
@@ -148,13 +160,13 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     await expect(most('glm-latest').locator('option')).toHaveCount(4);
     await most('kit-model').selectOption('medium');
     // One that is off cannot be picked; the one in use cannot be turned off.
-    await expect(model.locator('option[value="glm-flash-latest"]')).toHaveCount(
-      1,
-    );
+    await expect(
+      model.locator('option[value="own:glm-flash-latest"]'),
+    ).toHaveCount(1);
     await most('glm-flash-latest').selectOption('off');
-    await expect(model.locator('option[value="glm-flash-latest"]')).toHaveCount(
-      0,
-    );
+    await expect(
+      model.locator('option[value="own:glm-flash-latest"]'),
+    ).toHaveCount(0);
     await expect(
       most('kit-model').locator('option[value="off"]'),
     ).toHaveAttribute('disabled');
@@ -175,7 +187,10 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     await expect(page.getByText('The whole book is read.')).toBeVisible();
     await expect(work).toHaveCount(0);
     expect(sent).toHaveLength(16);
-    expect(sent.at(-1)).toMatchObject({ model: 'glm-latest', effort: 'low' });
+    expect(sent.at(-1)).toMatchObject({
+      model: 'own:glm-latest',
+      effort: 'low',
+    });
     expect(sent[0]!.effort).toBe('medium');
 
     // From Privatemode, subagents may work with a small model of KIT.
@@ -200,12 +215,12 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
             : { answer: mixed.length === 2 ? '300 pages.' : 'It is long.' },
       });
     });
-    await model.selectOption('glm-latest');
+    await model.selectOption('own:glm-latest');
     await message.fill('How long is it?');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('It is long.')).toBeVisible();
     expect(mixed.map((request) => request.model)).toEqual([
-      ...['glm-latest', 'alias.simple-local', 'glm-latest'],
+      ...['own:glm-latest', 'alias.simple-local', 'own:glm-latest'],
     ]);
 
     // Everything the server stores is encrypted.
@@ -259,7 +274,7 @@ test('loads the models of the own API from its address and key alone', async ({
           stopAsking: nothing,
           ask(id: string, request: string) {
             (window as unknown as { asked: string[] }).asked.push(request);
-            if (parts.size) list.push({ id: 'brand-new' });
+            if (parts.size) list.push({ id: `brand-new-${parts.size}` });
             parts.set(id, [
               JSON.stringify({ status: 200, type: 'application/json' }),
               JSON.stringify({ data: btoa(JSON.stringify({ data: list })) }),
@@ -305,15 +320,37 @@ test('loads the models of the own API from its address and key alone', async ({
     await models.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath('list.png') });
 
+    // Many switches on a slow line: saving answers at once and beside itself.
+    await page.route('**/api/private-vault', async (route) => {
+      if (route.request().method() !== 'GET')
+        await new Promise((done) => setTimeout(done, 1_000));
+      await route.fallback();
+    });
+    for (let index = 0; index < 8; index++)
+      await row(`extra-7${index}`).getByRole('checkbox').uncheck();
+    const save = own.getByRole('button', { name: 'Save' });
+    await save.click();
+    await expect(own.getByRole('status')).toBeInViewport();
+    await expect(own.getByRole('status')).toContainText('models loaded.', {
+      timeout: 12_000,
+    });
+    await expect(own.getByRole('status')).toBeInViewport();
+    await expect(save).toBeEnabled();
+    await expect(models).toHaveAccessibleName('75 of 84 models are on');
+    await page.screenshot({ path: testInfo.outputPath('saved.png') });
+    await page.unroute('**/api/private-vault');
+
     await own.getByRole('button', { name: 'Sync again' }).click();
-    await expect(models).toHaveAccessibleName('83 of 84 models are on');
+    await expect(models).toHaveAccessibleName('76 of 85 models are on');
     await models.getByLabel('Search models').fill('fast');
     await expect(models.getByRole('listitem')).toHaveCount(1);
     await expect(row('fast-mini').getByRole('checkbox')).not.toBeChecked();
 
     await openPage(page, 'Assistant');
     const model = page.getByLabel('Model:');
-    await expect(model.locator('option[value="own:brand-new"]')).toHaveCount(1);
+    await expect(model.locator('option[value="own:brand-new-2"]')).toHaveCount(
+      1,
+    );
     for (const gone of ['fast-mini', 'text-embedding-3'])
       await expect(model.locator(`option[value="own:${gone}"]`)).toHaveCount(0);
   } finally {

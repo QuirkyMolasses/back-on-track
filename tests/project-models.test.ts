@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest';
 
+const privatemode = vi.hoisted(() => ({
+  ...{ id: 'own', name: 'Privatemode', key: 'p' },
+  url: 'https://api.privatemode.ai/v1',
+  models: ['glm-latest', 'gpt-oss-120b'],
+}));
 const asked = vi.hoisted(() => [] as unknown[][]);
 vi.mock('../apps/web/src/assistant-api', async (original) => ({
   ...(await original<object>()),
@@ -17,8 +22,8 @@ vi.mock('../apps/web/src/web-search', async (original) => ({
 }));
 vi.mock('../apps/web/src/ai-services', async (original) => ({
   ...(await original<object>()),
-  loadServices: async () => [{ id: 'privatemode', key: 'p' }],
-  servicesNow: () => [{ id: 'privatemode', key: 'p' }],
+  loadServices: async () => [privatemode],
+  servicesNow: () => [privatemode],
 }));
 vi.mock('../apps/web/src/assistant-store', async (original) => ({
   ...(await original<object>()),
@@ -72,8 +77,8 @@ it('checks websites with the model of the project, not the general one', async (
   expect(model()).toBe('kit-a');
   pickModel(account, 'personal', 'gpt-oss-120b');
   await run();
-  expect(model()).toBe('gpt-oss-120b');
+  expect(model()).toBe('own:gpt-oss-120b');
   pickModel(account, `project:${project.id}`, 'glm-latest');
   await run();
-  expect(model()).toBe('glm-latest');
+  expect(model()).toBe('own:glm-latest');
 });

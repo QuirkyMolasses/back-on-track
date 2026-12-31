@@ -2,7 +2,10 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { AgentScope } from '../packages/domain/src/agent';
 import { AGENT_MODELS } from '../packages/domain/src/chat-models';
 import { KIT_OWN_MODELS } from '../packages/domain/src/kit-models';
-import type { AiService } from '../packages/domain/src/ai-connection';
+import {
+  earlierPrivatemode,
+  type AiService,
+} from '../packages/domain/src/ai-connection';
 
 const account = crypto.randomUUID();
 const now = vi.hoisted(() => ({
@@ -33,7 +36,7 @@ const kit = {
   ...{ id: 'kit', url: 'https://kit.example', key: 'k' },
   ...{ model: 'kit-a', chatModel: 'kit-b' },
 } as AiService;
-const sealed = { id: 'privatemode', key: 'p' } as AiService;
+const sealed = earlierPrivatemode({ id: 'privatemode', key: 'p-fixture' })!;
 const vault = {
   account,
   api: async () => ({ memory: [], settings: null }),
@@ -62,14 +65,13 @@ beforeEach(() => {
 it('offers models of other companies only to the external agent', async () => {
   const everywhere = [
     ...['kit-a', 'kit-b', ...KIT_OWN_MODELS],
-    ...['glm-latest', 'glm-flash-latest', 'gpt-oss-120b'],
+    ...['own:glm-latest', 'own:glm-flash-latest', 'own:gpt-oss-120b'],
   ];
   for (const scope of ['personal', course] as const)
     expect((await start(scope)).offered).toEqual(everywhere);
-  expect((await start('external')).offered).toEqual([
-    ...everywhere,
-    'azure.gpt',
-  ]);
+  expect(new Set((await start('external')).offered)).toEqual(
+    new Set([...everywhere, 'azure.gpt']),
+  );
   // One picked for a course before counts no longer.
   const { models } = await start(course, 'azure.gpt');
   expect(models.now()).toBe('kit-a');
@@ -80,24 +82,24 @@ it('offers models of other companies only to the external agent', async () => {
 it('changes the model for the rest of a question and shows it', async () => {
   const { models, seen } = await start('personal');
   expect(models.next(10, 10).model).toBeUndefined();
-  expect(models.change('glm-latest')).toBe(true);
-  expect(models.change('glm-latest')).toBe(false);
+  expect(models.change('own:glm-latest')).toBe(true);
+  expect(models.change('own:glm-latest')).toBe(false);
   expect(models.next(10, 10)).toMatchObject({
-    ...{ model: 'glm-latest', by: 'privatemode' },
+    ...{ model: 'own:glm-latest', by: 'own' },
   });
-  expect(seen.at(-1)!.model).toBe('glm-latest');
+  expect(seen.at(-1)!.model).toBe('own:glm-latest');
   // It fails: the one before goes on, and it is not offered again.
   expect(models.failed()).toBe(true);
   expect(models.now()).toBe('kit-a');
-  expect(models.change('glm-latest')).toBe(false);
+  expect(models.change('own:glm-latest')).toBe(false);
   expect(models.failed()).toBe(false);
 });
 
 it('leaves Privatemode only when the agent decides so', async () => {
-  const { models, offered } = await start('personal', 'gpt-oss-120b');
+  const { models, offered } = await start('personal', 'own:gpt-oss-120b');
   expect(offered).toEqual([
     ...['kit-a', 'kit-b', ...KIT_OWN_MODELS],
-    ...['glm-latest', 'glm-flash-latest', 'gpt-oss-120b'],
+    ...['own:glm-latest', 'own:glm-flash-latest', 'own:gpt-oss-120b'],
   ]);
   // The app never puts another service in its place, also when it fails.
   expect(models.failed()).toBe(false);
@@ -106,29 +108,29 @@ it('leaves Privatemode only when the agent decides so', async () => {
   expect(helper.next(10, 10)).toMatchObject({
     ...{ model: 'alias.simple-local', by: 'kit' },
   });
-  expect(models.next(10, 10).by).toBe('privatemode');
+  expect(models.next(10, 10).by).toBe('own');
   // Its model fails: it goes on with the one of the agent that sent it.
   expect(helper.failed()).toBe(true);
   expect(helper.next(10, 10)).toMatchObject({
-    ...{ model: 'gpt-oss-120b', by: 'privatemode' },
+    ...{ model: 'own:gpt-oss-120b', by: 'own' },
   });
   // There and back again.
   expect(models.change('kit-a')).toBe(true);
   expect(models.next(10, 10).by).toBe('kit');
-  expect(models.change('glm-latest')).toBe(true);
-  expect(models.next(10, 10).by).toBe('privatemode');
+  expect(models.change('own:glm-latest')).toBe(true);
+  expect(models.next(10, 10).by).toBe('own');
   // Without a key nothing takes its place unasked either.
   now.services = [kit];
-  expect((await start('personal', 'glm-latest')).models.now()).toBe(
-    'glm-latest',
+  expect((await start('personal', 'own:glm-latest')).models.now()).toBe(
+    'own:glm-latest',
   );
 });
 
 it('goes back to Privatemode when a paid model gets too expensive', async () => {
-  const { models } = await start('external', 'glm-latest');
+  const { models } = await start('external', 'own:glm-latest');
   expect(models.change('azure.gpt')).toBe(true);
   expect(models.next(3_000_000, 100_000)).toMatchObject({
-    ...{ model: 'glm-latest', by: 'privatemode' },
+    ...{ model: 'own:glm-latest', by: 'own' },
   });
 });
 
@@ -163,11 +165,11 @@ it('lets the agent think as long as the user allows each model', async () => {
   expect(models.think('low')).toBe(true);
   expect(seen.at(-1)).toMatchObject({ model: 'kit-a', effort: 'low' });
   // Each model has its own, and starts with it.
-  limitEffort(account, 'glm-latest', 'low');
-  models.change('glm-latest');
+  limitEffort(account, 'own:glm-latest', 'low');
+  models.change('own:glm-latest');
   expect(models.next(10, 10).effort).toBe('low');
-  expect(levels('glm-latest')).toEqual(['low']);
-  expect(levels('glm-flash-latest')).toEqual(['low', 'high']);
+  expect(levels('own:glm-latest')).toEqual(['low']);
+  expect(levels('own:glm-flash-latest')).toEqual(['low', 'high']);
   expect(models.fork({ effort: 'high' }, () => {}).effort()).toBe('low');
 });
 
@@ -178,45 +180,49 @@ it('gives photos only to models that read them, and to the same service first', 
     ...{ model: 'alias.medium-local', by: 'kit' },
   });
   expect(models.context()!.available.map(({ id }) => id)).toEqual([
-    ...['alias.medium-local', 'alias.complex-local', 'glm-flash-latest'],
+    ...['alias.medium-local', 'alias.complex-local', 'own:glm-flash-latest'],
   ]);
   // It cannot after all; a service that is down is no reason to give up on it.
   expect(models.failed()).toBe(true);
   expect(models.next(10, 10).model).toBe('alias.complex-local');
   // Unasked, Privatemode is not left for them.
-  const own = (await start('personal', 'gpt-oss-120b')).models;
+  const own = (await start('personal', 'own:gpt-oss-120b')).models;
   own.look(true);
-  expect(own.next(10, 10).model).toBe('glm-flash-latest');
+  expect(own.next(10, 10).model).toBe('own:glm-flash-latest');
   expect(own.failed(true)).toBe(true);
   expect(() => own.next(10, 10)).toThrow('can read the photos');
   // Nothing else could take over: the reason of the failure is the answer.
-  const last = (await start('personal', 'glm-flash-latest')).models;
+  const last = (await start('personal', 'own:glm-flash-latest')).models;
   last.look(true);
-  expect(last.next(10, 10).model).toBe('glm-flash-latest');
+  expect(last.next(10, 10).model).toBe('own:glm-flash-latest');
   expect(last.failed()).toBe(false);
-  expect(last.next(10, 10).model).toBe('glm-flash-latest');
+  expect(last.next(10, 10).model).toBe('own:glm-flash-latest');
   // Without photos in the question everything is as before.
   models.look(false);
-  expect(models.change('gpt-oss-120b')).toBe(true);
+  expect(models.change('own:gpt-oss-120b')).toBe(true);
 });
 
 it('uses a model that is turned off only where the user picked it', async () => {
-  const { models } = await start('personal', 'glm-latest');
+  const { models } = await start('personal', 'own:glm-latest');
   const offered = () => models.context()!.available.map(({ id }) => id);
   expect(offered()).toContain('kit-b');
   // Also while it works.
-  for (const id of ['kit-b', 'alias.medium-local', 'glm-latest'])
+  for (const id of ['kit-b', 'alias.medium-local', 'own:glm-latest'])
     limitEffort(account, id, 'off');
+  // For the user's own service this is kept with its key.
+  now.services = [kit, { ...sealed, off: ['glm-latest'] }];
   expect(offered()).not.toContain('kit-b');
   expect(models.change('kit-b')).toBe(false);
-  expect(models.fork({ model: 'kit-b' }, () => {}).now()).toBe('glm-latest');
+  expect(models.fork({ model: 'kit-b' }, () => {}).now()).toBe(
+    'own:glm-latest',
+  );
   // Picked for this place, it is not silently replaced, and can be gone back to.
-  expect(models.next(10, 10)).toMatchObject({ model: 'glm-latest' });
+  expect(models.next(10, 10)).toMatchObject({ model: 'own:glm-latest' });
   expect(models.change('kit-a')).toBe(true);
-  expect(models.change('glm-latest')).toBe(true);
+  expect(models.change('own:glm-latest')).toBe(true);
   // Elsewhere it is off, and the app takes it no more than the agent does.
   const other = (await start('personal')).models;
-  expect(other.change('glm-latest')).toBe(false);
+  expect(other.change('own:glm-latest')).toBe(false);
   other.look(true);
   expect(other.next(10, 10).model).toBe('alias.complex-local');
   // On again.
@@ -229,7 +235,7 @@ it('offers the user’s own service in every chat and never leaves it unasked', 
     ...{ id: 'own', name: 'Acme', key: 'k', url: 'https://acme.example/v1' },
     models: ['big', 'azure.gpt'],
   };
-  now.services = [kit, sealed, own];
+  now.services = [kit, own];
   for (const scope of ['personal', course, 'external'] as const)
     expect((await start(scope)).models.context()!.available).toContainEqual(
       expect.objectContaining({ id: 'own:big', by: 'Acme' }),
@@ -246,7 +252,7 @@ it('offers the user’s own service in every chat and never leaves it unasked', 
   models.look(true);
   expect(models.sees()).toBe(false);
   expect(() => models.next(10, 10)).toThrow('can read the photos');
-  now.services = [kit, sealed, { ...own, photos: true }];
+  now.services = [kit, { ...own, photos: true }];
   const seeing = (await start(course, 'own:big')).models;
   seeing.look(true);
   expect(seeing.next(10, 10)).toMatchObject({ model: 'own:big' });
@@ -274,7 +280,7 @@ it('leaves out models of the user’s own service that are off, and names the ag
     })),
     off: ['big-0'],
   };
-  now.services = [kit, sealed, own];
+  now.services = [kit, own];
   const { models } = await start('personal');
   const { available } = models.context()!;
   expect(available).toHaveLength(AGENT_MODELS);
@@ -284,4 +290,28 @@ it('leaves out models of the user’s own service that are off, and names the ag
   expect(models.change('own:big-0')).toBe(false);
   // The user may pick any of them, also one that is off elsewhere.
   expect((await start('personal', 'own:big-0')).models.now()).toBe('own:big-0');
+});
+
+it('keeps what was picked and turned off while Privatemode had its own entry', async () => {
+  const at = (id: string) => `back-on-track:most-effort:${account}:${id}`;
+  localStorage.setItem(at('glm-flash-latest'), 'off');
+  localStorage.setItem(at('gpt-oss-120b'), 'low');
+  const { models } = await start('personal', 'glm-latest');
+  expect(models.next(10, 10)).toMatchObject({
+    ...{ model: 'own:glm-latest', by: 'own' },
+  });
+  expect(models.change('own:glm-flash-latest')).toBe(false);
+  expect(models.change('own:gpt-oss-120b')).toBe(true);
+  expect(models.effort()).toBe('low');
+  // And it can be turned on again.
+  await limitEffort(account, 'own:glm-flash-latest', '');
+  expect(models.change('own:glm-flash-latest')).toBe(true);
+  // With another service saved, KIT does not take its place either.
+  now.services = [
+    kit,
+    { ...sealed, url: 'https://acme.example/v1', models: [] },
+  ];
+  expect((await start('personal', 'glm-latest')).models.now()).toBe(
+    'own:glm-latest',
+  );
 });

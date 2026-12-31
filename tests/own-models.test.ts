@@ -84,7 +84,7 @@ it('offers only models that can chat, and knows which read photos', () => {
     ],
   };
   const offered = offeredModels('personal', {
-    ...{ kit: ['kit'], privatemode: false, own, external: [] },
+    ...{ kit: ['kit'], own, external: [] },
   });
   expect(offered.map(({ id }) => id)).toEqual([
     ...['kit', 'own:claude-x', 'own:gpt-x', 'own:typed'],

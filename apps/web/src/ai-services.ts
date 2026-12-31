@@ -6,7 +6,6 @@ import {
   plainModel,
   serviceOf,
   privatemodeEffort,
-  PRIVATEMODE_MODELS,
   type AiService,
   type KitService,
   type OwnService,
@@ -14,6 +13,8 @@ import {
 import {
   chatModelsOf,
   readModelList,
+  isPrivatemode,
+  PRIVATEMODE_URL,
 } from '../../../packages/domain/src/own-models';
 import { modelBy } from '../../../packages/domain/src/chat-models';
 import {
@@ -138,12 +139,22 @@ const kitProvider = (kit: KitService, from: PrivateVaultController) => ({
   ...{ ...kit, url: base(kit.url), fetch: deviceFetch(from) },
 });
 const ownProvider = (
-  { url, key }: OwnService,
+  own: OwnService,
   model: string,
   from: PrivateVaultController,
 ): Provider => ({
-  ...{ url: base(url), key, model, fetch: deviceFetch(from) },
+  ...{ key: own.key, model },
+  ...(isPrivatemode(own)
+    ? { url: PRIVATEMODE_URL, fetch: sealedFetch(own.key) }
+    : { url: base(own.url), fetch: deviceFetch(from) }),
 });
+/** Questions only encrypted; its list of models is public to every key. */
+const sealedFetch =
+  (key: string): Provider['fetch'] =>
+  async (url, init) =>
+    url === `${PRIVATEMODE_URL}/models`
+      ? fetch(url, init)
+      : (await import('./privatemode')).privatemodeFetch(key)(url, init);
 
 /** Who runs a model, as the user knows them. */
 export const runBy = (id: string) =>
@@ -158,12 +169,25 @@ const changeOwn = (change: (own: OwnService) => OwnService | null) =>
     const changed = from && own && vault === from ? change(own) : null;
     if (changed) await store(from!, changed);
   });
-/** Switches one of its models on or off, in every chat and on all devices. */
-export const switchOwn = (id: string, on: boolean) =>
-  changeOwn((own) => {
-    const off = (own.off ?? []).filter((one) => one !== id);
-    return { ...own, off: on ? off : [...off, id].slice(-2_000) };
+let switches = new Map<string, boolean>();
+/**
+ * Switches one of its models on or off, in every chat and on all devices.
+ * Those switched while others are being saved are then saved together.
+ */
+export function switchOwn(id: string, on: boolean) {
+  switches.set(id, on);
+  const mine = switches;
+  return changeOwn((own) => {
+    if (switches === mine) switches = new Map();
+    const off = [
+      ...(own.off ?? []).filter((one) => !mine.has(one)),
+      ...[...mine].flatMap(([one, on]) => (on ? [] : [one])),
+    ].slice(-2_000);
+    return same(off, own.off ?? []) ? null : { ...own, off };
   });
+}
+const same = (one: unknown, other: unknown) =>
+  JSON.stringify(one) === JSON.stringify(other);
 
 const loadedKey = (account: string) => `back-on-track:own-models:${account}`;
 const loadedSchema = z.object({ url: z.string(), at: z.number() });
@@ -185,8 +209,8 @@ export function modelsLoadedAt(account: string, url: string) {
  */
 export async function loadOwnModels(account: string) {
   const own = await service(account, 'own');
-  const { url, key, fetch } = ownProvider(own, '', vault!);
-  const reply = await fetch(`${url}/models`, {
+  const { url, key, fetch: ask } = ownProvider(own, '', vault!);
+  const reply = await ask(`${url}/models`, {
     headers: { Authorization: `Bearer ${key}` },
     signal: AbortSignal.timeout(60_000),
   });
@@ -203,9 +227,7 @@ export async function loadOwnModels(account: string) {
   if (!listed) return null;
   await changeOwn((now) =>
     // Another address or key was entered meanwhile, or nothing is new.
-    now.url !== own.url ||
-    now.key !== own.key ||
-    JSON.stringify(now.listed) === JSON.stringify(listed)
+    now.url !== own.url || now.key !== own.key || same(now.listed, listed)
       ? null
       : { ...now, listed },
   );
@@ -230,7 +252,12 @@ let triedAt = 0;
  */
 async function keepLoaded() {
   const own = ownService(known);
-  const at = vault && own ? modelsLoadedAt(vault.account, own.url) : null;
+  const at =
+    vault && own
+      ? (modelsLoadedAt(vault.account, own.url) ??
+        // The page asks it by itself, without anyone's leave.
+        (isPrivatemode(own) ? 0 : null))
+      : null;
   if (
     at === null ||
     pageHidden() ||
@@ -304,28 +331,15 @@ export async function serve(
       const model = plainModel(request.model!);
       return await askService(
         ownProvider(own, model, vault!),
-        { ...request, model },
+        {
+          ...{ ...request, model },
+          ...(request.effort &&
+            isPrivatemode(own) && {
+              effort: privatemodeEffort(model, request.effort),
+            }),
+        },
         signal,
         chatModelsOf(own),
-      );
-    }
-    if (request.kind === 'agent' && at === 'privatemode') {
-      const { key } = await service(account, 'privatemode');
-      const { privatemodeFetch } = await import('./privatemode');
-      const model = request.model!;
-      return await askService(
-        {
-          ...{ url: 'https://api.privatemode.ai/v1', key, model },
-          fetch: privatemodeFetch(key),
-        },
-        {
-          ...request,
-          ...(request.effort && {
-            effort: privatemodeEffort(model, request.effort),
-          }),
-        },
-        signal,
-        [...PRIVATEMODE_MODELS],
       );
     }
     const kit = await service(account, 'kit');
