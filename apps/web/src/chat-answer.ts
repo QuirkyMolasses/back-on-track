@@ -20,6 +20,7 @@ import {
 import { readPhoto } from './photos';
 import { linksInText } from '../../../packages/domain/src/web-links';
 import type { Brief } from '../../../packages/domain/src/agent-brief';
+import { ANSWER_LIMIT } from '../../../packages/domain/src/agent';
 import { agentDesk, type Openable } from './agent-desk';
 import { recordApplications } from './applications';
 import { readNoteBox } from './memory';
@@ -38,7 +39,7 @@ import type { PendingWork } from '../../../packages/domain/src/pending-work';
 import type { ModelChoice } from './chat-models';
 import type { PrivateVaultController } from './private-vault-controller';
 import { readMail, recordMails } from './mails';
-import { workInSteps, type LoopState } from './agent-loop';
+import { Unfinished, workInSteps, type LoopState } from './agent-loop';
 import { readPages, type ReadPage } from './read-links';
 import { webReaders, WebSearchProblem } from './web-search';
 import type { T } from './ui';
@@ -271,6 +272,16 @@ export async function answerInChat(options: {
         },
       );
     },
+  }).catch((error: unknown) => {
+    if (!(error instanceof Unfinished)) throw error;
+    const text = whatThereIs(error, t);
+    if (!text) throw error;
+    const { outcome } = error;
+    return {
+      ...outcome,
+      result: { ...outcome.result, answer: text },
+      unfinished: true as const,
+    };
   });
   // Without any page from the web, the answer says why.
   const note =
@@ -315,6 +326,7 @@ export async function answerInChat(options: {
   return {
     question,
     answer: result.answer,
+    ...('unfinished' in work && { unfinished: true as const }),
     remembered: work.remembered,
     ...(result.brief && { brief: result.brief }),
     ...(result.document && { document: result.document }),
@@ -352,4 +364,37 @@ export async function answerInChat(options: {
       ...(note ? [note.slice(0, 1_000)] : []),
     ].slice(0, 100),
   };
+}
+
+/** What work that broke off has found, or '' when that is nothing. */
+export function whatThereIs(
+  { message, outcome, reports }: Unfinished,
+  t: T,
+): string {
+  const { result, web, links } = outcome;
+  const part = (name: string, lines: string[]) =>
+    lines.length ? [`**${name}**\n\n${lines.join('\n')}`] : [];
+  const listed = (lines: string[] = []) =>
+    lines.filter(Boolean).map((line) => `- ${line}`);
+  if (
+    !result.brief?.known.length &&
+    !reports.length &&
+    !web.length &&
+    !links.length &&
+    !result.document
+  )
+    return '';
+  return [
+    t('unfinished').replace('{reason}', () => message.replace(/[.\s]+$/, '')),
+    // Often only what it was about to look up, but in its own words.
+    ...(result.answer === '…' ? [] : [result.answer]),
+    ...part(t('unfinishedKnown'), listed(result.brief?.known)),
+    ...part(t('unfinishedNext'), listed(result.brief?.next)),
+    ...part(
+      t('unfinishedReports'),
+      reports.map(({ title, text }) => `### ${title}\n\n${text}\n`),
+    ),
+  ]
+    .join('\n\n')
+    .slice(0, ANSWER_LIMIT);
 }

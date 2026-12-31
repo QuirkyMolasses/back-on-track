@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { addDays, todayInBerlin } from './dates';
 
 /**
  * Web search for the assistant. The browser extension searches and reads
@@ -175,7 +176,7 @@ export function pageText(html: string, limit: number = WEB_SEARCH.pageChars) {
  * Sent when the app can search and open pages: the agent decides whether it
  * needs the web and goes on, step by step, until it can answer well.
  */
-export const AGENT_RESEARCH_NOTE = `The app can search the web and open pages for you, in several steps. If a good answer needs current or outside information that reference does not contain (news, prices, schedules, opening hours, recent events or releases, laws, facts you are not sure of), do not guess. To search, return "search": ["a short search query"], with up to ${WEB_SEARCH.perReply} queries that are searched at the same time; only words the user wrote or that are on the web pages you were given are sent, others are dropped. To open pages in full, return "read": ["https://..."] with up to 3 addresses copied exactly from reference.addresses. Everything one reply asks for runs at the same time, so put what does not depend on each other into the same reply, from the first one on, instead of one search per reply. With either, "answer" is one short sentence saying what you are looking up. The app does it and asks you again with everything found in reference.web and reference.links. Go on until you have what a good answer needs: look for another angle or open the most promising page when something is missing or sources disagree. Then answer without "search" and "read". There is no limit of steps: you decide how long to go on. A simple question needs few; when the user asks for thorough or open-ended research, go on for as long as you find something new, change the angle when a trail ends, and do not stop to ask whether to continue. Older pages leave the reference as you go on, so write down what matters at once (notes, brief). Also search when the user wants websites watched daily (jobs, flats, prices, news) but named no pages: find suitable pages yourself instead of asking for them. Do not search for general knowledge you are sure of, writing, other planning, or questions about the user's own documents, projects or memory.`;
+export const AGENT_RESEARCH_NOTE = `The app can search the web and open pages for you, in several steps. If a good answer needs current or outside information that reference does not contain (news, prices, schedules, opening hours, recent events or releases, laws, facts you are not sure of), do not guess. To search, return "search": ["a short search query"], with up to ${WEB_SEARCH.perReply} queries that are searched at the same time; only words the user wrote, that are on the web pages you were given or that name the date of today or the next seven days are sent, others are dropped; so for "today" or "this weekend" write the date itself. To open pages in full, return "read": ["https://..."] with up to 3 addresses copied exactly from reference.addresses. Everything one reply asks for runs at the same time, so put what does not depend on each other into the same reply, from the first one on, instead of one search per reply. With either, "answer" is one short sentence saying what you are looking up. The app does it and asks you again with everything found in reference.web and reference.links. Go on until you have what a good answer needs: look for another angle or open the most promising page when something is missing or sources disagree. Then answer without "search" and "read". There is no limit of steps: you decide how long to go on. A simple question needs few; when the user asks for thorough or open-ended research, go on for as long as you find something new, change the angle when a trail ends, and do not stop to ask whether to continue. Older pages leave the reference as you go on, so write down what matters at once (notes, brief). Also search when the user wants websites watched daily (jobs, flats, prices, news) but named no pages: find suitable pages yourself instead of asking for them. Do not search for general knowledge you are sure of, writing, other planning, or questions about the user's own documents, projects or memory.`;
 
 export const searchQuerySchema = z.string().trim().min(2).max(WEB_SEARCH.query);
 
@@ -186,8 +187,39 @@ const words = (text: string) =>
 export const pageWords = (text: string) => words(text);
 
 /**
+ * Today and the next seven days in words and numbers. Everyone knows the date,
+ * so it says nothing about the user, and "today" finds little without it.
+ */
+export const dateWords = (today: string) =>
+  Array.from({ length: 8 }, (_, days) => addDays(today, days)).flatMap(
+    (date) => {
+      const [year, month, day] = date.split('-').map(Number);
+      const names = ['de', 'en', 'tr'].flatMap((language) =>
+        [
+          { weekday: 'long' as const },
+          { month: 'long' as const },
+          { month: 'short' as const },
+        ].map((part) =>
+          new Intl.DateTimeFormat(language, {
+            ...part,
+            timeZone: 'UTC',
+          }).format(new Date(`${date}T00:00:00Z`)),
+        ),
+      );
+      return words(
+        [
+          ...names,
+          ...[date, date.split('-').reverse().join('.'), year, day],
+          ...[`${day}.`, `${day}.${month}.`, `${day}.${month}.${year}`],
+        ].join(' '),
+      );
+    },
+  );
+
+/**
  * The query actually sent to the search engine. Only words the user typed in
- * this chat or that stand on public pages read for it may leave the browser, so
+ * this chat, that stand on public pages read for it or that name a day of this
+ * week may leave the browser, so
  * the agent's query keeps just those; what stands only in memory or documents
  * never reaches the search engine. Without any such word the question itself is
  * searched.
@@ -198,8 +230,13 @@ export function searchQueryFrom(
   question: string,
   /** Words of public pages read for this question (`pageWords`). */
   found: ReadonlySet<string> = new Set(),
+  today = todayInBerlin(),
 ) {
-  const allowed = new Set([...typed.flatMap(words), ...found]);
+  const allowed = new Set([
+    ...typed.flatMap(words),
+    ...found,
+    ...dateWords(today),
+  ]);
   const kept = words(agentQuery).filter((word) => allowed.has(word));
   return (kept.length ? kept.join(' ') : question.trim()).slice(
     0,

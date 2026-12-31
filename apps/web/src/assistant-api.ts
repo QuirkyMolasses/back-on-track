@@ -139,7 +139,7 @@ export async function withoutEmptyReplies<T>(
   ask: (maxTokens: number) => Promise<T>,
   configured: number,
   signal: AbortSignal,
-  onRetry?: () => void,
+  onRetry?: (reason: string) => void,
 ): Promise<T> {
   let room = Math.max(configured, roomNeeded);
   let empty: Error | null = null;
@@ -155,7 +155,7 @@ export async function withoutEmptyReplies<T>(
       // A connection that broke off once usually holds the next time.
       if (message === EMPTY_REPLY.INTERRUPTED && !brokeOff) {
         brokeOff = true;
-        onRetry?.();
+        onRetry?.(message);
         continue;
       }
       const noRoom = message === EMPTY_REPLY.NO_ROOM;
@@ -173,7 +173,7 @@ export async function withoutEmptyReplies<T>(
       if (attempt === 3 || (noRoom && room >= AGENT_MAX_TOKENS.max))
         throw error;
       if (noRoom) room = Math.min(room * 2, AGENT_MAX_TOKENS.max);
-      onRetry?.();
+      onRetry?.(message);
     }
 }
 
@@ -271,8 +271,11 @@ export async function runAgent(
   let result;
   for (;;)
     try {
-      result = await withoutEmptyReplies(ask, settings.maxTokens, signal, () =>
-        steps?.add('retry'),
+      result = await withoutEmptyReplies(
+        ask,
+        settings.maxTokens,
+        signal,
+        (reason) => steps?.add('retry', reason),
       );
       break;
     } catch (error) {

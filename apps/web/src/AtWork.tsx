@@ -35,7 +35,7 @@ export function HelperCount({ helpers, t }: { helpers: Helper[]; t: T }) {
       <strong>
         {t('helpersWorking').replace('{count}', String(count('working')))}
       </strong>
-      {(['waiting', 'done', 'failed'] as const)
+      {(['waiting', 'done', 'failed', 'stopped'] as const)
         .filter(count)
         .map(
           (state) =>

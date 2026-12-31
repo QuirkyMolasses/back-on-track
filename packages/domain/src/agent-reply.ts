@@ -29,7 +29,7 @@ const FIELDS: Record<
     /** Whether this request allows it; always when left out. */
     when?: (request: Request) => unknown;
     /** Enough for a reply, also without an answer. */
-    step?: true;
+    step?: true | ((request: Request) => unknown);
   }
 > = {
   approach: { when: ({ steps }) => steps },
@@ -45,6 +45,12 @@ const FIELDS: Record<
   model: { when: ({ context }) => context.models, step: true },
   effort: { when: ({ context }) => context.models, step: true },
   subagents: { when: ({ context }) => context.canDelegate, step: true },
+  stopSubagents: { when: ({ context }) => context.crew, step: true },
+  checkAfter: {
+    when: ({ context }) => context.crew || context.canDelegate,
+    // Waiting is a step only while there is someone to wait for.
+    step: ({ context }) => context.crew,
+  },
   notes: { when: ({ context }) => context.memory },
   emails: { when: ({ context }) => context.mail },
   brief: { when: ({ context }) => context.contents },
@@ -86,7 +92,9 @@ function usable(
         ? reply.answer
         : ''
   ).trim();
-  const goesOn = allowed(reply, request).some(([, { step }]) => step);
+  const goesOn = allowed(reply, request).some(([, { step }]) =>
+    typeof step === 'function' ? step(request) : step,
+  );
   const answer = text || (goesOn ? '…' : '');
   return answer ? { ...reply, answer: answer.slice(0, ANSWER_LIMIT) } : null;
 }

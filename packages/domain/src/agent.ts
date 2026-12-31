@@ -38,6 +38,7 @@ import {
   offeredSubagentSchema,
   subagentReportSchema,
   SUBAGENTS,
+  crewSchema,
 } from './subagents';
 import { effortSchema, mayUsePaid, modelsContextSchema } from './chat-models';
 import {
@@ -222,6 +223,10 @@ export const agentContextSchema = z.strictObject({
   /** The models it may change between. */
   models: modelsContextSchema.optional(),
   canDelegate: z.literal(true).optional(),
+  /** Its subagents that are still at work. */
+  crew: crewSchema.optional(),
+  /** Why its last reply did not arrive; what was found before is still there. */
+  lastFailure: z.string().max(500).optional(),
   /** What its subagents reported, oldest first. */
   subagents: z.array(subagentReportSchema).max(400).optional(),
   /** Applications can be handed over to be prepared. */
@@ -319,6 +324,10 @@ export const AGENT_WEB_NOTE =
 export const AGENT_NO_RESULTS_NOTE =
   'The app has web search, but there are no results for this reply; reference.searchProblem says why. Never claim that you have no search tool. Answer from what you know and the reference, and only if the web would have mattered for this answer, say in one sentence what searchProblem says and what is therefore unchecked.';
 
+/** Sent when its last reply was lost. */
+export const AGENT_FAILURE_NOTE =
+  'reference.lastFailure says why your last reply for this task did not reach the app. Nothing you found or wrote before it is lost: it is all in reference, so do not start over and do not look the same things up again. If the reply was too long or broke off, take a smaller step now. Do not mention this to the user unless it changes the answer.';
+
 /** Sent when the chat has earlier messages. */
 export const AGENT_HISTORY_NOTE =
   'reference.history holds the earlier messages of this chat, oldest first and shortened; whole messages can be opened from "chat:..." in reference.contents, if it is listed there. The task continues this conversation. An earlier answer may be outdated: what you can do now is described here, not there.';
@@ -400,6 +409,16 @@ export const agentResultSchema = z.object({
   effort: effortSchema.optional().catch(undefined),
   /** Tasks for helpers of its own. */
   subagents: validItems(offeredSubagentSchema, SUBAGENTS.perReply),
+  /** Ids from reference.crew, or "all". */
+  stopSubagents: validItems(z.string().trim().max(40), SUBAGENTS.listed),
+  /** Minutes until it looks after them. */
+  checkAfter: z
+    .number()
+    .transform((minutes) =>
+      Math.min(Math.max(minutes, 1), SUBAGENTS.longestCheck),
+    )
+    .optional()
+    .catch(undefined),
   /** New and changed notes of its memory. */
   notes: validItems(offeredNoteSchema, MEMORY.perReply),
   /** Documents for the file fields of reference.form. */

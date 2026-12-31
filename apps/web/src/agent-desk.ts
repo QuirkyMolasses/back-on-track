@@ -22,6 +22,8 @@ export type Openable = {
   parts: string[];
   /** Numbers of the parts that are in the reference already. */
   shown?: number[];
+  /** Opened again, it is read anew. */
+  changes?: true;
 };
 /** A long text in parts that can be opened one by one. */
 export const textParts = (text: string) =>
@@ -161,6 +163,7 @@ export function agentDesk(options: {
       const text = thing?.parts[part - 1];
       if (!thing || !text || (!again && thing.shown?.includes(part))) continue;
       const key = `${id}#${part}`;
+      if (thing.changes) opened = opened.filter((entry) => entry.id !== key);
       if (opened.some((entry) => entry.id === key)) continue;
       opened = [
         ...opened,

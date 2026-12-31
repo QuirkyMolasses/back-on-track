@@ -92,3 +92,15 @@ it('lets the agent end work only where only the user would end it', () => {
   expect(read({ untilStopped: true })).toMatchObject({ stop: 'Enough' });
   expect(read({})).toEqual({ answer: 'All of it' });
 });
+
+it('takes waiting for subagents as a step only while there are some', () => {
+  const crew = [{ id: 'subagent:1', title: 'A', state: 'working' }];
+  expect(read({ checkAfter: 500 }, { ...all, crew })).toMatchObject({
+    ...{ answer: '…', checkAfter: 120 },
+  });
+  expect(read({ checkAfter: 5 }, { ...all, canDelegate: true })).toBeNull();
+  expect(read({ stopSubagents: ['all'] }, { ...all, crew })).toMatchObject({
+    stopSubagents: ['all'],
+  });
+  expect(read({ stopSubagents: ['all'] }, all)).toBeNull();
+});

@@ -357,3 +357,54 @@ test('loads the models of the own API from its address and key alone', async ({
     await backend.close();
   }
 });
+
+test('shows what there is when the work breaks off, and goes on from there', async ({
+  context,
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    const asked: {
+      context: { lastFailure?: string; writing?: { title: string } };
+    }[] = [];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ status: 503, json: {} });
+      asked.push(route.request().postDataJSON() as (typeof asked)[number]);
+      if (asked.length === 1)
+        return route.fulfill({
+          json: {
+            answer: 'Two are confirmed, I check the third.',
+            documentTitle: 'Tonight',
+            sections: [{ title: 'Confirmed', markdown: 'Two venues.' }],
+          },
+        });
+      if (asked.length === 2)
+        return route.fulfill({
+          status: 500,
+          json: { error: 'The model gave up.' },
+        });
+      await route.fulfill({ json: { answer: 'All three are confirmed.' } });
+    });
+    await openVault(page);
+    await openPage(page, 'Assistant');
+    await page.getByLabel('Your question').fill('What is on tonight?');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(page.getByText('Not finished:')).toBeVisible();
+    await expect(page.getByText(/The model gave up/).first()).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Tonight' })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('unfinished.png') });
+    await page.getByRole('button', { name: 'Ask again' }).last().click();
+    await expect(page.getByText('All three are confirmed.')).toBeVisible();
+    expect(asked).toHaveLength(3);
+    expect(asked[2]!.context.lastFailure).toContain('The model gave up');
+    expect(asked[2]!.context.writing!.title).toBe('Tonight');
+  } finally {
+    await backend.close();
+  }
+});
