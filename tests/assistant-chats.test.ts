@@ -15,8 +15,10 @@ import {
   conversationKey,
   closeConversations,
   dismissAssistantNotices,
+  leaveSide,
   openChat,
   runTurn,
+  sideKey,
   showConversation,
   assistantNotices,
 } from '../apps/web/src/assistant-runs';
@@ -148,6 +150,43 @@ describe('assistant runs outside the page', () => {
     ]);
     showConversation(key);
     expect(notices()).toEqual([]);
+  });
+
+  it('does not announce an answer that was seen before its chat was closed', async () => {
+    const key = conversationKey(account, 'personal');
+    const side = sideKey(key);
+    const ask = async (saving: () => Promise<void>) => {
+      showConversation(key);
+      let recording = () => {};
+      const started = new Promise<void>((done) => (recording = done));
+      let saved = () => {};
+      const slow = new Promise<void>((done) => (saved = done));
+      const run = runTurn(side, {
+        question: 'Aside',
+        recording: null,
+        scopeName: 'Personal',
+        work: async () => ({
+          ...{ question: 'Aside', answer: 'Seen', sources: [], proposals: [] },
+        }),
+        record: async () => {
+          recording();
+          await slow;
+          await saving();
+        },
+      });
+      await started;
+      // The answer is on screen; it is closed while it is still being saved.
+      leaveSide(key);
+      saved();
+      await run;
+    };
+    await ask(async () => {});
+    expect(notices()).toEqual([]);
+    // That it could not be saved is news.
+    await ask(() => Promise.reject(new Error('Offline')));
+    expect(notices()).toHaveLength(1);
+    dismissAssistantNotices();
+    showConversation(null);
   });
 
   it('hands a failed transcript back and continues an opened chat', async () => {

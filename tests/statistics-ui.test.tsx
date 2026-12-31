@@ -80,10 +80,14 @@ it('keeps the last local state per Berlin day and shows buffer comparisons, exac
   expect(input).toHaveAttribute('aria-invalid', 'true');
   fireEvent.blur(input);
   expect(input).toHaveValue(14);
+  fireEvent.change(screen.getByRole('combobox', { name: 'Compare buffers' }), {
+    target: { value: 'days-plan' },
+  });
+  expect(screen.getByText(/in no exam’s buffer/)).toBeInTheDocument();
   view.unmount();
   renderPage();
   expect(screen.getByRole('combobox', { name: 'Compare buffers' })).toHaveValue(
-    'days-each',
+    'days-plan',
   );
   expect(screen.getByRole('spinbutton', { name: 'Buffer days' })).toHaveValue(
     14,

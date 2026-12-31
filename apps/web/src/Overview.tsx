@@ -3,6 +3,7 @@ import { BookOpen, ChevronDown, Pencil, Plus } from 'lucide-react';
 import {
   examBufferPaces,
   weightedPace,
+  habitProgramOptions,
   type Workspace,
   type HabitProgram,
 } from '../../../packages/domain/src/index';
@@ -50,6 +51,7 @@ export function Overview({
   const { snapshot } = useWorkspaceSnapshot();
   const [localScenario, changeLocalScenario] = useBufferScenario(
     'back-on-track:overview-buffer:v1',
+    habitProgramOptions,
   );
   const scenario = program ?? localScenario;
   const changeScenario = onProgramChange ?? changeLocalScenario;
@@ -163,6 +165,7 @@ export function Overview({
             )}
             {editing && (
               <BufferComparison
+                options={habitProgramOptions}
                 disabled={!programReady}
                 scenario={scenario}
                 onChange={changeScenario}

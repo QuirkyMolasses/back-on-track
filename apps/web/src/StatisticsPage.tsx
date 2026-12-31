@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChartNoAxesCombined, ChevronDown } from 'lucide-react';
 import {
+  bufferScenarioOptions,
   dailyPaceHistory,
   paceHistoryPageSchema,
   type PaceHistoryEntry,
@@ -48,6 +49,7 @@ export function StatisticsPage({
   const [retry, setRetry] = useState(0);
   const [scenario, changeScenario] = useBufferScenario(
     'back-on-track:statistics-buffer:v1',
+    bufferScenarioOptions,
     account,
   );
   const [courseId, setCourseId] = useState('');
@@ -146,6 +148,7 @@ export function StatisticsPage({
     <>
       <p className="subtle">{t('statisticsSubtitle')}</p>
       <BufferComparison
+        options={bufferScenarioOptions}
         scenario={scenario}
         onChange={changeScenario}
         t={t}

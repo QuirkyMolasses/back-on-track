@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dateSchema } from './model';
 import { addDays, dayNumber } from './dates';
+import type { ExamBuffer } from './exam-buffers';
 import { dailyPaceHistory, type PaceHistoryEntry } from './statistics';
 
 export const habitProgramSchema = z.object({
@@ -8,10 +9,21 @@ export const habitProgramSchema = z.object({
   customDays: z.number().int().min(0).max(730),
 });
 export type HabitProgram = z.infer<typeof habitProgramSchema>;
-export const habitProgramBuffer = (program?: HabitProgram | null) => ({
+export const habitProgramOptions = habitProgramSchema.shape.option.options;
+/** Statistics compares more: its choice stays on the device, while the database checks the program's options. */
+export const bufferScenarioSchema = habitProgramSchema.extend({
+  option: z.enum([...habitProgramOptions, 'days-plan']),
+});
+export type BufferScenario = z.infer<typeof bufferScenarioSchema>;
+export const bufferScenarioOptions = bufferScenarioSchema.shape.option.options;
+export const habitProgramBuffer = (
+  program?: BufferScenario | null,
+): ExamBuffer => ({
   anchor: program?.option.endsWith('-first')
-    ? ('first-exam' as const)
-    : ('each-exam' as const),
+    ? 'first-exam'
+    : program?.option === 'days-plan'
+      ? 'all-exams'
+      : 'each-exam',
   days: program?.option.startsWith('days-') ? program.customDays : 7,
 });
 

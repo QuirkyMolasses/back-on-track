@@ -559,17 +559,20 @@ export async function runTurn(
     if (runs.get(chatId) === controller) runs.delete(chatId);
     awake();
     emit();
+    // Whoever saw the answer may leave while it is still being saved.
+    let seen = isSeen(key, chatId);
     try {
       const current = chat(chatId);
       if (current) await options.record(current);
       // Unless the next question is already being answered.
       if (!runs.has(chatId)) unsaved.delete(chatId);
     } catch (failure) {
+      seen = false;
       updateChat(chatId, {
         error: `The answer could not be saved to your encrypted chat history: ${errorText(failure)}`,
       });
     }
-    announce(key, chatId, options.scopeName, true);
+    if (!seen) announce(key, chatId, options.scopeName, true);
   } catch (failure) {
     if (controller.signal.aborted) return;
     updateChat(chatId, {
@@ -664,6 +667,12 @@ export function showConversation(key: string | null) {
     emit();
   }
 }
+const isOnScreen = (place: string, chatId: string) =>
+  showing === workspaceOf(place) && shown.get(place) === chatId;
+const isVisible = () =>
+  typeof document === 'undefined' || document.visibilityState === 'visible';
+const isSeen = (from: string, chatId: string) =>
+  isVisible() && isOnScreen(chats.get(chatId)?.key ?? from, chatId);
 function announce(
   from: string,
   chatId: string,
@@ -673,10 +682,8 @@ function announce(
   // A side chat may have been closed or become the main one meanwhile.
   const place = chats.get(chatId)?.key ?? from;
   const key = workspaceOf(place);
-  const visible =
-    typeof document === 'undefined' || document.visibilityState === 'visible';
-  const onScreen = showing === key && shown.get(place) === chatId;
-  if (onScreen && visible) return;
+  const onScreen = isOnScreen(place, chatId);
+  if (onScreen && isVisible()) return;
   if (!onScreen)
     notices = [
       ...notices.filter((notice) => notice.chatId !== chatId),

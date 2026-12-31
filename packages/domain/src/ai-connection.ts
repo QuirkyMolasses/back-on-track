@@ -2,6 +2,7 @@
 // vault; no server of this app takes part in it or sees a request.
 import { z } from 'zod';
 import type { Effort } from './chat-models';
+import { listedModelSchema, LISTED_MOST } from './own-models';
 
 /**
  * The services the extension and the phone send requests to unasked. For any
@@ -51,7 +52,12 @@ export const ownServiceSchema = z.strictObject({
   name: z.string().trim().min(1).max(60),
   url: z.string().trim().max(300).refine(serviceAddress),
   key,
-  models: z.array(z.string().trim().min(1).max(190)).min(1).max(20),
+  /** Typed by the user, for a service without a list or a model not in it. */
+  models: z.array(z.string().trim().min(1).max(190)).max(20),
+  /** What the service itself lists, as last loaded. */
+  listed: z.array(listedModelSchema).max(LISTED_MOST).optional(),
+  /** Switched off by the user; kept also while the service lists it no more. */
+  off: z.array(z.string().max(190)).max(2_000).optional(),
   /** Whether its models read images. */
   photos: z.boolean().optional(),
 });

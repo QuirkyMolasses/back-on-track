@@ -1,27 +1,53 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  habitProgramSchema as scenarioSchema,
+  bufferScenarioSchema,
   habitProgramBuffer,
 } from '../../../packages/domain/src/index';
 import { formatDate, type T } from './ui';
-import type { ExamBuffer } from '../../../packages/domain/src/index';
+import type {
+  BufferScenario,
+  ExamBuffer,
+} from '../../../packages/domain/src/index';
 import { readCachedText, writeCachedText } from './private-local-cache';
 
-type Scenario = import('../../../packages/domain/src/index').HabitProgram;
-export function readBufferScenario(storageKey: string): Scenario {
+type Option = BufferScenario['option'];
+type Scenario<O extends Option> = { option: O; customDays: number };
+const labels = {
+  'week-each': 'bufferWeekEach',
+  'week-first': 'bufferWeekFirst',
+  'days-each': 'bufferDaysEach',
+  'days-first': 'bufferDaysFirst',
+  'days-plan': 'bufferDaysPlan',
+} as const satisfies Record<Option, string>;
+
+/** A saved choice, if it is one of the options offered here. */
+function savedScenario<O extends Option>(
+  text: string | null,
+  options: readonly O[],
+): Scenario<O> | null {
+  const saved = bufferScenarioSchema.safeParse(JSON.parse(text ?? 'null'));
+  const option = options.find((option) => option === saved.data?.option);
+  return saved.success && option ? { ...saved.data, option } : null;
+}
+export function readBufferScenario<O extends Option>(
+  storageKey: string,
+  options: readonly O[],
+): Scenario<O> {
   try {
-    const saved = scenarioSchema.safeParse(
-      JSON.parse(localStorage.getItem(storageKey) ?? 'null'),
-    );
-    if (saved.success) return saved.data;
+    const saved = savedScenario(localStorage.getItem(storageKey), options);
+    if (saved) return saved;
   } catch {
     /* Browser storage is optional. */
   }
-  return { option: 'week-each', customDays: 7 };
+  return { option: options[0]!, customDays: 7 };
 }
-export function useBufferScenario(storageKey: string, account?: string) {
-  const [scenario, setScenario] = useState<Scenario>(() =>
-    readBufferScenario(storageKey),
+export function useBufferScenario<O extends Option>(
+  storageKey: string,
+  options: readonly O[],
+  account?: string,
+) {
+  const [scenario, setScenario] = useState<Scenario<O>>(() =>
+    readBufferScenario(storageKey, options),
   );
   const slot = account ? `${storageKey}:${account}` : storageKey;
   const writes = useRef(Promise.resolve());
@@ -31,16 +57,16 @@ export function useBufferScenario(storageKey: string, account?: string) {
     void readCachedText(slot, account)
       .then((value) => {
         if (value && active) {
-          const parsed = scenarioSchema.safeParse(JSON.parse(value));
-          if (parsed.success) setScenario(parsed.data);
+          const saved = savedScenario(value, options);
+          if (saved) setScenario(saved);
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [account, slot]);
-  const change = (next: Scenario) => {
+  }, [account, slot, options]);
+  const change = (next: Scenario<O>) => {
     setScenario(next);
     const value = JSON.stringify(next);
     // Local (signed-out) values are plain and saved synchronously, so a quick
@@ -55,10 +81,11 @@ export function useBufferScenario(storageKey: string, account?: string) {
   };
   return [scenario, change] as const;
 }
-export function scenarioBuffer(scenario: Scenario): ExamBuffer {
+export function scenarioBuffer(scenario: BufferScenario): ExamBuffer {
   return habitProgramBuffer(scenario);
 }
-export function BufferComparison({
+export function BufferComparison<O extends Option>({
+  options,
   scenario,
   onChange,
   t,
@@ -66,8 +93,9 @@ export function BufferComparison({
   firstExamDate,
   disabled = false,
 }: {
-  scenario: Scenario;
-  onChange: (scenario: Scenario) => void;
+  options: readonly O[];
+  scenario: Scenario<O>;
+  onChange: (scenario: Scenario<O>) => void;
   t: T;
   locale: string;
   firstExamDate?: string | null;
@@ -92,14 +120,17 @@ export function BufferComparison({
             setDraft(null);
             onChange({
               ...scenario,
-              option: scenarioSchema.shape.option.parse(event.target.value),
+              option:
+                options.find((option) => option === event.target.value) ??
+                scenario.option,
             });
           }}
         >
-          <option value="week-each">{t('bufferWeekEach')}</option>
-          <option value="week-first">{t('bufferWeekFirst')}</option>
-          <option value="days-each">{t('bufferDaysEach')}</option>
-          <option value="days-first">{t('bufferDaysFirst')}</option>
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {t(labels[option])}
+            </option>
+          ))}
         </select>
       </label>
       {scenario.option.startsWith('days-') && (
@@ -137,6 +168,9 @@ export function BufferComparison({
       <p id="buffer-scenario-hint" className="subtle">
         {t('bufferScenarioHint')}
       </p>
+      {scenario.option === 'days-plan' && (
+        <p className="subtle">{t('bufferPlanHint')}</p>
+      )}
       {scenario.option.endsWith('-first') && firstExamDate !== undefined && (
         <p className="subtle" role="status">
           {firstExamDate

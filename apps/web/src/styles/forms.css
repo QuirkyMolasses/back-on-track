@@ -58,6 +58,39 @@ input::placeholder {
   font-size: 14px;
   color: var(--text);
 }
+form > details {
+  margin: 12px 0;
+}
+form > details > summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+.own-models {
+  margin: 18px 0;
+  padding: 0;
+  border: 0;
+}
+.own-models legend {
+  font-weight: 700;
+}
+.own-models ul {
+  max-height: 50vh;
+  margin: 10px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.own-models li {
+  padding: 7px 0;
+}
+.own-models span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.own-models small {
+  display: block;
+  color: var(--muted);
+}
 .checkbox-label + .button-row {
   margin-top: 16px;
 }

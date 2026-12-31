@@ -11,16 +11,19 @@ import {
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
 import {
+  plainModel,
   serviceOf,
   type AiService,
 } from '../../../packages/domain/src/ai-connection';
 import {
+  AGENT_MODELS,
   effortsOf,
   mayUsePaid,
   offeredModels,
   type Effort,
   type ModelsContext,
 } from '../../../packages/domain/src/chat-models';
+import { ownSeesPhotos } from '../../../packages/domain/src/own-models';
 import { seesPhotos } from '../../../packages/domain/src/photos';
 import {
   agentScopeSchema,
@@ -33,6 +36,7 @@ import {
   onServices,
   ownService,
   servicesNow,
+  switchOwn,
 } from './ai-services';
 import { readAgentSettings } from './assistant-store';
 import {
@@ -40,6 +44,7 @@ import {
   keepMostEffort,
   isOff,
   mostEffort,
+  OFF,
   pickedModel,
 } from './model-pick';
 import { onUsage, usageNow } from './model-usage';
@@ -92,9 +97,11 @@ export function pickModel(owner: string, scope: AgentScope, id: string) {
   keepModel(owner, scope, id);
   show({});
 }
-export function limitEffort(owner: string, model: string, most: string) {
-  keepMostEffort(owner, model, most);
+export async function limitEffort(owner: string, model: string, most: string) {
+  const own = serviceOf(model) === 'own';
+  keepMostEffort(owner, model, own && most === OFF ? '' : most);
   show({});
+  if (own) await switchOwn(plainModel(model), most !== OFF);
 }
 /** Shows which model answers where none was picked. */
 export const showStandard = (owner: string, key: CryptoKey) =>
@@ -197,8 +204,11 @@ export async function modelChoice(options: {
   const paid = (id: string | null) =>
     id !== null && serviceOf(id) === 'kit' && !free.includes(id);
   /** For the user's own service they said so themselves. */
+  const mine = ownService(services);
   const sees = (id: string) =>
-    serviceOf(id) === 'own' ? !!ownService(services)?.photos : seesPhotos(id);
+    serviceOf(id) === 'own'
+      ? !!mine && ownSeesPhotos(mine, plainModel(id))
+      : seesPhotos(id);
   /** All models of this question together. */
   let spent = 0;
   /** The most that requests on their way may still cost. */
@@ -363,10 +373,15 @@ export async function modelChoice(options: {
           ? {
               current: now ?? standard,
               ...(effort() && { effort: effort() }),
-              available: usable().map((one) => ({
-                ...one,
-                efforts: effortsOf(one.id, mostEffort(options.account, one.id)),
-              })),
+              available: usable()
+                .slice(0, AGENT_MODELS)
+                .map((one) => ({
+                  ...one,
+                  efforts: effortsOf(
+                    one.id,
+                    mostEffort(options.account, one.id),
+                  ),
+                })),
               ...(own && { left: Math.max(0, own.maxCost - spent) }),
             }
           : undefined,

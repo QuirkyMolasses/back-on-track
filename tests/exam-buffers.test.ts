@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { examBufferPaces } from '../packages/domain/src/index';
+import {
+  capturePaceHistory,
+  dailyPaceHistory,
+  examBufferPaces,
+  planDays,
+  dayNumber,
+} from '../packages/domain/src/index';
 import { fixtureCourse } from './helpers';
 
 const today = '2026-01-16';
@@ -98,5 +104,74 @@ describe('overview exam buffer comparisons', () => {
     expect(() =>
       examBufferPaces(courses(), today, { anchor: 'each-exam', days }),
     ).toThrow();
+  });
+});
+
+describe('buffers of all exams kept free in every plan', () => {
+  const buffer = { anchor: 'all-exams' as const, days: 7 };
+  const exams = (...dates: string[]) =>
+    dates.map((examDate) => fixtureCourse({ examDate }));
+  /** The definition itself, counted day by day. */
+  const counted = (dates: string[], from: number, to: number, days: number) => {
+    const all = dates.map(dayNumber);
+    let count = 0;
+    for (let day = from; day < to; day++)
+      if (
+        day < Math.max(...all) &&
+        !all.some((exam) => day >= exam - days && day < exam)
+      )
+        count++;
+    return count;
+  };
+
+  it.each([
+    [['2026-02-07', '2026-02-17']],
+    [['2026-02-17', '2026-02-07', '2026-02-10']],
+    [['2026-02-07', '2026-02-07']],
+  ])(
+    'counts the days before the last exam outside every buffer: %j',
+    (dates) => {
+      const start = dayNumber('2026-01-25');
+      for (const days of [0, 1, 7, 14])
+        for (let from = start; from < start + 30; from++)
+          for (let to = from; to < start + 35; to++)
+            expect(
+              planDays(exams(...dates), { ...buffer, days })(from, to),
+            ).toBe(counted(dates, from, to, days));
+    },
+  );
+
+  it('shortens the later plan by the earlier buffer and stands still on buffer days', () => {
+    const courses = exams('2026-02-07', '2026-02-17');
+    const at = (today: string) => examBufferPaces(courses, today, buffer).rows;
+    // 40 calendar days until the later learning target, 7 of them the first buffer.
+    expect(at(today).map((row) => row.progress.duration)).toEqual([30, 33]);
+    expect(at('2026-02-07')[1]!.days).toBe(at('2026-01-31')[1]!.days);
+    expect(at('2026-02-08')[1]!.days).toBeCloseTo(
+      at('2026-02-07')[1]!.days! - 1,
+    );
+    expect(at('2026-03-01')[1]!.days).toBe(at('2026-02-10')[1]!.days);
+  });
+
+  it('gives the history the same pace and leaves stay-on-track courses alone', () => {
+    const courses = [
+      ...exams('2026-02-07', '2026-02-17'),
+      fixtureCourse({
+        mode: 'track',
+        examDate: null,
+        materialPlan: { trackDeadline: '2026-02-10' },
+      }),
+    ];
+    const entry = capturePaceHistory(
+      courses,
+      [],
+      new Date('2026-02-01T18:00:00Z'),
+    );
+    const now = examBufferPaces(courses, '2026-02-02', buffer).rows;
+    for (const [index, course] of courses.entries())
+      expect(
+        dailyPaceHistory([entry], '2026-02-02', buffer, course.id)[0]!.days,
+      ).toBeCloseTo(now[index]!.days!);
+    expect(now[2]!.progress.duration).toBe(40);
   });
 });
