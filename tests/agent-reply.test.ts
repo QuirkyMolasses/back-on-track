@@ -16,8 +16,20 @@ it('uses a reply that only asks for the next step', () => {
     open: ['find:landlord'],
   });
   expect(read({ answer: '', search: 'jobs' }, all)).toMatchObject({
-    search: 'jobs',
+    search: ['jobs'],
   });
+  // Several at once; what is no search is left out.
+  expect(
+    read(
+      {
+        answer: '',
+        search: ['jobs', 5, '', ...'abcdefg'].map((x) =>
+          typeof x === 'string' && x.length === 1 ? x + x : x,
+        ),
+      },
+      all,
+    ),
+  ).toMatchObject({ search: ['jobs', 'aa', 'bb', 'cc', 'dd'] });
   expect(read({ answer: null, read: ['https://a.example.org/'] }, all)).toEqual(
     expect.objectContaining({ read: ['https://a.example.org/'] }),
   );

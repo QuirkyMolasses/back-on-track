@@ -15,7 +15,7 @@ import {
   openedSchema,
   readBrief,
 } from './agent-brief';
-import { searchQuerySchema, webSourceSchema } from './web-search';
+import { searchQuerySchema, WEB_SEARCH, webSourceSchema } from './web-search';
 import { agentDocumentSchema } from './agent-document';
 import { linkedPageSchema, pageLinkSchema, WEB_LINKS } from './web-links';
 import {
@@ -368,8 +368,11 @@ export const agentResultSchema = z.object({
   project: projectProposalSchema.optional().catch(undefined),
   /** Follow-up questions the assistant needs answered. */
   questions: validItems(agentQuestionSchema, AGENT_PLANS.questions, []),
-  /** A web search the agent asks for before it answers. */
-  search: searchQuerySchema.optional().catch(undefined),
+  /** Web searches the agent asks for before it answers; one may stand alone. */
+  search: z.union([
+    searchQuerySchema.transform((query) => [query]),
+    validItems(searchQuerySchema, WEB_SEARCH.perReply),
+  ]),
   /** Pages it asks to open before it answers. */
   read: validItems(z.string().max(2_000), WEB_LINKS.count),
   /** Entries of reference.contents it asks to open. */

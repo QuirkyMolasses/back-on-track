@@ -31,7 +31,7 @@ const empty = { documents: '' };
 
 /** Runs the loop with these replies; the last one is repeated. */
 async function run(
-  replies: { search?: string; read?: string[]; open?: string[] }[],
+  replies: { search?: string[]; read?: string[]; open?: string[] }[],
   extensions = ['extension'],
   desk = agentDesk({ things: [] }),
 ) {
@@ -70,7 +70,7 @@ beforeEach(() => {
 it('searches, opens a found page and one it links to, then answers', async () => {
   search.mockResolvedValue([page('jobs')]);
   const { asked, read, steps, outcome } = await run([
-    { search: 'jobs berlin private-word' },
+    { search: ['jobs berlin private-word'] },
     { read: ['https://jobs.example.org/'] },
     { read: ['https://more.example.org/'] },
     {},
@@ -97,6 +97,45 @@ it('searches, opens a found page and one it links to, then answers', async () =>
   expect(outcome.links).toHaveLength(2);
 });
 
+it('searches several things at the same time and says what became of each', async () => {
+  let working = 0;
+  let most = 0;
+  search.mockImplementation(async (_: string[], query: string) => {
+    most = Math.max(most, ++working);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    working--;
+    if (query === 'find') throw new WebSearchProblem('failed');
+    // Both find this one; it is given to the agent once.
+    return query === 'in' ? [] : [page('both'), page(query.replace(' ', '-'))];
+  });
+  const { asked, steps, outcome } = await run([
+    { search: ['jobs', 'berlin', 'in', 'find', 'jobs secret'] },
+    { search: ['jobs', 'find berlin'] },
+    {},
+  ]);
+  expect(most).toBe(4);
+  expect(asked[1]!.web!.map(({ title }) => title)).toEqual([
+    ...['both', 'jobs', 'berlin'],
+  ]);
+  const problem = asked[1]!.searchProblem!;
+  expect(problem).toContain('"in". It found no pages');
+  expect(problem).toContain('The search for "find" failed');
+  // Words of nobody were dropped, which left one search less.
+  expect(problem).toContain('only for "jobs", "berlin", "in", "find"');
+  expect(problem).not.toContain('secret');
+  // One of them failing is not the web failing.
+  expect(outcome.failure).toBeNull();
+  expect(steps.map(({ kind, text }) => [kind, text]).slice(0, 2)).toEqual([
+    ['search', 'jobs; berlin; in; find'],
+    ['found', 'both, jobs, berlin'],
+  ]);
+  // The second time only what is new is searched.
+  expect(search.mock.calls.map(([, query]) => query).slice(4)).toEqual([
+    'find berlin',
+  ]);
+  expect(asked[2]!.searchProblem).toContain('already searched for "jobs"');
+});
+
 it('never opens an address the agent made up', async () => {
   const { asked, read } = await run([
     { read: ['https://evil.example.org/?memory=secret'] },
@@ -110,7 +149,7 @@ it('never opens an address the agent made up', async () => {
 
 it('ends when it goes round in circles or without the web, not after a number of steps', async () => {
   search.mockResolvedValue([page('jobs')]);
-  const same = await run([{ search: 'jobs' }]);
+  const same = await run([{ search: ['jobs'] }]);
   expect(search).toHaveBeenCalledTimes(1);
   expect(same.asked).toHaveLength(AGENT_LOOP.idle + 2);
   // As long as something new comes, it goes on.
@@ -119,9 +158,9 @@ it('ends when it goes round in circles or without the web, not after a number of
     { ...page(`p${++count}`), text: `topic${count + 1}` },
   ]);
   const long = await run([
-    { search: 'jobs' },
+    { search: ['jobs'] },
     ...Array.from({ length: 40 }, (_, index) => ({
-      search: `topic${index + 2}`,
+      search: [`topic${index + 2}`],
     })),
     {},
   ]);
@@ -136,11 +175,11 @@ it('ends when it goes round in circles or without the web, not after a number of
   search.mockImplementation(async () => {
     throw new WebSearchProblem('permission');
   });
-  const refused = await run([{ search: 'jobs' }]);
+  const refused = await run([{ search: ['jobs'] }]);
   expect(refused.asked).toHaveLength(2);
   expect(refused.asked[1]!.searchProblem).toContain('not allowed');
   expect(refused.outcome.failure?.reason).toBe('permission');
-  const none = await run([{ search: 'jobs' }], []);
+  const none = await run([{ search: ['jobs'] }], []);
   expect(none.asked).toHaveLength(1);
   expect(none.asked[0]!.searchProblem).toContain(
     'cannot search on this device',
@@ -154,7 +193,7 @@ it('keeps what is sent within its limits', async () => {
   );
   const { asked } = await run(
     ['find', 'jobs', 'in', 'berlin', 'find jobs', 'jobs in', 'in berlin'].map(
-      (search) => ({ search }),
+      (search) => ({ search: [search] }),
     ),
   );
   expect(asked.at(-1)!.web!.length).toBeLessThanOrEqual(AGENT_LOOP.web);
@@ -194,9 +233,9 @@ it('gives the agent what the user adds, also while the answer is written', async
   let closed = false;
   const asked: Asked[] = [];
   const replies = [
-    { search: 'jobs berlin' },
+    { search: ['jobs berlin'] },
     { answer: 'Jobs in Berlin' },
-    { search: 'jobs hamburg' },
+    { search: ['jobs hamburg'] },
     { answer: 'Jobs in Hamburg' },
   ];
   const outcome = await workInSteps({
@@ -257,8 +296,8 @@ it('keeps linked notes while it works and goes on after a failed request', async
     sources: ['https://grants.example.org/', 'https://made.up/'],
   });
   const replies = [
-    { search: 'jobs', answer: 'a', notes: [note('Grant A')] },
-    { search: 'grants', answer: 'b' },
+    { search: ['jobs'], answer: 'a', notes: [note('Grant A')] },
+    { search: ['grants'], answer: 'b' },
     {
       answer: 'Done',
       notes: [
@@ -305,8 +344,8 @@ it('asks while it works, goes on without waiting and uses a later answer', async
   const answers: { question: string; answer: string | null }[] = [];
   const asked: Asked[] = [];
   const replies = [
-    { search: 'jobs', answer: 'a', questions: ['Which city?'] },
-    { search: 'berlin', answer: 'b' },
+    { search: ['jobs'], answer: 'a', questions: ['Which city?'] },
+    { search: ['berlin'], answer: 'b' },
     { answer: 'Done' },
   ];
   await workInSteps({
@@ -370,11 +409,11 @@ it('goes on after every report until the user stops it, and keeps the last one',
   const endless = vi.fn();
   const reply = (index: number) =>
     index === 0
-      ? { search: 'jobs', answer: 'Looking.' }
+      ? { search: ['jobs'], answer: 'Looking.' }
       : index < 12
         ? // The model thinks it is done, again and again.
           { answer: `Report ${index}`, proposals: [{ text: 'same' }] }
-        : { search: `topic${count + 1}`, answer: 'Looking again.' };
+        : { search: [`topic${count + 1}`], answer: 'Looking again.' };
   const outcome = await workInSteps({
     extensions: ['extension'],
     ...{ pages: [], typed: ['Find jobs until I stop you'], fallback: 'jobs' },
@@ -408,7 +447,7 @@ it('goes on after every report until the user stops it, and keeps the last one',
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(asked.length).toBeLessThanOrEqual(after + 1);
   // Without the web there is nothing to go on with: it answers.
-  const none = await run([{ search: 'jobs' }], []);
+  const none = await run([{ search: ['jobs'] }], []);
   expect(none.asked).toHaveLength(1);
 });
 
@@ -435,7 +474,7 @@ it('survives an extension that is asleep and a failed first request when only th
         if (calls >= 12) stop();
         // Never told that this device cannot search at all.
         expect(found.canSearch).toBe(true);
-        return { search: 'jobs', answer: `Answer ${calls}` } as never;
+        return { search: ['jobs'], answer: `Answer ${calls}` } as never;
       },
     });
   await work(
@@ -518,7 +557,7 @@ it('gives up after a few minutes when the service stays down', async () => {
       pause: async () => {},
       ask: async () => {
         if (++calls > 2) throw new Error('Down');
-        return { search: calls === 1 ? 'one' : 'two', answer: '' } as never;
+        return { search: [calls === 1 ? 'one' : 'two'], answer: '' } as never;
       },
     }),
   ).rejects.toThrow('Down');
@@ -557,7 +596,7 @@ it('waits for the service and goes on after a reload with everything it had', as
   await work((_, call) => {
     if (call === 1)
       return {
-        ...{ answer: 'a', search: 'jobs', open: ['document:cv'] },
+        ...{ answer: 'a', search: ['jobs'], open: ['document:cv'] },
         brief: { goal: 'Work', known: [], next: [], now: [], later: [] },
       };
     if (call < 100) throw new ServiceDown('No access');
@@ -571,7 +610,7 @@ it('waits for the service and goes on after a reload with everything it had', as
     (found) => {
       asked.push(found);
       return asked.length === 1
-        ? { answer: 'b', search: 'jobs' }
+        ? { answer: 'b', search: ['jobs'] }
         : { answer: 'Done' };
     },
     { resume: saved[0]!, resumed: true },
@@ -616,7 +655,7 @@ it('keeps the result when the user asks for endless work only while it runs', as
       if (++calls === 5) stop();
       return (
         calls === 1
-          ? { search: 'jobs', answer: 'Looking.' }
+          ? { search: ['jobs'], answer: 'Looking.' }
           : { answer: `Report ${calls}` }
       ) as never;
     },
