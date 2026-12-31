@@ -12,6 +12,7 @@ import { KIT_OWN_MODELS } from '../packages/domain/src/kit-models';
 import { agentQuestion } from './device-service';
 import {
   loadOwnModels,
+  loadServices,
   modelsLoadedAt,
   ownService,
   servicesNow,
@@ -53,6 +54,7 @@ const kit = {
 };
 let account = '';
 let vault: PrivateVaultController;
+let vaultRows: () => unknown[];
 let stop = () => {};
 let installed: string[] = [];
 let asked: { id: string; request: AiPortRequest }[] = [];
@@ -65,6 +67,7 @@ beforeEach(() => {
     version: 1,
     tables: {},
   });
+  vaultRows = () => database.rows('assistant_services');
   const api = async (path: string, method = 'GET', body?: unknown) =>
     path === '/api/integration'
       ? {
@@ -181,29 +184,88 @@ it('says what is missing instead of taking another way', async () => {
   expect(await problem()).toContain('Allow web access');
 });
 
-it('answers with Privatemode only when it was picked, with its own key', async () => {
+it('asks Privatemode, entered as the own service, only encrypted', async () => {
   await saveService(vault, kit);
-  const missing = await serve(
-    account,
-    agent({ model: 'glm-latest' }),
-    signal(),
-  );
+  const glm = agent({ model: 'own:glm-latest', effort: 'medium' });
+  const missing = await serve(account, glm, signal());
   expect(await missing.json()).toEqual({ error: NO_KEY });
-  await saveService(vault, { id: 'privatemode', key: 'sealed-key-fixture' });
+  const service = {
+    ...{ id: 'own' as const, name: 'Privatemode', key: 'sealed-key-fixture' },
+    models: ['glm-latest'],
+  };
+  // However its address is written, nothing readable leaves the device.
+  for (const url of [
+    'https://api.privatemode.ai/v1',
+    'https://API.privatemode.ai/v1/chat/completions',
+    'https://api.privatemode.ai',
+    'https://api.privatemode.ai./v1/',
+  ]) {
+    sealed.calls.length = 0;
+    await saveService(vault, { ...service, url });
+    const reply = await serve(account, glm, signal());
+    expect(await reply.json()).toEqual({ answer: 'Sealed' });
+    expect(sealed.calls).toMatchObject([
+      {
+        ...{ key: 'sealed-key-fixture' },
+        url: 'https://api.privatemode.ai/v1/chat/completions',
+        body: { model: 'glm-latest', reasoning_effort: 'low' },
+      },
+    ]);
+  }
+  expect(asked).toEqual([]);
+  expect(privatemodeEffort('gpt-oss-120b', 'medium')).toBe('medium');
+
+  // Its list holds nothing private; the page may ask for it.
+  page.mockResolvedValueOnce(Response.json({ data: [{ id: 'glm-new' }] }));
+  expect(await loadOwnModels(account)).toBe(1);
+  expect(page.mock.calls).toMatchObject([
+    [
+      'https://api.privatemode.ai/v1/models',
+      { headers: { Authorization: 'Bearer sealed-key-fixture' } },
+    ],
+  ]);
+  expect(asked).toEqual([]);
+  page.mockClear();
+});
+
+it('reads a key saved in the entry Privatemode once had', async () => {
+  const saved = vaultRows();
+  saved.push({ id: 'privatemode', key: 'sealed-key-fixture' });
+  await loadServices();
+  expect(ownService(servicesNow())).toMatchObject({
+    ...{ name: 'Privatemode', key: 'sealed-key-fixture' },
+    models: expect.arrayContaining(['glm-latest']),
+  });
   const reply = await serve(
     account,
-    agent({ model: 'glm-latest', effort: 'medium' }),
+    agent({ model: 'own:glm-latest' }),
     signal(),
   );
   expect(await reply.json()).toEqual({ answer: 'Sealed' });
-  expect(sealed.calls).toMatchObject([
-    {
-      key: 'sealed-key-fixture',
-      body: { model: 'glm-latest', reasoning_effort: 'low' },
-    },
-  ]);
-  expect(asked).toEqual([]);
-  expect(privatemodeEffort('gpt-oss-120b', 'medium')).toBe('medium');
+  // Another own service takes its place, and removing it brings none back.
+  await saveService(vault, own);
+  expect(servicesNow().map(({ key }) => key)).toEqual(['own-key-fixture']);
+  await removeService(vault, 'own');
+  expect(servicesNow()).toEqual([]);
+});
+
+it('saves many switches together, and what is entered right after them', async () => {
+  await saveService(vault, { ...own, models: ['a', 'b', 'c', 'd', 'e'] });
+  let writes = 0;
+  const { api } = vault;
+  vault.api = async (path: string, method?: string, body?: unknown) => {
+    if (method === 'PUT') writes++;
+    await new Promise((done) => setTimeout(done, 5));
+    return api(path, method as never, body);
+  };
+  const work = ['a', 'b', 'c', 'd', 'e'].map((id) => switchOwn(id, false));
+  work.push(switchOwn('c', true));
+  await saveService(vault, { ...own, name: 'New name', models: ['a', 'c'] });
+  await Promise.all(work);
+  expect(writes).toBeLessThanOrEqual(3);
+  expect(ownService(servicesNow())).toMatchObject({
+    ...{ name: 'New name', off: ['a', 'b', 'd', 'e'] },
+  });
 });
 
 it('offers what KIT lists, and all known models while it cannot', async () => {

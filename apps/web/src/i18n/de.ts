@@ -723,16 +723,15 @@ export const de = {
   servicesText:
     'Deine Geräte fragen die KI-Dienste mit diesen Schlüsseln direkt: am Computer über die Browser-Erweiterung, am Handy über die Android-App. Die Schlüssel liegen in deinem verschlüsselten Speicher. Keine Frage läuft über den Server dieser App.',
   serviceKit: 'KIT KI-Toolbox',
-  servicePrivatemode: 'Privatemode (auf diesem Gerät verschlüsselt)',
   serviceOwn: 'Deine eigene API',
   serviceOwnText:
-    'Jeder Dienst mit einer OpenAI-kompatiblen Schnittstelle (chat/completions) über HTTPS. Seine Modelle stehen in jedem Chat neben denen von KIT und Privatemode, auch für den Agenten und seine Unteragenten; wer ihn betreibt, kann also lesen, womit sie arbeiten. Gib Adresse und Schlüssel ein; seine Modelle werden von ihm geladen. Die App zählt seine Kosten nicht. Beim ersten Mal fragt die Erweiterung oder das Handy, ob diese Adresse erlaubt ist.',
+    'Jeder Dienst mit einer OpenAI-kompatiblen Schnittstelle (chat/completions) über HTTPS. Seine Modelle stehen in jedem Chat neben denen von KIT, auch für den Agenten und seine Unteragenten; wer ihn betreibt, kann also lesen, womit sie arbeiten. Gib Adresse und Schlüssel ein; seine Modelle werden von ihm geladen. Die App zählt seine Kosten nicht. Beim ersten Mal fragt die Erweiterung oder das Handy, ob diese Adresse erlaubt ist. Für Privatemode trage https://api.privatemode.ai/v1 ein: Dann verschlüsselt dein Gerät jede Frage selbst, und niemand fragt nach.',
   serviceName: 'Name über dem Chat (optional)',
   serviceModels: 'Modelle (mit Komma getrennt)',
   servicePhotos: 'Seine Modelle können Fotos lesen',
   ownModelsOn: '{on} von {all} Modellen sind an',
   ownModelsHint:
-    'Was an ist, steht in jedem Chat bereit, auch dem Agenten und seinen Unteragenten. Neue Modelle sind an; was du ausschaltest, bleibt aus. Die Liste wird etwa zweimal am Tag erneuert, solange die App offen ist.',
+    'Was an ist, steht in jedem Chat bereit, auch dem Agenten und seinen Unteragenten. Neue Modelle sind an. Jeder Schalter wird sofort gespeichert; was du ausschaltest, bleibt aus. Die Liste wird etwa zweimal am Tag erneuert, solange die App offen ist.',
   ownModelsLoaded: 'Zuletzt auf diesem Gerät geladen: {date}.',
   ownModelsMany:
     'Über einem Chat kannst du jedes davon wählen. Der Agent selbst wählt unter den ersten {count} Modellen, die an sind; schalte also aus, was du nicht brauchst.',
@@ -765,12 +764,12 @@ export const de = {
   serviceTranscription: 'Modell für Spracheingabe (optional)',
   serviceSpeech: 'Modell zum Vorlesen (optional)',
   serviceVoice: 'Stimme (optional)',
+  serviceBusy: 'Einen Moment …',
   serviceSaved: 'In deinem verschlüsselten Speicher gesichert.',
   serviceConnected: 'Ein Schlüssel ist gespeichert.',
   serviceInvalid: 'Prüfe Adresse, Schlüssel und Modell.',
   serviceRemove: 'Schlüssel entfernen',
   serviceSave: 'Speichern',
-  serviceCheck: 'Verbindung prüfen',
   serviceChecked:
     'Dieses Gerät hat die Server von Privatemode geprüft: Sie führen die veröffentlichte, geschützte Software aus. Deine Fragen werden nur für sie verschlüsselt.',
   mailboxTitle: 'Postfach des Assistenten',

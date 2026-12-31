@@ -1,17 +1,12 @@
 // Which models a chat may use. What a model works with reaches whoever runs
-// it: KIT, Privatemode, which cannot read it, or the service the user entered
-// themselves. Models of other companies are
+// it: KIT, or the service the user entered themselves (of these, Privatemode
+// cannot read it). Models of other companies are
 // therefore only for the external agent, whose reach holds nothing of the rest
 // of the account (`mayUsePaid`). Within this list the user picks where a
 // question starts, and the agent may change the model while it works.
 import { z } from 'zod';
 import type { AgentScope } from './agent-scope';
-import {
-  isPrivatemode,
-  ownModel,
-  PRIVATEMODE_MODELS,
-  type OwnService,
-} from './ai-connection';
+import { ownModel, type OwnService } from './ai-connection';
 import { modelHost } from './fair-use';
 import { chatModelsOf } from './own-models';
 
@@ -32,8 +27,7 @@ export function effortsOf(model: string, most?: Effort): Effort[] {
 }
 
 /** Who runs a model and so gets what it is given. */
-export const modelBy = (id: string) =>
-  isPrivatemode(id) ? 'Privatemode' : (modelHost(id) ?? 'KIT');
+export const modelBy = (id: string) => modelHost(id) ?? 'KIT';
 
 export const offeredModelSchema = z.strictObject({
   id: z.string().max(200),
@@ -52,7 +46,6 @@ export function offeredModels(
   open: {
     /** Those KIT hosts itself. */
     kit: string[];
-    privatemode: boolean;
     own?: OwnService;
     external: { id: string; input: number; output: number }[];
   },
@@ -60,7 +53,6 @@ export function offeredModels(
   const named = (id: string) => ({ id, by: modelBy(id) });
   return [
     ...open.kit.map(named),
-    ...(open.privatemode ? PRIVATEMODE_MODELS.map(named) : []),
     ...(mayUsePaid(scope)
       ? open.external.map(({ id, input, output }) => ({
           ...named(id),

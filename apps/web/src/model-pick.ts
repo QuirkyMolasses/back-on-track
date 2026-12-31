@@ -2,6 +2,8 @@
 // kept in this browser.
 import type { AgentScope } from '../../../packages/domain/src/agent-scope';
 import {
+  isEarlierModel,
+  ownModel,
   plainModel,
   serviceOf,
 } from '../../../packages/domain/src/ai-connection';
@@ -29,13 +31,26 @@ const keep = (key: string, value: string) => {
 const modelKey = (owner: string, scope: AgentScope) =>
   `back-on-track:model:${owner}:${scope}`;
 /** What a question starts with in this place; none is the usual one. */
-export const pickedModel = (owner: string, scope: AgentScope) =>
-  read(modelKey(owner, scope));
+export function pickedModel(owner: string, scope: AgentScope) {
+  const id = read(modelKey(owner, scope));
+  // Never replaced unasked: it would else be taken for one of KIT's.
+  return id && isEarlierModel(id) ? ownModel(id) : id;
+}
 export const keepModel = (owner: string, scope: AgentScope, id: string) =>
   keep(modelKey(owner, scope), id);
 
-const mostKey = (owner: string, model: string) =>
-  `back-on-track:most-effort:${owner}:${model}`;
+function mostKey(owner: string, model: string) {
+  const at = (id: string) => `back-on-track:most-effort:${owner}:${id}`;
+  // Kept from when Privatemode had an entry of its own.
+  const earlier = plainModel(model);
+  const kept =
+    earlier !== model && isEarlierModel(earlier) ? read(at(earlier)) : null;
+  if (kept) {
+    if (!read(at(model))) keep(at(model), kept);
+    keep(at(earlier), '');
+  }
+  return at(model);
+}
 /** The longest this model may think, in every chat; undefined: no limit. */
 export const mostEffort = (owner: string, model: string): Effort | undefined =>
   effortSchema.safeParse(read(mostKey(owner, model))).data;

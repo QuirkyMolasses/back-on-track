@@ -1,7 +1,10 @@
 // What the assistant stores in the encrypted vault: chats, notes, questions,
 // emails, applications and the results of routines.
 import { z } from 'zod';
-import { aiServiceSchema } from '../../../packages/domain/src/ai-connection';
+import {
+  aiServiceSchema,
+  earlierPrivatemode,
+} from '../../../packages/domain/src/ai-connection';
 import { assistantQuestionSchema } from '../../../packages/domain/src/agent-plans';
 import { longDocument } from '../../../packages/domain/src/agent-document';
 import {
@@ -228,17 +231,27 @@ export function assistantContentApi(
   // The keys this account's devices use to reach the AI services themselves.
   if (route === '/api/assistant/services') {
     const services = tableOf(database, 'assistant_services', aiServiceSchema);
-    if (method === 'GET') return { services: services.read() };
+    if (method === 'GET') {
+      const saved = services.read();
+      const earlier = database
+        .peekRows('assistant_services')
+        .flatMap((row) => earlierPrivatemode(row) ?? []);
+      return {
+        services: saved.some(({ id }) => id === 'own')
+          ? saved
+          : [...saved, ...earlier],
+      };
+    }
     if (method === 'PUT') {
       const service = aiServiceSchema.parse(body);
       services.write([...without(services.read(), [service]), service]);
       return { ok: true };
     }
     if (method === 'DELETE') {
-      const { id } = z
-        .strictObject({ id: z.enum(['kit', 'privatemode', 'own']) })
-        .parse(body);
+      const { id } = z.strictObject({ id: z.enum(['kit', 'own']) }).parse(body);
       services.write(without(services.read(), [{ id }]), id);
+      // Else it would take the place of the one just removed.
+      if (id === 'own') services.write(services.read(), 'privatemode');
       return { ok: true };
     }
   }

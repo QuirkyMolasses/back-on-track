@@ -96,6 +96,10 @@ export function OwnModels({
           aria-label={t('ownModelsSearch')}
           placeholder={t('ownModelsSearch')}
           onChange={(event) => setSearch(event.target.value)}
+          // It is part of the form, which Enter would send.
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.preventDefault();
+          }}
         />
       )}
       <ul>
