@@ -39,6 +39,7 @@ const change = (
   offers: object[],
   known: MemoryNote[] = [],
   pages: string[] = [],
+  here?: string,
 ) =>
   changeNotes(
     offers.map((offer) => offeredNoteSchema.parse(offer)),
@@ -46,6 +47,7 @@ const change = (
     {
       ...{ places: ['global', project], place: 'global', savedAt: now },
       pages: new Set(pages),
+      ...(here && { here }),
     },
   );
 const context = (notes: MemoryNote[], scope: Parameters<typeof noteBox>[2]) =>
@@ -399,4 +401,34 @@ it('links notes to documents and chats like to other notes, from both sides', as
     new Set(),
   );
   expect(cut.changes[0]!.after.links.map(({ to }) => to)).toEqual([here]);
+});
+
+it('links a new note to the chat it was written in', () => {
+  const here = 'chat:12345678';
+  const [first] = change([{ title: 'A', text: 'a' }], [], [], here);
+  expect(first!.after.links).toMatchObject([{ to: here, relation: 'source' }]);
+  // It has a home now, but where it belongs is still to be said.
+  const check = (note: MemoryNote) => checkMemory([note], () => true);
+  expect(check(first!.after)).toEqual({
+    errors: [],
+    warnings: [expect.stringMatching(/not reachable/)],
+  });
+  // One that stands alone on purpose keeps its reason, also when changed.
+  const [lone] = change(
+    [{ title: 'B', text: 'b', isolated: 'a single fact' }],
+    [],
+    [],
+    here,
+  );
+  const [later] = change(
+    [{ id: noteKey(lone!.after.id), text: 'c' }],
+    [lone!.after],
+    [],
+    'chat:87654321',
+  );
+  expect(later!.after).toMatchObject({ isolated: 'a single fact', text: 'c' });
+  expect(later!.after.links).toHaveLength(1);
+  expect(check(later!.after)).toEqual({ errors: [], warnings: [] });
+  // Without a chat to link to nothing changes.
+  expect(change([{ title: 'D', text: 'd' }])[0]!.after.links).toEqual([]);
 });

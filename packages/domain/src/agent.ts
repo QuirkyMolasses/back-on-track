@@ -1,3 +1,4 @@
+import { shorten } from './shorten';
 import { z } from 'zod';
 import {
   agentScopeSchema,
@@ -95,6 +96,8 @@ export const AGENT_LOOP = {
   /** Whole: a mail pasted earlier is still needed for what follows. */
   question: 20_000,
   answer: 2_500,
+  /** The one the user is most likely talking about. */
+  lastAnswer: 20_000,
 } as const;
 
 /** The earlier messages of a chat, as the agent sees them. */
@@ -109,12 +112,15 @@ export const chatHistory = (
         .slice(0, -AGENT_LOOP.turns)
         .slice(-AGENT_LOOP.older)
         .map(({ question, answer }) => ({
-          question: question.slice(0, 300),
-          answer: answer.slice(0, 600),
+          question: shorten(question, 300),
+          answer: shorten(answer, 600),
         }))),
-  ...turns.slice(-AGENT_LOOP.turns).map(({ question, answer }) => ({
-    question: question.slice(0, AGENT_LOOP.question),
-    answer: answer.slice(0, AGENT_LOOP.answer),
+  ...turns.slice(-AGENT_LOOP.turns).map(({ question, answer }, index, all) => ({
+    question: shorten(question, AGENT_LOOP.question),
+    answer: shorten(
+      answer,
+      index === all.length - 1 ? AGENT_LOOP.lastAnswer : AGENT_LOOP.answer,
+    ),
   })),
 ];
 
@@ -183,7 +189,7 @@ export const agentContextSchema = z.strictObject({
     .array(
       z.strictObject({
         question: z.string().max(AGENT_LOOP.question),
-        answer: z.string().max(AGENT_LOOP.answer),
+        answer: z.string().max(AGENT_LOOP.lastAnswer),
       }),
     )
     .max(AGENT_LOOP.turns + AGENT_LOOP.older)
@@ -241,6 +247,8 @@ export const agentContextSchema = z.strictObject({
       z.strictObject({
         question: z.string().max(AGENT_PLANS.questionChars),
         answer: z.string().max(4_000).nullable(),
+        /** Not answered yet. */
+        open: z.literal(true).optional(),
       }),
     )
     .max(30)
@@ -330,7 +338,7 @@ export const AGENT_FAILURE_NOTE =
 
 /** Sent when the chat has earlier messages. */
 export const AGENT_HISTORY_NOTE =
-  'reference.history holds the earlier messages of this chat, oldest first and shortened; whole messages can be opened from "chat:..." in reference.contents, if it is listed there. The task continues this conversation. An earlier answer may be outdated: what you can do now is described here, not there.';
+  'reference.history holds the earlier messages of this chat, oldest first. The last answer is there in full, earlier ones are shortened and end with "…" where something is missing; whole messages can be opened from "chat:..." in reference.contents, if it is listed there. The task continues this conversation. An earlier answer may be outdated: what you can do now is described here, not there.';
 
 /** Sent when the user wrote something while the agent was at work. */
 export const AGENT_ADDED_NOTE =

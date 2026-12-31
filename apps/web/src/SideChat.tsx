@@ -30,7 +30,13 @@ import {
   type Conversation,
 } from './assistant-runs';
 import { answerCard, submitMessage } from './chat-actions';
-import { ChatTurn, LiveTurn, MemoryReview, MessageField } from './ChatParts';
+import {
+  ChatTurn,
+  EarlierQuestions,
+  LiveTurn,
+  MemoryReview,
+  MessageField,
+} from './ChatParts';
 import { Mails } from './Mails';
 import { quoted, unquoted } from './Quoted';
 import type { T } from './ui';
@@ -326,6 +332,7 @@ function Panel({
               t={t}
             />
           )}
+          <EarlierQuestions {...{ turns, questions, t }} onAnswer={reply} />
           <MemoryReview
             conversationKey={key}
             chat={chat}

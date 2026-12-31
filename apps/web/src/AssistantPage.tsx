@@ -45,6 +45,7 @@ import { MemoryNotes } from './MemoryNotes';
 import { answerCard, chosenReach, submitMessage } from './chat-actions';
 import {
   ChatTurn,
+  EarlierQuestions,
   LiveTurn,
   MemoryReview,
   MessageField,
@@ -645,13 +646,16 @@ function AssistantTurn({
     </>
   );
   const review = (
-    <MemoryReview
-      conversationKey={key}
-      chat={chat}
-      vault={vault}
-      busy={busy}
-      t={t}
-    />
+    <>
+      <EarlierQuestions {...{ turns, questions, t }} onAnswer={reply} />
+      <MemoryReview
+        conversationKey={key}
+        chat={chat}
+        vault={vault}
+        busy={busy}
+        t={t}
+      />
+    </>
   );
   return (
     <>

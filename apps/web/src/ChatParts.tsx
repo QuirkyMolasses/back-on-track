@@ -229,6 +229,47 @@ export function LiveTurn({
   );
 }
 
+/**
+ * Questions from further up in the chat that still wait for an answer. Those
+ * of the last answer are in view anyway.
+ */
+export function EarlierQuestions({
+  turns,
+  questions,
+  onAnswer,
+  t,
+}: {
+  turns: Turn[];
+  questions: AssistantQuestion[];
+  /** Null skips the question. */
+  onAnswer: (id: string, answer: string | null) => void;
+  t: T;
+}) {
+  const waiting = new Set(
+    questions.filter(({ answer }) => answer === null).map(({ id }) => id),
+  );
+  const asked = turns
+    .slice(0, -1)
+    .flatMap(({ reply }) => reply.questions ?? [])
+    .filter(({ id }) => waiting.has(id));
+  if (!asked.length) return null;
+  return (
+    <details
+      className="agent-remembered"
+      onToggle={({ currentTarget }) =>
+        currentTarget.scrollIntoView({ block: 'nearest' })
+      }
+    >
+      <summary>
+        {asked.length === 1
+          ? t('agendaQuestion')
+          : t('agendaQuestions').replace('{count}', String(asked.length))}
+      </summary>
+      <OpenQuestions {...{ asked, questions, onAnswer, t }} disabled={false} />
+    </details>
+  );
+}
+
 /** What the last answer changed in the memory, each with an undo. */
 export function MemoryReview({
   conversationKey: key,

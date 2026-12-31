@@ -24,6 +24,8 @@ import {
   chatHistory,
   type AgentContext,
 } from '../packages/domain/src/agent';
+import { shorten } from '../packages/domain/src/shorten';
+import { questionsForAgent } from '../apps/web/src/assistant-questions';
 import { assistantChatSchema } from '../packages/domain/src/assistant-chats';
 
 const empty = { documents: '' };
@@ -206,4 +208,42 @@ it('keeps the brief with the chat; one that is missing leaves the last', () => {
     } as unknown as Conversation),
   );
   expect(record.turns[1]!.brief).toEqual(brief(['b']));
+});
+
+it('hands over the last answer whole and cuts others between words', () => {
+  const answer = 'tableware '.repeat(900).trim();
+  const turns = [1, 2, 3].map((n) => ({ question: `Q${n}`, answer }));
+  const history = chatHistory(turns, true);
+  expect(history.at(-1)!.answer).toBe(answer);
+  expect(history[0]!.answer).toMatch(/ tableware …$/);
+  expect(history[0]!.answer.length).toBeLessThanOrEqual(AGENT_LOOP.answer);
+  agentContextSchema.parse({ ...base, history });
+  // Even that one gives way before a request gets too large.
+  const long = { question: 'q', answer: 'word '.repeat(4_000).trim() };
+  const fitted = fitContext({ ...base, history: chatHistory([long]) }, 9_000);
+  expect(JSON.stringify(fitted).length).toBeLessThanOrEqual(9_000);
+  expect(fitted.history![0]!.answer).toMatch(/ word …$/);
+});
+
+it('never breaks a line of the brief inside a word', () => {
+  const read = readBrief({ goal: 'g', known: ['Lageplan '.repeat(200)] })!;
+  expect(read.known[0]).toMatch(/ Lageplan …$/);
+  expect(read.known[0]!.length).toBeLessThanOrEqual(BRIEF.line);
+  expect(readBrief(read)).toEqual(read);
+  // Something without spaces is cut all the same.
+  expect(shorten('x'.repeat(50), 20)).toHaveLength(20);
+  expect(shorten('fits', 4)).toBe('fits');
+});
+
+it('marks questions that are open and never leaves one out', () => {
+  const asked = Array.from({ length: 40 }, (_, n) => ({
+    ...{ id: `${n}`, scope: 'personal', chatId: 'c', question: `Q${n}` },
+    ...{ askedAt: '2026-12-31T10:00:00.000Z', answeredAt: null },
+    answer: n === 39 ? null : 'yes',
+  }));
+  const told = questionsForAgent(asked as never);
+  expect(told).toHaveLength(30);
+  expect(told[0]).toEqual({ question: 'Q39', answer: null, open: true });
+  expect(told[1]).toEqual({ question: 'Q0', answer: 'yes' });
+  agentContextSchema.parse({ ...base, questions: told });
 });

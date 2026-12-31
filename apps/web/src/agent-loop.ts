@@ -830,6 +830,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
           result.notes,
           seen,
           desk.elements,
+          desk.here,
         );
         // The vault keeps what it could not send yet.
         saved.catch(() => {});

@@ -165,9 +165,10 @@ export function noteBox(
       offered: OfferedNote[],
       pages: Set<string>,
       elements: MemoryElement[] = [],
+      here?: string,
     ) {
       const changes = changeNotes(offered, inside(), {
-        ...{ places, pages, elements, place: own },
+        ...{ places, pages, elements, here, place: own },
         savedAt: new Date().toISOString(),
       });
       const notes = changes.map(({ after }) => after);
