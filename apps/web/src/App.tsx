@@ -94,6 +94,7 @@ const hashPages = [
 type Page = (typeof hashPages)[number] | 'overview';
 
 function pageFromHash(hash: string) {
+  if (hash === '' || hash === '#overview') return 'overview';
   if (hash === '#settings/ilias' || hash === '#imports') return 'settings';
   // Statistics live inside the Exams page; old links open them there.
   if (hash === '#statistics') return 'exams';
@@ -211,11 +212,7 @@ function WorkspaceApp({
       setSelected(
         location.hash.startsWith('#course/') ? location.hash.slice(8) : null,
       );
-      setPage(
-        (previous) =>
-          pageFromHash(location.hash) ??
-          (location.hash === '' ? 'overview' : previous),
-      );
+      setPage((previous) => pageFromHash(location.hash) ?? previous);
     };
     window.addEventListener('hashchange', listener);
     return () => window.removeEventListener('hashchange', listener);
