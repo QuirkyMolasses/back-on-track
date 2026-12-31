@@ -3,7 +3,13 @@ import { agentContextSchema } from '../packages/domain/src/agent';
 import { stepLog } from '../packages/domain/src/agent-steps';
 import { SUBAGENTS } from '../packages/domain/src/subagents';
 import { agentDesk } from '../apps/web/src/agent-desk';
-import { workInSteps, type LoopState } from '../apps/web/src/agent-loop';
+import {
+  Unfinished,
+  workInSteps,
+  type LoopState,
+} from '../apps/web/src/agent-loop';
+import { whatThereIs } from '../apps/web/src/chat-answer';
+import { translator } from '../apps/web/src/i18n';
 import type { ModelChoice } from '../apps/web/src/chat-models';
 import type { Helper } from '../apps/web/src/subagents';
 
@@ -252,4 +258,152 @@ it('goes on with the model it changed to, but does not change forever', async ()
   expect(main).toHaveLength(4);
   expect(main.at(-1)!.models).toBeUndefined();
   expect(steps.filter(({ kind }) => kind === 'model')).toHaveLength(3);
+});
+
+/** Works until it is stopped, after one search. */
+const endlessly = (found: Found, helper: Helping) =>
+  found.web
+    ? new Promise<object>((_, reject) =>
+        helper!.signal.addEventListener('abort', () =>
+          reject(new Error('Aborted')),
+        ),
+      )
+    : { answer: 'Looking for cells.', search: ['cells'] };
+
+it('lets the agent look into a subagent, stop it and divide its task', async () => {
+  vi.useFakeTimers();
+  try {
+    const page = {
+      ...{ title: 'Cells', url: 'https://cells.example.org/', text: 'x' },
+    };
+    search.mockResolvedValue([page]);
+    const work = run((found, helper, asked) => {
+      if (helper)
+        return helper.task.includes('Do part 1')
+          ? endlessly(found, helper)
+          : { answer: 'Report' };
+      if (asked === 1)
+        return { answer: '…', subagents: tasks(2), checkAfter: 2 };
+      if (asked === 2) return { answer: 'Let me see.', open: ['subagent:1'] };
+      if (asked === 3)
+        return {
+          answer: 'Too large.',
+          stopSubagents: ['subagent:1'],
+          subagents: [{ title: 'Half', task: 'Do half' }],
+        };
+      return { answer: 'Done.' };
+    });
+    await vi.advanceTimersByTimeAsync(119_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const { main, outcome, shown, steps } = await work;
+    // The one that is done has reported; the other is still at work.
+    expect(main[1]!.subagents).toHaveLength(1);
+    expect(main[1]!.crew).toMatchObject([
+      { id: 'subagent:1', title: 'Part 1', state: 'working', minutes: 2 },
+    ]);
+    expect(main[1]!.crew![0]!.steps!.join()).toContain('search: cells');
+    const inside = main[2]!.opened!.find(({ id }) => id === 'subagent:1#1')!;
+    expect(inside.text).toContain('Do part 1');
+    expect(inside.text).toContain('https://cells.example.org/');
+    // What it had found is not lost, and the smaller task was done.
+    expect(main).toHaveLength(4);
+    expect(main[3]!.crew).toBeUndefined();
+    const reports = main[3]!.subagents!;
+    expect(reports.map(({ title }) => title)).toEqual([
+      ...['Part 1', 'Part 2', 'Half'],
+    ]);
+    expect(reports[0]!.text).toMatch(/^You stopped this subagent.*Cells/s);
+    expect(outcome.web).toMatchObject([page]);
+    expect(shown.flat().map(({ state }) => state)).toContain('stopped');
+    expect(steps).toContainEqual({ kind: 'stopped', text: 'Part 1' });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('does not end while subagents work, and starts none that is stopped', async () => {
+  vi.useFakeTimers();
+  try {
+    const begun = new Set<string>();
+    search.mockResolvedValue([
+      { title: 'Cells', url: 'https://cells.example.org/', text: 'x' },
+    ]);
+    const count = SUBAGENTS.atOnce + 3;
+    const work = run((found, helper, asked) => {
+      if (helper) {
+        begun.add(helper.task);
+        return endlessly(found, helper);
+      }
+      if (asked === 1) return { answer: '…', subagents: tasks(count) };
+      // It answers although they are still at work: that is no end.
+      if (asked === 2) return { answer: 'Too early.' };
+      if (asked === 3) return { answer: 'Enough.', stopSubagents: ['all'] };
+      return { answer: 'Final.' };
+    });
+    await vi.advanceTimersByTimeAsync(SUBAGENTS.check * 60_000 + 10);
+    await vi.advanceTimersByTimeAsync(SUBAGENTS.check * 60_000 + 10);
+    const { main, outcome } = await work;
+    expect(main[1]!.crew).toHaveLength(count);
+    expect(outcome.result.answer).toBe('Final.');
+    expect(main[3]!.subagents).toHaveLength(count);
+    expect(begun.size).toBe(SUBAGENTS.atOnce);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('hears at once what the user writes while subagents work', async () => {
+  search.mockResolvedValue([
+    { title: 'Cells', url: 'https://cells.example.org/', text: 'x' },
+  ]);
+  const said: string[] = [];
+  const { main } = await run(
+    (found, helper, asked) => {
+      if (helper) {
+        said[0] = 'Stop them';
+        return endlessly(found, helper);
+      }
+      if (asked === 1) return { answer: '…', subagents: tasks(1) };
+      return found.crew
+        ? { answer: '…', stopSubagents: ['all'] }
+        : { answer: 'Done.' };
+    },
+    { additions: { take: () => [...said], close: () => true } },
+  );
+  expect(main[1]!.added).toEqual(['Stop them']);
+  expect(main[1]!.crew).toHaveLength(1);
+});
+
+it('tells why a reply was lost, and hands over what there is when it gives up', async () => {
+  let kept: LoopState | undefined;
+  const page = { title: 'Cells', url: 'https://cells.example.org/', text: 'x' };
+  search.mockResolvedValue([page]);
+  const options = {
+    pause: async () => {},
+    save: (state: LoopState) => (kept = structuredClone(state)),
+  };
+  const error = await run((_, _helper, asked) => {
+    if (asked === 1)
+      return {
+        ...{ answer: 'Looking.', search: ['cells'] },
+        brief: {
+          ...{ goal: 'Cells', known: ['Two venues'], next: ['The third'] },
+          ...{ now: [], later: [], questions: [] },
+        },
+      };
+    throw new Error('The reply broke off.');
+  }, options).catch((failure: unknown) => failure);
+  expect(error).toBeInstanceOf(Unfinished);
+  const broken = error as Unfinished;
+  expect(broken.message).toBe('The reply broke off.');
+  expect(broken.outcome.web).toMatchObject([page]);
+  const text = whatThereIs(broken, translator('en'));
+  expect(text).toContain('broke off (The reply broke off)');
+  expect(text).toContain('- Two venues');
+  expect(text).toContain('- The third');
+  // Asked again, it knows why and looks nothing up a second time.
+  const { main } = await run(() => ({ answer: 'Done.' }), { resume: kept });
+  expect(main[0]!.lastFailure).toBe('The reply broke off.');
+  expect(main[0]!.web).toMatchObject([page]);
+  expect(search).toHaveBeenCalledTimes(1);
 });

@@ -24,7 +24,10 @@ export const agentStepSchema = z.strictObject({
 /** Shown until the chat is left, not stored: stored chats keep their format. */
 export type AgentStep =
   | z.infer<typeof agentStepSchema>
-  | { kind: 'noted' | 'wrote' | 'model' | 'subagents'; text: string };
+  | {
+      kind: 'noted' | 'wrote' | 'model' | 'subagents' | 'stopped';
+      text: string;
+    };
 type StoredStep = z.infer<typeof agentStepSchema>;
 export const storedSteps = (steps: AgentStep[]) =>
   steps.filter(

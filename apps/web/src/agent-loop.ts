@@ -10,7 +10,7 @@ import {
   SUBAGENTS,
   subagentTask,
 } from '../../../packages/domain/src/subagents';
-import { runHelpers, type Helper, type Sent } from './subagents';
+import { helperCrew, type Helper, type Sent } from './subagents';
 import {
   AGENT_LOOP,
   type AgentContext,
@@ -79,6 +79,8 @@ export type LoopState = {
   /** Its subagents, those of now among them, and the pages they read. */
   sent?: Sent[];
   theirs?: Theirs;
+  /** Why its last reply did not arrive. */
+  lastFailure?: string;
 };
 type Theirs = {
   web: WebSource[];
@@ -112,6 +114,8 @@ type Found = Pick<
   | 'models'
   | 'canDelegate'
   | 'subagents'
+  | 'crew'
+  | 'lastFailure'
 >;
 type Pages = {
   pages: (LinkedPage & { links?: PageLink[] })[];
@@ -199,6 +203,19 @@ type Outcome = {
   remembered: NoteChange[];
 };
 
+/** The work broke off for good, with something to show for it. */
+export class Unfinished extends Error {
+  constructor(
+    reason: unknown,
+    readonly outcome: Outcome,
+    readonly reports: { title: string; text: string }[],
+  ) {
+    super(reason instanceof Error ? reason.message : String(reason), {
+      cause: reason,
+    });
+  }
+}
+
 export async function workInSteps(options: Work): Promise<Outcome> {
   const { extensions, desk, steps, signal, phase, notes, questions } = options;
   const pause =
@@ -279,9 +296,10 @@ export async function workInSteps(options: Work): Promise<Outcome> {
   let sent: Sent[] = resume?.sent ?? [];
   const theirs: Theirs = resume?.theirs ?? { web: [], links: [] };
   let delegates = !options.from;
+  let lastFailure = resume?.lastFailure ?? '';
   /** Ends the subagents when the user stops work without another end. */
-  const crew = new AbortController();
-  const endCrew = () => crew.abort(signal.reason);
+  const crewSignal = new AbortController();
+  const endCrew = () => crewSignal.abort(signal.reason);
   signal.addEventListener('abort', endCrew);
   if (resume?.model) models?.change(resume.model);
   if (resume?.effort) models?.think(resume.effort);
@@ -366,6 +384,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         ...{ wrote, idle, endless, report, last, kept, remembered },
         ...{ opened: [...opened], seen: [...seen], found: [...found] },
         ...{ looked: [...looked], desk: desk.onDesk(), sent, theirs },
+        ...(lastFailure && { lastFailure }),
         ...(models && { model: models.now(), effort: models.effort() }),
       });
   };
@@ -377,62 +396,119 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       parts: textParts(markdown),
     }));
   const reports = () =>
-    sent.flatMap(({ title, report }) =>
-      report === undefined ? [] : [{ title, text: report }],
+    sent.flatMap(({ title, report }, index) =>
+      report === undefined ? [] : [{ id: index + 1, title, text: report }],
     );
-  /** Lets the subagents work that have no report yet. */
-  const delegate = async () => {
-    const down = new Map<Sent, string>();
-    const known = new Map([
-      ...addresses(),
-      ...links.map(({ url, title }) => [url, title] as const),
-    ]);
-    await runHelpers({
-      tasks: sent.filter(({ report }) => report === undefined),
-      signal: crew.signal,
-      onHelpers: options.helpers,
-      onReport: save,
-      work: async (task, show) => {
-        const own = models?.fork(task, ({ model, effort }) =>
-          show({ model, effort }),
-        );
-        show({ model: own?.now() ?? '', effort: own?.effort() });
-        const log = stepLog((list) => show({ step: list.at(-1) }));
-        const done = await workInSteps({
-          ...{ extensions, typed, notes, pause: options.pause },
-          ...{ fallback: options.fallback, read: options.read },
-          ...{ pages: [], desk: desk.fork(sections('draft')), steps: log },
-          ...{ signal: crew.signal, models: own, resumed: true },
-          from: { found, addresses: known },
-          ...(options.waiting && {
-            waiting: (reason: string | null) => {
-              if (reason === null) down.delete(task);
-              else down.set(task, reason);
-              options.waiting!([...down.values()][0] ?? null);
-            },
+  const subagentId = (task: Sent) => `subagent:${sent.indexOf(task) + 1}`;
+  /** What each subagent has at hand, for the agent to look at. */
+  const inside = new Map<Sent, { state?: LoopState; log: StepLog }>();
+  const progressOf = (task: Sent) => {
+    const { state, log } = inside.get(task) ?? {};
+    const part = (name: string, lines: string[] = []) =>
+      lines.length ? [`${name}:\n${lines.join('\n')}`] : [];
+    return [
+      ...part(
+        'Steps',
+        log?.list().map(({ kind, text }) => `- ${kind}: ${text}`),
+      ),
+      ...part('Known', state?.brief?.known),
+      ...part('Next', state?.brief?.next),
+      ...part(
+        'Pages read',
+        [...(state?.links ?? []), ...(state?.web ?? [])].map(
+          ({ title, url }) => `- ${title} — ${url}`,
+        ),
+      ),
+      ...part('Last reply', state?.last.answer ? [state.last.answer] : []),
+      ...part(
+        'Written',
+        state?.writing.sections.length
+          ? [joinSections(state.writing.title, state.writing.sections)]
+          : [],
+      ),
+    ].join('\n\n');
+  };
+  /** The agent may open these pages itself to check them. */
+  const takeOver = (
+    done: Pick<Outcome, 'web' | 'links' | 'remembered'> | undefined,
+  ) => {
+    if (!done) return;
+    learn([...done.web, ...done.links]);
+    theirs.web = [...theirs.web, ...done.web].slice(-200);
+    theirs.links = [...theirs.links, ...done.links].slice(-100);
+    remembered = joinChanges(remembered, done.remembered);
+  };
+  const down = new Map<Sent, string>();
+  const crew = helperCrew({
+    signal: crewSignal.signal,
+    onHelpers: options.helpers,
+    onReport: () => save(),
+    unfinished: (task, why) => {
+      const had = progressOf(task);
+      takeOver(inside.get(task)?.state);
+      inside.delete(task);
+      return (had ? `${why} What it had until then:\n\n${had}` : why).slice(
+        0,
+        100_000,
+      );
+    },
+    work: async (task, show, ownSignal) => {
+      const own = models?.fork(task, ({ model, effort }) =>
+        show({ model, effort }),
+      );
+      show({ model: own?.now() ?? '', effort: own?.effort() });
+      const log = stepLog((list) => show({ step: list.at(-1) }));
+      const mine: { state?: LoopState; log: StepLog } = { log };
+      inside.set(task, mine);
+      const known = new Map([
+        ...addresses(),
+        ...links.map(({ url, title }) => [url, title] as const),
+      ]);
+      const done = await workInSteps({
+        ...{ extensions, typed, notes, pause: options.pause },
+        ...{ fallback: options.fallback, read: options.read },
+        ...{ pages: [], desk: desk.fork(sections('draft')), steps: log },
+        ...{ signal: ownSignal, models: own, resumed: true },
+        from: { found, addresses: known },
+        save: (state) => (mine.state = state),
+        ...(options.waiting && {
+          waiting: (reason: string | null) => {
+            if (reason === null) down.delete(task);
+            else down.set(task, reason);
+            options.waiting!([...down.values()][0] ?? null);
+          },
+        }),
+        ask: (request) =>
+          options.ask(request, {
+            task: subagentTask(task.task),
+            ...{ steps: log, models: own, signal: ownSignal },
           }),
-          ask: (request) =>
-            options.ask(request, {
-              task: subagentTask(task.task),
-              ...{ steps: log, models: own, signal: crew.signal },
-            }),
-        }).finally(() => {
-          if (down.delete(task) && !down.size) options.waiting?.(null);
-        });
-        const { result } = done;
-        learn([...done.web, ...done.links]);
-        // The agent may open these pages itself to check them.
-        theirs.web = [...theirs.web, ...done.web].slice(-200);
-        theirs.links = [...theirs.links, ...done.links].slice(-100);
-        remembered = joinChanges(remembered, done.remembered);
-        keep(result);
-        return [result.answer, result.document?.markdown]
-          .filter(Boolean)
-          .join('\n\n')
-          .slice(0, 100_000);
-      },
-    });
+      }).finally(() => {
+        if (down.delete(task) && !down.size) options.waiting?.(null);
+      });
+      ownSignal.throwIfAborted();
+      const { result } = done;
+      takeOver(done);
+      inside.delete(task);
+      keep(result);
+      return [result.answer, result.document?.markdown]
+        .filter(Boolean)
+        .join('\n\n')
+        .slice(0, 100_000);
+    },
+  });
+  /** Waits for the subagents, but looks after them now and then. */
+  const rest = async (minutes: number = SUBAGENTS.check) => {
+    phase?.('sending');
+    save();
+    await crew.rest(
+      minutes * 60_000,
+      () => (options.additions?.take().length ?? 0) > added.length,
+    );
+    signal.throwIfAborted();
     if (over) throw new Error('Stopped');
+    idle = 0;
+    opens = true;
   };
   /** Searches at the same time; whether there was anything new to search. */
   const search = async (wanted: string[]) => {
@@ -533,7 +609,11 @@ export async function workInSteps(options: Work): Promise<Outcome> {
   };
   const loop = async (): Promise<Outcome> => {
     // Those that were at work when it was interrupted.
-    if (sent.some(({ report }) => report === undefined)) await delegate();
+    const left = sent.filter(({ report }) => report === undefined);
+    if (left.length) {
+      crew.send(left);
+      await rest();
+    }
     for (let round = 1; ; round++) {
       if (over) throw new Error('Stopped');
       const now = options.additions?.take() ?? [];
@@ -572,8 +652,14 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         [
           ...(known?.things ?? []),
           ...sections('section'),
-          ...reports().map(({ title, text }, index) => ({
-            id: `report:${index + 1}`,
+          ...crew.open().map(({ task }) => ({
+            id: subagentId(task),
+            title: `Subagent at work: ${task.title}`.slice(0, 160),
+            parts: textParts(`Task:\n${task.task}\n\n${progressOf(task)}`),
+            changes: true as const,
+          })),
+          ...reports().map(({ id, title, text }) => ({
+            id: `report:${id}`,
             title: `Report: ${title}`.slice(0, 160),
             parts: textParts(text),
           })),
@@ -591,10 +677,38 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         })),
         SUBAGENTS.reports,
       );
+      const crewNow = crew
+        .open()
+        .sort(
+          (a, b) =>
+            Number(b.helper.state === 'working') -
+            Number(a.helper.state === 'working'),
+        )
+        .slice(0, SUBAGENTS.listed)
+        .map(({ task, helper, since }) => {
+          const steps = inside.get(task)?.log.list().slice(-SUBAGENTS.steps);
+          const working = helper.state === 'working';
+          return {
+            id: subagentId(task),
+            title: task.title,
+            state: working ? ('working' as const) : ('waiting' as const),
+            ...(working && {
+              minutes: Math.max(0, Math.round((Date.now() - since) / 60_000)),
+            }),
+            ...(helper.model && { model: helper.model }),
+            ...(steps?.length && {
+              steps: steps.map(({ kind, text }) =>
+                `${kind}: ${text}`.slice(0, 300),
+              ),
+            }),
+          };
+        });
       const request: Found = {
         ...(choices && { models: choices }),
         ...(canDelegate && { canDelegate: true as const }),
         ...(shownReports.length && { subagents: shownReports }),
+        ...(crewNow.length && { crew: crewNow }),
+        ...(lastFailure && { lastFailure: lastFailure.slice(0, 500) }),
         ...desk.context(),
         ...(known && {
           memory: { ...known.context, ...(desk.here && { here: desk.here }) },
@@ -648,7 +762,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
           }
           // Nothing is wrong with the work: it goes on when the service is back.
           if (begun && options.waiting && error instanceof ServiceDown) {
-            if (!down++) steps.add('retry');
+            if (!down++) steps.add('retry', error.message);
             options.waiting(error.message);
             await pause(down);
             signal.throwIfAborted();
@@ -661,9 +775,27 @@ export async function workInSteps(options: Work): Promise<Outcome> {
           // ends, else a few minutes.
           // At its start only briefly, so that a real problem is shown.
           const attempts =
-            round > 2 || resume || options.from ? (on ? 65 : 10) : on ? 5 : 1;
-          if (attempt >= attempts) throw error;
-          steps.add('retry');
+            round > 2 || resume || options.from || sent.length
+              ? on
+                ? 65
+                : 10
+              : on
+                ? 5
+                : 1;
+          lastFailure = error instanceof Error ? error.message : String(error);
+          if (attempt >= attempts) {
+            save();
+            // What there is by now is worth more than nothing.
+            if (last)
+              throw new Unfinished(
+                error,
+                outcome((report ?? last) as Reply),
+                reports(),
+              );
+            throw error;
+          }
+          request.lastFailure = lastFailure.slice(0, 500);
+          steps.add('retry', lastFailure);
           await pause(attempt);
           signal.throwIfAborted();
         }
@@ -672,6 +804,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       // From here on there is something to keep when the user stops it.
       if (endless && !last) options.endless?.();
       last = result;
+      lastFailure = '';
       if (result.brief) desk.rewrite((brief = result.brief));
       let working = false;
       if (result.sections?.length || result.documentTitle) {
@@ -719,15 +852,37 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       const wanted = (result.read ?? []).filter((url) => addresses().has(url));
       const queries = result.search ?? [];
       const online = canGoOn && (queries.length || result.read?.length);
-      if (canDelegate && result.subagents?.length && !tasks.length)
+      const busy = crew.open();
+      if (
+        canDelegate &&
+        result.subagents?.length &&
+        !tasks.length &&
+        !busy.length
+      )
         delegates = false;
+      const ending = busy.filter(
+        ({ task }) =>
+          result.stopSubagents?.includes('all') ||
+          result.stopSubagents?.includes(subagentId(task)),
+      );
+      if (ending.length) {
+        steps.add('stopped', ending.map(({ task }) => task.title).join(', '));
+        crew.stop(ending.map(({ task }) => task));
+      }
       if (
         !online &&
         !(canOpen && result.open?.length) &&
         !working &&
         !changed &&
+        !ending.length &&
         !(canDelegate && result.subagents?.length)
       ) {
+        // Not the end while some are at work: it waits for them.
+        if (busy.length) {
+          if (result.questions?.length) questions?.ask(result.questions);
+          await rest(result.checkAfter);
+          continue;
+        }
         if (on && !result.stop) {
           // A report, not the end: the user decides about that.
           report = result;
@@ -774,27 +929,25 @@ export async function workInSteps(options: Work): Promise<Outcome> {
             ...(effort && { effort }),
           })),
         ];
-        save();
-        const titles = sent.slice(-tasks.length).map(({ title }) => title);
-        steps.add('subagents', `${titles.length} (${titles.join(', ')})`);
-        phase?.('sending');
+        const added = sent.slice(-tasks.length);
+        steps.add(
+          'subagents',
+          `${added.length} (${added.map(({ title }) => title).join(', ')})`,
+        );
+        crew.send(added);
       }
       if (online) problem = '';
       // What one reply asks for does not wait for each other.
-      const [, progressed] = await Promise.all([
-        tasks.length ? delegate() : null,
-        online ? lookUp(queries, wanted) : false,
-      ]);
-      if (tasks.length) {
-        idle = 0;
-        opens = true;
-      } else if (changed && !working && !online && !result.open?.length) idle++;
+      const progressed = online ? await lookUp(queries, wanted) : false;
+      if (tasks.length) await rest(result.checkAfter);
+      else if (ending.length) idle = 0;
+      else if (changed && !working && !online && !result.open?.length) idle++;
       if (!online) continue;
       if (result.read?.length && !wanted.length)
         problem ||=
           'These addresses were already read or are not in reference.addresses.';
       // Going round in circles: after a few times it has to answer.
-      idle = progressed || tasks.length ? 0 : idle + 1;
+      idle = progressed || tasks.length || ending.length ? 0 : idle + 1;
       // Hours of work must not fill the memory of the device.
       web.splice(0, web.length - 60);
       links.splice(0, links.length - 40);
@@ -804,12 +957,12 @@ export async function workInSteps(options: Work): Promise<Outcome> {
   const work = loop().finally(() => {
     signal.removeEventListener('abort', endCrew);
     // Nobody waits for their reports any more, if a search ended it.
-    crew.abort();
+    crewSignal.abort();
   });
   if (!options.ended) return work;
   const stopped = options.ended.then(() => {
     over = true;
-    crew.abort();
+    crewSignal.abort();
     options.helpers?.([]);
     // The latest report; before there is one, what it was doing.
     return outcome((report ?? last)!);

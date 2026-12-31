@@ -332,6 +332,16 @@ it('sends only words the user typed to the search engine', () => {
       'what salary can I ask for?',
     ),
   ).toBe('acme robotics salary');
+  // The date is known to everyone; other days are not named.
+  const dated = (query: string) =>
+    searchQueryFrom(query, ['free events today'], '–', new Set(), '2026-12-31');
+  expect(dated('free events thursday 31 december 2026 dunckerclub')).toBe(
+    'free events thursday 31 december 2026',
+  );
+  expect(dated('events 31. Dezember 2026-12-31 7.1.2027')).toBe(
+    'events 31. dezember 2026-12-31 7.1.2027',
+  );
+  expect(dated('events 14 march 1987')).toBe('events');
   expect(searchQueryFrom('private notes', ['hello there'], 'hello there')).toBe(
     'hello there',
   );

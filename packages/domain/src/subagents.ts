@@ -13,6 +13,12 @@ export const SUBAGENTS = {
   /** Characters of one report, and of all reports shown at once. */
   report: 24_000,
   reports: 90_000,
+  /** Minutes until the agent looks after them, unless it says otherwise. */
+  check: 5,
+  longestCheck: 120,
+  /** Of those at work, shown at once, with their latest steps. */
+  listed: 100,
+  steps: 4,
 } as const;
 
 /** As the model returns one. */
@@ -37,7 +43,25 @@ export const subagentReportSchema = z.strictObject({
 });
 export type SubagentReport = z.infer<typeof subagentReportSchema>;
 
-export const SUBAGENTS_NOTE = `You can send out subagents: return "subagents": [{"title": "a few words", "task": "...", "model": "id from reference.models, if it should not be yours", "effort": "level"}] (at most ${SUBAGENTS.perReply} in one reply, as often as you want) in a reply that goes on working, also together with "search", "read" or "open": all of it runs at the same time. They work at the same time, with the same documents, memory, web access and abilities as you, but know nothing of this chat or of each other: write everything a task needs into it, and what to report. You go on when all are done; their reports are then in reference.subagents. Check them like any other source; only you answer the user. When and how many to send is up to the user's instructions; where they say nothing, use them only for parts that are large and independent.`;
+export const SUBAGENTS_NOTE = `You can send out subagents: return "subagents": [{"title": "a few words", "task": "...", "model": "id from reference.models, if it should not be yours", "effort": "level"}] (at most ${SUBAGENTS.perReply} in one reply, as often as you want) in a reply that goes on working, also together with "search", "read" or "open": all of it runs at the same time. They work at the same time, with the same documents, memory, web access and abilities as you, but know nothing of this chat or of each other: write everything a task needs into it, and what to report. You go on when all are done; their reports are then in reference.subagents. Before that you are asked after ${SUBAGENTS.check} minutes, or after "checkAfter": minutes, so that you can look after them. Check them like any other source; only you answer the user. When and how many to send is up to the user's instructions; where they say nothing, use them only for parts that are large and independent.`;
+
+/** Sent as reference.crew: those that have no report yet. */
+export const crewSchema = z
+  .array(
+    z.strictObject({
+      id: z.string().max(40),
+      title: z.string().max(SUBAGENTS.title),
+      state: z.enum(['waiting', 'working']),
+      minutes: z.number().int().nonnegative().optional(),
+      model: z.string().max(200).optional(),
+      /** What it did last, oldest first. */
+      steps: z.array(z.string().max(300)).max(SUBAGENTS.steps).optional(),
+    }),
+  )
+  .max(SUBAGENTS.listed);
+
+/** Sent while some are at work, whatever system prompt is set. */
+export const CREW_NOTE = `reference.crew lists your subagents that have not reported yet: how long each is at work and what it did last. "open" with its id shows its task, all its steps and what it has found so far. You manage them: "stopSubagents": ["id", ...] (or ["all"]) ends them at once; what they had found then stands in reference.subagents and you are asked again. To divide a task that is too large, goes in circles or is stuck, stop it and return in the same reply smaller tasks as "subagents", with what it already found written into them. You may also search, read, open or write yourself meanwhile. A reply with none of this waits for them: you are asked again when all are done, when the user writes something, or after "checkAfter": minutes (${SUBAGENTS.check} without it). While any is at work your answer is not final and the user does not get it; if you have enough without them, stop them and then answer. Leave those that make progress alone.`;
 
 /** What a subagent is asked with, instead of the user's question. */
 export const subagentTask = (task: string) =>

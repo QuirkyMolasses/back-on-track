@@ -404,6 +404,8 @@ export type RunResult = {
   project?: ProjectProposal;
   questions?: { id: string; text: string }[];
   brief?: Brief;
+  /** It broke off; asked again, it goes on where it was. */
+  unfinished?: true;
 };
 /** The brief a chat goes on with: the newest one there is. */
 export const latestBrief = (turns: Turn[]) =>

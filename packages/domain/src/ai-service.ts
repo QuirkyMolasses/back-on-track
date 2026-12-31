@@ -8,7 +8,7 @@ import { AGENT_DOCUMENT_NOTE } from './agent-document';
 import { AGENT_PLANNING_NOTE } from './agent-plans';
 import { LONG_DOCUMENT_NOTE } from './long-document';
 import { PHOTOS_NOTE } from './photos';
-import { SUBAGENTS_NOTE } from './subagents';
+import { CREW_NOTE, SUBAGENTS_NOTE } from './subagents';
 import { mayUsePaid, MODELS_NOTE } from './chat-models';
 import { AGENT_LIBRARY_NOTE } from './agent-library';
 import { AGENT_WORK_NOTE } from './goal-work';
@@ -18,6 +18,7 @@ import {
   AGENT_WEB_NOTE,
   AGENT_ADDED_NOTE,
   AGENT_HISTORY_NOTE,
+  AGENT_FAILURE_NOTE,
   AGENT_LINKS_NOTE,
   AGENT_NO_RESULTS_NOTE,
   MEMORY_PLACES_NOTE,
@@ -455,6 +456,8 @@ export async function runAssistantAgent(
               }),
               ...(body.context.models && { models: MODELS_NOTE }),
               ...(body.context.canDelegate && { subagents: SUBAGENTS_NOTE }),
+              ...(body.context.crew && { crew: CREW_NOTE }),
+              ...(body.context.lastFailure && { failure: AGENT_FAILURE_NOTE }),
               planning: AGENT_PLANNING_NOTE,
               task: body.task,
               ...(body.images?.length && { photos: PHOTOS_NOTE }),

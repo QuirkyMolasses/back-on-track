@@ -17,6 +17,7 @@ const labels = {
   wrote: 'externalLogWrote',
   model: 'stepModel',
   subagents: 'stepSubagents',
+  stopped: 'stepStopped',
 } as const satisfies Record<Exclude<AgentStep['kind'], 'thought'>, string>;
 
 /** One step in words. */

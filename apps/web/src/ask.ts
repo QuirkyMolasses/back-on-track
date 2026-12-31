@@ -168,6 +168,7 @@ export function ask(
   const before = options.before ?? options.resumed?.state?.before ?? [];
   const run = () => {
     let keeper: ReturnType<typeof pendingKeeper> | undefined;
+    let unfinished = false;
     return runTurn(
       key,
       {
@@ -181,7 +182,7 @@ export function ask(
             'PUT',
             chatRecord(scope, current),
           );
-          keeper?.end(true);
+          keeper?.end(true, unfinished);
           chatsChanged();
         },
         work: async (signal, progress) => {
@@ -253,7 +254,7 @@ export function ask(
               ? documentSections(lastDocument.markdown)
               : [];
             begun = true;
-            return await answerInChat({
+            const result = await answerInChat({
               resume: state?.loop,
               resumed: Boolean(options.resumed),
               save: (loop) => keeper?.keep(loop, progress.steps.list(), before),
@@ -299,6 +300,8 @@ export function ask(
               models,
               keep: (change) => keeper?.update(change),
             });
+            unfinished = Boolean(result.unfinished);
+            return result;
           } catch (error) {
             // Given back to the composer; only a closed tab goes on by itself,
             // and work that could not even be taken up again.
