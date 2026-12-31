@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AgentScope } from '../packages/domain/src/agent';
+import { AGENT_MODELS } from '../packages/domain/src/chat-models';
 import { KIT_OWN_MODELS } from '../packages/domain/src/kit-models';
 import type { AiService } from '../packages/domain/src/ai-connection';
 
@@ -262,4 +263,25 @@ it('offers the user’s own service in every chat and never leaves it unasked', 
   // Taken out of the settings, it is not silently replaced either.
   now.services = [kit];
   expect((await start('personal', 'own:big')).models.now()).toBe('own:big');
+});
+
+it('leaves out models of the user’s own service that are off, and names the agent only so many', async () => {
+  const own = {
+    ...{ id: 'own', name: 'Acme', key: 'k', url: 'https://acme.example/v1' },
+    models: [],
+    listed: Array.from({ length: 200 }, (_, index) => ({
+      ...{ id: `big-${index}`, use: 'chat' },
+    })),
+    off: ['big-0'],
+  };
+  now.services = [kit, sealed, own];
+  const { models } = await start('personal');
+  const { available } = models.context()!;
+  expect(available).toHaveLength(AGENT_MODELS);
+  const ids = available.map(({ id }) => id);
+  expect(ids).toContain('own:big-1');
+  expect(ids).not.toContain('own:big-0');
+  expect(models.change('own:big-0')).toBe(false);
+  // The user may pick any of them, also one that is off elsewhere.
+  expect((await start('personal', 'own:big-0')).models.now()).toBe('own:big-0');
 });

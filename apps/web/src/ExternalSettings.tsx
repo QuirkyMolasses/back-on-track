@@ -33,16 +33,11 @@ import {
   useModels,
 } from './chat-models';
 import type { PrivateVaultController } from './private-vault-controller';
-import { errorText, Field, type T } from './ui';
+import { errorText, Field, fill, type T } from './ui';
 import { onVaultContent } from './vault-changes';
 
 const money = (value: number) =>
   `$${value.toFixed(value > 0 && value < 0.1 ? 4 : 2)}`;
-const fill = (text: string, values: Record<string, string>) =>
-  Object.entries(values).reduce(
-    (result, [name, value]) => result.replace(`{${name}}`, () => value),
-    text,
-  );
 function creditText(status: ExternalStatus | null, t: T) {
   const credit = status?.credit;
   if (!credit) return t('externalCreditUnknown');
@@ -182,7 +177,10 @@ export function ModelBar({
                   isOff(account, id) ? OFF : (mostEffort(account, id) ?? '')
                 }
                 onChange={(event) =>
-                  limitEffort(account, id, event.target.value)
+                  // What could not be saved is shown as it was.
+                  void limitEffort(account, id, event.target.value).catch(
+                    () => {},
+                  )
                 }
               >
                 <option value="">{t('mostEffortNone')}</option>

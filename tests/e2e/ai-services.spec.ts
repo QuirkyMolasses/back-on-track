@@ -1,10 +1,33 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { emptyWorkspace } from '../../packages/domain/src/index';
 import { openPage } from './navigation';
 import { fixtureAccount, startWorkspaceBackend } from './workspace-backend';
 import { connectBrowser, seedWorkspace } from './workspace-browser';
 
 const password = 'E2E encryption passphrase 2026';
+
+async function openVault(page: Page) {
+  await page.goto('/#settings');
+  await page
+    .getByRole('button', {
+      name: 'Set up encrypted cloud storage',
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog
+    .getByLabel('Encryption password', { exact: true })
+    .fill(password);
+  await dialog
+    .getByLabel('Confirm encryption password', { exact: true })
+    .fill(password);
+  await dialog
+    .getByRole('button', { name: 'Encrypt existing content', exact: true })
+    .click();
+  await expect(
+    page.getByRole('button', { name: 'Lock encrypted content', exact: true }),
+  ).toBeVisible();
+}
 
 test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
   context,
@@ -24,26 +47,7 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
       asked.push(route.request().postDataJSON() as { model?: string });
       await route.fulfill({ json: { answer: 'Understood.' } });
     });
-    await page.goto('/#settings');
-    await page
-      .getByRole('button', {
-        name: 'Set up encrypted cloud storage',
-        exact: true,
-      })
-      .click();
-    const dialog = page.getByRole('dialog');
-    await dialog
-      .getByLabel('Encryption password', { exact: true })
-      .fill(password);
-    await dialog
-      .getByLabel('Confirm encryption password', { exact: true })
-      .fill(password);
-    await dialog
-      .getByRole('button', { name: 'Encrypt existing content', exact: true })
-      .click();
-    await expect(
-      page.getByRole('button', { name: 'Lock encrypted content', exact: true }),
-    ).toBeVisible();
+    await openVault(page);
 
     const services = page.getByRole('region', { name: 'AI services' });
     const kit = services.getByRole('form', { name: 'KIT KI-Toolbox' });
@@ -67,15 +71,26 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     ).toBeVisible();
 
     const own = services.getByRole('form', { name: 'Your own API' });
-    await own.getByLabel('Name').fill('Acme');
+    // Only its address and key; where it cannot be reached, names can be typed.
     await own.getByLabel('Address').fill('https://api.acme.example/v1');
     await own.getByLabel('API key').fill('own-key-fixture');
+    await own.getByRole('button', { name: 'Save' }).click();
+    await expect(own.getByText('A key is saved.')).toBeVisible();
+    await expect(services.getByRole('alert')).toContainText('Saved in your');
+    await expect(own.getByLabel('Name')).toHaveValue('api.acme.example');
+    await own.getByLabel('Name').fill('Acme');
     await own.getByLabel('Models (').fill('big-1, big-2');
     await own.getByLabel('Its models can read photos').check();
     await own.getByRole('button', { name: 'Save' }).click();
-    await expect(own.getByText('A key is saved.')).toBeVisible();
-    await expect(own.getByLabel('Models (')).toHaveValue('big-1, big-2');
-    await own.screenshot({ path: testInfo.outputPath('own.png') });
+    const models = services.getByRole('group', { name: /models are on/ });
+    await expect(models).toHaveAccessibleName('2 of 2 models are on');
+    await models.getByRole('checkbox', { name: /^big-2/ }).uncheck();
+    await expect(models).toHaveAccessibleName('1 of 2 models are on');
+    // What is off is no choice above a chat, also after saving again.
+    await own.getByRole('button', { name: 'Save' }).click();
+    await expect(own.getByRole('button', { name: 'Save' })).toBeEnabled();
+    await expect(models).toHaveAccessibleName('1 of 2 models are on');
+    await services.screenshot({ path: testInfo.outputPath('own.png') });
     // Its key does not go to another address.
     await own.getByLabel('Address').fill('https://evil.example/v1');
     await own.getByRole('button', { name: 'Save' }).click();
@@ -86,6 +101,7 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     await expect(
       model.locator('optgroup[label="Acme"] option').first(),
     ).toHaveText('big-1');
+    await expect(model.locator('option[value="own:big-2"]')).toHaveCount(0);
     await model.selectOption('glm-latest');
     const message = page.getByLabel('Your question');
     await message.fill('Hello');
@@ -198,6 +214,108 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     );
     expect(rows).toHaveLength(1);
     expect(JSON.stringify(rows)).not.toContain('key-fixture');
+  } finally {
+    await backend.close();
+  }
+});
+
+test('loads the models of the own API from its address and key alone', async ({
+  context,
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    // The phone app's part, as far as this needs it.
+    await page.addInitScript(() => {
+      const parts = new Map<string, string[]>();
+      const list = [
+        {
+          id: 'maker/writer-large',
+          description: 'Writes long texts in many languages.',
+          architecture: {
+            input_modalities: ['text', 'image'],
+            output_modalities: ['text'],
+          },
+        },
+        ...['fast-mini', 'text-embedding-3', 'super-coder'].map((id) => ({
+          id,
+        })),
+        ...Array.from({ length: 80 }, (_, index) => ({ id: `extra-${index}` })),
+      ];
+      const nothing = () => {};
+      Object.assign(window, {
+        asked: [] as string[],
+        BackOnTrackAndroid: {
+          version: () => 17,
+          notificationPermission: () => 'denied',
+          ...{ requestNotificationPermission: nothing, notify: nothing },
+          ...{ cancelNotification: nothing, keepAlive: nothing, rest: nothing },
+          ...{ save: nothing, print: nothing, colors: nothing },
+          stopAsking: nothing,
+          ask(id: string, request: string) {
+            (window as unknown as { asked: string[] }).asked.push(request);
+            if (parts.size) list.push({ id: 'brand-new' });
+            parts.set(id, [
+              JSON.stringify({ status: 200, type: 'application/json' }),
+              JSON.stringify({ data: btoa(JSON.stringify({ data: list })) }),
+              JSON.stringify({ end: true }),
+            ]);
+            setTimeout(() =>
+              dispatchEvent(new Event(`back-on-track:web-${id}`)),
+            );
+          },
+          downloaded: (id: string) => parts.get(id)?.shift() ?? '',
+        },
+      });
+    });
+    await openVault(page);
+    const services = page.getByRole('region', { name: 'AI services' });
+    const own = services.getByRole('form', { name: 'Your own API' });
+    await own.getByLabel('Address').fill('https://api.acme.example/v1');
+    await own.getByLabel('API key').fill('own-key-fixture');
+    await own.getByRole('button', { name: 'Save' }).click();
+    await expect(services.getByRole('status')).toContainText(
+      '84 models loaded.',
+    );
+    const asked = await page.evaluate(
+      () => (window as unknown as { asked: string[] }).asked,
+    );
+    expect(asked).toHaveLength(1);
+    expect(JSON.parse(asked[0]!)).toMatchObject({
+      ...{ url: 'https://api.acme.example/v1/models', method: 'GET' },
+    });
+
+    const models = services.getByRole('group', { name: /models are on/ });
+    await expect(models).toHaveAccessibleName('83 of 83 models are on');
+    const row = (id: string) =>
+      models.getByRole('listitem').filter({ hasText: id });
+    await expect(row('maker/writer-large')).toContainText(
+      'Writes long texts in many languages. · reads photos',
+    );
+    await expect(row('super-coder')).toContainText('Programming');
+    await expect(row('text-embedding-3')).toContainText('not for chats');
+    await expect(row('text-embedding-3').getByRole('checkbox')).toBeDisabled();
+    await row('fast-mini').getByRole('checkbox').uncheck();
+    await expect(models).toHaveAccessibleName('82 of 83 models are on');
+    await models.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath('list.png') });
+
+    await own.getByRole('button', { name: 'Sync again' }).click();
+    await expect(models).toHaveAccessibleName('83 of 84 models are on');
+    await models.getByLabel('Search models').fill('fast');
+    await expect(models.getByRole('listitem')).toHaveCount(1);
+    await expect(row('fast-mini').getByRole('checkbox')).not.toBeChecked();
+
+    await openPage(page, 'Assistant');
+    const model = page.getByLabel('Model:');
+    await expect(model.locator('option[value="own:brand-new"]')).toHaveCount(1);
+    for (const gone of ['fast-mini', 'text-embedding-3'])
+      await expect(model.locator(`option[value="own:${gone}"]`)).toHaveCount(0);
   } finally {
     await backend.close();
   }

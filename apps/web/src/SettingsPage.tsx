@@ -133,7 +133,7 @@ export function SettingsPage({
       </section>
       {user && admin && <AccountApprovals account={user.id} t={t} />}
       {user && <PrivateVaultSettings />}
-      <AiServiceSettings t={t} />
+      <AiServiceSettings t={t} locale={workspace.preferences.locale} />
       <MailboxSettings t={t} />
       <PrivacyTable locale={workspace.preferences.locale} />
       <DataSecurity

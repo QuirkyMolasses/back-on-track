@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   AI_PORT,
@@ -10,7 +11,11 @@ import {
 import { KIT_OWN_MODELS } from '../packages/domain/src/kit-models';
 import { agentQuestion } from './device-service';
 import {
-  checkOwn,
+  loadOwnModels,
+  modelsLoadedAt,
+  ownService,
+  servicesNow,
+  switchOwn,
   externalModelStatus,
   followServices,
   NO_KEY,
@@ -21,6 +26,8 @@ import {
   serviceModels,
 } from '../apps/web/src/ai-services';
 import { NO_WAY, NO_WAY_OWN } from '../apps/web/src/direct-fetch';
+import { chatModelsOf } from '../packages/domain/src/own-models';
+import { isOff } from '../apps/web/src/model-pick';
 import { adapted } from '../packages/domain/src/ai-service';
 import { privateContentApi } from '../apps/web/src/private-content-api';
 import { PrivateContentDatabase } from '../apps/web/src/private-content-db';
@@ -282,19 +289,77 @@ it('asks the user’s own service with its own key, also for names others use to
   ).rejects.toThrow();
 });
 
-it('checks the user’s own service', async () => {
-  await saveService(vault, own);
-  answer = () => says(200, { data: [{ id: 'big-1' }, { id: 'big-2' }] });
-  expect(await checkOwn(account)).toEqual({
-    ...{ ids: ['big-1', 'big-2'], missing: ['gpt-oss-120b'] },
-  });
+it('loads the models of the user’s own service and keeps what is off', async () => {
+  await saveService(vault, { ...own, models: ['typed'] });
+  const now = () => ownService(servicesNow())!;
+  answer = () =>
+    says(200, { data: [{ id: 'big-1' }, { id: 'big-2' }, { id: 'embed-3' }] });
+  expect(modelsLoadedAt(account, own.url)).toBeNull();
+  expect(await loadOwnModels(account)).toBe(3);
   expect(asked.at(-1)!.request.url).toBe(
     'https://api.acme.example:8443/v1/models',
   );
-  answer = () => says(404, {});
-  expect(await checkOwn(account)).toEqual({ ids: [], missing: [] });
+  expect(modelsLoadedAt(account, own.url)).not.toBeNull();
+  expect(chatModelsOf(now())).toEqual(['big-1', 'big-2', 'typed']);
+
+  // Also when switched quickly, and when it is gone from the list for a while.
+  await Promise.all([switchOwn('big-1', false), switchOwn('big-2', false)]);
+  answer = () => says(200, { data: [{ id: 'big-1' }, { id: 'new' }] });
+  await loadOwnModels(account);
+  expect(now().off).toEqual(['big-1', 'big-2']);
+  answer = () =>
+    says(200, { data: [{ id: 'big-1' }, { id: 'big-2' }, { id: 'new' }] });
+  await loadOwnModels(account);
+  expect(
+    ['big-1', 'big-2', 'new'].map((id) => isOff(account, `own:${id}`)),
+  ).toEqual([true, true, false]);
+  // Saved again right after a switch, with what the form knew before it.
+  const switched = switchOwn('new', false);
+  await saveService(vault, { ...own, models: [] });
+  await switched;
+  expect(now().off).toEqual(['big-1', 'big-2', 'new']);
+  await switchOwn('new', true);
+  await switchOwn('big-1', true);
+  expect(isOff(account, 'own:big-1')).toBe(false);
+
+  // A listed model answers, one that is not made for chats does not.
+  answer = () => says(200, { choices: [{ message: { content: 'New' } }] });
+  const reply = await serve(account, agent({ model: 'own:new' }), signal());
+  expect(await reply.json()).toEqual({ answer: 'New' });
+
+  // Without a list, or when it fails, the last one stays.
+  const before = now().listed;
+  for (const reply of [says(404, {}), says(200, { data: [] })]) {
+    answer = () => reply;
+    expect(await loadOwnModels(account)).toBeNull();
+  }
   answer = () => says(401, {});
-  await expect(checkOwn(account)).rejects.toThrow('refused this key');
+  await expect(loadOwnModels(account)).rejects.toThrow('refused this key');
+  answer = () => says(500, {});
+  await expect(loadOwnModels(account)).rejects.toThrow('HTTP 500');
+  expect(now().listed).toEqual(before);
+});
+
+it('renews the list by itself, but only where it was loaded before', async () => {
+  await saveService(vault, own);
+  answer = () => says(200, { data: [{ id: 'big-1' }] });
+  window.dispatchEvent(new Event('focus'));
+  await new Promise((done) => setTimeout(done, 20));
+  expect(asked).toHaveLength(0);
+  await loadOwnModels(account);
+  window.dispatchEvent(new Event('focus'));
+  await new Promise((done) => setTimeout(done, 20));
+  expect(asked).toHaveLength(1);
+  localStorage.setItem(
+    `back-on-track:own-models:${account}`,
+    JSON.stringify({ url: own.url, at: Date.now() - 13 * 3_600_000 }),
+  );
+  answer = () => says(200, { data: [{ id: 'big-1' }, { id: 'big-9' }] });
+  window.dispatchEvent(new Event('focus'));
+  await vi.waitFor(() =>
+    expect(ownService(servicesNow())!.listed).toHaveLength(2),
+  );
+  expect(asked).toHaveLength(2);
 });
 
 it('leaves out what a service does not know, as its refusal names it', async () => {

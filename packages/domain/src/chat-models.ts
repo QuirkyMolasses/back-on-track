@@ -13,6 +13,7 @@ import {
   type OwnService,
 } from './ai-connection';
 import { modelHost } from './fair-use';
+import { chatModelsOf } from './own-models';
 
 export const mayUsePaid = (scope: AgentScope) => scope === 'external';
 
@@ -60,24 +61,27 @@ export function offeredModels(
   return [
     ...open.kit.map(named),
     ...(open.privatemode ? PRIVATEMODE_MODELS.map(named) : []),
-    ...(open.own?.models ?? []).map((model) => ({
-      ...{ id: ownModel(model), by: open.own!.name },
-    })),
     ...(mayUsePaid(scope)
       ? open.external.map(({ id, input, output }) => ({
           ...named(id),
           ...{ input, output },
         }))
       : []),
+    // Last, as there can be hundreds: see AGENT_MODELS.
+    ...(open.own ? chatModelsOf(open.own) : []).map((model) => ({
+      ...{ id: ownModel(model), by: open.own!.name },
+    })),
   ];
 }
 
+/** So many are named to the agent with each step; the user can pick any. */
+export const AGENT_MODELS = 60;
 /** Sent as reference.models. */
 export const modelsContextSchema = z.strictObject({
   current: z.string().max(200),
   /** Missing: as long as the model does by itself. */
   effort: effortSchema.optional(),
-  available: z.array(offeredModelSchema).max(60),
+  available: z.array(offeredModelSchema).max(AGENT_MODELS),
   /** Dollars this question may still cost. */
   left: z.number().optional(),
 });

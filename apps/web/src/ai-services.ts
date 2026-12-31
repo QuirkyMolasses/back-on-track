@@ -11,6 +11,10 @@ import {
   type KitService,
   type OwnService,
 } from '../../../packages/domain/src/ai-connection';
+import {
+  chatModelsOf,
+  readModelList,
+} from '../../../packages/domain/src/own-models';
 import { modelBy } from '../../../packages/domain/src/chat-models';
 import {
   askService,
@@ -27,6 +31,7 @@ import {
   KIT_OWN_MODELS,
 } from '../../../packages/domain/src/kit-models';
 import { extensionFetch } from './direct-fetch';
+import { checkRegularly, locked, pageHidden } from './page-sync';
 import { phoneFetch, reachesServices } from './native-app';
 import type { PrivateVaultController } from './private-vault-controller';
 import { onVaultContent } from './vault-changes';
@@ -59,23 +64,49 @@ async function refresh() {
 export function followServices(controller: PrivateVaultController) {
   vault = controller;
   const load = () => void refresh().catch(() => {});
-  load();
+  void refresh()
+    .then(keepLoaded)
+    .catch(() => {});
   const stop = onVaultContent(controller, load);
+  const stopLists = checkRegularly(() => void keepLoaded());
   return () => {
     stop();
+    stopLists();
     if (vault !== controller) return;
     vault = null;
     known = [];
     listeners.forEach((listener) => listener());
   };
 }
-export async function saveService(
-  controller: PrivateVaultController,
-  service: AiService,
-) {
+async function store(controller: PrivateVaultController, service: AiService) {
   await controller.api(PATH, 'PUT', aiServiceSchema.parse(service));
   await refresh();
 }
+let changes: Promise<unknown> = Promise.resolve();
+/** Changes of the user's own service, one after the other. */
+function inTurn<T>(change: () => Promise<T>) {
+  const work = changes.then(() => locked('back-on-track:own-service', change));
+  changes = work.catch(() => {});
+  return work;
+}
+const origin = (url: string) => URL.parse(url)?.origin;
+/**
+ * Saves what was entered. The models loaded from the same address, and which
+ * of them are off, stay as they are at that moment.
+ */
+export const saveService = (
+  controller: PrivateVaultController,
+  service: AiService,
+) =>
+  service.id !== 'own'
+    ? store(controller, service)
+    : inTurn(async () => {
+        const { listed, off, url } = ownService(await refresh()) ?? {};
+        await store(controller, {
+          ...(url && origin(url) === origin(service.url) && { listed, off }),
+          ...service,
+        });
+      });
 export async function removeService(
   controller: PrivateVaultController,
   id: AiService['id'],
@@ -120,25 +151,96 @@ export const runBy = (id: string) =>
 export const ownService = (services: AiService[]) =>
   services.find((one) => one.id === 'own') as OwnService | undefined;
 
-/** Asks the user's own service now; the models it names, if it names any. */
-export async function checkOwn(account: string) {
+const changeOwn = (change: (own: OwnService) => OwnService | null) =>
+  inTurn(async () => {
+    const from = vault;
+    const own = ownService(await refresh());
+    const changed = from && own && vault === from ? change(own) : null;
+    if (changed) await store(from!, changed);
+  });
+/** Switches one of its models on or off, in every chat and on all devices. */
+export const switchOwn = (id: string, on: boolean) =>
+  changeOwn((own) => {
+    const off = (own.off ?? []).filter((one) => one !== id);
+    return { ...own, off: on ? off : [...off, id].slice(-2_000) };
+  });
+
+const loadedKey = (account: string) => `back-on-track:own-models:${account}`;
+const loadedSchema = z.object({ url: z.string(), at: z.number() });
+/** When this device last loaded the list of this address; null: never. */
+export function modelsLoadedAt(account: string, url: string) {
+  try {
+    const last = loadedSchema.parse(
+      JSON.parse(localStorage.getItem(loadedKey(account)) ?? 'null'),
+    );
+    return last.url === url ? last.at : null;
+  } catch {
+    return null;
+  }
+}
+/**
+ * Loads the models the user's own service lists; how many, or null if it has
+ * no list. What was switched off stays off, and a list that fails to load
+ * replaces none.
+ */
+export async function loadOwnModels(account: string) {
   const own = await service(account, 'own');
-  const { url, key, fetch } = ownProvider(own, own.models[0]!, vault!);
+  const { url, key, fetch } = ownProvider(own, '', vault!);
   const reply = await fetch(`${url}/models`, {
     headers: { Authorization: `Bearer ${key}` },
     signal: AbortSignal.timeout(60_000),
   });
   if (reply.status === 401 || reply.status === 403)
     throw new Error('The service refused this key.');
-  const list = reply.ok
-    ? listSchema.safeParse(await reply.json().catch(() => null)).data
-    : undefined;
-  // Not every service has a list; that it answers is then all there is to say.
-  const ids = list?.data.map(({ id }) => id) ?? [];
-  return {
-    ids,
-    missing: ids.length ? own.models.filter((id) => !ids.includes(id)) : [],
-  };
+  // Overloaded or broken is not the same as having no list.
+  if (reply.status === 429 || reply.status >= 500)
+    throw new Error(
+      `The service could not send its models now (HTTP ${reply.status}).`,
+    );
+  const listed = reply.ok
+    ? readModelList(await reply.json().catch(() => null))
+    : null;
+  if (!listed) return null;
+  await changeOwn((now) =>
+    // Another address or key was entered meanwhile, or nothing is new.
+    now.url !== own.url ||
+    now.key !== own.key ||
+    JSON.stringify(now.listed) === JSON.stringify(listed)
+      ? null
+      : { ...now, listed },
+  );
+  try {
+    localStorage.setItem(
+      loadedKey(account),
+      JSON.stringify({ url: own.url, at: Date.now() }),
+    );
+  } catch {
+    // Without storage the list is only loaded when the user asks for it.
+  }
+  listeners.forEach((listener) => listener());
+  return listed.length;
+}
+/** Providers add models every few days. */
+const LIST_AGE = 12 * 3_600_000;
+const RETRY_AGE = 3_600_000;
+let triedAt = 0;
+/**
+ * Now and then by itself, but only where it worked before: a phone would else
+ * ask out of nowhere whether the address is allowed.
+ */
+async function keepLoaded() {
+  const own = ownService(known);
+  const at = vault && own ? modelsLoadedAt(vault.account, own.url) : null;
+  if (
+    at === null ||
+    pageHidden() ||
+    Date.now() - at < LIST_AGE ||
+    Date.now() - triedAt < RETRY_AGE
+  )
+    return;
+  triedAt = Date.now();
+  // What fails is tried again later; the last list stays.
+  await loadOwnModels(vault!.account).catch(() => {});
 }
 /** Those KIT hosts itself; the first one answers unless another is picked. */
 export const kitModels = ({ model, chatModel }: KitService) => [
@@ -204,7 +306,7 @@ export async function serve(
         ownProvider(own, model, vault!),
         { ...request, model },
         signal,
-        own.models,
+        chatModelsOf(own),
       );
     }
     if (request.kind === 'agent' && at === 'privatemode') {

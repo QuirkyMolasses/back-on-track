@@ -175,3 +175,9 @@ export function ProgressState({
     </div>
   );
 }
+/** A text of the app with its {places} filled in. */
+export const fill = (text: string, values: Record<string, string | number>) =>
+  Object.entries(values).reduce(
+    (result, [name, value]) => result.replace(`{${name}}`, () => String(value)),
+    text,
+  );
