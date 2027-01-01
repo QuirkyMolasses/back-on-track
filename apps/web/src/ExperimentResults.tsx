@@ -15,6 +15,8 @@ import {
   summed,
   type ModelPrice,
 } from '../../../packages/domain/src/measure';
+import { Decision } from './Decision';
+import type { Place } from './experiment-state';
 import { CompareAnswers } from './CompareAnswers';
 import {
   forgetExperiment,
@@ -40,6 +42,7 @@ const STATUS: Record<Experiment['status'], MessageKey> = {
 };
 type Shared = {
   place: ExperimentPlace;
+  places: Place[];
   runs: ExperimentRun[];
   ratings: Rating[];
   prices: ModelPrice[];
@@ -83,6 +86,7 @@ export function ExperimentResults({
 function One({
   experiment,
   place,
+  places,
   runs: all,
   ratings: everyRating,
   prices: entered,
@@ -172,6 +176,15 @@ function One({
             {...{ place, experiment, runs, ratings, offered, confirm, t }}
           />
         </>
+      )}
+      {!mine && runs.length > 0 && (
+        <details>
+          <summary>{t('decisionTitle')}</summary>
+          <Decision
+            {...{ vault, experiment, runs, ratings, prices, places }}
+            {...{ locale, confirm, t }}
+          />
+        </details>
       )}
       <details>
         <summary>{t('runsTitle')}</summary>

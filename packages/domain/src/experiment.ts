@@ -33,8 +33,8 @@ export const EXPERIMENT = {
   /** Assumed for a first estimate, before there are runs to go by. */
   roughSteps: 5,
   roughOutput: 1_500,
-  /** Runs of each variant below which nothing is concluded. */
-  enough: 5,
+  /** Pairs below which even an undisputed result could be chance. */
+  enough: 6,
 } as const;
 
 const turn = z.strictObject({

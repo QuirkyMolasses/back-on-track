@@ -40,6 +40,7 @@ import {
   MAIL,
   mailboxSchema,
 } from '../../../packages/domain/src/mail';
+import { contextChoiceSchema } from '../../../packages/domain/src/decision';
 import { stateList } from './experiment-states';
 import {
   EXPERIMENT,
@@ -202,6 +203,12 @@ const LISTS: Record<string, List> = {
     ...{ kept: EXPERIMENT.ratings, deletable: true },
   },
   '/api/experiments/states': stateList,
+  // Which variant is in use, and where.
+  '/api/assistant/context-choices': {
+    ...{ table: 'context_choices', field: 'choices' },
+    ...{ schema: contextChoiceSchema, by: 'changedAt' },
+    ...{ kept: 200, deletable: true },
+  },
   // What was prepared for them; kept apart, so the list keeps its format.
   '/api/applications/drafts': {
     ...{ table: 'application_drafts', field: 'drafts' },

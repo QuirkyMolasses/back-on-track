@@ -40,6 +40,7 @@ import {
   readCourseDocumentForSend,
 } from './assistant-store';
 import { answerInChat, gatherForQuestion } from './chat-answer';
+import { chosenPlans } from './context-choices';
 import type { DocumentReach } from './handover';
 import { chatsChanged } from './chats-changed';
 import { documentExcerpts } from './course-context';
@@ -268,22 +269,24 @@ export function ask(
             const state = kept?.question === question ? kept : null;
             if (state) progress.steps.restore(state.steps);
             // Independent of each other: they run at once.
-            const [reach, settings, gathered, models] = await Promise.all([
-              options.reach(signal),
-              readAgentSettings(account, encryptionKey),
-              gatherForQuestion({
-                ...{ vault, scope, chatId, question, typedBefore },
-                places: options.workspaces.map(
-                  (place) => place.scope as MemoryPlace,
-                ),
-                ...{ signal, progress, t },
-              }),
-              modelChoice({
-                ...{ account, key: encryptionKey, vault },
-                ...{ scopes: [scope], onWork: progress.models },
-              }),
-              options.meanwhile?.(),
-            ]);
+            const [reach, settings, plans, gathered, models] =
+              await Promise.all([
+                options.reach(signal),
+                readAgentSettings(account, encryptionKey),
+                chosenPlans(vault, scope),
+                gatherForQuestion({
+                  ...{ vault, scope, chatId, question, typedBefore },
+                  places: options.workspaces.map(
+                    (place) => place.scope as MemoryPlace,
+                  ),
+                  ...{ signal, progress, t },
+                }),
+                modelChoice({
+                  ...{ account, key: encryptionKey, vault },
+                  ...{ scopes: [scope], onWork: progress.models },
+                }),
+                options.meanwhile?.(),
+              ]);
             const { excerpts, sourceNames, sourceIds } = reach;
             const sections = lastDocument
               ? documentSections(lastDocument.markdown)
@@ -319,6 +322,7 @@ export function ask(
                   ? { title: lastDocument!.title, sections }
                   : undefined),
               models,
+              ...plans,
               meter: taken,
               keep: (change) => keeper?.update(change),
             });
