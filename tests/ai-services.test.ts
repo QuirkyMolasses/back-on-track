@@ -8,6 +8,7 @@ import {
   type AiPortReply,
   type AiPortRequest,
 } from '../packages/domain/src/ai-connection';
+import { isExternal } from '../packages/domain/src/chat-models';
 import { KIT_OWN_MODELS } from '../packages/domain/src/kit-models';
 import { agentQuestion } from './device-service';
 import {
@@ -168,6 +169,28 @@ it('asks for a key first, and lets the device’s own extension send the questio
 
   await removeService(vault, 'kit');
   expect((await serve(account, question, signal())).status).toBe(503);
+});
+
+it('never answers a chat with a model of another company', async () => {
+  const question = agentQuestion('Hello');
+  // Saved before the settings refused it.
+  await saveService(vault, {
+    ...kit,
+    ...{ model: 'azure.gpt-6-luna', chatModel: 'alias.complex-claude' },
+  });
+  expect(await serviceModels(account)).toEqual({
+    ...{ agent: KIT_OWN_MODELS[0], agentChoices: KIT_OWN_MODELS },
+  });
+  await serve(account, question, signal());
+  expect(JSON.parse(atob(asked[0]!.request.body!))).toMatchObject({
+    model: KIT_OWN_MODELS[0],
+  });
+  const named = { ...question, model: 'azure.gpt-6-luna' };
+  expect((await serve(account, named, signal())).status).toBe(400);
+  const others = ['google.gemini-4', 'Azure.gpt', 'alias.simple-gpt', 'aws.x'];
+  expect(others.filter(isExternal)).toEqual(others);
+  const fine = [...KIT_OWN_MODELS, 'kit.qwen3.5', 'kit-a', 'own:azure.gpt'];
+  expect(fine.filter(isExternal)).toEqual([]);
 });
 
 it('says what is missing instead of taking another way', async () => {

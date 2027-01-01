@@ -264,7 +264,7 @@ export function ExternalSettings({
       <section>
         <Field label={t('externalPreprompt')}>
           <textarea
-            className="external-preprompt"
+            className="preprompt-field"
             aria-label={t('externalPreprompt')}
             maxLength={EXTERNAL.preprompt}
             value={preprompt}

@@ -1,3 +1,4 @@
+import { isExternal } from '../../../packages/domain/src/chat-models';
 import {
   assistantOutboundSchema,
   type AssistantOutbound,
@@ -176,10 +177,6 @@ export async function openAccountAssistant(
   throw new Error('The assistant key changed. Unlock the account again.');
 }
 
-export async function hasAssistantPreprompt(account: string) {
-  return (await readRecord('preferences', account)) !== undefined;
-}
-
 export async function saveAssistantPreprompt(
   account: string,
   key: CryptoKey,
@@ -236,6 +233,8 @@ export async function readAgentSettings(
     merged.maxTokens = DEFAULT_AGENT_SETTINGS.maxTokens;
   if (isOldAgentPrompt(merged.systemPrompt))
     merged.systemPrompt = DEFAULT_AGENT_SETTINGS.systemPrompt;
+  // This one answers in every chat: see isExternal.
+  if (merged.model && isExternal(merged.model)) merged.model = null;
   return agentSettingsSchema.catch(DEFAULT_AGENT_SETTINGS).parse(merged);
 }
 

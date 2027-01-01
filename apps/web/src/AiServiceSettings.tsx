@@ -13,6 +13,7 @@ import {
   servicesNow,
 } from './ai-services';
 import { OwnModels } from './OwnModels';
+import { isExternal } from '../../../packages/domain/src/chat-models';
 import { isPrivatemode } from '../../../packages/domain/src/own-models';
 import { usePrivateVault } from './PrivateVault';
 import type { MessageKey } from './i18n';
@@ -156,7 +157,18 @@ export function AiServiceSettings({ t, locale }: { t: T; locale: string }) {
             ...(photos && { photos: true }),
             id,
           });
-          if (service.success) act(id, save(service.data));
+          const external =
+            service.data?.id === 'kit' &&
+            [service.data.model, service.data.chatModel].find(
+              (model) => model && isExternal(model),
+            );
+          if (external)
+            setMessage({
+              id,
+              text: fill(t('serviceExternal'), { model: external }),
+              failed: true,
+            });
+          else if (service.success) act(id, save(service.data));
           else setMessage({ id, text: t('serviceInvalid'), failed: true });
         }}
       >

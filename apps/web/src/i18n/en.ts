@@ -528,9 +528,7 @@ export const en: Record<MessageKey, string> = {
   assistantLock: 'Lock',
   assistantPreprompt: 'Preprompt',
   assistantPrepromptHint:
-    'These instructions go at the start of every question. Save them now or send your next question.',
-  assistantPrepromptSaved:
-    'Saved instructions go at the start of every question. Enter new text here to replace them.',
+    'These instructions go at the start of every question. Changes are saved with the button below or with your next question.',
   assistantSavePreprompt: 'Save preprompt',
   assistantRemovePreprompt: 'Remove preprompt',
   assistantSavingPreprompt: 'Saving encrypted preprompt…',
@@ -756,6 +754,8 @@ export const en: Record<MessageKey, string> = {
   serviceBusy: 'Working …',
   serviceSaved: 'Saved in your encrypted vault.',
   serviceConnected: 'A key is saved.',
+  serviceExternal:
+    '“{model}” is run by another company, and these two models answer in every chat. Enter one that KIT runs itself, such as alias.complex-local. External models stay available in the external agent.',
   serviceInvalid: 'Check the address, key and model.',
   serviceRemove: 'Remove key',
   serviceSave: 'Save',
@@ -1025,8 +1025,6 @@ export const en: Record<MessageKey, string> = {
     'Everything the assistant uses for each request. Changes apply from the next question.',
   assistantScopeSection: 'Active scope',
   assistantInstructionsSection: 'Your instructions',
-  assistantCurrentPreprompt: 'Saved instructions',
-  assistantNoPreprompt: 'No instructions saved.',
   assistantSystemPrompt: 'System instructions',
   assistantRequestSection: 'Request and model',
   assistantModel: 'Agent and learning model',

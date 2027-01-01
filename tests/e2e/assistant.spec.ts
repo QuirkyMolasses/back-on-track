@@ -16,7 +16,7 @@ test.use({
 test('prefixes typed questions and transcripts and encrypts each request before sending', async ({
   context,
   page,
-}) => {
+}, testInfo) => {
   const backend = await startWorkspaceBackend();
   try {
     const workspace = emptyWorkspace();
@@ -208,21 +208,30 @@ test('prefixes typed questions and transcripts and encrypts each request before 
     await page.getByRole('button', { name: 'Unlock assistant' }).click();
     await expect(page.getByLabel('Your question')).toBeVisible();
     await page.getByRole('button', { name: 'Assistant settings' }).click();
-    await expect(settings.getByText(preprompt)).toBeVisible();
     await expect(
       settings.getByRole('button', { name: 'Remove preprompt' }),
     ).toBeVisible();
-    await expect(settings.getByLabel('Preprompt', { exact: true })).toHaveValue(
-      '',
-    );
+    // What is saved stands in the field and is changed right there.
+    const field = settings.getByLabel('Preprompt', { exact: true });
+    await expect(field).toHaveValue(preprompt);
+    const save = settings.getByRole('button', { name: 'Save preprompt' });
+    await expect(save).toBeDisabled();
+    await field.press('End');
+    await field.pressSequentially(' Be brief.');
+    await page.screenshot({ path: testInfo.outputPath('preprompt.png') });
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect(field).toHaveValue(`${preprompt} Be brief.`);
     await settings.getByRole('button', { name: 'Close' }).click();
     await page.getByLabel('Your question').fill('Question after unlock');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Reply to question')).toBeVisible();
-    expect(sent[5]!.content).toBe(`${preprompt}\n\nQuestion after unlock`);
+    expect(sent[5]!.content).toBe(
+      `${preprompt} Be brief.\n\nQuestion after unlock`,
+    );
     await page.getByRole('button', { name: 'Assistant settings' }).click();
     await settings.getByRole('button', { name: 'Remove preprompt' }).click();
-    await expect(settings.getByText('No instructions saved.')).toBeVisible();
+    await expect(field).toHaveValue('');
     await settings.getByRole('button', { name: 'Close' }).click();
     await page
       .getByLabel('Your question')

@@ -65,7 +65,7 @@ import {
   type ProjectProposal,
 } from '../../../packages/domain/src/agent-plans';
 import {
-  hasAssistantPreprompt,
+  readPrepromptForSend,
   saveAssistantPreprompt,
 } from './assistant-store';
 import { errorText, Field, Modal, type Confirm, type T } from './ui';
@@ -314,8 +314,9 @@ function AssistantTurn({
     return () => showConversation(null);
   }, [key]);
   const [text, setText] = useState('');
-  const [preprompt, setPreprompt] = useState('');
-  const [savedPreprompt, setSavedPreprompt] = useState(false);
+  /** What is typed in the settings and not saved yet. */
+  const [preprompt, setPreprompt] = useState<string | null>(null);
+  const [savedPreprompt, setSavedPreprompt] = useState<string | null>(null);
   const [recording, setRecording] = useState<Blob | string | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -349,7 +350,7 @@ function AssistantTurn({
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller.signal;
-    void hasAssistantPreprompt(account)
+    void readPrepromptForSend(account, encryptionKey)
       .then((saved) => {
         if (!controller.signal.aborted) setSavedPreprompt(saved);
       })
@@ -357,7 +358,7 @@ function AssistantTurn({
         if (!controller.signal.aborted) setError(errorText(error));
       });
     return () => controller.abort();
-  }, [account]);
+  }, [account, encryptionKey]);
 
   // The log follows new text only while the user is at its end: reading
   // further up is not interrupted by each streamed word. A new question
@@ -406,8 +407,8 @@ function AssistantTurn({
   async function persistPreprompt(value: string, signal: AbortSignal) {
     await saveAssistantPreprompt(account, encryptionKey, value);
     signal.throwIfAborted();
-    setSavedPreprompt(Boolean(value.trim()));
-    setPreprompt('');
+    setSavedPreprompt(value.trim());
+    setPreprompt(null);
   }
 
   async function changePreprompt(value: string) {
@@ -451,10 +452,11 @@ function AssistantTurn({
       question: typed,
       questions: known,
       meanwhile: async () => {
-        if (!typedPreprompt.trim()) return;
+        // Emptied by the way, it stays; removing it has a button.
+        if (!typedPreprompt?.trim()) return;
         await saveAssistantPreprompt(account, encryptionKey, typedPreprompt);
-        setSavedPreprompt(true);
-        setPreprompt('');
+        setSavedPreprompt(typedPreprompt.trim());
+        setPreprompt(null);
       },
     });
   }
@@ -996,6 +998,7 @@ function AssistantTurn({
         <Modal
           title={t('assistantSettings')}
           onClose={() => onSettingsOpen(false)}
+          className="assistant-settings-dialog"
         >
           <AssistantSettings
             account={account}

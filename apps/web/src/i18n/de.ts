@@ -543,9 +543,7 @@ export const de = {
   assistantLock: 'Sperren',
   assistantPreprompt: 'Vorab-Anweisungen',
   assistantPrepromptHint:
-    'Diese Anweisungen stehen am Anfang jeder Frage. Speichere sie jetzt oder sende deine nächste Frage.',
-  assistantPrepromptSaved:
-    'Gespeicherte Anweisungen stehen am Anfang jeder Frage. Gib hier neuen Text ein, um sie zu ersetzen.',
+    'Diese Anweisungen stehen am Anfang jeder Frage. Änderungen werden mit dem Knopf darunter oder mit deiner nächsten Frage gespeichert.',
   assistantSavePreprompt: 'Anweisungen speichern',
   assistantRemovePreprompt: 'Anweisungen entfernen',
   assistantSavingPreprompt: 'Anweisungen werden verschlüsselt gespeichert …',
@@ -775,6 +773,8 @@ export const de = {
   serviceBusy: 'Einen Moment …',
   serviceSaved: 'In deinem verschlüsselten Speicher gesichert.',
   serviceConnected: 'Ein Schlüssel ist gespeichert.',
+  serviceExternal:
+    '„{model}“ läuft bei einer anderen Firma, und diese beiden Modelle antworten in jedem Chat. Trage eines ein, das KIT selbst betreibt, zum Beispiel alias.complex-local. Externe Modelle gibt es weiterhin im externen Agenten.',
   serviceInvalid: 'Prüfe Adresse, Schlüssel und Modell.',
   serviceRemove: 'Schlüssel entfernen',
   serviceSave: 'Speichern',
@@ -1049,8 +1049,6 @@ export const de = {
     'Alles, was der Assistent bei jeder Anfrage verwendet. Änderungen gelten ab der nächsten Frage.',
   assistantScopeSection: 'Aktiver Bereich',
   assistantInstructionsSection: 'Eigene Anweisungen',
-  assistantCurrentPreprompt: 'Gespeicherte Anweisungen',
-  assistantNoPreprompt: 'Keine eigenen Anweisungen gespeichert.',
   assistantSystemPrompt: 'Systemanweisungen',
   assistantRequestSection: 'Anfrage und Modell',
   assistantModel: 'Modell für Agent und Lernen',

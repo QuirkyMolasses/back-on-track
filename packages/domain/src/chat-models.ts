@@ -6,7 +6,7 @@
 // question starts, and the agent may change the model while it works.
 import { z } from 'zod';
 import type { AgentScope } from './agent-scope';
-import { ownModel, type OwnService } from './ai-connection';
+import { ownModel, serviceOf, type OwnService } from './ai-connection';
 import { modelHost } from './fair-use';
 import { chatModelsOf } from './own-models';
 
@@ -25,6 +25,18 @@ export function effortsOf(model: string, most?: Effort): Effort[] {
     .slice(0, most ? levels.indexOf(most) + 1 : undefined)
     .filter((level) => level !== 'medium' || !/glm/.test(model));
 }
+
+/**
+ * Whether KIT passes what this model gets on to another company. KIT's names
+ * begin with the host or are aliases that end with it; of a host nobody here
+ * knows the worst is assumed. The user's own service is their own choice.
+ */
+export const isExternal = (id: string) => {
+  const host = modelHost(id.toLowerCase());
+  return (
+    serviceOf(id) === 'kit' && host !== 'KIT' && (!!host || id.includes('.'))
+  );
+};
 
 /** Who runs a model and so gets what it is given. */
 export const modelBy = (id: string) => modelHost(id) ?? 'KIT';
