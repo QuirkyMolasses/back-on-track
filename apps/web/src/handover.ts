@@ -62,8 +62,6 @@ export type HelperHandover = {
 
 export function handOver(options: {
   plan?: ContextPlan;
-  /** For the subagents, if not the same. */
-  helperPlan?: ContextPlan;
   reach: DocumentReach;
   /** What the documents are chosen by. */
   about: string;
@@ -75,7 +73,6 @@ export function handOver(options: {
   chats: Openable[];
 }) {
   const { plan = CURRENT, reach, about, context, research, mail } = options;
-  const { helperPlan = plan } = options;
   const { projects, ...place } = context;
   const documents = (selected: Excerpt[]) =>
     openableDocuments(reach.excerpts, selected, reach.names, reach.ids);
@@ -159,7 +156,7 @@ export function handOver(options: {
             ...(mail && { mail }),
           }),
     } satisfies AgentContext,
-    forHelper: helperPlan.subagents
+    forHelper: plan.subagents
       ? (task: string, brief: Brief | undefined): HelperHandover => {
           const chosen = bestExcerpts(reach, task);
           const all = named(mails);
@@ -183,10 +180,10 @@ export function handOver(options: {
 }
 
 /** The order of requests, for the agent and each subagent by itself. */
-export function requestOrders(plan: ContextPlan = CURRENT, helperPlan = plan) {
+export function requestOrders(plan: ContextPlan = CURRENT) {
   const keepers = new Map<string, ReturnType<typeof orderKeeper>>();
   return (who: string) => {
-    if (!(who ? helperPlan : plan).order) return undefined;
+    if (!plan.order) return undefined;
     const keeper = keepers.get(who) ?? orderKeeper();
     keepers.set(who, keeper);
     return keeper;

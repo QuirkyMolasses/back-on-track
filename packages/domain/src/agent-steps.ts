@@ -44,8 +44,6 @@ export function stepLog(changed: (steps: AgentStep[]) => void = () => {}) {
   let steps: AgentStep[] = [];
   /** The last line is a thought that is still being written. */
   let open = false;
-  /** All of them, also those that made room; one may stand for several. */
-  const counts: Partial<Record<AgentStep['kind'], number>> = {};
   const put = (kind: AgentStep['kind'], text: string, replace: boolean) => {
     const line = {
       kind,
@@ -57,8 +55,7 @@ export function stepLog(changed: (steps: AgentStep[]) => void = () => {}) {
     changed(steps);
   };
   return {
-    add(kind: Exclude<AgentStep['kind'], 'thought'>, text = '', times = 1) {
-      counts[kind] = (counts[kind] ?? 0) + times;
+    add(kind: Exclude<AgentStep['kind'], 'thought'>, text = '') {
       put(kind, text, false);
       open = false;
     },
@@ -73,7 +70,6 @@ export function stepLog(changed: (steps: AgentStep[]) => void = () => {}) {
       open = false;
     },
     list: () => steps,
-    counts: () => ({ ...counts }),
     /** Goes on after the steps of interrupted work. */
     restore(earlier: AgentStep[]) {
       steps = [...earlier, ...steps].slice(-AGENT_STEPS.count);

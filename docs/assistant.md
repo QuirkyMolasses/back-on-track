@@ -172,15 +172,13 @@ The app uses the KI-Toolbox interface (`https://ki-toolbox.scc.kit.edu/api/v1`) 
 
 ## Measuring
 
-**Experiments → Measured answers** shows what each answer in a chat took, for the agent and each subagent: tokens, cost, time, searches, opened items, retries, failures and the size of each part of the context. The last 20 answers of a tab are kept in memory only and forgotten when the account is locked.
+Each answer in a chat notes what it took, its subagents included: tokens, requests, time and, if KIT reports it for every request, the cost. It is counted in `runAgent` (`apps/web/src/assistant-api.ts`), kept with the turn in memory only, and shown in the experiment. What a service does not report is estimated from the length of the text and marked with ≈; a cost is never guessed.
 
-- **Counted per request** in `runAgent` (`apps/web/src/assistant-api.ts`), for every service. `packages/domain/src/measure.ts` reads `usage`, also `prompt_tokens_details.cached_tokens` and `completion_tokens_details.reasoning_tokens`. What a service does not say is "not reported"; without any `usage`, input and output are estimated from the length of the text and marked with ≈.
-- **Cost** is what KIT reports for a request, otherwise the price the user entered for the model (`model_prices` in the vault, per million tokens). Without either, only tokens are shown.
 - `tests/request-unchanged.test.ts` compares a whole request with a recorded one, so that a change to what the models get cannot go unnoticed.
 
 ## How a request is put together
 
-There is one loop (`workInSteps`). What it is handed over with is a plan of five switches (`packages/domain/src/context-plan.ts`), used for the agent and its subagents. All off is **Current**, the way it always was and the default; all on is **Lean**.
+There is one loop (`workInSteps`). What it is handed over with is a plan of five switches (`packages/domain/src/context-plan.ts`), used for the agent and its subagents. All off is `FULL`, the way it always was; all on is `LEAN`. `CURRENT` in that file says which of them every chat and session uses, and `EXPERIMENTAL` which one the experiment tries out. Switching is changing the line of `CURRENT` (then record `tests/chat-unchanged.test.ts` anew).
 
 - **summary**: the last three messages word for word; the agent's brief, which points to the originals, stands for the rest.
 - **memory**: the core note and up to six notes that share words with the question, chosen once. The method, all other notes and what the app found to repair (`memory-check`) are listed and opened when needed. Other pinned notes stay as long as there is room.
@@ -188,7 +186,7 @@ There is one loop (`workInSteps`). What it is handed over with is a plan of five
 - **order**: first the rules and the preprompt, then what is the same for the whole question, then a log that only grows, and last what changes with every step (`request-order.ts`). KIT caches by itself and offers no setting. Privatemode documents `cache_salt`; it is sent only with this order, and is a random secret kept in the vault (`cache_salts`). No other service gets a cache setting.
 - **subagents**: each gets notes and excerpts chosen by its own task, and all sent together get the same summary. They read the memory but do not change it. Everything within reach can still be searched and opened.
 
-`handOver` in `apps/web/src/handover.ts` makes this choice. Application forms and the course's batch questions ask once without the loop and have no plan. `tests/chat-unchanged.test.ts` compares a whole chat under "Current" with one recorded before the plans existed.
+`handOver` in `apps/web/src/handover.ts` makes this choice. Application forms and the course's batch questions ask once without the loop and have no plan. `tests/chat-unchanged.test.ts` compares a whole chat with a recorded one.
 
 ## Where information is stored
 
@@ -209,16 +207,10 @@ Errors name the cause and, for provider refusals, its HTTP status and error code
 
 Each failure's status and error code (never message content) are written to the browser's console.
 
-## Experiments
+## Experiment
 
-The page "Experiments" runs test tasks with several variants (`packages/domain/src/experiment.ts`, `apps/web/src/experiments.ts`). A run goes through the same `answerInChat` and `workInSteps` as a real question.
+The button "Experiment" on the assistant page opens a panel beside the chat (`ExperimentalChat.tsx`, `experimental.ts`). It answers the last question and, while it is open, every new one, with the plan `EXPERIMENTAL`. Everything else is the same: question, history, preprompt, documents, memory, models and limits; both go through `answerTurn` in `ask.ts`.
 
-- **Saved state**: when an experiment starts, `takeState` copies documents, memory, chats, questions and mails, without keys and passwords. Each run gets a throwaway vault made from it (`throwawayVault`), so notes, mails, questions and applications it writes are gone afterwards. Up to 2.5 MB packed it is stored in the vault, for the newest two experiments; a larger one lives only in the tab.
-- **Order**: variants take turns at beginning, so that a provider's cache favours none.
-- **Web**: results are kept on a tape and reused by later runs; what had to be read anew is counted per run.
-- **Models**: model and effort are fixed; the agent cannot change them. If another model stood in, the run is marked as not comparable. The models offered follow the rules of each task's chat.
-- **Limit**: before each request its largest possible cost is reserved (`spending`). A limit in money needs a price in that currency for every model.
-- **Interruptions**: a run that broke off keeps its measurements under a name of its own, which count towards the limit, and is done again.
-- **Rating**: `pairs` mixes the order and the page names no variant. A judge model is asked twice with the order swapped; if the verdicts differ, it counts as a tie.
-- **Summary**: `summarise` (`packages/domain/src/decision.ts`) gives means with lowest and highest value per variant, and holds each against "Current" pair by pair (same task, same repetition). A difference is only called clear when a sign test puts chance below 5 %; below 6 pairs it says that there are too few runs. Your own rating of a pair replaces the judge's.
-- **Use**: `context-choices.ts` keeps which variant is in use: everywhere, for subagents only, or in one place. The nearest choice counts (`plansFor`); without one it is "Current". Chats and scheduled sessions read it at the start of each question. Only the buttons on the page change it.
+- **Nothing is kept**: it works on a copy of the vault in memory (`copyOf`), so notes, mails, questions and applications it writes are gone afterwards. Its answers stay until the page is reloaded or locked.
+- **When it asks**: opening it answers the last question; in other chats it waits for a new question. Closing it stops what it is doing. If the real question is stopped, so is this one.
+- **Known difference**: for a question answered before the panel was opened, the memory already contains what that answer noted.

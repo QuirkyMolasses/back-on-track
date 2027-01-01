@@ -1,12 +1,8 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { stepLog } from '../packages/domain/src/agent-steps';
 import {
-  costOf,
-  measuredSchema,
-  partSizes,
   readUsage,
-  summed,
-  type ModelPrice,
+  sumUp,
   type RequestMeasure,
 } from '../packages/domain/src/measure';
 import { askHere, fixtureProvider } from './device-service';
@@ -32,7 +28,6 @@ vi.mock('../apps/web/src/ai-services', async (original) => ({
     ]),
 }));
 import { runAgent } from '../apps/web/src/assistant-api';
-import { forgetMeasured, keepMeasured, meter } from '../apps/web/src/measure';
 
 const answer = '{"answer":"Yes."}';
 const usage = {
@@ -58,21 +53,19 @@ const models = {
   charge: () => 0,
 } as never;
 const ask = async () => {
-  const taken = meter();
+  const requests: RequestMeasure[] = [];
   const steps = stepLog();
-  taken.watch('', '', steps);
   const done = runAgent(
     crypto.randomUUID(),
     {} as CryptoKey,
     'What is due?',
     { global: { documents: 'g' }, project: { documents: 'p' } },
     new AbortController().signal,
-    { models, steps, onText: () => {}, measure: taken.of('') },
+    { models, steps, onText: () => {}, measure: (one) => requests.push(one) },
   );
   await done.catch(() => {});
-  return measuredSchema.parse(taken.done()).requests;
+  return requests;
 };
-beforeEach(() => forgetMeasured());
 
 it('reads what a service reports, whether it streams or not', async () => {
   for (const body of [
@@ -86,15 +79,12 @@ it('reads what a service reports, whether it streams or not', async () => {
     const [request, ...more] = await ask();
     expect(more).toEqual([]);
     expect(request).toMatchObject({
-      ...{ who: '', model: 'own:big', effort: 'low', tries: 1 },
+      model: 'own:big',
       usage: {
         ...{ input: 1_000, cached: 800, output: 50, thinking: 30, cost: null },
       },
     });
     expect(request!.estimated).toBeUndefined();
-    expect(request!.failed).toBeUndefined();
-    expect(request!.parts).toMatchObject({ system: 6, preprompt: 9, task: 12 });
-    expect(request!.parts.rules).toBeGreaterThan(1_000);
   }
 });
 
@@ -112,88 +102,32 @@ it('marks as estimated what no service reported, and never fills in the rest', a
   });
 });
 
-it('notes a request that failed', async () => {
+it('counts nothing for a request that was refused', async () => {
   reply.body = () =>
     Response.json({ error: { message: 'No' } }, { status: 401 });
   const [request] = await ask();
-  expect(request!.failed).toBeTruthy();
   // Refused: nothing was read or written.
   expect(request!.usage).toMatchObject({ input: 0, output: 0 });
 });
 
-const request = (change: Partial<RequestMeasure> = {}): RequestMeasure => ({
-  ...{ who: '', model: 'own:big', ms: 10, held: 0, tries: 1, parts: {} },
-  usage: {
-    ...{ input: 1_000_000, cached: null, output: 100_000 },
-    ...{ thinking: null, cost: null },
-  },
-  ...change,
-});
-const price = (change: Partial<ModelPrice> = {}): ModelPrice => ({
-  ...{ id: 'own:big', currency: '€', input: 2, output: 10 },
-  updatedAt: '2027-01-01T00:00:00.000Z',
-  ...change,
-});
-
-it('counts cost only from what KIT says or the user entered', () => {
-  const plain = request();
-  expect(costOf([plain], [price()]).amounts['€']).toBeCloseTo(3);
-  const cached = request({ usage: { ...plain.usage, cached: 500_000 } });
-  expect(costOf([cached], [price()]).amounts['€']).toBeCloseTo(3);
-  expect(costOf([cached], [price({ cached: 0.2 })]).amounts['€']).toBeCloseTo(
-    2.1,
-  );
-  expect(costOf([plain], [])).toEqual({
-    ...{ amounts: {}, estimated: false, unknown: ['own:big'] },
-  });
-  // Two currencies are never added up; KIT's own word comes first.
-  const kit = request({
+it('sums up an answer, and names a cost only when all of it is known', () => {
+  const one: RequestMeasure = {
     model: 'azure.gpt',
-    usage: { ...plain.usage, cost: 0.5 },
-  });
-  const both = costOf(
-    [kit, { ...plain, estimated: true }],
-    [price(), price({ id: 'azure.gpt' })],
-  );
-  expect(both.amounts['$']).toBe(0.5);
-  expect(both.amounts['€']).toBeCloseTo(3);
-  expect(both).toMatchObject({ estimated: true, unknown: [] });
-});
-
-it('sums up the agent and its subagents', () => {
-  const steps = stepLog();
-  // One line may stand for several searches, and old lines make room.
-  steps.add('search', 'a; b; c', 3);
-  for (let index = 0; index < 60; index++) steps.add('read', `${index}`);
-  steps.add('retry');
-  const taken = meter();
-  taken.watch('', '', steps);
-  const helper = stepLog();
-  helper.add('search', 'd');
-  taken.watch('subagent:1', 'Prices', helper);
-  const said = { ...request().usage, cached: 10, thinking: 5 };
-  taken.of('')(request({ parts: { task: 10, web: 30 } }));
-  taken.of('subagent:1')(
-    request({ usage: said, tries: 3, failed: 'x', parts: { task: 30 } }),
-  );
-  const measured = taken.done();
-  expect(summed(measured)).toMatchObject({
-    ...{ searches: 4, read: 60, retries: 3, failures: 1 },
-    tokens: {
-      ...{ requests: 2, cached: 10, cacheUnsaid: 1, thinking: 5 },
+    usage: {
+      input: 1_000,
+      cached: null,
+      output: 50,
+      thinking: null,
+      cost: 0.5,
     },
+  };
+  expect(sumUp([one, one])).toEqual({
+    ...{ requests: 2, input: 2_000, output: 100 },
+    ...{ estimated: false, cost: 1 },
   });
-  expect(summed(measured, 'subagent:1')).toMatchObject({
-    ...{ searches: 1, read: 0, retries: 2 },
+  const free = { ...one, usage: { ...one.usage, cost: null } };
+  expect(sumUp([one, { ...free, estimated: true }])).toMatchObject({
+    ...{ estimated: true, cost: null },
   });
-  expect(partSizes(measured.requests)).toEqual([
-    { name: 'web', mean: 30, requests: 1 },
-    { name: 'task', mean: 20, requests: 2 },
-  ]);
-  expect(measured.work[1]!.title).toBe('Prices');
-  // An answer without a request is nothing to show.
-  keepMeasured('someone', {
-    ...{ id: '1', question: 'q', place: 'p', at: '' },
-    measured: { ms: 1, requests: [], work: [] },
-  });
+  expect(sumUp([]).cost).toBeNull();
 });

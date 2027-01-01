@@ -325,7 +325,7 @@ export async function saveFile(name: string, content: Blob) {
 }
 
 /** What the app has to stay awake for, the most telling first. */
-const REASONS = ['pomodoro', 'answer', 'external', 'experiment'] as const;
+const REASONS = ['pomodoro', 'answer', 'external'] as const;
 export type Work = {
   title: string;
   body: string;

@@ -24,7 +24,7 @@ import { QUESTION_LIMIT, withAdded } from '../../../packages/domain/src/agent';
 import type { Additions } from './agent-loop';
 import type { ModelWork } from './chat-models';
 import type { Helper } from './subagents';
-import { forgetMeasured } from './measure';
+import type { Taken } from './measure';
 import { errorText } from './ui';
 import { answering, keepAwake } from './native-app';
 
@@ -46,6 +46,8 @@ export type Turn = {
     steps?: AgentStep[];
     /** The agent's own summary after this answer. */
     brief?: Brief;
+    /** What it took; only known until the page is reloaded. */
+    took?: Taken;
   };
 };
 export type RunPhase =
@@ -146,6 +148,10 @@ export const conversationKey = (account: string, scope: string) =>
 /** The chat beside the one a workspace shows; see SideChat.tsx. */
 export const sideKey = (key: string) => `${key}|side`;
 const workspaceOf = (key: string) => key.replace(/\|side$/, '');
+/** What the experimental agent answers to a chat (experimental.ts). */
+export const experimentKey = (key: string, chatId: string) =>
+  `${key}|experiment|${chatId}`;
+const isExperiment = (key: string) => key.includes('|experiment|');
 
 const nothingAdded = {
   added: [],
@@ -319,6 +325,7 @@ export function openChats(account: string) {
         const answering = runs.has(chatId) || held.has(chatId);
         if (
           !key.startsWith(`${account}|`) ||
+          isExperiment(key) ||
           !(answering || unsaved.has(chatId))
         )
           return [];
@@ -405,6 +412,7 @@ export type RunResult = {
   project?: ProjectProposal;
   questions?: { id: string; text: string }[];
   brief?: Brief;
+  took?: Taken;
   /** It broke off; asked again, it goes on where it was. */
   unfinished?: true;
 };
@@ -546,6 +554,7 @@ export async function runTurn(
             ...(result.questions?.length && { questions: result.questions }),
             ...(steps.list().length && { steps: steps.list() }),
             ...(result.brief && { brief: result.brief }),
+            ...(result.took && { took: result.took }),
           },
         },
       ],
@@ -644,7 +653,6 @@ export function stopTurn(key: string) {
 
 /** Stops every run of an account and forgets its conversations (on lock). */
 export function closeConversations(account: string) {
-  forgetMeasured();
   for (const [chatId, entry] of chats)
     if (entry.key.startsWith(`${account}|`)) {
       runs.get(chatId)?.abort();
@@ -685,6 +693,7 @@ function announce(
 ) {
   // A side chat may have been closed or become the main one meanwhile.
   const place = chats.get(chatId)?.key ?? from;
+  if (isExperiment(place)) return;
   const key = workspaceOf(place);
   const onScreen = isOnScreen(place, chatId);
   if (onScreen && isVisible()) return;

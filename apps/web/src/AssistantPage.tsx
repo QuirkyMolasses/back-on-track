@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUp,
   Bot,
+  FlaskConical,
   Telescope,
   PanelLeftOpen,
   Paperclip,
@@ -55,6 +56,7 @@ import {
 import { ModelBar } from './ExternalSettings';
 import { mayUsePaid } from '../../../packages/domain/src/chat-models';
 import { ask } from './ask';
+import { ExperimentalChat } from './ExperimentalChat';
 import { SideChat } from './SideChat';
 import { FairUseWarning } from './FairUse';
 import { ProjectProposalCard } from './AssistantPlans';
@@ -291,6 +293,8 @@ function AssistantTurn({
         t('agentPersonalMemory'));
   const vault = usePrivateVault().controller;
   const [infoOpen, setInfoOpen] = useState(false);
+  /** The chat the experimental one was opened beside. */
+  const [experiment, setExperiment] = useState<string | null>(null);
   const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   // Answers finishing in this conversation need no notice while it is shown.
   // The open chat goes on where another device left it.
@@ -686,6 +690,17 @@ function AssistantTurn({
             {external ? <Bot size={15} /> : <Telescope size={15} />}{' '}
             {t(external ? 'externalToAssistant' : 'externalAgent')}
           </button>
+          <button
+            type="button"
+            className="secondary agent-switch"
+            aria-pressed={experiment !== null}
+            title={t('experimentOpen')}
+            onClick={() =>
+              setExperiment(experiment === null ? chat.chatId : null)
+            }
+          >
+            <FlaskConical size={15} /> {t('experiment')}
+          </button>
           {turns.length > 0 && (
             <button
               type="button"
@@ -960,6 +975,18 @@ function AssistantTurn({
         onSave={shared.current.upload}
         t={t}
       />
+      {experiment !== null && (
+        <ExperimentalChat
+          chatKey={key}
+          main={chat}
+          openedAt={experiment}
+          question={{ ...asking, questions }}
+          ready={ready}
+          onSave={shared.current.upload}
+          onClose={() => setExperiment(null)}
+          t={t}
+        />
+      )}
       {knowledgeOpen && (
         <Modal title={t('knowledge')} onClose={() => setKnowledgeOpen(false)}>
           <MemoryNotes
