@@ -205,10 +205,11 @@ test('keeps course documents encrypted and includes selected sources in summarie
     expect(requests[1]!.task).toBe(question);
     expect(requests[1]!.context.project.documents).toContain(firstText);
     expect(requests[1]!.context.project.documents).not.toContain(secondText);
+    // The note that fits is there, the other one is listed to be opened.
     expect(requests[1]!.context.memory).toMatchObject({
-      total: 2,
-      notes: [{ title: 'Diagrams' }, { title: 'Formulas' }],
+      notes: [{ title: 'Diagrams' }],
     });
+    expect(JSON.stringify(requests[1]!.context.contents)).toContain('Formulas');
     expect(requests[1]!.context.global.documents).toContain(globalText);
     // The chat knows what was said in it before.
     expect(requests[1]!.context.history).toMatchObject([
@@ -328,7 +329,8 @@ test('keeps course documents encrypted and includes selected sources in summarie
     // Like a project: the global memory and its own, nothing of other courses.
     expect(requests[4]!.context).toMatchObject({
       memory: {
-        pinned: [{ id: 'note:method-global' }, { id: 'note:core-global' }],
+        pinned: [{ id: 'note:core-global' }],
+        method: 'note:method-global',
       },
       project: { documents: '' },
       memoryPlaces: {
