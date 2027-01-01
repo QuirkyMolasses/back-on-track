@@ -50,7 +50,7 @@ const turn = (number: number) => ({
 });
 
 /** A whole chat with a subagent: everything that reaches the models. */
-it('asks as it always did', async () => {
+it('asks as recorded', async () => {
   // Notes due for a review are picked by chance.
   vi.spyOn(Math, 'random').mockReturnValue(0);
   const account = '11111111-1111-4111-8111-111111111111';

@@ -549,7 +549,7 @@ export const en: Record<MessageKey, string> = {
   experimentChat: 'Experimental agent',
   experimentClose: 'Close experiment',
   experimentHint:
-    'While this is open, every question of this chat is also answered here, with the same history and preprompt but the lean way to summarise and to inform subagents. Nothing it does is saved; each question costs about twice as much.',
+    'While this is open, every question of this chat is also answered here, with the same history and preprompt but the other way to summarise and to inform subagents. Nothing it does is saved; each question costs about twice as much.',
   experimentStop: 'Stop the experimental answer',
   experimentAgain: 'Answer the last question again',
   experimentCurrent: 'Current',
