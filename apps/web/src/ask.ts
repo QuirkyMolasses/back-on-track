@@ -51,6 +51,7 @@ import { documentPlace } from './document-place';
 import { memoryList } from './memory';
 import { copyOldMemory } from './old-memory';
 import { modelChoice } from './chat-models';
+import { keepMeasured, meter } from './measure';
 import {
   alone,
   markChat,
@@ -219,6 +220,8 @@ export function ask(
             );
           }
           let begun = false;
+          const taken = meter();
+          taken.watch('', '', progress.steps);
           try {
             // The same question after a failure goes on where it was.
             const kept =
@@ -298,6 +301,7 @@ export function ask(
                   ? { title: lastDocument!.title, sections }
                   : undefined),
               models,
+              meter: taken,
               keep: (change) => keeper?.update(change),
             });
             unfinished = Boolean(result.unfinished);
@@ -307,6 +311,14 @@ export function ask(
             // and work that could not even be taken up again.
             if (!signal.aborted) keeper?.end(begun || !options.resumed, true);
             throw error;
+          } finally {
+            if (!vault || vault.unlocked)
+              keepMeasured(account, {
+                ...{ id: crypto.randomUUID(), question, place: scopeName },
+                at: new Date().toISOString(),
+                ...(options.resumed && { partly: true as const }),
+                measured: taken.done(),
+              });
           }
         },
       },

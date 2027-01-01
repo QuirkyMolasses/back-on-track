@@ -12,7 +12,15 @@ import {
 } from '../../../packages/domain/src/agent-reply';
 import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import { CONTEXT_BUDGET, fitContext } from './context-budget';
-import { type ModelChoice, type Usage } from './chat-models';
+import type { ModelChoice } from './chat-models';
+import type {
+  RequestMeasure,
+  Usage,
+} from '../../../packages/domain/src/measure';
+import {
+  readTold,
+  requestParts,
+} from '../../../packages/domain/src/ai-service';
 import { serve, serviceModels } from './ai-services';
 import { countUsage } from './model-usage';
 import { paced } from './pace';
@@ -197,9 +205,11 @@ export async function runAgent(
     models: ModelChoice;
     /** Photos of the messages; a model that reads none does not get them. */
     photos?: string[];
+    /** Told what each request took. */
+    measure?: (entry: Omit<RequestMeasure, 'who'>) => void;
   },
 ) {
-  const { onSending, onText, steps, models, photos = [] } = options;
+  const { onSending, onText, steps, models, photos = [], measure } = options;
   steps?.next();
   const [instructions, settings] = await Promise.all([
     models.instructions ?? readPrepromptForSend(account, key),
@@ -214,11 +224,21 @@ export async function runAgent(
     const { model, by, effort } = models.next(size + looks, maxTokens);
     // The free models have KIT's limits, those of companies the credit, and
     // other services neither.
+    const asked = performance.now();
     if (by === 'kit') await paced(account, size + looks, signal);
+    const begun = performance.now();
+    /** What the service said, and how much it wrote. */
+    let said: Usage | null = null;
+    let wrote = 0;
+    let tries = 1;
+    /** The service took it: from here on it is paid for. */
+    let taken = false;
     let counted = false;
     const count = (usage: Usage | null, answered: number) => {
       if (counted) return;
       counted = true;
+      said = usage;
+      wrote = answered;
       if (by !== 'kit' && by !== 'company') return;
       // Without KIT's numbers: about three characters are one token.
       const tokens = usage
@@ -227,29 +247,53 @@ export async function runAgent(
       const cost = by === 'company' ? models.charge(usage, size, answered) : 0;
       countUsage(account, { tokens, cost });
     };
-    const response = await sendRecordedRequest(
-      account,
-      key,
-      {
-        kind: 'agent',
-        system: models.instructions ? AGENT_PROMPT : settings.systemPrompt,
-        instructions,
-        task,
-        context,
-        store: false,
-        max_tokens: maxTokens,
-        ...(model && { model }),
+    const request: AgentRequest = {
+      kind: 'agent',
+      system: models.instructions ? AGENT_PROMPT : settings.systemPrompt,
+      instructions,
+      task,
+      context,
+      store: false,
+      max_tokens: maxTokens,
+      ...(model && { model }),
+      ...(effort && { effort }),
+      ...(photos.length && models.sees() && { images: photos }),
+      ...(onText && settings.stream && { stream: true as const }),
+      ...(steps && { steps: true as const }),
+    };
+    const note = (failed?: string) => {
+      const parts = requestParts(request);
+      const all = Object.values(parts).reduce((sum, part) => sum + part, 0);
+      const { ms, held } = {
+        ms: Math.round(performance.now() - begun),
+        held: Math.round(begun - asked),
+      };
+      measure?.({
+        ...{ model: models.now(), ms, held, tries, parts },
         ...(effort && { effort }),
-        ...(photos.length && models.sees() && { images: photos }),
-        ...(onText && settings.stream && { stream: true as const }),
-        ...(steps && { steps: true as const }),
-      },
-      signal,
-      onSending,
-    );
-    if (!response.ok) await readReply(response);
+        usage: said ?? {
+          // About three characters are one token; photos count by their number.
+          input:
+            taken || signal.aborted
+              ? Math.ceil((all - (parts.photos ?? 0) + looks) / 3)
+              : 0,
+          output: Math.ceil(wrote / 3),
+          ...{ cached: null, thinking: null, cost: null },
+        },
+        ...(!said && { estimated: true as const }),
+        ...(failed !== undefined && { failed: failed.slice(0, 300) }),
+      });
+    };
     try {
-      return agentResultSchema.parse(
+      const response = await sendRecordedRequest(
+        ...([account, key, request, signal, onSending] as const),
+      );
+      const known = readTold(response);
+      tries = known.tries;
+      if (known.usage) count(known.usage, 0);
+      if (!response.ok) await readReply(response);
+      taken = true;
+      const result = agentResultSchema.parse(
         response.ok &&
           response.body &&
           response.headers.get('content-type')?.includes('text/event-stream')
@@ -263,9 +307,14 @@ export async function runAgent(
             )
           : await readReply(response),
       );
-    } finally {
+      count(null, JSON.stringify(result).length);
+      note();
+      return result;
+    } catch (error) {
       // Also when it was stopped or broke off: KIT counts it all the same.
-      count(null, 0);
+      if (taken) count(null, 0);
+      note(errorText(error));
+      throw error;
     }
   };
   let result;
@@ -337,12 +386,7 @@ export async function readModelStream(
         break;
       }
       finish = piece.finish ?? finish;
-      if (piece.usage)
-        usage = {
-          input: piece.usage.prompt_tokens ?? 0,
-          output: piece.usage.completion_tokens ?? 0,
-          cost: piece.usage.cost ?? null,
-        };
+      if (piece.usage) usage = piece.usage;
       if (!piece.text) continue;
       raw += piece.text;
       if (raw.length > 200_000)

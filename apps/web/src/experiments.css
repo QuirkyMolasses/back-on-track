@@ -1,0 +1,34 @@
+.measure-table {
+  overflow-x: auto;
+  margin-bottom: 16px;
+}
+.measure-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.measure-table :is(th, td) {
+  padding: 8px 10px;
+  text-align: right;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.measure-table :is(th:first-child, .text) {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.measure-table thead th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.measured-answer {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.measured-answer summary {
+  cursor: pointer;
+}
+.measured-answer small {
+  color: var(--muted);
+}

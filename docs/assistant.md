@@ -170,6 +170,14 @@ The free models run at KIT, which limits them per person ([KI-Toolbox](https://w
 
 The app uses the KI-Toolbox interface (`https://ki-toolbox.scc.kit.edu/api/v1`) with a personal key from its settings; the LiteLLM interface is for employee accounts only. KIT's list names no prices, so those of the models offered are in `packages/domain/src/kit-models.ts`. KIT allows work and study only, and no personal data in models of other companies. An application that uses the interface permanently needs an agreement with ki-toolbox@scc.kit.edu.
 
+## Measuring
+
+**Experiments → Measured answers** shows what each answer in a chat took, for the agent and each subagent: tokens, cost, time, searches, opened items, retries, failures and the size of each part of the context. The last 20 answers of a tab are kept in memory only and forgotten when the account is locked.
+
+- **Counted per request** in `runAgent` (`apps/web/src/assistant-api.ts`), for every service. `packages/domain/src/measure.ts` reads `usage`, also `prompt_tokens_details.cached_tokens` and `completion_tokens_details.reasoning_tokens`. What a service does not say is "not reported"; without any `usage`, input and output are estimated from the length of the text and marked with ≈.
+- **Cost** is what KIT reports for a request, otherwise the price the user entered for the model (`model_prices` in the vault, per million tokens). Without either, only tokens are shown.
+- `tests/request-unchanged.test.ts` compares a whole request with a recorded one, so that a change to what the models get cannot go unnoticed.
+
 ## Where information is stored
 
 IndexedDB stores documents, preprompt and outgoing payloads encrypted on this device; recorded chats and the memory are in the encrypted account vault. The browser commits each outbound payload before decrypting it in memory for the HTTPS request. Storage failures block sending. The device sends the selected content over HTTPS straight to the service. The configured AI service processes that content in readable form and applies its own retention policy. The agent requests that the service disable answer storage.

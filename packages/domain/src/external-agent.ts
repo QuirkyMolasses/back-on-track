@@ -1,5 +1,6 @@
 // The external agent's settings and instructions, and the format of the chats
 // it had before it became a chat like the others (external-archive.ts).
+import { readUsage, serviceUsageSchema } from './measure';
 import { briefSchema } from './agent-brief';
 import { z } from 'zod';
 import { usageSchema } from './fair-use';
@@ -175,14 +176,7 @@ const streamChunkSchema = z.object({
       }),
     )
     .catch([]),
-  usage: z
-    .object({
-      prompt_tokens: z.number().nullish(),
-      completion_tokens: z.number().nullish(),
-      cost: z.number().nullish(),
-    })
-    .nullish()
-    .catch(null),
+  usage: serviceUsageSchema,
   error: z
     .object({ message: z.string().catch('') })
     .nullish()
@@ -210,7 +204,7 @@ export function readStreamLine(line: string) {
       choice?.message?.content ??
       '',
     finish: choice?.finish_reason ?? null,
-    usage: usage ?? null,
+    usage: readUsage(usage),
     error: error ? error.message || 'unknown' : null,
   };
 }
