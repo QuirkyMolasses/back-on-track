@@ -14,12 +14,19 @@ export type Meter = {
   watch: (who: string, title: string, steps: StepLog) => void;
   done: () => Measured;
 };
-export function meter(now = () => performance.now()): Meter {
+export function meter(
+  now = () => performance.now(),
+  onRequest?: (request: RequestMeasure) => void,
+): Meter {
   const begun = now();
   const requests: RequestMeasure[] = [];
   const work = new Map<string, { title: string; steps: StepLog }>();
   return {
-    of: (who) => (entry) => void requests.push({ ...entry, who }),
+    of: (who) => (entry) => {
+      const request = { ...entry, who };
+      requests.push(request);
+      onRequest?.(request);
+    },
     watch: (who, title, steps) => void work.set(who, { title, steps }),
     done: () => ({
       ms: Math.round(now() - begun),

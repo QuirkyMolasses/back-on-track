@@ -73,3 +73,102 @@ test('shows what an answer took, and its cost once there is a price', async ({
     await backend.close();
   }
 });
+
+test('compares two ways of working without naming them', async ({
+  context,
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    let asked = 0;
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ status: 503, json: {} });
+      const body = route.request().postDataJSON() as { task: string };
+      asked++;
+      await route.fulfill({
+        json: body.task.startsWith('Judge two answers')
+          ? {
+              answer:
+                'PICK: TIE\nFIRST: correctness 4, completeness 4, sources -\nSECOND: correctness 4, completeness 4, sources -\nWHY: Alike.',
+            }
+          : { answer: `Lenses bend light. Version ${asked}.` },
+      });
+    });
+    await openVault(page);
+    const own = page
+      .getByRole('region', { name: 'AI services' })
+      .getByRole('form', { name: 'Your own API' });
+    await own.getByLabel('Address').fill('https://api.acme.example/v1');
+    await own.getByLabel('API key').fill('own-key-fixture');
+    await own.getByRole('button', { name: 'Save' }).click();
+    await own.getByLabel('Models (').fill('big-1');
+    await own.getByRole('button', { name: 'Save' }).click();
+
+    await openPage(page, 'Experiments');
+    const tasks = page.getByRole('region', { name: 'Test tasks' });
+    await tasks.getByRole('button', { name: 'New test task' }).click();
+    await tasks
+      .getByLabel('Question', { exact: true })
+      .fill('How do lenses work?');
+    await tasks.getByLabel('Points it must').fill('bend light\nmirror');
+    await tasks.getByRole('button', { name: 'Save task' }).click();
+
+    const setup = page.getByRole('region', { name: 'New experiment' });
+    await setup.getByLabel('How do lenses work?').check();
+    await setup.getByLabel('big-1').check();
+    await setup.getByLabel('Repetitions').fill('1');
+    await setup.getByLabel('Spending limit').fill('2');
+    await setup.getByRole('button', { name: 'Estimate' }).click();
+    await expect(setup.getByRole('alert')).toContainText('needs a price');
+    await setup.getByLabel('Spending limit').fill('');
+    await setup.getByRole('button', { name: 'Estimate' }).click();
+    const estimate = setup.getByRole('status');
+    await expect(estimate).toContainText('2 runs');
+    await expect(estimate).toContainText('No price for big-1');
+    expect(asked).toBe(0);
+    await page.screenshot({
+      ...{ path: testInfo.outputPath('setup.png'), fullPage: true },
+    });
+    await estimate.getByRole('button', { name: 'Start' }).click();
+
+    const results = page.getByRole('region', { name: 'Results' });
+    await expect(results.getByText('2 of 2 runs are done.')).toBeVisible();
+    expect(asked).toBe(2);
+    const first = results.getByRole('article', { name: 'Answer A' });
+    await expect(first).toContainText('Lenses bend light.');
+    await expect(first).toContainText('✓ bend light');
+    await expect(first).toContainText('✗ mirror');
+    await expect(results.locator('.compare')).not.toContainText(
+      /current|lean|big-1/i,
+    );
+    await page.screenshot({
+      ...{ path: testInfo.outputPath('compare.png'), fullPage: true },
+    });
+    await results.getByText('Let a model judge too').click();
+    await results.getByRole('button', { name: 'Let it judge' }).click();
+    const question = page.getByRole('dialog');
+    await expect(question).toContainText('api.acme.example');
+    await question.getByRole('button', { name: 'Confirm' }).click();
+    await expect.poll(() => asked).toBe(4);
+    await results.getByLabel('Answer A: Correctness').selectOption('4');
+    await results.getByRole('button', { name: 'A is better' }).click();
+    await expect(results.getByText('You have rated')).toBeVisible();
+
+    // Nothing of it is in the chats.
+    await openPage(page, 'Assistant');
+    await expect(page.getByLabel('Your question')).toBeVisible();
+    await expect(page.getByText('How do lenses work?')).toHaveCount(0);
+    // It is still there after a reload.
+    await page.reload();
+    await openPage(page, 'Experiments');
+    await expect(page.getByText('You have rated')).toBeVisible();
+  } finally {
+    await backend.close();
+  }
+});

@@ -32,3 +32,81 @@
 .measured-answer small {
   color: var(--muted);
 }
+
+.plain-list {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.plain-list li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.plain-list li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.plain-list, .choices, .points) small {
+  color: var(--muted);
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+.choices.many {
+  max-height: 220px;
+  overflow-y: auto;
+}
+.choices legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.choices label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.choices input {
+  width: auto;
+}
+.compare-answers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.compare-answers article {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.expected-answer {
+  white-space: pre-wrap;
+}
+.points {
+  padding: 0;
+  list-style: none;
+}
+.scores {
+  display: grid;
+  gap: 8px;
+}
+.scores label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.scores select {
+  width: auto;
+}

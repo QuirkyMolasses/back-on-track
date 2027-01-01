@@ -43,33 +43,41 @@ import type { Meter } from './measure';
 import type { PrivateVaultController } from './private-vault-controller';
 import { readMail, recordMails } from './mails';
 import { Unfinished, workInSteps, type LoopState } from './agent-loop';
+import type { WebAccess } from './experiment-state';
 import { readPages, type ReadPage } from './read-links';
-import { webReaders, WebSearchProblem } from './web-search';
+import {
+  searchWithExtension,
+  webReaders,
+  WebSearchProblem,
+} from './web-search';
 import type { T } from './ui';
 
-/** The browser extensions paired with this account. */
-const extensionIds = async (vault: PrivateVaultController | null) =>
-  vault ? webReaders(vault) : [];
+/** The way into the web through the extensions paired with this account. */
+export async function webOf(
+  vault: PrivateVaultController | null,
+  t: T,
+): Promise<WebAccess> {
+  const ids = vault ? await webReaders(vault).catch(() => []) : [];
+  return {
+    ids,
+    search: (query, signal) => searchWithExtension(ids, query, signal),
+    read: (urls, signal) => readPages(ids, urls, signal, t, true),
+  };
+}
 
 /**
  * The pages and files a question links to, opened by the paired browser
  * extension. Links that cannot be read come back as notes.
  */
 async function linkedPages(
-  vault: PrivateVaultController | null,
+  web: Promise<WebAccess>,
   urls: string[],
   signal: AbortSignal,
   t: T,
 ): Promise<{ pages: ReadPage[]; notes: string[] }> {
   if (!urls.length) return { pages: [], notes: [] };
   try {
-    const { pages, failed } = await readPages(
-      await extensionIds(vault),
-      urls,
-      signal,
-      t,
-      true,
-    );
+    const { pages, failed } = await (await web).read(urls, signal);
     return {
       pages,
       notes: failed.map(({ url, reason }) =>
@@ -106,21 +114,28 @@ export async function gatherForQuestion(options: {
   signal: AbortSignal;
   progress: RunProgress;
   t: T;
+  /** Instead of the real web. */
+  web?: WebAccess;
+  /** Picks the notes due for a review. */
+  random?: () => number;
 }) {
   const { vault, question, typedBefore, signal, progress, t } = options;
+  const reader = options.web ? Promise.resolve(options.web) : webOf(vault, t);
   // From now on the user can add to the question.
   progress.additions.open();
   const urls = linksInText(question);
   if (urls.length) progress.phase('reading');
-  const [ids, linked, research, mail, notes, chats] = await Promise.all([
-    extensionIds(vault).catch(() => []),
-    linkedPages(vault, urls, signal, t),
+  const [reading, linked, research, mail, notes, chats] = await Promise.all([
+    reader,
+    linkedPages(reader, urls, signal, t),
     vault ? readLibrary(vault, aboutQuestion(question, typedBefore)) : null,
     vault ? readMail(vault, options.scope) : null,
-    vault ? readNoteBox(vault, options.scope, options.places) : null,
+    vault
+      ? readNoteBox(vault, options.scope, options.places, options.random)
+      : null,
     vault ? readOldChats(vault, options.scope, options.chatId) : [],
   ]);
-  return { ids, linked, research, mail, notes, chats };
+  return { reading, linked, research, mail, notes, chats };
 }
 
 export async function answerInChat(options: {
@@ -153,6 +168,8 @@ export async function answerInChat(options: {
   keep?: (change: Partial<PendingWork>) => void;
   /** Notes what it takes. */
   meter?: Meter;
+  /** Asked before each request (assistant-api.ts). */
+  allow?: Parameters<typeof runAgent>[5]['allow'];
   /** Everything it had at hand when it was interrupted. */
   resume?: LoopState;
   resumed?: boolean;
@@ -168,7 +185,7 @@ export async function answerInChat(options: {
     options;
   const { signal, progress, t, plan } = options;
   const sourceNames = options.reach.names;
-  const { ids, linked, research, mail, notes, chats } = options.gathered;
+  const { reading, linked, research, mail, notes, chats } = options.gathered;
   const { steps } = progress;
   const handed = handOver({
     ...{ plan, question, research, mail, chats, about: question },
@@ -232,7 +249,8 @@ export async function answerInChat(options: {
     questions,
     plan,
     forHelper: handed.forHelper,
-    extensions: ids,
+    extensions: reading.ids,
+    search: reading.search,
     pages: linked.pages,
     typed: [...typedBefore, question].map(withoutPhotos),
     fallback: withoutPhotos(question),
@@ -252,7 +270,7 @@ export async function answerInChat(options: {
     desk,
     steps,
     signal,
-    read: (urls) => readPages(ids, urls, signal, t, true),
+    read: (urls) => reading.read(urls, signal),
     phase: (phase) => {
       progress.phase(phase);
       progress.draft(question, '');
@@ -286,6 +304,7 @@ export async function answerInChat(options: {
           models: helper?.models ?? options.models,
           photos,
           order: orders(helper?.id ?? ''),
+          allow: options.allow,
           measure: options.meter?.of(helper?.id ?? ''),
         },
       );

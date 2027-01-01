@@ -192,8 +192,16 @@ export async function modelChoice(options: {
   /** The place it works for, and places whose pick counts without one. */
   scopes: AgentScope[];
   onWork?: (work: ModelWork) => void;
+  /** For comparing: this model answers, and the agent cannot change it. */
+  pinned?: {
+    model: string;
+    helperModel?: string;
+    effort?: Effort;
+    /** Without any preprompt. */
+    plain?: true;
+  };
 }) {
-  const { vault, scopes } = options;
+  const { vault, scopes, pinned } = options;
   const paidHere = vault && mayUsePaid(scopes[0]!);
   const [own, settings, services] = await Promise.all([
     paidHere ? externalOwn(vault).then(({ settings }) => settings) : null,
@@ -202,6 +210,12 @@ export async function modelChoice(options: {
     paidHere ? refreshCredit(options.account, 60_000) : null,
   ]);
   const place = modelsAt(options.account, scopes, services);
+  if (pinned) {
+    for (const id of [pinned.model, pinned.helperModel ?? pinned.model])
+      if (!place.offered.some((one) => one.id === id))
+        throw new Error(`“${plainModel(id)}” cannot be used here.`);
+    place.start = pinned.model;
+  }
   const free = [...place.own, ...(settings.model ? [settings.model] : [])];
   const standard = settings.model ?? place.own[0] ?? '';
   const allowed = place.offered;
@@ -316,7 +330,11 @@ export async function modelChoice(options: {
     };
     return {
       /** Instead of the assistant's preprompt. */
-      instructions: own ? (own.preprompt ?? EXTERNAL_PREPROMPT) : null,
+      instructions: pinned?.plain
+        ? ''
+        : own
+          ? (own.preprompt ?? EXTERNAL_PREPROMPT)
+          : null,
       /** The model of the next request; undefined: the service's own. */
       next(characters: number, tokens: number) {
         release();
@@ -406,7 +424,7 @@ export async function modelChoice(options: {
       now: () => now ?? standard,
       effort,
       context: (): ModelsContext | undefined =>
-        allowed.length
+        allowed.length && !pinned
           ? {
               current: now ?? standard,
               ...(effort() && { effort: effort() }),
@@ -424,6 +442,7 @@ export async function modelChoice(options: {
           : undefined,
       /** For a subagent: a model of its own, the same limit for the costs. */
       fork({ model, effort: level }, onWork) {
+        if (pinned) model = pinned.helperModel ?? pinned.model;
         return agent(
           usable().some(({ id }) => id === model) ? model! : now,
           (work) => {
@@ -436,7 +455,7 @@ export async function modelChoice(options: {
       },
     };
   }
-  return agent(place.start, options.onWork);
+  return agent(place.start, options.onWork, pinned?.effort);
 }
 /** For work on a project: its own pick, else that of the general assistant. */
 export const projectModels = (

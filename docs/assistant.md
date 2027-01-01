@@ -208,3 +208,15 @@ Errors name the cause and, for provider refusals, its HTTP status and error code
 - **Could not process the request (HTTP …, code).** Any other refusal; the code says what the provider objected to.
 
 Each failure's status and error code (never message content) are written to the browser's console.
+
+## Experiments
+
+The page "Experiments" runs test tasks with several variants (`packages/domain/src/experiment.ts`, `apps/web/src/experiments.ts`). A run goes through the same `answerInChat` and `workInSteps` as a real question.
+
+- **Saved state**: when an experiment starts, `takeState` copies documents, memory, chats, questions and mails, without keys and passwords. Each run gets a throwaway vault made from it (`throwawayVault`), so notes, mails, questions and applications it writes are gone afterwards. Up to 2.5 MB packed it is stored in the vault, for the newest two experiments; a larger one lives only in the tab.
+- **Order**: variants take turns at beginning, so that a provider's cache favours none.
+- **Web**: results are kept on a tape and reused by later runs; what had to be read anew is counted per run.
+- **Models**: model and effort are fixed; the agent cannot change them. If another model stood in, the run is marked as not comparable. The models offered follow the rules of each task's chat.
+- **Limit**: before each request its largest possible cost is reserved (`spending`). A limit in money needs a price in that currency for every model.
+- **Interruptions**: a run that broke off keeps its measurements under a name of its own, which count towards the limit, and is done again.
+- **Rating**: `pairs` mixes the order and the page names no variant. A judge model is asked twice with the order swapped; if the verdicts differ, it counts as a tie.
