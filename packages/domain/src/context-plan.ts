@@ -1,6 +1,5 @@
 // How a request is put together: one loop for all, and parts that can be
-// switched one by one. Without any of them it is as it always was ("Current").
-import { z } from 'zod';
+// switched one by one.
 import type { Brief } from './agent-brief';
 import { shorten } from './shorten';
 
@@ -17,16 +16,18 @@ export const CONTEXT_PARTS = [
   'subagents',
 ] as const;
 export type ContextPart = (typeof CONTEXT_PARTS)[number];
-export const contextPlanSchema = z.strictObject(
-  Object.fromEntries(
-    CONTEXT_PARTS.map((part) => [part, z.boolean()]),
-  ) as Record<ContextPart, z.ZodBoolean>,
-);
-export type ContextPlan = z.infer<typeof contextPlanSchema>;
+export type ContextPlan = Record<ContextPart, boolean>;
 const all = (on: boolean) =>
   Object.fromEntries(CONTEXT_PARTS.map((part) => [part, on])) as ContextPlan;
-export const CURRENT: ContextPlan = all(false);
+/** Hands over as much as fits. */
+export const FULL: ContextPlan = all(false);
+/** Hands over little and lists the rest to be opened. */
 export const LEAN: ContextPlan = all(true);
+
+/** How every chat and session works. Switching to the other is this line. */
+export const CURRENT: ContextPlan = FULL;
+/** What the experimental chat beside the assistant tries out. */
+export const EXPERIMENTAL: ContextPlan = LEAN;
 
 export const LEAN_SIZE = {
   /** Messages kept word for word. */

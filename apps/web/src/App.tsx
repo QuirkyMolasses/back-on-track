@@ -3,7 +3,6 @@ import { followStudyTime } from './native-app';
 import type { User } from '@supabase/supabase-js';
 import {
   Dumbbell,
-  FlaskConical,
   Timer,
   CalendarDays,
   CalendarCheck,
@@ -76,11 +75,6 @@ const HabitsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('./SettingsPage').then((module) => ({ default: module.SettingsPage })),
 );
-const ExperimentsPage = lazy(() =>
-  import('./ExperimentsPage').then((module) => ({
-    default: module.ExperimentsPage,
-  })),
-);
 const AssistantPage = lazy(() =>
   import('./AssistantPage').then((module) => ({
     default: module.AssistantPage,
@@ -95,7 +89,6 @@ const hashPages = [
   'habits',
   'assistant',
   'mobile',
-  'experiments',
   'settings',
 ] as const;
 type Page = (typeof hashPages)[number] | 'overview';
@@ -440,17 +433,6 @@ function WorkspaceApp({
             </button>
             <button
               className={
-                !selected && page === 'experiments'
-                  ? 'nav-item nav-extra selected'
-                  : 'nav-item nav-extra'
-              }
-              onClick={() => navigate('experiments')}
-            >
-              <FlaskConical size={18} />
-              <span className="nav-label">{t('experiments')}</span>
-            </button>
-            <button
-              className={
                 !selected && page === 'settings'
                   ? 'nav-item nav-extra selected'
                   : 'nav-item nav-extra'
@@ -668,16 +650,6 @@ function WorkspaceApp({
                   />
                 ) : page === 'mobile' ? (
                   <MobilePage locale={workspace.preferences.locale} t={t} />
-                ) : page === 'experiments' ? (
-                  <ExperimentsPage
-                    projects={workspace.projects ?? []}
-                    courses={workspace.courses}
-                    today={today}
-                    confirm={confirm}
-                    onSettings={() => navigate('settings')}
-                    locale={workspace.preferences.locale}
-                    t={t}
-                  />
                 ) : page === 'pomodoro' ? (
                   <PomodoroPage t={t} />
                 ) : page === 'assistant' ? (

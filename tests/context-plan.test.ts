@@ -6,8 +6,9 @@ import {
 } from '../packages/domain/src/agent';
 import { stepLog } from '../packages/domain/src/agent-steps';
 import {
-  contextPlanSchema,
   CURRENT,
+  EXPERIMENTAL,
+  FULL,
   LEAN,
   type ContextPlan,
 } from '../packages/domain/src/context-plan';
@@ -102,16 +103,15 @@ async function work(
   return sent;
 }
 
-it('has a plan that is the same as before, and can switch each part', () => {
-  expect(Object.values(CURRENT).some(Boolean)).toBe(false);
+it('tries out the lean way beside the one in use', () => {
+  expect(Object.values(FULL).some(Boolean)).toBe(false);
   expect(Object.values(LEAN).every(Boolean)).toBe(true);
-  expect(contextPlanSchema.safeParse({ ...LEAN, other: true }).success).toBe(
-    false,
-  );
+  expect([FULL, LEAN]).toContain(CURRENT);
+  expect(EXPERIMENTAL).toBe(LEAN);
 });
 
 it('hands over few excerpts and lists the rest', () => {
-  const before = handed(CURRENT);
+  const before = handed(FULL);
   const lean = handed(LEAN);
   expect(before.context).toMatchObject({
     projects: [{ name: 'Thesis' }],
@@ -147,8 +147,8 @@ it('keeps the last messages word for word', () => {
 });
 
 it('hands over the core and a few notes, and lists the others', async () => {
-  const [before] = await work(CURRENT, () => ({ answer: 'Done' }));
-  const [lean] = await work({ ...CURRENT, memory: true }, () => ({
+  const [before] = await work(FULL, () => ({ answer: 'Done' }));
+  const [lean] = await work({ ...FULL, memory: true }, () => ({
     answer: 'Done',
   }));
   const was = before!.context.memory!;

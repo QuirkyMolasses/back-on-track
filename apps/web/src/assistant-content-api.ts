@@ -40,18 +40,7 @@ import {
   MAIL,
   mailboxSchema,
 } from '../../../packages/domain/src/mail';
-import { contextChoiceSchema } from '../../../packages/domain/src/decision';
-import { stateList } from './experiment-states';
-import {
-  EXPERIMENT,
-  experimentRunSchema,
-  experimentSchema,
-  ratingSchema,
-  testTaskSchema,
-  variantSchema,
-} from '../../../packages/domain/src/experiment';
 import { cacheSaltSchema } from './cache-salt';
-import { modelPriceSchema } from '../../../packages/domain/src/measure';
 import { modelUsageSchema } from '../../../packages/domain/src/model-usage';
 import { pendingWorkSchema } from '../../../packages/domain/src/pending-work';
 import {
@@ -165,49 +154,10 @@ const LISTS: Record<string, List> = {
     ...{ table: 'model_usage', field: 'usage' },
     ...{ schema: modelUsageSchema, by: 'updatedAt', kept: 60 },
   },
-  // What the user says each model costs.
-  '/api/assistant/prices': {
-    ...{ table: 'model_prices', field: 'prices' },
-    ...{ schema: modelPriceSchema, by: 'updatedAt', kept: 300 },
-    deletable: true,
-  },
   // Lets Privatemode reuse what it has read for this account.
   '/api/assistant/cache-salt': {
     ...{ table: 'cache_salts', field: 'salts' },
     ...{ schema: cacheSaltSchema, by: 'createdAt', kept: 1 },
-  },
-  // Experiments: what is compared, how, and what came of it.
-  '/api/experiments': {
-    ...{ table: 'experiments', field: 'experiments' },
-    ...{ schema: experimentSchema, by: 'createdAt' },
-    ...{ kept: EXPERIMENT.experiments, deletable: true },
-  },
-  '/api/experiments/tasks': {
-    ...{ table: 'experiment_tasks', field: 'tasks' },
-    ...{ schema: testTaskSchema, by: 'updatedAt' },
-    ...{ kept: EXPERIMENT.tasks, deletable: true },
-  },
-  '/api/experiments/variants': {
-    ...{ table: 'experiment_variants', field: 'variants' },
-    ...{ schema: variantSchema, by: 'updatedAt' },
-    ...{ kept: EXPERIMENT.variants, deletable: true },
-  },
-  '/api/experiments/runs': {
-    ...{ table: 'experiment_runs', field: 'runs' },
-    ...{ schema: experimentRunSchema, by: 'at' },
-    ...{ kept: EXPERIMENT.runs, deletable: true },
-  },
-  '/api/experiments/ratings': {
-    ...{ table: 'experiment_ratings', field: 'ratings' },
-    ...{ schema: ratingSchema, by: 'at' },
-    ...{ kept: EXPERIMENT.ratings, deletable: true },
-  },
-  '/api/experiments/states': stateList,
-  // Which variant is in use, and where.
-  '/api/assistant/context-choices': {
-    ...{ table: 'context_choices', field: 'choices' },
-    ...{ schema: contextChoiceSchema, by: 'changedAt' },
-    ...{ kept: 200, deletable: true },
   },
   // What was prepared for them; kept apart, so the list keeps its format.
   '/api/applications/drafts': {

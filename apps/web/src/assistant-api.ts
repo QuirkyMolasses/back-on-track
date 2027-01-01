@@ -209,13 +209,8 @@ export async function runAgent(
     photos?: string[];
     /** Puts it in an order the service can reuse. */
     order?: OrderRequest;
-    /**
-     * Asked before a request is sent, with the characters it has and the most
-     * tokens of its answer. Throws to prevent it; else called when it is over.
-     */
-    allow?: (model: string, characters: number, tokens: number) => () => void;
     /** Told what each request took. */
-    measure?: (entry: Omit<RequestMeasure, 'who'>) => void;
+    measure?: (entry: RequestMeasure) => void;
   },
 ) {
   const {
@@ -226,7 +221,6 @@ export async function runAgent(
     photos = [],
     measure,
     order,
-    allow,
   } = options;
   steps?.next();
   const [instructions, settings] = await Promise.all([
@@ -242,18 +236,10 @@ export async function runAgent(
     const { model, by, effort } = models.next(size + looks, maxTokens);
     // The free models have KIT's limits, those of companies the credit, and
     // other services neither.
-    const release = allow?.(models.now(), size + looks, maxTokens);
-    const asked = performance.now();
-    if (by === 'kit')
-      await paced(account, size + looks, signal).catch((error: unknown) => {
-        release?.();
-        throw error;
-      });
-    const begun = performance.now();
+    if (by === 'kit') await paced(account, size + looks, signal);
     /** What the service said, and how much it wrote. */
     let said: Usage | null = null;
     let wrote = 0;
-    let tries = 1;
     /** The service took it: from here on it is paid for. */
     let taken = false;
     let counted = false;
@@ -287,17 +273,11 @@ export async function runAgent(
     const request = order
       ? { ...plain, order: order(rulesFor(plain), context) }
       : plain;
-    const note = (failed?: string) => {
-      release?.();
+    const note = () => {
       const parts = requestParts(request);
       const all = Object.values(parts).reduce((sum, part) => sum + part, 0);
-      const { ms, held } = {
-        ms: Math.round(performance.now() - begun),
-        held: Math.round(begun - asked),
-      };
       measure?.({
-        ...{ model: models.now(), ms, held, tries, parts },
-        ...(effort && { effort }),
+        model: models.now(),
         usage: said ?? {
           // About three characters are one token; photos count by their number.
           input:
@@ -308,7 +288,6 @@ export async function runAgent(
           ...{ cached: null, thinking: null, cost: null },
         },
         ...(!said && { estimated: true as const }),
-        ...(failed !== undefined && { failed: failed.slice(0, 300) }),
       });
     };
     try {
@@ -316,7 +295,6 @@ export async function runAgent(
         ...([account, key, request, signal, onSending] as const),
       );
       const known = readTold(response);
-      tries = known.tries;
       if (known.usage) count(known.usage, 0);
       if (!response.ok) await readReply(response);
       taken = true;
@@ -340,7 +318,7 @@ export async function runAgent(
     } catch (error) {
       // Also when it was stopped or broke off: KIT counts it all the same.
       if (taken) count(null, 0);
-      note(errorText(error));
+      note();
       throw error;
     }
   };

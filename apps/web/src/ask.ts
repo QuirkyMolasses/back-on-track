@@ -21,6 +21,10 @@ import {
   documentSections,
   LONG_DOCUMENT,
 } from '../../../packages/domain/src/long-document';
+import {
+  CURRENT,
+  type ContextPlan,
+} from '../../../packages/domain/src/context-plan';
 import { mayUsePaid } from '../../../packages/domain/src/chat-models';
 import { recordingAsWavs } from './assistant-audio';
 import { transcribeAssistantRecording } from './assistant-api';
@@ -32,6 +36,9 @@ import {
   openChat,
   runTurn,
   STOPPED,
+  type RunProgress,
+  type RunResult,
+  type Turn,
 } from './assistant-runs';
 import { readQuestions } from './assistant-questions';
 import {
@@ -40,15 +47,13 @@ import {
   readCourseDocumentForSend,
 } from './assistant-store';
 import { answerInChat, gatherForQuestion } from './chat-answer';
-import { chosenPlans } from './context-choices';
-import type { DocumentReach } from './handover';
 import { chatsChanged } from './chats-changed';
 import { documentExcerpts } from './course-context';
 import { documentPlace } from './document-place';
 import { memoryList } from './memory';
 import { copyOldMemory } from './old-memory';
 import { modelChoice } from './chat-models';
-import { keepMeasured, meter } from './measure';
+import { meter } from './measure';
 import {
   alone,
   markChat,
@@ -69,7 +74,7 @@ export type Reach = {
 export type Place = { scope: string; name: string };
 
 /** What a chat of this place may know of the rest. */
-export const within = <
+const within = <
   P extends { id: string },
   Q extends { scope: string },
   W extends Place,
@@ -84,20 +89,8 @@ export const within = <
         workspaces: all.workspaces.filter((place) => place.scope === scope),
         questions: all.questions.filter((one) => one.scope === scope),
       };
-/** Documents as a chat hands them over, numbered in their order. */
-export const documentReach = (
-  documents: { id: string; name: string; text: string }[],
-  limit: number,
-): DocumentReach => ({
-  excerpts: documents.flatMap(({ text }, index) =>
-    documentExcerpts(text, index + 1, 'project'),
-  ),
-  names: new Map(documents.map(({ name }, index) => [index + 1, name])),
-  ids: new Map(documents.map(({ id }, index) => [index + 1, id])),
-  limit,
-});
 /** Places, plans and the day. */
-export const contextOf = ({
+const contextOf = ({
   scope,
   scopeName,
   workspaces,
@@ -173,38 +166,121 @@ export async function transcript(
   return text;
 }
 
-/** Asks in the chat a workspace shows; the work outlives every page. */
-export function ask(
-  key: string,
-  wanted: Asking & {
-    question: string | Blob;
-    questions: AssistantQuestion[];
-    reach: (signal: AbortSignal) => Promise<Reach>;
+/** A question, with what its chat can reach. */
+export type Question = Asking & {
+  questions: AssistantQuestion[];
+  reach: (signal: AbortSignal) => Promise<Reach>;
+  /** Interrupted work it goes on with. */
+  resumed?: {
+    brief?: Brief;
+    writing?: { title: string; sections: Section[] };
+    state?: WorkState;
+  };
+};
+/**
+ * One answer, and what it took. The real chats and the experimental one both
+ * come here; they differ only in the plan and in the vault they work on.
+ */
+export async function answerTurn(
+  wanted: Question,
+  now: {
+    chatId: string;
+    question: string;
+    /** This chat so far, and what was said in the one it stands beside. */
+    turns: Turn[];
+    before?: { question: string; answer: string }[];
+    plan?: ContextPlan;
+    signal: AbortSignal;
+    progress: RunProgress;
+    /** Goes on where it was. */
+    state?: WorkState | null;
     /** Done along with it, such as saving changed instructions. */
     meanwhile?: () => Promise<unknown>;
-    /** What was said in the chat this one was opened beside. */
-    before?: { question: string; answer: string }[];
-    /** Interrupted work it goes on with. */
-    resumed?: {
-      brief?: Brief;
-      writing?: { title: string; sections: Section[] };
-      state?: WorkState;
-    };
-  },
-) {
-  const { account, encryptionKey, vault, scope, scopeName, t } = wanted;
+    /** Everything is read: the work itself begins. */
+    begins?: () => void;
+  } & Pick<Parameters<typeof answerInChat>[0], 'save' | 'keep'>,
+): Promise<RunResult> {
+  const { scope, scopeName, account, encryptionKey, vault, t } = wanted;
   // A chat other companies may work for knows nothing beside its own.
   const options = mayUsePaid(scope)
     ? { ...wanted, ...within(scope, wanted) }
     : wanted;
-  const { chatId, turns } = conversation(key);
-  const typed = typeof options.question === 'string' ? options.question : null;
+  const { resumed } = options;
+  const { chatId, question, turns, signal, progress, state } = now;
+  const { before = [], plan = CURRENT } = now;
   // Words the user typed in this chat; see searchQueryFrom.
   const typedBefore = turns.flatMap(({ question }) =>
     question ? [question] : [],
   );
   const lastDocument = [...turns].reverse().find(({ reply }) => reply.document)
     ?.reply.document;
+  const taken = meter();
+  // Independent of each other: they run at once.
+  const [reach, settings, gathered, models] = await Promise.all([
+    options.reach(signal),
+    readAgentSettings(account, encryptionKey),
+    gatherForQuestion({
+      ...{ vault, scope, chatId, question, typedBefore },
+      places: options.workspaces.map((place) => place.scope as MemoryPlace),
+      ...{ signal, progress, t },
+    }),
+    modelChoice({
+      ...{ account, key: encryptionKey, vault },
+      ...{ scopes: [scope], onWork: progress.models },
+    }),
+    now.meanwhile?.(),
+  ]);
+  const { excerpts, sourceNames, sourceIds } = reach;
+  const sections = lastDocument ? documentSections(lastDocument.markdown) : [];
+  now.begins?.();
+  const result = await answerInChat({
+    resume: state?.loop,
+    resumed: Boolean(resumed),
+    ...{ save: now.save, keep: now.keep },
+    ...{ account, encryptionKey, vault, scope, chatId, question },
+    ...{ typedBefore, gathered, signal, progress, t, models, plan },
+    reach: {
+      ...{ excerpts, names: sourceNames, ids: sourceIds },
+      limit: settings.contextLimit,
+    },
+    place: scopeName,
+    earlier: [
+      ...before,
+      ...turns.map(({ question, reply }) => ({
+        question: question ?? '',
+        answer: reply.text,
+      })),
+    ],
+    context: contextOf(options),
+    questions: options.questions,
+    projects: options.projects.map(({ id, name }) => ({ id, name })),
+    brief: resumed?.brief ?? latestBrief(turns),
+    writing:
+      resumed?.writing ??
+      // The document of this chat can be changed part by part.
+      (sections.length > 1 && sections.length <= LONG_DOCUMENT.sections
+        ? { title: lastDocument!.title, sections }
+        : undefined),
+    meter: taken,
+  });
+  // Work that was interrupted was measured only in part.
+  return state ? result : { ...result, took: taken.done() };
+}
+
+/** Asks in the chat a workspace shows; the work outlives every page. */
+export function ask(
+  key: string,
+  options: Question & {
+    question: string | Blob;
+    /** Done along with it, such as saving changed instructions. */
+    meanwhile?: () => Promise<unknown>;
+    /** What was said in the chat this one was opened beside. */
+    before?: { question: string; answer: string }[];
+  },
+) {
+  const { account, encryptionKey, vault, scope, scopeName, t } = options;
+  const { chatId, turns } = conversation(key);
+  const typed = typeof options.question === 'string' ? options.question : null;
   const before = options.before ?? options.resumed?.state?.before ?? [];
   const run = () => {
     let keeper: ReturnType<typeof pendingKeeper> | undefined;
@@ -259,8 +335,6 @@ export function ask(
             );
           }
           let begun = false;
-          const taken = meter();
-          taken.watch('', '', progress.steps);
           try {
             // The same question after a failure goes on where it was.
             const kept =
@@ -268,62 +342,11 @@ export function ask(
               (vault && (await readWorkState(encryptionKey, account, chatId)));
             const state = kept?.question === question ? kept : null;
             if (state) progress.steps.restore(state.steps);
-            // Independent of each other: they run at once.
-            const [reach, settings, plans, gathered, models] =
-              await Promise.all([
-                options.reach(signal),
-                readAgentSettings(account, encryptionKey),
-                chosenPlans(vault, scope),
-                gatherForQuestion({
-                  ...{ vault, scope, chatId, question, typedBefore },
-                  places: options.workspaces.map(
-                    (place) => place.scope as MemoryPlace,
-                  ),
-                  ...{ signal, progress, t },
-                }),
-                modelChoice({
-                  ...{ account, key: encryptionKey, vault },
-                  ...{ scopes: [scope], onWork: progress.models },
-                }),
-                options.meanwhile?.(),
-              ]);
-            const { excerpts, sourceNames, sourceIds } = reach;
-            const sections = lastDocument
-              ? documentSections(lastDocument.markdown)
-              : [];
-            begun = true;
-            const result = await answerInChat({
-              resume: state?.loop,
-              resumed: Boolean(options.resumed),
+            const result = await answerTurn(options, {
+              ...{ chatId, question, turns, before, signal, progress, state },
+              meanwhile: options.meanwhile,
+              begins: () => (begun = true),
               save: (loop) => keeper?.keep(loop, progress.steps.list(), before),
-              ...{ account, encryptionKey, vault, scope, chatId, question },
-              ...{ typedBefore, gathered, signal, progress, t },
-              reach: {
-                ...{ excerpts, names: sourceNames, ids: sourceIds },
-                limit: settings.contextLimit,
-              },
-              place: scopeName,
-              earlier: [
-                ...before,
-                ...turns.map(({ question, reply }) => ({
-                  question: question ?? '',
-                  answer: reply.text,
-                })),
-              ],
-              context: contextOf(options),
-              questions: options.questions,
-              projects: options.projects.map(({ id, name }) => ({ id, name })),
-              brief: options.resumed?.brief ?? latestBrief(turns),
-              writing:
-                options.resumed?.writing ??
-                // The document of this chat can be changed part by part.
-                (sections.length > 1 &&
-                sections.length <= LONG_DOCUMENT.sections
-                  ? { title: lastDocument!.title, sections }
-                  : undefined),
-              models,
-              ...plans,
-              meter: taken,
               keep: (change) => keeper?.update(change),
             });
             unfinished = Boolean(result.unfinished);
@@ -333,14 +356,6 @@ export function ask(
             // and work that could not even be taken up again.
             if (!signal.aborted) keeper?.end(begun || !options.resumed, true);
             throw error;
-          } finally {
-            if (!vault || vault.unlocked)
-              keepMeasured(account, {
-                ...{ id: crypto.randomUUID(), question, place: scopeName },
-                at: new Date().toISOString(),
-                ...(options.resumed && { partly: true as const }),
-                measured: taken.done(),
-              });
           }
         },
       },

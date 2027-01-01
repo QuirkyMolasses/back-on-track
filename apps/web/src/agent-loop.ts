@@ -162,8 +162,6 @@ type Work = {
   desk: AgentDesk;
   steps: StepLog;
   signal: AbortSignal;
-  /** Instead of the extension or the phone. */
-  search?: (query: string, signal: AbortSignal) => Promise<WebSource[]>;
   read: (urls: string[]) => Promise<Pages>;
   phase?: (phase: 'searching' | 'reading' | 'sending') => void;
   ask: (found: Found, helper?: AskedHelper) => Promise<Reply>;
@@ -171,8 +169,6 @@ type Work = {
   helpers?: (helpers: Helper[]) => void;
   /** How requests are put together; missing: as always. */
   plan?: ContextPlan;
-  /** For the subagents, if not the same. */
-  helperPlan?: ContextPlan;
   /** What a subagent is handed over, if that is chosen by its task. */
   forHelper?: (task: string, brief: Brief | undefined) => HelperHandover;
   /** For a subagent: the task its notes are chosen by. */
@@ -362,8 +358,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
     added,
     remembered,
   });
-  if (desk.prepared.length)
-    steps.add('opened', desk.prepared.join(', '), desk.prepared.length);
+  if (desk.prepared.length) steps.add('opened', desk.prepared.join(', '));
   /** Only addresses from the user or from pages: none the agent made up. */
   const addresses = () => {
     const known = new Map<string, string>(options.from?.addresses);
@@ -491,9 +486,8 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       const done = await workInSteps({
         ...{ extensions, typed, notes, pause: options.pause },
         ...{ fallback: options.fallback, read: options.read },
-        ...(options.search && { search: options.search }),
         ...{ pages: [], desk: desk.fork(sections('draft'), handed?.things) },
-        ...{ steps: log, plan: options.helperPlan ?? options.plan },
+        ...{ steps: log, plan: options.plan },
         ...(handed && { subject: task.task }),
         ...{ signal: ownSignal, models: own, resumed: true },
         from: { found, addresses: known },
@@ -564,13 +558,9 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       );
     if (queries.length) {
       phase?.('searching');
-      steps.add('search', queries.join('; '), queries.length);
+      steps.add('search', queries.join('; '));
       const replies = await Promise.allSettled(
-        queries.map((query) =>
-          options.search
-            ? options.search(query, signal)
-            : searchWithExtension(extensions, query, signal),
-        ),
+        queries.map((query) => searchWithExtension(extensions, query, signal)),
       );
       signal.throwIfAborted();
       const pages = replies.flatMap((reply) =>
@@ -956,7 +946,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       if (canOpen && result.open?.length) {
         const found = desk.open(result.open);
         if (found.length) {
-          steps.add('opened', found.join(', '), found.length);
+          steps.add('opened', found.join(', '));
           // The same few things in turns: after a few times it has to answer.
           if (found.some((title) => !looked.has(title))) idle = 0;
           else if (++idle >= AGENT_LOOP.idle) opens = false;
