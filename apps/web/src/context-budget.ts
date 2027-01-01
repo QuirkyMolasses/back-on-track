@@ -1,6 +1,10 @@
 // One limit for everything a request carries. Each part has its own limit;
 // when all of them are full together, the least important make room.
-import type { AgentContext } from '../../../packages/domain/src/agent';
+import {
+  AGENT_LOOP,
+  type AgentContext,
+} from '../../../packages/domain/src/agent';
+import { shorten } from '../../../packages/domain/src/shorten';
 
 export const CONTEXT_BUDGET = { start: 240_000, least: 60_000 } as const;
 
@@ -43,6 +47,14 @@ export function fitContext(context: AgentContext, budget: number) {
     () => thin(fitted.subagents, 'first', 1),
     () => thin(fitted.history, 'first', 1),
     () => thin(fitted.projects, 'last'),
+    () => {
+      const last = fitted.history?.at(-1);
+      if (last)
+        last.answer = shorten(
+          last.answer,
+          Math.max(AGENT_LOOP.answer, last.answer.length - excess()),
+        );
+    },
   ];
   // Brief, task and the pinned notes always stay.
   for (const step of steps) if (excess() > 0) step();

@@ -23,7 +23,13 @@ import {
   useConversation,
 } from './assistant-runs';
 import { answerCard, chosenReach, submitMessage } from './chat-actions';
-import { ChatTurn, LiveTurn, MemoryReview, MessageField } from './ChatParts';
+import {
+  ChatTurn,
+  EarlierQuestions,
+  LiveTurn,
+  MemoryReview,
+  MessageField,
+} from './ChatParts';
 import { ask } from './ask';
 import { SideChat } from './SideChat';
 import { chatsChanged } from './chats-changed';
@@ -545,6 +551,7 @@ function LearningWorkspace({
                 t={t}
               />
             )}
+            <EarlierQuestions {...{ turns, questions, t }} onAnswer={reply} />
             <MemoryReview
               conversationKey={key}
               chat={chat}

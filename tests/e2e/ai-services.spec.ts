@@ -408,3 +408,54 @@ test('shows what there is when the work breaks off, and goes on from there', asy
     await backend.close();
   }
 });
+
+test('keeps a question that is still open within reach', async ({
+  context,
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const backend = await startWorkspaceBackend();
+  try {
+    const workspace = emptyWorkspace();
+    workspace.preferences.locale = 'en';
+    await seedWorkspace(backend, fixtureAccount, workspace);
+    await connectBrowser(context, backend);
+    const asked: { context: { questions?: object[] } }[] = [];
+    await page.route('**/api/assistant{,/agent}', async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ status: 503, json: {} });
+      asked.push(route.request().postDataJSON() as (typeof asked)[number]);
+      await route.fulfill({
+        json:
+          asked.length === 1
+            ? { answer: 'First answer.', questions: ['Is 20 euros fine?'] }
+            : { answer: `Answer number ${asked.length}.` },
+      });
+    });
+    await openVault(page);
+    await openPage(page, 'Assistant');
+    const send = async (text: string) => {
+      await page.getByLabel('Your question', { exact: true }).fill(text);
+      await page.getByRole('button', { name: 'Send question' }).click();
+    };
+    const hint = page.getByText('1 open question for you');
+    await send('What is on tonight?');
+    await expect(page.getByText('First answer.')).toBeVisible();
+    await expect(page.getByText('Is 20 euros fine?')).toBeVisible();
+    // The last answer shows its question itself.
+    await expect(hint).toHaveCount(0);
+    await send('And tomorrow?');
+    await expect(page.getByText('Answer number 2.')).toBeVisible();
+    expect(asked[1]!.context.questions).toEqual([
+      { question: 'Is 20 euros fine?', answer: null, open: true },
+    ]);
+    await hint.click();
+    await page.screenshot({ path: testInfo.outputPath('open.png') });
+    await page.getByLabel('Answer: Is 20 euros fine?').last().fill('Up to 25');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Answer number 3.')).toBeVisible();
+    await expect(hint).toHaveCount(0);
+  } finally {
+    await backend.close();
+  }
+});

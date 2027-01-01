@@ -130,7 +130,13 @@ export const useQuestions = questionList.useList;
 
 /** What the agent is told: the latest questions and their answers. */
 export function questionsForAgent(questions: AssistantQuestion[]) {
-  return questions
+  const open = ({ answer }: AssistantQuestion) => answer === null;
+  // An open one is never left out: it would be asked again.
+  return [...questions]
+    .sort((a, b) => Number(open(b)) - Number(open(a)))
     .slice(0, 30)
-    .map(({ question, answer }) => ({ question, answer }));
+    .map((one) => ({
+      ...{ question: one.question, answer: one.answer },
+      ...(open(one) && { open: true as const }),
+    }));
 }
