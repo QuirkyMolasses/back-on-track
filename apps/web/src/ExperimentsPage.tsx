@@ -11,6 +11,7 @@ import type { PrivateVaultController } from './private-vault-controller';
 import { VARIANTS } from '../../../packages/domain/src/experiment';
 import type { Project } from '../../../packages/domain/src/index';
 import { AssistantAccess } from './AssistantAccess';
+import { InUse } from './Decision';
 import { ExperimentResults } from './ExperimentResults';
 import { ExperimentSetup } from './ExperimentSetup';
 import {
@@ -87,25 +88,28 @@ function Experiments({
     ...projects.map(({ id, name }) => ({ scope: `project:${id}`, name })),
     ...courses.map(({ id, name }) => ({ scope: `course:${id}`, name })),
   ];
+  const places = [
+    { scope: 'personal', name: t('agentPersonal') },
+    ...workspaces,
+    { scope: 'external', name: t('externalAgent') },
+  ];
   const place = {
     ...{ vault, key: encryptionKey, projects, workspaces, today },
   };
   return (
     <>
+      <InUse {...{ vault, t }} places={places} />
       <TestTasks
         {...{ vault, encryptionKey, tasks, confirm, t }}
-        places={[
-          { scope: 'personal', name: t('agentPersonal') },
-          ...workspaces,
-          { scope: 'external', name: t('externalAgent') },
-        ]}
+        places={places}
       />
       <Variants {...{ vault, variants, t }} />
       <ExperimentSetup
         {...{ place, tasks, variants, experiments, runs, prices, locale, t }}
       />
       <ExperimentResults
-        {...{ place, experiments, runs, ratings, prices, locale, confirm, t }}
+        {...{ place, places, experiments, runs, ratings, prices }}
+        {...{ locale, confirm, t }}
       />
     </>
   );

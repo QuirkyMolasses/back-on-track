@@ -62,6 +62,13 @@ import {
   runList,
   startExperiment,
 } from '../apps/web/src/experiments';
+import { ask } from '../apps/web/src/ask';
+import { conversation } from '../apps/web/src/assistant-runs';
+import {
+  backToCurrent,
+  choiceList,
+  putToUse,
+} from '../apps/web/src/context-choices';
 import { takeState } from '../apps/web/src/experiment-state';
 import { unlockAssistant } from '../apps/web/src/assistant-store';
 
@@ -288,3 +295,41 @@ it('offers no model of another company for the assistant', () => {
       ),
     ).toBe(true);
 });
+
+it('changes only the subagents when only they were chosen', async () => {
+  const { setting: own } = await setting();
+  const sent = async () => {
+    const key = `${account}|personal`;
+    seen.requests.length = 0;
+    const before = conversation(key).turns.length;
+    ask(key, {
+      ...{ account, encryptionKey: own.key, vault: own.vault, t },
+      ...{ scope: 'personal', scopeName: 'Personal', today: '2027-01-01' },
+      ...{ projects: [], workspaces: [], questions: [] },
+      question: task.question,
+      reach: async () => ({
+        ...{ excerpts: [], sourceNames: new Map(), sourceIds: new Map() },
+      }),
+    });
+    await vi.waitFor(
+      () => expect(conversation(key).turns).toHaveLength(before + 1),
+      10_000,
+    );
+    const lean = (request: Sent) => 'order' in request;
+    const isHelper = (request: Sent) => /subagent/.test(request.task);
+    const all = seen.requests as Sent[];
+    return {
+      agent: all.filter((one) => !isHelper(one)).some(lean),
+      helper: all.filter(isHelper).some(lean),
+    };
+  };
+  const lean = { id: 'lean', name: 'Lean', plan: LEAN };
+  expect(await sent()).toEqual({ agent: false, helper: false });
+  await putToUse(own.vault, lean, 'subagents');
+  expect(await sent()).toEqual({ agent: false, helper: true });
+  await putToUse(own.vault, lean, 'all');
+  expect(await choiceList.read(own.vault)).toHaveLength(1);
+  expect(await sent()).toEqual({ agent: true, helper: true });
+  await backToCurrent(own.vault);
+  expect(await sent()).toEqual({ agent: false, helper: false });
+}, 30_000);

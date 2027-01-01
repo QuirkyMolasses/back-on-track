@@ -1267,7 +1267,7 @@ export const en: Record<MessageKey, string> = {
   taskDelete: 'Delete this test task? Experiments already run keep their copy.',
   variantsTitle: 'Variants',
   variantsText:
-    'How a request is put together. “Current” is how the assistant works today; your chats stay with it.',
+    'How a request is put together. “Current” is how the assistant works today; your chats stay with it until you put another one to use.',
   variantAsNow: 'as today',
   variantNew: 'New variant',
   variantName: 'Name',
@@ -1354,4 +1354,38 @@ export const en: Record<MessageKey, string> = {
   runOtherModel: 'not comparable: another model stood in',
   runFresh: '{count} web results read anew',
   runReused: '{count} web results reused',
+  decisionTitle: 'Summary and decision (shows the variants)',
+  decisionText:
+    'Means per run, with the lowest and highest below. Runs in which another model stood in are left out. Your own rating of a pair counts instead of the judge’s.',
+  decisionPerRun: 'Per run',
+  decisionRuns: 'Runs counted',
+  decisionLeftOut: 'Left out (other model)',
+  decisionPoints: 'Expected points found',
+  decisionNoPrice: 'no price',
+  decisionTokens: 'Tokens',
+  decisionQuality: 'Quality',
+  decisionFew:
+    'Too few runs for a conclusion: with fewer than {count} pairs, even a result that always points the same way can be chance.',
+  decisionAgainst: '{name} compared with {base}',
+  decisionVotes:
+    '{better} better, {tie} ties, {worse} worse; {own} of {rated} rated by you',
+  decisionTasks:
+    'This holds for the kind of tasks tested here. Different tasks tried: {count}.',
+  findingFew: 'too few runs to say',
+  findingUnclear: 'no clear difference',
+  findingBetter: 'clearly better',
+  findingWorse: 'clearly worse',
+  findingMore: 'clearly more',
+  findingLess: 'clearly less',
+  findingNone: 'not known',
+  useTitle: 'In use now',
+  useCurrent: 'Current, everywhere.',
+  useBack: 'Back to Current',
+  useChoose: 'Put a variant to use',
+  usePlace: 'Only in one place',
+  useEverywhere: 'For everything',
+  useSubagents: 'Only for subagents',
+  useOnlyIn: 'Only in {place}',
+  useAsk:
+    'Use “{name}” from the next question on? Where: {where}. You can go back to Current at any time with one click.',
 };

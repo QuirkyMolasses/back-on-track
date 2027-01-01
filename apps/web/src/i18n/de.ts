@@ -1298,7 +1298,7 @@ export const de = {
     'Diese Testaufgabe löschen? Bereits gelaufene Experimente behalten ihre Kopie.',
   variantsTitle: 'Varianten',
   variantsText:
-    'Wie eine Anfrage aufgebaut wird. „Current“ ist die heutige Arbeitsweise; deine Chats bleiben dabei.',
+    'Wie eine Anfrage aufgebaut wird. „Current“ ist die heutige Arbeitsweise; deine Chats bleiben dabei, bis du eine andere einsetzt.',
   variantAsNow: 'wie heute',
   variantNew: 'Neue Variante',
   variantName: 'Name',
@@ -1386,5 +1386,39 @@ export const de = {
   runOtherModel: 'nicht vergleichbar: anderes Modell sprang ein',
   runFresh: '{count} Web-Ergebnisse neu gelesen',
   runReused: '{count} Web-Ergebnisse wiederverwendet',
+  decisionTitle: 'Zusammenfassung und Entscheidung (zeigt die Varianten)',
+  decisionText:
+    'Mittelwerte pro Lauf, darunter niedrigster und höchster Wert. Läufe, in denen ein anderes Modell einsprang, fehlen. Deine eigene Bewertung eines Paars zählt statt der des Richters.',
+  decisionPerRun: 'Pro Lauf',
+  decisionRuns: 'Gezählte Läufe',
+  decisionLeftOut: 'Ausgelassen (anderes Modell)',
+  decisionPoints: 'Erwartete Punkte gefunden',
+  decisionNoPrice: 'kein Preis',
+  decisionTokens: 'Tokens',
+  decisionQuality: 'Qualität',
+  decisionFew:
+    'Zu wenige Läufe für einen Schluss: Unter {count} Paaren kann selbst ein Ergebnis, das immer in dieselbe Richtung zeigt, Zufall sein.',
+  decisionAgainst: '{name} im Vergleich mit {base}',
+  decisionVotes:
+    '{better} besser, {tie} unentschieden, {worse} schlechter; {own} von {rated} von dir bewertet',
+  decisionTasks:
+    'Das gilt für Aufgaben wie die hier getesteten. Verschiedene Aufgaben: {count}.',
+  findingFew: 'zu wenige Läufe für eine Aussage',
+  findingUnclear: 'kein klarer Unterschied',
+  findingBetter: 'klar besser',
+  findingWorse: 'klar schlechter',
+  findingMore: 'klar mehr',
+  findingLess: 'klar weniger',
+  findingNone: 'nicht bekannt',
+  useTitle: 'Jetzt im Einsatz',
+  useCurrent: 'Current, überall.',
+  useBack: 'Zurück zu Current',
+  useChoose: 'Eine Variante einsetzen',
+  usePlace: 'Nur an einem Ort',
+  useEverywhere: 'Für alles',
+  useSubagents: 'Nur für Subagenten',
+  useOnlyIn: 'Nur in {place}',
+  useAsk:
+    '„{name}“ ab der nächsten Frage einsetzen? Wo: {where}. Du kannst jederzeit mit einem Klick zu Current zurück.',
 } as const;
 export type MessageKey = keyof typeof de;

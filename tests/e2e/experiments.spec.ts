@@ -160,6 +160,21 @@ test('compares two ways of working without naming them', async ({
     await results.getByRole('button', { name: 'A is better' }).click();
     await expect(results.getByText('You have rated')).toBeVisible();
 
+    await results.getByText('Summary and decision').click();
+    await expect(
+      results.getByText('Too few runs for a conclusion'),
+    ).toBeVisible();
+    const lean = results.getByRole('group', { name: 'Lean' });
+    await lean.getByRole('button', { name: 'Only for subagents' }).click();
+    await question.getByRole('button', { name: 'Confirm' }).click();
+    const used = page.getByRole('region', { name: 'In use now' });
+    await expect(used).toContainText('Lean Only for subagents');
+    await page.screenshot({
+      ...{ path: testInfo.outputPath('decision.png'), fullPage: true },
+    });
+    await used.getByRole('button', { name: 'Back to Current' }).click();
+    await expect(used).toContainText('Current, everywhere.');
+
     // Nothing of it is in the chats.
     await openPage(page, 'Assistant');
     await expect(page.getByLabel('Your question')).toBeVisible();

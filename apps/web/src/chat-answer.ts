@@ -157,6 +157,8 @@ export async function answerInChat(options: {
   reach: DocumentReach;
   /** How requests are put together. */
   plan?: ContextPlan;
+  /** For the subagents, if not the same. */
+  helperPlan?: ContextPlan;
   /** Earlier questions of the assistant this chat may see. */
   questions: AssistantQuestion[];
   /** Projects an application can belong to. */
@@ -183,16 +185,16 @@ export async function answerInChat(options: {
 }): Promise<RunResult> {
   const { account, encryptionKey, vault, scope, question, typedBefore } =
     options;
-  const { signal, progress, t, plan } = options;
+  const { signal, progress, t, plan, helperPlan } = options;
   const sourceNames = options.reach.names;
   const { reading, linked, research, mail, notes, chats } = options.gathered;
   const { steps } = progress;
   const handed = handOver({
-    ...{ plan, question, research, mail, chats, about: question },
+    ...{ plan, helperPlan, question, research, mail, chats, about: question },
     ...{ reach: options.reach, context: options.context },
   });
   const { sources: documents, used } = handed;
-  const orders = requestOrders(plan);
+  const orders = requestOrders(plan, helperPlan);
   const desk = agentDesk({
     things: handed.things,
     brief: options.brief,
@@ -248,6 +250,7 @@ export async function answerInChat(options: {
   const { result, web, failure, ...work } = await workInSteps({
     questions,
     plan,
+    helperPlan,
     forHelper: handed.forHelper,
     extensions: reading.ids,
     search: reading.search,

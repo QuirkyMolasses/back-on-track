@@ -171,6 +171,8 @@ type Work = {
   helpers?: (helpers: Helper[]) => void;
   /** How requests are put together; missing: as always. */
   plan?: ContextPlan;
+  /** For the subagents, if not the same. */
+  helperPlan?: ContextPlan;
   /** What a subagent is handed over, if that is chosen by its task. */
   forHelper?: (task: string, brief: Brief | undefined) => HelperHandover;
   /** For a subagent: the task its notes are chosen by. */
@@ -491,7 +493,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         ...{ fallback: options.fallback, read: options.read },
         ...(options.search && { search: options.search }),
         ...{ pages: [], desk: desk.fork(sections('draft'), handed?.things) },
-        ...{ steps: log, plan: options.plan },
+        ...{ steps: log, plan: options.helperPlan ?? options.plan },
         ...(handed && { subject: task.task }),
         ...{ signal: ownSignal, models: own, resumed: true },
         from: { found, addresses: known },

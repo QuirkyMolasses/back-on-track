@@ -27,7 +27,7 @@ import {
   type Application,
 } from '../../../packages/domain/src/applications';
 import { agentScopeSchema } from '../../../packages/domain/src/agent-scope';
-import type { ContextPlan } from '../../../packages/domain/src/context-plan';
+import { chosenPlans } from './context-choices';
 import { agentDesk } from './agent-desk';
 import { handOver, requestOrders } from './handover';
 import { readMail, recordMails } from './mails';
@@ -154,16 +154,15 @@ export async function workOnGoal(options: {
   onSteps?: (steps: AgentStep[]) => void;
   onWork?: (work: ModelWork) => void;
   onHelpers?: (helpers: Helper[]) => void;
-  /** How requests are put together. */
-  plan?: ContextPlan;
   signal: AbortSignal;
 }): Promise<{ run: RoutineRun; save: () => Promise<void> }> {
   const { vault, project, routine, today, assistant, runs, signal } = options;
   const scope = agentScopeSchema.parse(`project:${project.id}`);
-  const [wishes, allQuestions, extensions] = await Promise.all([
+  const [wishes, allQuestions, extensions, plans] = await Promise.all([
     wishList.read(vault),
     readQuestions(vault).catch(() => []),
     webReaders(vault).catch(() => []),
+    chosenPlans(vault, scope),
   ]);
   const earlier = allQuestions.filter((question) => question.scope === scope);
   const work = goalContext(project, routine, runs, wishes);
@@ -201,10 +200,10 @@ export async function workOnGoal(options: {
   signal.throwIfAborted();
   const steps = stepLog(options.onSteps);
   const handed = handOver({
-    ...{ plan: options.plan, reach, about, research, mail, chats },
+    ...{ ...plans, reach, about, research, mail, chats },
     ...{ question: about, context: { today } },
   });
-  const orders = requestOrders(options.plan);
+  const orders = requestOrders(plans.plan, plans.helperPlan);
   const desk = agentDesk({
     things: handed.things,
     brief,
@@ -255,7 +254,7 @@ export async function workOnGoal(options: {
   working.set(routine.id, (working.get(routine.id) ?? 0) + 1);
   const { result, web, links } = await workInSteps({
     questions: asking,
-    plan: options.plan,
+    ...plans,
     forHelper: handed.forHelper,
     extensions: available,
     pages: linked,
