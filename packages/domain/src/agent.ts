@@ -27,6 +27,8 @@ import {
 } from './agent-plans';
 import { GOAL, goalContextSchema, offeredWishSchema } from './goal-work';
 import { agentLibrarySchema } from './agent-library';
+import { LEAN_SIZE } from './context-plan';
+import { requestOrderSchema } from './request-order';
 import { MEMORY, memoryContextSchema, offeredNoteSchema } from './memory';
 import {
   LONG_DOCUMENT,
@@ -105,24 +107,43 @@ export const chatHistory = (
   turns: { question: string; answer: string }[],
   /** The brief holds what matters from further back. */
   briefed = false,
-) => [
-  ...(briefed
-    ? []
-    : turns
-        .slice(0, -AGENT_LOOP.turns)
-        .slice(-AGENT_LOOP.older)
-        .map(({ question, answer }) => ({
-          question: shorten(question, 300),
-          answer: shorten(answer, 600),
-        }))),
-  ...turns.slice(-AGENT_LOOP.turns).map(({ question, answer }, index, all) => ({
-    question: shorten(question, AGENT_LOOP.question),
-    answer: shorten(
-      answer,
-      index === all.length - 1 ? AGENT_LOOP.lastAnswer : AGENT_LOOP.answer,
-    ),
-  })),
-];
+  /** Only the last ones, word for word; the brief stands for the others. */
+  lean = false,
+) => {
+  if (lean) {
+    const begin = Math.max(0, turns.length - LEAN_SIZE.turns);
+    return turns
+      .map(({ question, answer }, index) =>
+        index < begin
+          ? { question: shorten(question, 150), answer: shorten(answer, 250) }
+          : {
+              question: shorten(question, AGENT_LOOP.question),
+              answer: shorten(answer, AGENT_LOOP.lastAnswer),
+            },
+      )
+      .slice(briefed ? begin : Math.max(0, begin - AGENT_LOOP.older));
+  }
+  return [
+    ...(briefed
+      ? []
+      : turns
+          .slice(0, -AGENT_LOOP.turns)
+          .slice(-AGENT_LOOP.older)
+          .map(({ question, answer }) => ({
+            question: shorten(question, 300),
+            answer: shorten(answer, 600),
+          }))),
+    ...turns
+      .slice(-AGENT_LOOP.turns)
+      .map(({ question, answer }, index, all) => ({
+        question: shorten(question, AGENT_LOOP.question),
+        answer: shorten(
+          answer,
+          index === all.length - 1 ? AGENT_LOOP.lastAnswer : AGENT_LOOP.answer,
+        ),
+      })),
+  ];
+};
 
 /**
  * Which memory a chat may reach; the only thing that differs between chats.
@@ -210,6 +231,10 @@ export const agentContextSchema = z.strictObject({
   canSearch: z.literal(true).optional(),
   /** Why there are no search results, so the agent can say so. */
   searchProblem: z.string().max(500).optional(),
+  /** Parts that are only listed in `contents` (context-plan.ts). */
+  listed: z.array(z.string().max(40)).max(10).optional(),
+  /** For a subagent: what all of them know about the whole work. */
+  shared: z.string().max(LEAN_SIZE.shared).optional(),
   /** Its linked notes; there when it may change them. */
   memory: memoryContextSchema.optional(),
   /** What the external agent has researched and written. */
@@ -315,6 +340,8 @@ export const agentRequestSchema = z
     raw: z.literal(true).optional(),
     /** Ask for a short note on the approach, shown while it works. */
     steps: z.literal(true).optional(),
+    /** Sent in an order services can reuse (request-order.ts). */
+    order: requestOrderSchema.optional(),
   })
   .refine(
     ({ context }) =>

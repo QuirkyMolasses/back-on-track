@@ -13,6 +13,7 @@ import {
 import type { StepLog } from '../../../packages/domain/src/agent-steps';
 import { CONTEXT_BUDGET, fitContext } from './context-budget';
 import type { ModelChoice } from './chat-models';
+import type { OrderRequest } from './handover';
 import type {
   RequestMeasure,
   Usage,
@@ -20,6 +21,7 @@ import type {
 import {
   readTold,
   requestParts,
+  rulesFor,
 } from '../../../packages/domain/src/ai-service';
 import { serve, serviceModels } from './ai-services';
 import { countUsage } from './model-usage';
@@ -205,11 +207,21 @@ export async function runAgent(
     models: ModelChoice;
     /** Photos of the messages; a model that reads none does not get them. */
     photos?: string[];
+    /** Puts it in an order the service can reuse. */
+    order?: OrderRequest;
     /** Told what each request took. */
     measure?: (entry: Omit<RequestMeasure, 'who'>) => void;
   },
 ) {
-  const { onSending, onText, steps, models, photos = [], measure } = options;
+  const {
+    onSending,
+    onText,
+    steps,
+    models,
+    photos = [],
+    measure,
+    order,
+  } = options;
   steps?.next();
   const [instructions, settings] = await Promise.all([
     models.instructions ?? readPrepromptForSend(account, key),
@@ -247,7 +259,7 @@ export async function runAgent(
       const cost = by === 'company' ? models.charge(usage, size, answered) : 0;
       countUsage(account, { tokens, cost });
     };
-    const request: AgentRequest = {
+    const plain: AgentRequest = {
       kind: 'agent',
       system: models.instructions ? AGENT_PROMPT : settings.systemPrompt,
       instructions,
@@ -261,6 +273,9 @@ export async function runAgent(
       ...(onText && settings.stream && { stream: true as const }),
       ...(steps && { steps: true as const }),
     };
+    const request = order
+      ? { ...plain, order: order(rulesFor(plain), context) }
+      : plain;
     const note = (failed?: string) => {
       const parts = requestParts(request);
       const all = Object.values(parts).reduce((sum, part) => sum + part, 0);

@@ -40,6 +40,7 @@ import {
   MAIL,
   mailboxSchema,
 } from '../../../packages/domain/src/mail';
+import { cacheSaltSchema } from './cache-salt';
 import { modelPriceSchema } from '../../../packages/domain/src/measure';
 import { modelUsageSchema } from '../../../packages/domain/src/model-usage';
 import { pendingWorkSchema } from '../../../packages/domain/src/pending-work';
@@ -159,6 +160,11 @@ const LISTS: Record<string, List> = {
     ...{ table: 'model_prices', field: 'prices' },
     ...{ schema: modelPriceSchema, by: 'updatedAt', kept: 300 },
     deletable: true,
+  },
+  // Lets Privatemode reuse what it has read for this account.
+  '/api/assistant/cache-salt': {
+    ...{ table: 'cache_salts', field: 'salts' },
+    ...{ schema: cacheSaltSchema, by: 'createdAt', kept: 1 },
   },
   // What was prepared for them; kept apart, so the list keeps its format.
   '/api/applications/drafts': {

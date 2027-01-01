@@ -21,7 +21,9 @@ import { readPhoto } from './photos';
 import { linksInText } from '../../../packages/domain/src/web-links';
 import type { Brief } from '../../../packages/domain/src/agent-brief';
 import { ANSWER_LIMIT } from '../../../packages/domain/src/agent';
-import { agentDesk, type Openable } from './agent-desk';
+import { agentDesk } from './agent-desk';
+import type { ContextPlan } from '../../../packages/domain/src/context-plan';
+import { handOver, requestOrders, type DocumentReach } from './handover';
 import { recordApplications } from './applications';
 import { readNoteBox } from './memory';
 import type { MemoryPlace } from '../../../packages/domain/src/agent-scope';
@@ -134,15 +136,16 @@ export async function answerInChat(options: {
   typedBefore: string[];
   /** This chat so far. */
   earlier: { question: string; answer: string }[];
-  /** Documents, places, plans: what this chat may see. */
-  context: AgentContext;
+  /** Places, plans and the day: what this chat may see. */
+  context: Pick<AgentContext, 'memoryPlaces' | 'today' | 'projects'>;
+  /** Its documents. */
+  reach: DocumentReach;
+  /** How requests are put together. */
+  plan?: ContextPlan;
   /** Earlier questions of the assistant this chat may see. */
   questions: AssistantQuestion[];
-  documents: number[];
   /** Projects an application can belong to. */
   projects: { id: string; name: string }[];
-  /** Documents within reach (agent-desk.ts). */
-  things: Openable[];
   /** The long document it goes on with. */
   writing?: { title: string; sections: Section[] };
   models: ModelChoice;
@@ -156,7 +159,6 @@ export async function answerInChat(options: {
   save?: (state: LoopState) => void;
   /** What the agent noted with its last answer in this chat. */
   brief?: Brief;
-  sourceNames: Map<number, string>;
   gathered: Awaited<ReturnType<typeof gatherForQuestion>>;
   signal: AbortSignal;
   progress: RunProgress;
@@ -164,21 +166,27 @@ export async function answerInChat(options: {
 }): Promise<RunResult> {
   const { account, encryptionKey, vault, scope, question, typedBefore } =
     options;
-  const { context, sourceNames, signal, progress, t } = options;
+  const { signal, progress, t, plan } = options;
+  const sourceNames = options.reach.names;
   const { ids, linked, research, mail, notes, chats } = options.gathered;
   const { steps } = progress;
+  const handed = handOver({
+    ...{ plan, question, research, mail, chats, about: question },
+    ...{ reach: options.reach, context: options.context },
+  });
+  const { sources: documents, used } = handed;
+  const orders = requestOrders(plan);
   const desk = agentDesk({
-    things: [...options.things, ...(research?.things ?? []), ...chats],
+    things: handed.things,
     brief: options.brief,
     chat: options.chatId,
   });
-  const documents = [...new Set(options.documents)].sort((a, b) => a - b);
   if (documents.length)
     steps.add(
       'documents',
       documents.map((source) => sourceNames.get(source)).join(', '),
     );
-  if (research?.used.length) steps.add('library', research.used.join(', '));
+  if (used.length) steps.add('library', used.join(', '));
   for (const { title, url } of linked.pages) steps.add('read', title || url);
 
   progress.phase('sending');
@@ -209,6 +217,7 @@ export async function answerInChat(options: {
           answer,
         })),
         Boolean(options.brief),
+        plan?.summary,
       ),
     };
   };
@@ -221,6 +230,8 @@ export async function answerInChat(options: {
     : null;
   const { result, web, failure, ...work } = await workInSteps({
     questions,
+    plan,
+    forHelper: handed.forHelper,
     extensions: ids,
     pages: linked.pages,
     typed: [...typedBefore, question].map(withoutPhotos),
@@ -254,15 +265,16 @@ export async function answerInChat(options: {
         encryptionKey,
         helper?.task ?? task,
         {
-          questions: questionsForAgent(options.questions),
-          ...context,
+          ...(helper?.context ?? {
+            questions: questionsForAgent(options.questions),
+            ...handed.context,
+            ...(vault &&
+              options.projects.length && { canApply: true as const }),
+          }),
           ...found,
           ...(added.length && { added }),
           // A subagent knows only what its task says.
           ...(history.length && !helper && { history }),
-          ...(research && { library: research.library }),
-          ...(mail && { mail }),
-          ...(vault && options.projects.length && { canApply: true as const }),
         },
         helper?.signal ?? signal,
         {
@@ -273,6 +285,7 @@ export async function answerInChat(options: {
           steps: helper?.steps ?? steps,
           models: helper?.models ?? options.models,
           photos,
+          order: orders(helper?.id ?? ''),
           measure: options.meter?.of(helper?.id ?? ''),
         },
       );
@@ -361,9 +374,7 @@ export async function answerInChat(options: {
           ]),
         ).values(),
       ].filter((source) => source.length <= 1_000),
-      ...(research?.used ?? []).map(
-        (title) => `${t('externalAgent')}: ${title}`,
-      ),
+      ...used.map((title) => `${t('externalAgent')}: ${title}`),
       // Links or the web left out: say why, next to the sources.
       ...linked.notes,
       ...(note ? [note.slice(0, 1_000)] : []),

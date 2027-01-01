@@ -1,5 +1,6 @@
 // Which AI services this account's keys open, and one request to them. It
 // leaves this device for the service itself; the app's server has no part.
+import { cacheSalt } from './cache-salt';
 import { z } from 'zod';
 import {
   aiServiceSchema,
@@ -339,8 +340,13 @@ export async function serve(
     if (request.kind === 'agent' && at === 'own') {
       const own = await service(account, 'own');
       const model = plainModel(request.model!);
+      const salt =
+        request.order && isPrivatemode(own) && (await cacheSalt(vault!));
       return await askService(
-        ownProvider(own, model, vault!),
+        {
+          ...ownProvider(own, model, vault!),
+          ...(salt && { cacheSalt: salt }),
+        },
         {
           ...{ ...request, model },
           ...(request.effort &&

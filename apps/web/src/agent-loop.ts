@@ -20,6 +20,8 @@ import {
   joinSections,
   type Section,
 } from '../../../packages/domain/src/long-document';
+import type { ContextPlan } from '../../../packages/domain/src/context-plan';
+import type { HelperHandover } from './handover';
 import type { ModelChoice } from './chat-models';
 import type { Effort } from '../../../packages/domain/src/chat-models';
 import type { WorkingQuestions } from './assistant-questions';
@@ -92,6 +94,8 @@ export type AskedHelper = {
   id: string;
   title: string;
   task: string;
+  /** Handed over instead of what the agent has. */
+  context?: AgentContext;
   steps: StepLog;
   models?: ModelChoice;
   signal: AbortSignal;
@@ -163,6 +167,12 @@ type Work = {
   ask: (found: Found, helper?: AskedHelper) => Promise<Reply>;
   /** Shows the subagents at work; an empty list when they are done. */
   helpers?: (helpers: Helper[]) => void;
+  /** How requests are put together; missing: as always. */
+  plan?: ContextPlan;
+  /** What a subagent is handed over, if that is chosen by its task. */
+  forHelper?: (task: string, brief: Brief | undefined) => HelperHandover;
+  /** For a subagent: the task its notes are chosen by. */
+  subject?: string;
   /** For a subagent: what the agent that sent it has seen. */
   from?: { found: Iterable<string>; addresses: Map<string, string> };
   /** The long document it goes on with. */
@@ -443,6 +453,8 @@ export async function workInSteps(options: Work): Promise<Outcome> {
     remembered = joinChanges(remembered, done.remembered);
   };
   const down = new Map<Sent, string>();
+  /** What was known when they were sent: the same for all of them. */
+  const briefed = new Map<Sent, Brief | undefined>();
   const crew = helperCrew({
     signal: crewSignal.signal,
     onHelpers: options.helpers,
@@ -468,10 +480,16 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         ...addresses(),
         ...links.map(({ url, title }) => [url, title] as const),
       ]);
+      const handed = options.forHelper?.(
+        task.task,
+        briefed.has(task) ? briefed.get(task) : brief,
+      );
       const done = await workInSteps({
         ...{ extensions, typed, notes, pause: options.pause },
         ...{ fallback: options.fallback, read: options.read },
-        ...{ pages: [], desk: desk.fork(sections('draft')), steps: log },
+        ...{ pages: [], desk: desk.fork(sections('draft'), handed?.things) },
+        ...{ steps: log, plan: options.plan },
+        ...(handed && { subject: task.task }),
         ...{ signal: ownSignal, models: own, resumed: true },
         from: { found, addresses: known },
         save: (state) => (mine.state = state),
@@ -486,6 +504,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
           options.ask(request, {
             ...{ id: subagentId(task), title: task.title },
             task: subagentTask(task.task),
+            ...(handed && { context: handed.context }),
             ...{ steps: log, models: own, signal: ownSignal },
           }),
       }).finally(() => {
@@ -612,6 +631,12 @@ export async function workInSteps(options: Work): Promise<Outcome> {
     }
     return true;
   };
+  const form =
+    options.subject !== undefined
+      ? ('read' as const)
+      : options.plan?.memory
+        ? ('listed' as const)
+        : undefined;
   const loop = async (): Promise<Outcome> => {
     // Those that were at work when it was interrupted.
     const left = sent.filter(({ report }) => report === undefined);
@@ -650,7 +675,13 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       // The newest pages lead on; in short work all of them fit anyway.
       const list = [...addresses()].slice(-AGENT_LOOP.addresses);
       const canGoOn = on || (able && idle < AGENT_LOOP.idle);
-      const known = notes?.look([about, ...typed].join('\n'), desk.elements);
+      // A choice that stays the same is found again by the service.
+      const known = form
+        ? notes?.look(
+            options.subject ?? typed.slice(-3 - added.length).join('\n'),
+            ...([desk.elements, form] as const),
+          )
+        : notes?.look([about, ...typed].join('\n'), desk.elements);
       if (round === 1 && known?.context.notes.length)
         steps.add('memory', String(known.context.notes.length));
       desk.lay(
@@ -940,6 +971,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
           'subagents',
           `${added.length} (${added.map(({ title }) => title).join(', ')})`,
         );
+        for (const task of added) briefed.set(task, brief);
         crew.send(added);
       }
       if (online) problem = '';

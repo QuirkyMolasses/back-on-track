@@ -178,6 +178,18 @@ The app uses the KI-Toolbox interface (`https://ki-toolbox.scc.kit.edu/api/v1`) 
 - **Cost** is what KIT reports for a request, otherwise the price the user entered for the model (`model_prices` in the vault, per million tokens). Without either, only tokens are shown.
 - `tests/request-unchanged.test.ts` compares a whole request with a recorded one, so that a change to what the models get cannot go unnoticed.
 
+## How a request is put together
+
+There is one loop (`workInSteps`). What it is handed over with is a plan of five switches (`packages/domain/src/context-plan.ts`), used for the agent and its subagents. All off is **Current**, the way it always was and the default; all on is **Lean**.
+
+- **summary**: the last three messages word for word; the agent's brief, which points to the originals, stands for the rest.
+- **memory**: the core note and up to six notes that share words with the question, chosen once. The method, all other notes and what the app found to repair (`memory-check`) are listed and opened when needed. Other pinned notes stay as long as there is room.
+- **excerpts**: three to five document excerpts. Projects, older emails and the external agent's researches are only listed.
+- **order**: first the rules and the preprompt, then what is the same for the whole question, then a log that only grows, and last what changes with every step (`request-order.ts`). KIT caches by itself and offers no setting. Privatemode documents `cache_salt`; it is sent only with this order, and is a random secret kept in the vault (`cache_salts`). No other service gets a cache setting.
+- **subagents**: each gets notes and excerpts chosen by its own task, and all sent together get the same summary. They read the memory but do not change it. Everything within reach can still be searched and opened.
+
+`handOver` in `apps/web/src/handover.ts` makes this choice. Application forms and the course's batch questions ask once without the loop and have no plan. `tests/chat-unchanged.test.ts` compares a whole chat under "Current" with one recorded before the plans existed.
+
 ## Where information is stored
 
 IndexedDB stores documents, preprompt and outgoing payloads encrypted on this device; recorded chats and the memory are in the encrypted account vault. The browser commits each outbound payload before decrypting it in memory for the HTTPS request. Storage failures block sending. The device sends the selected content over HTTPS straight to the service. The configured AI service processes that content in readable form and applies its own retention policy. The agent requests that the service disable answer storage.

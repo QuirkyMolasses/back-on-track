@@ -1,7 +1,11 @@
 import { COURSE_CONTEXT_LIMIT } from '../../../packages/domain/src/course-learning';
 import type { AgentContext } from '../../../packages/domain/src/agent';
 
-type Excerpt = { text: string; scope: 'global' | 'project'; source: number };
+export type Excerpt = {
+  text: string;
+  scope: 'global' | 'project';
+  source: number;
+};
 
 /** The documents of a request; everything else is added to them. */
 export function documentContext(
