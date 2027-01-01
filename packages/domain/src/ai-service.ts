@@ -35,6 +35,7 @@ import {
   type AssistantTranscriptionRequest,
 } from './assistant';
 import { readAgentReply } from './agent-reply';
+import { readUsage, type Usage } from './measure';
 import { vaultDecode } from './vault-crypto';
 import { EMPTY_REPLY } from './agent-stream';
 import { ApiError, loggable } from './api-error';
@@ -83,8 +84,11 @@ type Upstream = {
   reply: Response;
   alive: () => void;
   done: () => void;
-  /** A whole reply: why it ended. */
+  /** A whole reply: why it ended, and what it took. */
   ending?: string;
+  usage?: Usage | null;
+  /** How often it was sent. */
+  tries: number;
 };
 
 /** The error for a reply without text; only fixed names are logged. */
@@ -310,7 +314,7 @@ export async function requestProvider(
   }
   const alive = () => waiting.reset(ASSISTANT_IDLE_TIMEOUT);
   alive();
-  return { reply: upstream, alive, done: waiting.clear };
+  return { reply: upstream, alive, done: waiting.clear, tries: attempt };
 }
 
 /** True for a reply the model streams as server-sent events. */
@@ -326,6 +330,7 @@ async function replyText(upstream: Upstream) {
       ? completion.data.choices[0]?.message
       : null;
     const text = message?.content || message?.refusal || '';
+    upstream.usage = readUsage((whole as { usage?: unknown } | null)?.usage);
     if (!text.trim()) upstream.ending = JSON.stringify(whole) ?? '';
     return text;
   } catch (error) {
@@ -386,6 +391,69 @@ const withImages = (images: string[] | undefined, text: string) =>
       ]
     : text;
 
+/** Everything the model is told, in the order it is sent. */
+const agentInput = (body: AgentRequest) => ({
+  instructions: body.instructions,
+  ...(body.context.web?.length && { web: AGENT_WEB_NOTE }),
+  // A working session has its own instructions for the same tools.
+  ...(body.context.work && { work: AGENT_WORK_NOTE }),
+  ...(body.context.canSearch &&
+    !body.context.work && { research: AGENT_RESEARCH_NOTE }),
+  ...(body.context.history?.length && {
+    history: AGENT_HISTORY_NOTE,
+  }),
+  ...(body.context.searchProblem && {
+    noResults: AGENT_NO_RESULTS_NOTE,
+  }),
+  ...(body.context.added?.length && { added: AGENT_ADDED_NOTE }),
+  ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
+  ...(body.context.form && { form: AGENT_FORM_NOTE }),
+  ...(body.context.canApply && { applying: AGENT_APPLY_NOTE }),
+  ...(body.context.library && { library: AGENT_LIBRARY_NOTE }),
+  ...(body.context.memory && { memory: MEMORY_NOTE }),
+  ...(body.context.untilStopped && {
+    untilStopped: UNTIL_STOPPED_NOTE,
+  }),
+  ...(body.context.mail && { mail: AGENT_MAIL_NOTE }),
+  ...(body.context.contents && { brief: AGENT_BRIEF_NOTE }),
+  ...(body.context.memory &&
+    body.context.memoryPlaces && { places: MEMORY_PLACES_NOTE }),
+  ...(body.steps && { steps: AGENT_STEPS_NOTE }),
+  output: AGENT_DOCUMENT_NOTE,
+  ...(body.context.contents && {
+    longDocuments: LONG_DOCUMENT_NOTE,
+  }),
+  ...(body.context.models && { models: MODELS_NOTE }),
+  ...(body.context.canDelegate && { subagents: SUBAGENTS_NOTE }),
+  ...(body.context.crew && { crew: CREW_NOTE }),
+  ...(body.context.lastFailure && { failure: AGENT_FAILURE_NOTE }),
+  planning: AGENT_PLANNING_NOTE,
+  task: body.task,
+  ...(body.images?.length && { photos: PHOTOS_NOTE }),
+  reference: body.context,
+});
+const jsonLength = (value: unknown) => JSON.stringify(value)?.length ?? 0;
+/** Characters of each part: what the app says, and all that is given along. */
+export function requestParts(body: AgentRequest): Record<string, number> {
+  const { instructions, task, reference, ...rules } = agentInput(body);
+  const sizes = {
+    system: body.system.length,
+    rules: jsonLength(rules),
+    preprompt: instructions.length,
+    task: task.length,
+    photos: body.images?.reduce((sum, image) => sum + image.length, 0) ?? 0,
+    ...Object.fromEntries(
+      Object.entries(reference).map(([name, value]) => [
+        name,
+        jsonLength(value),
+      ]),
+    ),
+  };
+  return Object.fromEntries(
+    Object.entries(sizes).filter(([, length]) => length > 0),
+  );
+}
+
 export async function runAssistantAgent(
   provider: Provider,
   body: AgentRequest,
@@ -421,49 +489,7 @@ export async function runAssistantAgent(
         { role: 'system', content: body.system },
         {
           role: 'user',
-          content: withImages(
-            body.images,
-            JSON.stringify({
-              instructions: body.instructions,
-              ...(body.context.web?.length && { web: AGENT_WEB_NOTE }),
-              // A working session has its own instructions for the same tools.
-              ...(body.context.work && { work: AGENT_WORK_NOTE }),
-              ...(body.context.canSearch &&
-                !body.context.work && { research: AGENT_RESEARCH_NOTE }),
-              ...(body.context.history?.length && {
-                history: AGENT_HISTORY_NOTE,
-              }),
-              ...(body.context.searchProblem && {
-                noResults: AGENT_NO_RESULTS_NOTE,
-              }),
-              ...(body.context.added?.length && { added: AGENT_ADDED_NOTE }),
-              ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
-              ...(body.context.form && { form: AGENT_FORM_NOTE }),
-              ...(body.context.canApply && { applying: AGENT_APPLY_NOTE }),
-              ...(body.context.library && { library: AGENT_LIBRARY_NOTE }),
-              ...(body.context.memory && { memory: MEMORY_NOTE }),
-              ...(body.context.untilStopped && {
-                untilStopped: UNTIL_STOPPED_NOTE,
-              }),
-              ...(body.context.mail && { mail: AGENT_MAIL_NOTE }),
-              ...(body.context.contents && { brief: AGENT_BRIEF_NOTE }),
-              ...(body.context.memory &&
-                body.context.memoryPlaces && { places: MEMORY_PLACES_NOTE }),
-              ...(body.steps && { steps: AGENT_STEPS_NOTE }),
-              output: AGENT_DOCUMENT_NOTE,
-              ...(body.context.contents && {
-                longDocuments: LONG_DOCUMENT_NOTE,
-              }),
-              ...(body.context.models && { models: MODELS_NOTE }),
-              ...(body.context.canDelegate && { subagents: SUBAGENTS_NOTE }),
-              ...(body.context.crew && { crew: CREW_NOTE }),
-              ...(body.context.lastFailure && { failure: AGENT_FAILURE_NOTE }),
-              planning: AGENT_PLANNING_NOTE,
-              task: body.task,
-              ...(body.images?.length && { photos: PHOTOS_NOTE }),
-              reference: body.context,
-            }),
-          ),
+          content: withImages(body.images, JSON.stringify(agentInput(body))),
         },
       ],
     },
@@ -471,19 +497,40 @@ export async function runAssistantAgent(
     ASSISTANT_FIRST_RESPONSE_TIMEOUT,
   );
   // A provider may ignore `stream`; its complete reply is handled as before.
-  if (!streamed(upstream.reply))
-    return Response.json(
-      agentResult(await replyText(upstream), body, upstream),
-    );
+  if (!streamed(upstream.reply)) {
+    const text = await replyText(upstream);
+    const { usage = null, tries } = upstream;
+    try {
+      return Response.json(agentResult(text, body, upstream), {
+        headers: told({ usage, tries }),
+      });
+    } catch (error) {
+      // An unusable reply is paid for all the same.
+      if (error instanceof ApiError)
+        return Response.json(
+          { error: error.message },
+          { status: error.status, headers: told({ usage, tries }) },
+        );
+      throw error;
+    }
+  }
   // The browser decodes it as it arrives: see readModelStream.
   upstream.done();
   return new Response(upstream.reply.body, {
     headers: {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-store',
+      ...told({ tries: upstream.tries }),
     },
   });
 }
+
+/** What is known of a request besides its reply, for the one who asked. */
+const TOLD = 'X-Request-Measure';
+type Told = { usage?: Usage | null; tries: number };
+const told = (what: Told) => ({ [TOLD]: JSON.stringify(what) });
+export const readTold = (response: Response): Told =>
+  JSON.parse(response.headers.get(TOLD) ?? '{"tries":1}') as Told;
 
 /** Checks the complete model reply and keeps only what the request allows. */
 function agentResult(raw: string, body: AgentRequest, upstream: Upstream) {

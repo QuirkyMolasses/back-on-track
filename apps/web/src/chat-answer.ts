@@ -37,6 +37,7 @@ import type { RunProgress, RunResult } from './assistant-runs';
 import type { Section } from '../../../packages/domain/src/long-document';
 import type { PendingWork } from '../../../packages/domain/src/pending-work';
 import type { ModelChoice } from './chat-models';
+import type { Meter } from './measure';
 import type { PrivateVaultController } from './private-vault-controller';
 import { readMail, recordMails } from './mails';
 import { Unfinished, workInSteps, type LoopState } from './agent-loop';
@@ -147,6 +148,8 @@ export async function answerInChat(options: {
   models: ModelChoice;
   /** Keeps the state of the work, to go on after an interruption. */
   keep?: (change: Partial<PendingWork>) => void;
+  /** Notes what it takes. */
+  meter?: Meter;
   /** Everything it had at hand when it was interrupted. */
   resume?: LoopState;
   resumed?: boolean;
@@ -244,6 +247,7 @@ export async function answerInChat(options: {
       progress.draft(question, '');
     },
     ask: async (found, helper) => {
+      if (helper) options.meter?.watch(helper.id, helper.title, helper.steps);
       const { photos, task, added, history } = await look(found.added ?? []);
       return runAgent(
         account,
@@ -269,6 +273,7 @@ export async function answerInChat(options: {
           steps: helper?.steps ?? steps,
           models: helper?.models ?? options.models,
           photos,
+          measure: options.meter?.of(helper?.id ?? ''),
         },
       );
     },

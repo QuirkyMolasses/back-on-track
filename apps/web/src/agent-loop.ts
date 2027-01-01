@@ -88,6 +88,9 @@ type Theirs = {
 };
 /** Who is asked, when it is not the agent itself but one it sent out. */
 export type AskedHelper = {
+  /** As the agent knows it: 'subagent:1'. */
+  id: string;
+  title: string;
   task: string;
   steps: StepLog;
   models?: ModelChoice;
@@ -345,7 +348,8 @@ export async function workInSteps(options: Work): Promise<Outcome> {
     added,
     remembered,
   });
-  if (desk.prepared.length) steps.add('opened', desk.prepared.join(', '));
+  if (desk.prepared.length)
+    steps.add('opened', desk.prepared.join(', '), desk.prepared.length);
   /** Only addresses from the user or from pages: none the agent made up. */
   const addresses = () => {
     const known = new Map<string, string>(options.from?.addresses);
@@ -480,6 +484,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         }),
         ask: (request) =>
           options.ask(request, {
+            ...{ id: subagentId(task), title: task.title },
             task: subagentTask(task.task),
             ...{ steps: log, models: own, signal: ownSignal },
           }),
@@ -535,7 +540,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       );
     if (queries.length) {
       phase?.('searching');
-      steps.add('search', queries.join('; '));
+      steps.add('search', queries.join('; '), queries.length);
       const replies = await Promise.allSettled(
         queries.map((query) => searchWithExtension(extensions, query, signal)),
       );
@@ -911,7 +916,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       if (canOpen && result.open?.length) {
         const found = desk.open(result.open);
         if (found.length) {
-          steps.add('opened', found.join(', '));
+          steps.add('opened', found.join(', '), found.length);
           // The same few things in turns: after a few times it has to answer.
           if (found.some((title) => !looked.has(title))) idle = 0;
           else if (++idle >= AGENT_LOOP.idle) opens = false;

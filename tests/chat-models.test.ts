@@ -52,6 +52,9 @@ const start = async (scope: AgentScope, picked = '') => {
   const offered = models.context()?.available.map(({ id }) => id) ?? [];
   return { models, seen, offered };
 };
+const used = (cost: number) => ({
+  ...{ input: 0, cached: null, output: 0, thinking: null, cost },
+});
 beforeEach(() => {
   const kept = new Map<string, string>();
   vi.stubGlobal('localStorage', {
@@ -140,10 +143,10 @@ it('counts the cost of all subagents against one limit', async () => {
   expect(models.next(30_000, 30_000)).toMatchObject({ by: 'company' });
   const second = models.fork({}, () => {});
   expect(second.next(30_000, 30_000)).toMatchObject({ by: 'kit' });
-  models.charge({ input: 0, output: 0, cost: 0 }, 0, 0);
+  models.charge(used(0), 0, 0);
   const helper = models.fork({}, () => {});
   helper.next(30_000, 1_000);
-  helper.charge({ input: 0, output: 0, cost: 0.495 }, 0, 0);
+  helper.charge(used(0.495), 0, 0);
   expect(seen.at(-1)).toMatchObject({ model: 'azure.gpt', cost: 0.495 });
   expect(models.next(30_000, 1_000)).toMatchObject({ by: 'kit' });
   expect(seen.at(-1)).toMatchObject({ model: 'kit-a', left: true });

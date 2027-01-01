@@ -10,6 +10,7 @@ import {
   type ExternalSettings,
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
+import type { Usage } from '../../../packages/domain/src/measure';
 import {
   plainModel,
   serviceOf,
@@ -159,8 +160,6 @@ export function modelsAt(
       : null;
   return { offered, start, own };
 }
-
-export type Usage = { input: number; output: number; cost: number | null };
 
 /** What a step costs at most: about three characters are one token. */
 const highest = (

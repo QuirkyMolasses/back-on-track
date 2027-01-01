@@ -40,6 +40,7 @@ import {
   MAIL,
   mailboxSchema,
 } from '../../../packages/domain/src/mail';
+import { modelPriceSchema } from '../../../packages/domain/src/measure';
 import { modelUsageSchema } from '../../../packages/domain/src/model-usage';
 import { pendingWorkSchema } from '../../../packages/domain/src/pending-work';
 import {
@@ -153,6 +154,12 @@ const LISTS: Record<string, List> = {
     ...{ table: 'model_usage', field: 'usage' },
     ...{ schema: modelUsageSchema, by: 'updatedAt', kept: 60 },
   },
+  // What the user says each model costs.
+  '/api/assistant/prices': {
+    ...{ table: 'model_prices', field: 'prices' },
+    ...{ schema: modelPriceSchema, by: 'updatedAt', kept: 300 },
+    deletable: true,
+  },
   // What was prepared for them; kept apart, so the list keeps its format.
   '/api/applications/drafts': {
     ...{ table: 'application_drafts', field: 'drafts' },
@@ -179,7 +186,7 @@ function listApi(
     return { ok: true };
   }
   if (method === 'DELETE' && deletable) {
-    const { id } = oneId.parse(body);
+    const { id } = z.strictObject({ id: z.string().max(200) }).parse(body);
     rows.write(without(rows.read(), [{ id }]), id);
     return { ok: true };
   }

@@ -24,6 +24,7 @@ import { QUESTION_LIMIT, withAdded } from '../../../packages/domain/src/agent';
 import type { Additions } from './agent-loop';
 import type { ModelWork } from './chat-models';
 import type { Helper } from './subagents';
+import { forgetMeasured } from './measure';
 import { errorText } from './ui';
 import { answering, keepAwake } from './native-app';
 
@@ -643,6 +644,7 @@ export function stopTurn(key: string) {
 
 /** Stops every run of an account and forgets its conversations (on lock). */
 export function closeConversations(account: string) {
+  forgetMeasured();
   for (const [chatId, entry] of chats)
     if (entry.key.startsWith(`${account}|`)) {
       runs.get(chatId)?.abort();

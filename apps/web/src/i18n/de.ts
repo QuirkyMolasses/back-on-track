@@ -1230,5 +1230,51 @@ export const de = {
     'Löscht dein Konto mit allen Inhalten sofort vom Server und von diesem Gerät. Das lässt sich nicht rückgängig machen; lade vorher eine Kopie herunter, wenn du etwas behalten willst. Sicherungskopien des Datenbank-Anbieters verschwinden erst nach dessen Frist, deine Inhalte sind darin verschlüsselt. Erweiterung und Android-App entfernst du selbst.',
   accountDeleteConfirm: 'Zum Bestätigen {email} eingeben',
   accountDeleteButton: 'Konto endgültig löschen',
+  experiments: 'Experimente',
+  experimentsText:
+    'Sieh, was die Antworten des Assistenten brauchen, und vergleiche Arbeitsweisen.',
+  experimentsLocked: 'Entsperre dein Konto, um diese Seite zu nutzen.',
+  measureTitle: 'Gemessene Antworten',
+  measureText:
+    'Die letzten 20 Antworten dieses Tabs, seit er geladen wurde. Sie werden nicht gespeichert. ≈ heißt: von der App geschätzt, weil der Dienst nichts gemeldet hat; ≥ heißt: nur ein Teil wurde gemeldet.',
+  measureNone:
+    'Noch nichts gemessen. Frag den Assistenten etwas und komm zurück.',
+  measureVoice: 'Aufnahme',
+  measurePartly:
+    'nach einer Unterbrechung fortgesetzt, nur der Rest wurde gemessen',
+  measureWho: 'Wer',
+  measureAgent: 'Hauptagent',
+  measureTotal: 'Alle zusammen',
+  measureModel: 'Modell',
+  measureSteps: 'Anfragen',
+  measureInput: 'Eingabe',
+  measureCached: 'Aus dem Cache',
+  measureOutput: 'Ausgabe',
+  measureThinking: 'Denken',
+  measureCost: 'Kosten',
+  measureTime: 'Zeit',
+  measureUnsaid: 'nicht gemeldet',
+  measureSearches: 'Suchen',
+  measureRead: 'Gelesene Seiten',
+  measureOpened: 'Geöffnete Einträge',
+  measureRetries: 'Wiederholungen',
+  measureFailures: 'Fehler',
+  measureHeld: 'Auf KITs Limits gewartet',
+  measureEstimated:
+    'Für {count} von {all} Anfragen hat der Dienst keine Tokens gemeldet; sie sind aus der Textlänge geschätzt.',
+  measureNoPrice: 'Kein Preis für {models}: Diese Kosten sind nicht enthalten.',
+  measureParts: 'Größe der einzelnen Teile des Kontexts',
+  measurePartsText:
+    'Zeichen im Durchschnitt, über die Anfragen, die den Teil enthielten. „rules“ sind die Anweisungen der App.',
+  measurePart: 'Teil',
+  measureMean: 'Zeichen',
+  pricesTitle: 'Was Modelle kosten',
+  pricesText:
+    'Pro Million Tokens, wie in der Preisliste deines Anbieters. Ohne Preis werden nur Tokens gezeigt. Bei externen Modellen meldet KIT die Kosten selbst; das gilt zuerst. Denken gehört zur Ausgabe.',
+  pricesCurrency: 'Währung',
+  pricesCached: 'Aus dem Cache (leer: wie Eingabe)',
+  pricesSave: 'Preis speichern',
+  pricesInvalid:
+    'Gib ein Modell und seine Preise für Eingabe und Ausgabe als Zahlen an.',
 } as const;
 export type MessageKey = keyof typeof de;
