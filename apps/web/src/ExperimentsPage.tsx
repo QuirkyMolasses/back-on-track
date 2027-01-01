@@ -8,10 +8,36 @@ import { ModelPrices } from './ModelPrices';
 import { priceList } from './prices';
 import { usePrivateVault } from './PrivateVault';
 import type { PrivateVaultController } from './private-vault-controller';
-import type { T } from './ui';
+import { VARIANTS } from '../../../packages/domain/src/experiment';
+import type { Project } from '../../../packages/domain/src/index';
+import { AssistantAccess } from './AssistantAccess';
+import { ExperimentResults } from './ExperimentResults';
+import { ExperimentSetup } from './ExperimentSetup';
+import {
+  experimentList,
+  ratingList,
+  runList,
+  taskList,
+  variantList,
+} from './experiments';
+import { TestTasks } from './TestTasks';
+import { Variants } from './Variants';
+import type { Confirm, T } from './ui';
 import './experiments.css';
 
-export function ExperimentsPage({ locale, t }: { locale: string; t: T }) {
+type Shown = {
+  projects: Project[];
+  courses: { id: string; name: string }[];
+  today: string;
+  confirm: Confirm;
+  locale: string;
+  t: T;
+};
+export function ExperimentsPage({
+  onSettings,
+  ...shown
+}: Shown & { onSettings: () => void }) {
+  const { t } = shown;
   const { controller } = usePrivateVault();
   return (
     <>
@@ -22,10 +48,65 @@ export function ExperimentsPage({ locale, t }: { locale: string; t: T }) {
         </div>
       </div>
       {controller ? (
-        <Open vault={controller} {...{ locale, t }} />
+        <>
+          <AssistantAccess {...{ account: controller.account, onSettings, t }}>
+            {(_, key) => (
+              <Experiments
+                {...shown}
+                {...{ vault: controller, encryptionKey: key }}
+              />
+            )}
+          </AssistantAccess>
+          <Open vault={controller} {...shown} />
+        </>
       ) : (
         <p className="alert info">{t('experimentsLocked')}</p>
       )}
+    </>
+  );
+}
+
+function Experiments({
+  vault,
+  encryptionKey,
+  projects,
+  courses,
+  today,
+  confirm,
+  locale,
+  t,
+}: Shown & { vault: PrivateVaultController; encryptionKey: CryptoKey }) {
+  const tasks = taskList.useList(vault);
+  const experiments = experimentList.useList(vault);
+  const runs = runList.useList(vault);
+  const ratings = ratingList.useList(vault);
+  const prices = priceList.useList(vault);
+  const variants = [...VARIANTS, ...variantList.useList(vault)];
+  useModels();
+  const workspaces = [
+    ...projects.map(({ id, name }) => ({ scope: `project:${id}`, name })),
+    ...courses.map(({ id, name }) => ({ scope: `course:${id}`, name })),
+  ];
+  const place = {
+    ...{ vault, key: encryptionKey, projects, workspaces, today },
+  };
+  return (
+    <>
+      <TestTasks
+        {...{ vault, encryptionKey, tasks, confirm, t }}
+        places={[
+          { scope: 'personal', name: t('agentPersonal') },
+          ...workspaces,
+          { scope: 'external', name: t('externalAgent') },
+        ]}
+      />
+      <Variants {...{ vault, variants, t }} />
+      <ExperimentSetup
+        {...{ place, tasks, variants, experiments, runs, prices, locale, t }}
+      />
+      <ExperimentResults
+        {...{ place, experiments, runs, ratings, prices, locale, confirm, t }}
+      />
     </>
   );
 }

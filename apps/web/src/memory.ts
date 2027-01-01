@@ -93,11 +93,15 @@ export function noteBox(
   scope: AgentScope = 'personal',
   /** Projects and courses it may write to besides its own. */
   others: MemoryPlace[] = [],
+  /** Picks the notes due for a review. */
+  random?: () => number,
 ) {
   const all = new Map(withBeginning(stored).map((note) => [note.id, note]));
   const reach = inReach(scope);
   const inside = () => [...all.values()].filter(({ place }) => reach(place));
-  const review = pickForReview(inside(), Date.now()).map(({ id }) => id);
+  const review = pickForReview(inside(), Date.now(), random).map(
+    ({ id }) => id,
+  );
   const own: MemoryPlace = scope === 'personal' ? 'global' : scope;
   /** As they were: what it writes meanwhile does not change the choice. */
   const begun = inside();
@@ -290,9 +294,10 @@ export const readNoteBox = (
   vault: PrivateVaultController,
   scope: AgentScope,
   others: MemoryPlace[] = [],
+  random?: () => number,
 ) =>
   oldMemoryCopied(vault)
     .then(() => memoryList.read(vault))
-    .then((notes) => noteBox(vault, notes, scope, others))
+    .then((notes) => noteBox(vault, notes, scope, others, random))
     // Never stops the assistant, and never writes over what it cannot read.
     .catch(() => null);

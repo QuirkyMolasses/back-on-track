@@ -209,6 +209,11 @@ export async function runAgent(
     photos?: string[];
     /** Puts it in an order the service can reuse. */
     order?: OrderRequest;
+    /**
+     * Asked before a request is sent, with the characters it has and the most
+     * tokens of its answer. Throws to prevent it; else called when it is over.
+     */
+    allow?: (model: string, characters: number, tokens: number) => () => void;
     /** Told what each request took. */
     measure?: (entry: Omit<RequestMeasure, 'who'>) => void;
   },
@@ -221,6 +226,7 @@ export async function runAgent(
     photos = [],
     measure,
     order,
+    allow,
   } = options;
   steps?.next();
   const [instructions, settings] = await Promise.all([
@@ -236,8 +242,13 @@ export async function runAgent(
     const { model, by, effort } = models.next(size + looks, maxTokens);
     // The free models have KIT's limits, those of companies the credit, and
     // other services neither.
+    const release = allow?.(models.now(), size + looks, maxTokens);
     const asked = performance.now();
-    if (by === 'kit') await paced(account, size + looks, signal);
+    if (by === 'kit')
+      await paced(account, size + looks, signal).catch((error: unknown) => {
+        release?.();
+        throw error;
+      });
     const begun = performance.now();
     /** What the service said, and how much it wrote. */
     let said: Usage | null = null;
@@ -277,6 +288,7 @@ export async function runAgent(
       ? { ...plain, order: order(rulesFor(plain), context) }
       : plain;
     const note = (failed?: string) => {
+      release?.();
       const parts = requestParts(request);
       const all = Object.values(parts).reduce((sum, part) => sum + part, 0);
       const { ms, held } = {

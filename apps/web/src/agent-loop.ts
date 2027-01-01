@@ -162,6 +162,8 @@ type Work = {
   desk: AgentDesk;
   steps: StepLog;
   signal: AbortSignal;
+  /** Instead of the extension or the phone. */
+  search?: (query: string, signal: AbortSignal) => Promise<WebSource[]>;
   read: (urls: string[]) => Promise<Pages>;
   phase?: (phase: 'searching' | 'reading' | 'sending') => void;
   ask: (found: Found, helper?: AskedHelper) => Promise<Reply>;
@@ -487,6 +489,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       const done = await workInSteps({
         ...{ extensions, typed, notes, pause: options.pause },
         ...{ fallback: options.fallback, read: options.read },
+        ...(options.search && { search: options.search }),
         ...{ pages: [], desk: desk.fork(sections('draft'), handed?.things) },
         ...{ steps: log, plan: options.plan },
         ...(handed && { subject: task.task }),
@@ -561,7 +564,11 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       phase?.('searching');
       steps.add('search', queries.join('; '), queries.length);
       const replies = await Promise.allSettled(
-        queries.map((query) => searchWithExtension(extensions, query, signal)),
+        queries.map((query) =>
+          options.search
+            ? options.search(query, signal)
+            : searchWithExtension(extensions, query, signal),
+        ),
       );
       signal.throwIfAborted();
       const pages = replies.flatMap((reply) =>

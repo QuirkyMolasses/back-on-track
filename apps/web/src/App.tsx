@@ -670,6 +670,11 @@ function WorkspaceApp({
                   <MobilePage locale={workspace.preferences.locale} t={t} />
                 ) : page === 'experiments' ? (
                   <ExperimentsPage
+                    projects={workspace.projects ?? []}
+                    courses={workspace.courses}
+                    today={today}
+                    confirm={confirm}
+                    onSettings={() => navigate('settings')}
                     locale={workspace.preferences.locale}
                     t={t}
                   />

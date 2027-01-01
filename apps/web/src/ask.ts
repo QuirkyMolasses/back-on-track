@@ -40,6 +40,7 @@ import {
   readCourseDocumentForSend,
 } from './assistant-store';
 import { answerInChat, gatherForQuestion } from './chat-answer';
+import type { DocumentReach } from './handover';
 import { chatsChanged } from './chats-changed';
 import { documentExcerpts } from './course-context';
 import { documentPlace } from './document-place';
@@ -65,6 +66,55 @@ export type Reach = {
   sourceIds: Map<number, string>;
 };
 export type Place = { scope: string; name: string };
+
+/** What a chat of this place may know of the rest. */
+export const within = <
+  P extends { id: string },
+  Q extends { scope: string },
+  W extends Place,
+>(
+  scope: AgentScope,
+  all: { projects: P[]; workspaces: W[]; questions: Q[] },
+) =>
+  scope === 'personal'
+    ? all
+    : {
+        projects: all.projects.filter(({ id }) => scope === `project:${id}`),
+        workspaces: all.workspaces.filter((place) => place.scope === scope),
+        questions: all.questions.filter((one) => one.scope === scope),
+      };
+/** Documents as a chat hands them over, numbered in their order. */
+export const documentReach = (
+  documents: { id: string; name: string; text: string }[],
+  limit: number,
+): DocumentReach => ({
+  excerpts: documents.flatMap(({ text }, index) =>
+    documentExcerpts(text, index + 1, 'project'),
+  ),
+  names: new Map(documents.map(({ name }, index) => [index + 1, name])),
+  ids: new Map(documents.map(({ id }, index) => [index + 1, id])),
+  limit,
+});
+/** Places, plans and the day. */
+export const contextOf = ({
+  scope,
+  scopeName,
+  workspaces,
+  projects,
+  today,
+  t,
+}: Pick<
+  Asking,
+  'scope' | 'scopeName' | 'workspaces' | 'projects' | 'today' | 't'
+>) => ({
+  memoryPlaces: memoryAccess(
+    scope,
+    mayUsePaid(scope) ? scopeName : t('agentGlobalMemory'),
+    workspaces as Parameters<typeof memoryAccess>[2],
+  ),
+  today,
+  ...(projects.length && { projects: projectsForAgent(projects, today) }),
+});
 
 /** The reach without a page that shows it: nothing there is unticked. */
 export async function readReach(
@@ -141,17 +191,10 @@ export function ask(
     };
   },
 ) {
-  const { account, encryptionKey, vault, scope, scopeName, t, today } = wanted;
-  const own = <V extends { scope: string }>(list: V[]) =>
-    list.filter((item) => item.scope === scope);
+  const { account, encryptionKey, vault, scope, scopeName, t } = wanted;
   // A chat other companies may work for knows nothing beside its own.
   const options = mayUsePaid(scope)
-    ? {
-        ...wanted,
-        projects: [],
-        workspaces: own(wanted.workspaces),
-        questions: own(wanted.questions),
-      }
+    ? { ...wanted, ...within(scope, wanted) }
     : wanted;
   const { chatId, turns } = conversation(key);
   const typed = typeof options.question === 'string' ? options.question : null;
@@ -264,17 +307,7 @@ export function ask(
                   answer: reply.text,
                 })),
               ],
-              context: {
-                memoryPlaces: memoryAccess(
-                  scope,
-                  mayUsePaid(scope) ? scopeName : t('agentGlobalMemory'),
-                  options.workspaces as Parameters<typeof memoryAccess>[2],
-                ),
-                today,
-                ...(options.projects.length && {
-                  projects: projectsForAgent(options.projects, today),
-                }),
-              },
+              context: contextOf(options),
               questions: options.questions,
               projects: options.projects.map(({ id, name }) => ({ id, name })),
               brief: options.resumed?.brief ?? latestBrief(turns),
@@ -363,20 +396,20 @@ export async function resumeAnswers(
         const key = `${account}|${scope}`;
         openChat(key, chat);
         const { brief, writing } = work;
-        const all = scope === 'personal';
+        const reach = within(scope, {
+          projects: options.projects,
+          workspaces: options.workspaces,
+          questions,
+        });
         ask(key, {
           ...{ account, encryptionKey, vault, scope, t, today: options.today },
           scopeName:
             place?.name ??
             t(scope === 'external' ? 'externalAgent' : 'agentPersonal'),
-          projects: options.projects.filter(
-            ({ id }) => all || scope === `project:${id}`,
-          ),
-          workspaces: all ? options.workspaces : place ? [place] : [],
+          projects: reach.projects,
+          workspaces: reach.workspaces,
           question: work.question,
-          questions: questions
-            .filter((question) => all || question.scope === scope)
-            .slice(0, AGENT_PLANS.questions),
+          questions: reach.questions.slice(0, AGENT_PLANS.questions),
           reach: () => readReach(account, encryptionKey, scope),
           resumed: {
             ...(brief && { brief }),

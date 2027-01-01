@@ -40,6 +40,15 @@ import {
   MAIL,
   mailboxSchema,
 } from '../../../packages/domain/src/mail';
+import { stateList } from './experiment-states';
+import {
+  EXPERIMENT,
+  experimentRunSchema,
+  experimentSchema,
+  ratingSchema,
+  testTaskSchema,
+  variantSchema,
+} from '../../../packages/domain/src/experiment';
 import { cacheSaltSchema } from './cache-salt';
 import { modelPriceSchema } from '../../../packages/domain/src/measure';
 import { modelUsageSchema } from '../../../packages/domain/src/model-usage';
@@ -166,6 +175,33 @@ const LISTS: Record<string, List> = {
     ...{ table: 'cache_salts', field: 'salts' },
     ...{ schema: cacheSaltSchema, by: 'createdAt', kept: 1 },
   },
+  // Experiments: what is compared, how, and what came of it.
+  '/api/experiments': {
+    ...{ table: 'experiments', field: 'experiments' },
+    ...{ schema: experimentSchema, by: 'createdAt' },
+    ...{ kept: EXPERIMENT.experiments, deletable: true },
+  },
+  '/api/experiments/tasks': {
+    ...{ table: 'experiment_tasks', field: 'tasks' },
+    ...{ schema: testTaskSchema, by: 'updatedAt' },
+    ...{ kept: EXPERIMENT.tasks, deletable: true },
+  },
+  '/api/experiments/variants': {
+    ...{ table: 'experiment_variants', field: 'variants' },
+    ...{ schema: variantSchema, by: 'updatedAt' },
+    ...{ kept: EXPERIMENT.variants, deletable: true },
+  },
+  '/api/experiments/runs': {
+    ...{ table: 'experiment_runs', field: 'runs' },
+    ...{ schema: experimentRunSchema, by: 'at' },
+    ...{ kept: EXPERIMENT.runs, deletable: true },
+  },
+  '/api/experiments/ratings': {
+    ...{ table: 'experiment_ratings', field: 'ratings' },
+    ...{ schema: ratingSchema, by: 'at' },
+    ...{ kept: EXPERIMENT.ratings, deletable: true },
+  },
+  '/api/experiments/states': stateList,
   // What was prepared for them; kept apart, so the list keeps its format.
   '/api/applications/drafts': {
     ...{ table: 'application_drafts', field: 'drafts' },
@@ -192,7 +228,7 @@ function listApi(
     return { ok: true };
   }
   if (method === 'DELETE' && deletable) {
-    const { id } = z.strictObject({ id: z.string().max(200) }).parse(body);
+    const { id } = z.strictObject({ id: z.string().max(300) }).parse(body);
     rows.write(without(rows.read(), [{ id }]), id);
     return { ok: true };
   }
