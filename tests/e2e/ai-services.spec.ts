@@ -59,6 +59,15 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     await kit
       .getByLabel('Address')
       .fill('https://ki-toolbox.scc.kit.edu/api/v1');
+    // These two answer in every chat, so no other company may run them.
+    const second = kit.getByLabel('Second model');
+    await second.fill('alias.complex-gpt');
+    await kit.getByRole('button', { name: 'Save' }).click();
+    await expect(services.getByRole('alert')).toContainText(
+      '“alias.complex-gpt” is run by another company',
+    );
+    await expect(kit.getByText('A key is saved.')).toHaveCount(0);
+    await second.fill('');
     await kit.getByRole('button', { name: 'Save' }).click();
     await expect(kit.getByText('A key is saved.')).toBeVisible();
     // The saved key is never shown again, and an empty field keeps it.

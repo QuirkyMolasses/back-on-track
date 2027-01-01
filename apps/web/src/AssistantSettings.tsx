@@ -4,7 +4,6 @@ import { usePrivateVault } from './PrivateVault';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ASSISTANT_PREPROMPT_LIMIT } from '../../../packages/domain/src/assistant';
 import { assistantModels, type AssistantModels } from './assistant-api';
-import { readPrepromptForSend } from './assistant-store';
 import { Field, type T } from './ui';
 import { AgentRequestSettings, LastAgentRequest } from './AgentRequestSettings';
 import { type AgentScope } from '../../../packages/domain/src/agent';
@@ -31,28 +30,18 @@ export function AssistantSettings({
   scope: AgentScope;
   scopeOptions: ReactNode;
   onScope: (scope: string) => void;
-  preprompt: string;
+  /** What is typed and not saved yet; null: nothing. */
+  preprompt: string | null;
   onPreprompt: (value: string) => void;
-  savedPreprompt: boolean;
+  /** Null until it is read. */
+  savedPreprompt: string | null;
   onSavePreprompt: (value: string) => void;
   sources: ReturnType<typeof useAgentDocuments>;
   busy: boolean;
   t: T;
 }) {
   const vault = usePrivateVault().controller;
-  const [current, setCurrent] = useState<string | null>(null);
   const [models, setModels] = useState<AssistantModels | null>(null);
-  useEffect(() => {
-    let active = true;
-    void readPrepromptForSend(account, encryptionKey)
-      .then((value) => {
-        if (active) setCurrent(value);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [account, encryptionKey, savedPreprompt]);
   useEffect(() => {
     let active = true;
     void assistantModels(account)
@@ -64,6 +53,8 @@ export function AssistantSettings({
       active = false;
     };
   }, [account]);
+  const changed =
+    preprompt !== null && preprompt.trim() !== (savedPreprompt ?? '');
   return (
     <div className="assistant-settings">
       <p className="subtle">{t('assistantSettingsHint')}</p>
@@ -87,41 +78,32 @@ export function AssistantSettings({
       ) : (
         <section>
           <h3>{t('assistantInstructionsSection')}</h3>
-          <p className="assistant-settings-label">
-            {t('assistantCurrentPreprompt')}
-          </p>
-          <p className="assistant-settings-value">
-            {current?.trim() ? current : t('assistantNoPreprompt')}
-          </p>
           <form
             className="assistant-preprompt"
             onSubmit={(event) => {
               event.preventDefault();
-              if (preprompt.trim()) onSavePreprompt(preprompt);
+              if (changed) onSavePreprompt(preprompt);
             }}
           >
             <Field label={t('assistantPreprompt')}>
               <textarea
                 aria-describedby="assistant-preprompt-hint"
-                rows={3}
+                className="preprompt-field"
+                aria-label={t('assistantPreprompt')}
                 maxLength={ASSISTANT_PREPROMPT_LIMIT}
-                value={preprompt}
+                value={preprompt ?? savedPreprompt ?? ''}
                 onChange={(event) => onPreprompt(event.target.value)}
-                disabled={busy}
+                disabled={busy || savedPreprompt === null}
               />
             </Field>
             <p id="assistant-preprompt-hint" className="subtle">
-              {t(
-                savedPreprompt
-                  ? 'assistantPrepromptSaved'
-                  : 'assistantPrepromptHint',
-              )}
+              {t('assistantPrepromptHint')}
             </p>
             <div className="assistant-actions">
               <button
                 type="submit"
                 className="secondary"
-                disabled={busy || !preprompt.trim()}
+                disabled={busy || !changed}
               >
                 {t('assistantSavePreprompt')}
               </button>

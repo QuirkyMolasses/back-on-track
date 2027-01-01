@@ -16,7 +16,7 @@ import {
   isPrivatemode,
   PRIVATEMODE_URL,
 } from '../../../packages/domain/src/own-models';
-import { modelBy } from '../../../packages/domain/src/chat-models';
+import { isExternal, modelBy } from '../../../packages/domain/src/chat-models';
 import {
   askService,
   type Provider,
@@ -137,6 +137,7 @@ const base = (url: string) =>
   new URL(url).href.replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
 const kitProvider = (kit: KitService, from: PrivateVaultController) => ({
   ...{ ...kit, url: base(kit.url), fetch: deviceFetch(from) },
+  model: kitModels(kit)[0]!,
 });
 const ownProvider = (
   own: OwnService,
@@ -269,15 +270,24 @@ async function keepLoaded() {
   // What fails is tried again later; the last list stays.
   await loadOwnModels(vault!.account).catch(() => {});
 }
-/** Those KIT hosts itself; the first one answers unless another is picked. */
+/**
+ * Those KIT hosts itself; the first one answers unless another is picked. One
+ * of another company named in the settings does not count: these are offered
+ * in every chat.
+ */
 export const kitModels = ({ model, chatModel }: KitService) => [
-  ...new Set([model, ...(chatModel ? [chatModel] : []), ...KIT_OWN_MODELS]),
+  ...new Set(
+    [model, ...(chatModel ? [chatModel] : []), ...KIT_OWN_MODELS].filter(
+      (id) => !isExternal(id),
+    ),
+  ),
 ];
 
 /** The models named in the settings; null before a key was entered. */
 export async function serviceModels(account: string) {
   const kit = await service(account, 'kit');
-  return { agent: kit.model, agentChoices: kitModels(kit) };
+  const models = kitModels(kit);
+  return { agent: models[0]!, agentChoices: models };
 }
 
 const listSchema = z.object({ data: z.array(z.object({ id: z.string() })) });
@@ -312,7 +322,7 @@ export async function externalModelStatus(
   const kit = await service(account, 'kit');
   // The credit is counted by the app: see model-usage.ts.
   return {
-    local: kit.model,
+    local: kitModels(kit)[0]!,
     models: await externalModels(kitProvider(kit, vault!)),
     credit: null,
   };
