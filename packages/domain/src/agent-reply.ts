@@ -51,7 +51,9 @@ const FIELDS: Record<
     // Waiting is a step only while there is someone to wait for.
     step: ({ context }) => context.crew,
   },
-  notes: { when: ({ context }) => context.memory },
+  notes: {
+    when: ({ context }) => context.memory && context.memory.form !== 'read',
+  },
   emails: { when: ({ context }) => context.mail },
   brief: { when: ({ context }) => context.contents },
   wishes: { when: ({ context }) => context.work },

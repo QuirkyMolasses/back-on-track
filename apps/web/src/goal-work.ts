@@ -27,8 +27,9 @@ import {
   type Application,
 } from '../../../packages/domain/src/applications';
 import { agentScopeSchema } from '../../../packages/domain/src/agent-scope';
-import { agentDesk, openableDocuments } from './agent-desk';
-import { documentContext, startingExcerpts } from './course-context';
+import type { ContextPlan } from '../../../packages/domain/src/context-plan';
+import { agentDesk } from './agent-desk';
+import { handOver, requestOrders } from './handover';
 import { readMail, recordMails } from './mails';
 import { workInSteps } from './agent-loop';
 import { projectModels, type ModelWork } from './chat-models';
@@ -153,6 +154,8 @@ export async function workOnGoal(options: {
   onSteps?: (steps: AgentStep[]) => void;
   onWork?: (work: ModelWork) => void;
   onHelpers?: (helpers: Helper[]) => void;
+  /** How requests are put together. */
+  plan?: ContextPlan;
   signal: AbortSignal;
 }): Promise<{ run: RoutineRun; save: () => Promise<void> }> {
   const { vault, project, routine, today, assistant, runs, signal } = options;
@@ -197,25 +200,16 @@ export async function workOnGoal(options: {
   );
   signal.throwIfAborted();
   const steps = stepLog(options.onSteps);
-  const selected = startingExcerpts(
-    reach.excerpts,
-    about,
-    reach.names,
-    reach.limit,
-  );
-  const context = {
-    ...documentContext(selected),
-    questions: preselected.questions,
-  };
+  const handed = handOver({
+    ...{ plan: options.plan, reach, about, research, mail, chats },
+    ...{ question: about, context: { today } },
+  });
+  const orders = requestOrders(options.plan);
   const desk = agentDesk({
-    things: [
-      ...openableDocuments(reach.excerpts, selected, reach.names, reach.ids),
-      ...(research?.things ?? []),
-      ...chats,
-    ],
+    things: handed.things,
     brief,
   });
-  if (research?.used.length) steps.add('library', research.used.join(', '));
+  if (handed.used.length) steps.add('library', handed.used.join(', '));
 
   const available = canReadWeb() ? extensions : [];
   const read = async (urls: string[]) => {
@@ -261,6 +255,8 @@ export async function workOnGoal(options: {
   working.set(routine.id, (working.get(routine.id) ?? 0) + 1);
   const { result, web, links } = await workInSteps({
     questions: asking,
+    plan: options.plan,
+    forHelper: handed.forHelper,
     extensions: available,
     pages: linked,
     typed,
@@ -278,13 +274,13 @@ export async function workOnGoal(options: {
         assistant.key,
         helper?.task ?? task.slice(0, 4_000),
         {
-          ...context,
+          ...(helper?.context ?? {
+            questions: preselected.questions,
+            ...handed.context,
+          }),
           ...found,
           // A subagent knows only what its task says.
           ...(!helper && { work }),
-          ...(research && { library: research.library }),
-          ...(mail && { mail }),
-          today,
         },
         helper?.signal ?? signal,
         {
@@ -292,6 +288,7 @@ export async function workOnGoal(options: {
           onText: () => {},
           steps: helper?.steps ?? steps,
           models: helper?.models ?? models,
+          order: orders(helper?.id ?? ''),
         },
       ),
   }).finally(() => {

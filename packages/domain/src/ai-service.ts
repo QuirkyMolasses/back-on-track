@@ -1,5 +1,5 @@
 import { UNTIL_STOPPED_NOTE } from './until-stopped';
-import { MEMORY_NOTE } from './memory';
+import { LEAN_MEMORY_NOTES, MEMORY_NOTE } from './memory';
 import { AGENT_MAIL_NOTE } from './mail';
 import { AGENT_BRIEF_NOTE } from './agent-brief';
 import { AGENT_STEPS_NOTE } from './agent-steps';
@@ -22,6 +22,7 @@ import {
   AGENT_LINKS_NOTE,
   AGENT_NO_RESULTS_NOTE,
   MEMORY_PLACES_NOTE,
+  type AgentContext,
   type AgentRequest,
 } from './agent';
 import {
@@ -36,6 +37,8 @@ import {
 } from './assistant';
 import { readAgentReply } from './agent-reply';
 import { readUsage, type Usage } from './measure';
+import { LISTED_NOTE, SHARED_NOTE } from './context-plan';
+import { inOrder } from './request-order';
 import { vaultDecode } from './vault-crypto';
 import { EMPTY_REPLY } from './agent-stream';
 import { ApiError, loggable } from './api-error';
@@ -49,6 +52,8 @@ export type Provider = {
   transcriptionModel?: string;
   speechModel?: string;
   speechVoice?: string;
+  /** Secret: lets Privatemode reuse what it read for this account before. */
+  cacheSalt?: string;
   /** The extension, the phone or Privatemode's encryption; never a server. */
   fetch: (url: string, init: RequestInit) => Promise<Response>;
 };
@@ -207,7 +212,7 @@ export function adapted(body: Record<string, unknown>, problem: string) {
       ? { ...without, reasoning_effort: 'low' }
       : without;
   }
-  for (const name of ['stream_options', 'store'])
+  for (const name of ['stream_options', 'store', 'cache_salt'])
     if (name in body && new RegExp(`\\b${name}\\b`).test(problem))
       return Object.fromEntries(
         Object.entries(body).filter(([key]) => key !== name),
@@ -391,51 +396,94 @@ const withImages = (images: string[] | undefined, text: string) =>
       ]
     : text;
 
-/** Everything the model is told, in the order it is sent. */
-const agentInput = (body: AgentRequest) => ({
-  instructions: body.instructions,
-  ...(body.context.web?.length && { web: AGENT_WEB_NOTE }),
+/** What the app itself tells the model, in this order, and when. */
+const RULES: Record<
+  string,
+  {
+    when?: (context: AgentContext, body: AgentRequest) => unknown;
+    text: string | ((context: AgentContext) => string);
+  }
+> = {
+  web: { when: ({ web }) => web?.length, text: AGENT_WEB_NOTE },
   // A working session has its own instructions for the same tools.
-  ...(body.context.work && { work: AGENT_WORK_NOTE }),
-  ...(body.context.canSearch &&
-    !body.context.work && { research: AGENT_RESEARCH_NOTE }),
-  ...(body.context.history?.length && {
-    history: AGENT_HISTORY_NOTE,
-  }),
-  ...(body.context.searchProblem && {
-    noResults: AGENT_NO_RESULTS_NOTE,
-  }),
-  ...(body.context.added?.length && { added: AGENT_ADDED_NOTE }),
-  ...(body.context.links?.length && { links: AGENT_LINKS_NOTE }),
-  ...(body.context.form && { form: AGENT_FORM_NOTE }),
-  ...(body.context.canApply && { applying: AGENT_APPLY_NOTE }),
-  ...(body.context.library && { library: AGENT_LIBRARY_NOTE }),
-  ...(body.context.memory && { memory: MEMORY_NOTE }),
-  ...(body.context.untilStopped && {
-    untilStopped: UNTIL_STOPPED_NOTE,
-  }),
-  ...(body.context.mail && { mail: AGENT_MAIL_NOTE }),
-  ...(body.context.contents && { brief: AGENT_BRIEF_NOTE }),
-  ...(body.context.memory &&
-    body.context.memoryPlaces && { places: MEMORY_PLACES_NOTE }),
-  ...(body.steps && { steps: AGENT_STEPS_NOTE }),
-  output: AGENT_DOCUMENT_NOTE,
-  ...(body.context.contents && {
-    longDocuments: LONG_DOCUMENT_NOTE,
-  }),
-  ...(body.context.models && { models: MODELS_NOTE }),
-  ...(body.context.canDelegate && { subagents: SUBAGENTS_NOTE }),
-  ...(body.context.crew && { crew: CREW_NOTE }),
-  ...(body.context.lastFailure && { failure: AGENT_FAILURE_NOTE }),
-  planning: AGENT_PLANNING_NOTE,
-  task: body.task,
-  ...(body.images?.length && { photos: PHOTOS_NOTE }),
-  reference: body.context,
-});
+  work: { when: ({ work }) => work, text: AGENT_WORK_NOTE },
+  research: {
+    when: ({ canSearch, work }) => canSearch && !work,
+    text: AGENT_RESEARCH_NOTE,
+  },
+  history: { when: ({ history }) => history?.length, text: AGENT_HISTORY_NOTE },
+  noResults: {
+    when: ({ searchProblem }) => searchProblem,
+    text: AGENT_NO_RESULTS_NOTE,
+  },
+  added: { when: ({ added }) => added?.length, text: AGENT_ADDED_NOTE },
+  links: { when: ({ links }) => links?.length, text: AGENT_LINKS_NOTE },
+  form: { when: ({ form }) => form, text: AGENT_FORM_NOTE },
+  applying: { when: ({ canApply }) => canApply, text: AGENT_APPLY_NOTE },
+  library: { when: ({ library }) => library, text: AGENT_LIBRARY_NOTE },
+  memory: {
+    when: ({ memory }) => memory,
+    text: ({ memory }) =>
+      memory?.form ? LEAN_MEMORY_NOTES[memory.form] : MEMORY_NOTE,
+  },
+  untilStopped: {
+    when: ({ untilStopped }) => untilStopped,
+    text: UNTIL_STOPPED_NOTE,
+  },
+  mail: { when: ({ mail }) => mail, text: AGENT_MAIL_NOTE },
+  brief: { when: ({ contents }) => contents, text: AGENT_BRIEF_NOTE },
+  places: {
+    when: ({ memory, memoryPlaces }) =>
+      memory && memory.form !== 'read' && memoryPlaces,
+    text: MEMORY_PLACES_NOTE,
+  },
+  steps: { when: (_, { steps }) => steps, text: AGENT_STEPS_NOTE },
+  output: { text: AGENT_DOCUMENT_NOTE },
+  longDocuments: { when: ({ contents }) => contents, text: LONG_DOCUMENT_NOTE },
+  models: { when: ({ models }) => models, text: MODELS_NOTE },
+  subagents: { when: ({ canDelegate }) => canDelegate, text: SUBAGENTS_NOTE },
+  crew: { when: ({ crew }) => crew, text: CREW_NOTE },
+  failure: { when: ({ lastFailure }) => lastFailure, text: AGENT_FAILURE_NOTE },
+  planning: { text: AGENT_PLANNING_NOTE },
+  listed: { when: ({ listed }) => listed?.length, text: LISTED_NOTE },
+  shared: { when: ({ shared }) => shared, text: SHARED_NOTE },
+  photos: { when: (_, { images }) => images?.length, text: PHOTOS_NOTE },
+};
+const ruleText = (name: string, context: AgentContext) => {
+  const text = RULES[name]?.text ?? '';
+  return typeof text === 'string' ? text : text(context);
+};
+/** The rules this request needs, by name. */
+export const rulesFor = (body: AgentRequest) =>
+  Object.fromEntries(
+    Object.entries(RULES)
+      .filter(([, { when }]) => !when || when(body.context, body))
+      .map(([name]) => [name, ruleText(name, body.context)]),
+  );
+/** Everything the model is told, in the order it is sent. */
+function agentInput(body: AgentRequest) {
+  const { context, instructions, task, order } = body;
+  const rules = rulesFor(body);
+  if (order)
+    return inOrder(order, {
+      ...{ instructions, task, context, rules },
+      text: (name) => ruleText(name, context),
+    });
+  const { photos, ...others } = rules;
+  return {
+    ...{ instructions, ...others, task },
+    ...(photos && { photos }),
+    reference: context,
+  };
+}
 const jsonLength = (value: unknown) => JSON.stringify(value)?.length ?? 0;
 /** Characters of each part: what the app says, and all that is given along. */
 export function requestParts(body: AgentRequest): Record<string, number> {
-  const { instructions, task, reference, ...rules } = agentInput(body);
+  const { instructions, task, context, order } = body;
+  const rules = rulesFor(body);
+  // Some stay in an ordered request although their occasion has passed.
+  for (const name of order?.rules ?? [])
+    rules[name] ??= ruleText(name, context);
   const sizes = {
     system: body.system.length,
     rules: jsonLength(rules),
@@ -443,10 +491,7 @@ export function requestParts(body: AgentRequest): Record<string, number> {
     task: task.length,
     photos: body.images?.reduce((sum, image) => sum + image.length, 0) ?? 0,
     ...Object.fromEntries(
-      Object.entries(reference).map(([name, value]) => [
-        name,
-        jsonLength(value),
-      ]),
+      Object.entries(context).map(([name, value]) => [name, jsonLength(value)]),
     ),
   };
   return Object.fromEntries(
@@ -484,6 +529,9 @@ export async function runAssistantAgent(
         stream: true,
         stream_options: { include_usage: true },
       }),
+      // Without an order there is nothing worth finding again.
+      ...(body.order &&
+        provider.cacheSalt && { cache_salt: provider.cacheSalt }),
 
       messages: [
         { role: 'system', content: body.system },

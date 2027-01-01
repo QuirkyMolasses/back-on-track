@@ -21,6 +21,7 @@ import {
   type NoteChange,
   type OfferedNote,
 } from '../../../packages/domain/src/memory';
+import { LEAN_SIZE, LISTED } from '../../../packages/domain/src/context-plan';
 import type {
   AgentScope,
   MemoryPlace,
@@ -78,6 +79,13 @@ export function joinChanges(first: NoteChange[], second: NoteChange[]) {
   return [...all.values()].filter(isChange);
 }
 
+const listed = (note: MemoryNote) => ({
+  id: noteKey(note.id),
+  title:
+    note.status === 'replaced'
+      ? `${note.title} (replaced)`.slice(-160)
+      : note.title.slice(0, 160),
+});
 /** The notes as one chat sees them; those it writes are added at once. */
 export function noteBox(
   vault: PrivateVaultController,
@@ -91,12 +99,116 @@ export function noteBox(
   const inside = () => [...all.values()].filter(({ place }) => reach(place));
   const review = pickForReview(inside(), Date.now()).map(({ id }) => id);
   const own: MemoryPlace = scope === 'personal' ? 'global' : scope;
+  /** As they were: what it writes meanwhile does not change the choice. */
+  const begun = inside();
   const places = [
     ...new Set<MemoryPlace>([own, 'global', scope, ...others]),
   ].filter(reach);
+  /** Only the core and a few that fit; everything else can be opened. */
+  const lookLean = (
+    about: string,
+    elements: MemoryElement[],
+    form: NonNullable<MemoryContext['form']>,
+  ) => {
+    const notes = inside();
+    const show = noteTexts(notes, elements);
+    const entry = (note: MemoryNote) => ({
+      id: noteKey(note.id),
+      title: note.title,
+      text: show(note).slice(0, MEMORY.entry),
+    });
+    const isMethod = ({ type, pinned }: MemoryNote) =>
+      pinned && type === 'method';
+    let room: number = LEAN_SIZE.noteChars;
+    const pinned = begun
+      .filter((note) => isPinnedFor(scope, note) && !isMethod(note))
+      .sort(
+        (a, b) =>
+          Number(b.type === 'core') - Number(a.type === 'core') ||
+          a.id.localeCompare(b.id),
+      )
+      .flatMap(({ id }) => all.get(id) ?? [])
+      .map((note) => ({ note, shown: entry(note) }))
+      .filter(
+        ({ note, shown }) =>
+          note.type === 'core' || (room -= shown.text.length) >= 0,
+      );
+    room = LEAN_SIZE.noteChars;
+    const chosen = rankNotes(
+      begun.filter(
+        (note) =>
+          note.status === 'current' &&
+          !isMethod(note) &&
+          !pinned.some((one) => one.note.id === note.id),
+      ),
+      about,
+    )
+      .filter(({ score }) => score > 0)
+      .slice(0, LEAN_SIZE.notes)
+      .flatMap(({ note }) => all.get(note.id) ?? [])
+      .map((note) => ({ note, shown: entry(note) }))
+      .filter(({ shown }) => (room -= shown.text.length) >= 0);
+    const { errors, warnings } = checkMemory(notes, (id) => all.has(id));
+    const repairs = [
+      ...[...errors, ...warnings].map((problem) => `- ${problem}`),
+      ...review.flatMap((id) => {
+        const note = all.get(id);
+        return note
+          ? [`- Due for a review: ${note.title} (${noteKey(id)})`]
+          : [];
+      }),
+    ];
+    const method = notes.find(
+      (note) => isPinnedFor(scope, note) && isMethod(note),
+    );
+    const there = new Set([...pinned, ...chosen].map(({ note }) => note.id));
+    const context: MemoryContext = {
+      total: begun.length,
+      pinned: pinned.map(({ shown }) => shown),
+      notes: chosen.map(({ shown }) => shown),
+      check: { problems: [], review: [] },
+      form,
+      ...(form === 'listed' && method && { method: noteKey(method.id) }),
+    };
+    return {
+      context,
+      about: notesAbout(notes),
+      things: [
+        ...notes
+          .filter((note) => form === 'listed' || !isMethod(note))
+          .map((note): Openable => {
+            const text = show(note);
+            const parts = textParts(text);
+            return {
+              ...listed(note),
+              parts,
+              ...(there.has(note.id) &&
+                text.length <= MEMORY.entry && {
+                  shown: parts.map((_, index) => index + 1),
+                }),
+            };
+          }),
+        ...(form === 'listed' && repairs.length
+          ? [
+              {
+                id: LISTED.check,
+                title: 'What the app found to repair or review in the memory',
+                parts: textParts(repairs.join('\n')),
+                changes: true as const,
+              },
+            ]
+          : []),
+      ],
+    };
+  };
   return {
     /** The notes that fit best, and all of them to open. */
-    look(about: string, elements: MemoryElement[] = []) {
+    look(
+      about: string,
+      elements: MemoryElement[] = [],
+      form?: MemoryContext['form'],
+    ) {
+      if (form) return lookLean(about, elements, form);
       const notes = inside();
       const show = noteTexts(notes, elements);
       const entry = (note: MemoryNote) => ({
@@ -151,11 +263,7 @@ export function noteBox(
         /** The notes linked to a document, chat or research. */
         about: notesAbout(notes),
         things: ranked.map(({ note }): Openable => ({
-          id: noteKey(note.id),
-          title:
-            note.status === 'replaced'
-              ? `${note.title} (replaced)`.slice(-160)
-              : note.title.slice(0, 160),
+          ...listed(note),
           parts: textParts(show(note)),
         })),
       };

@@ -39,14 +39,9 @@ import {
   readAgentSettings,
   readCourseDocumentForSend,
 } from './assistant-store';
-import { openableDocuments } from './agent-desk';
 import { answerInChat, gatherForQuestion } from './chat-answer';
 import { chatsChanged } from './chats-changed';
-import {
-  documentContext,
-  documentExcerpts,
-  startingExcerpts,
-} from './course-context';
+import { documentExcerpts } from './course-context';
 import { documentPlace } from './document-place';
 import { memoryList } from './memory';
 import { copyOldMemory } from './old-memory';
@@ -247,12 +242,6 @@ export function ask(
               options.meanwhile?.(),
             ]);
             const { excerpts, sourceNames, sourceIds } = reach;
-            const selected = startingExcerpts(
-              excerpts,
-              question,
-              sourceNames,
-              settings.contextLimit,
-            );
             const sections = lastDocument
               ? documentSections(lastDocument.markdown)
               : [];
@@ -262,7 +251,11 @@ export function ask(
               resumed: Boolean(options.resumed),
               save: (loop) => keeper?.keep(loop, progress.steps.list(), before),
               ...{ account, encryptionKey, vault, scope, chatId, question },
-              ...{ typedBefore, sourceNames, gathered, signal, progress, t },
+              ...{ typedBefore, gathered, signal, progress, t },
+              reach: {
+                ...{ excerpts, names: sourceNames, ids: sourceIds },
+                limit: settings.contextLimit,
+              },
               place: scopeName,
               earlier: [
                 ...before,
@@ -272,7 +265,6 @@ export function ask(
                 })),
               ],
               context: {
-                ...documentContext(selected),
                 memoryPlaces: memoryAccess(
                   scope,
                   mayUsePaid(scope) ? scopeName : t('agentGlobalMemory'),
@@ -285,13 +277,6 @@ export function ask(
               },
               questions: options.questions,
               projects: options.projects.map(({ id, name }) => ({ id, name })),
-              documents: selected.map(({ source }) => source),
-              things: openableDocuments(
-                excerpts,
-                selected,
-                sourceNames,
-                sourceIds,
-              ),
               brief: options.resumed?.brief ?? latestBrief(turns),
               writing:
                 options.resumed?.writing ??

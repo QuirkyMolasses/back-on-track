@@ -67,7 +67,7 @@ export type AgentDesk = {
   elements: MemoryElement[];
   here: string | undefined;
   /** The same reach for a subagent, with nothing on it yet. */
-  fork: (more?: Openable[]) => AgentDesk;
+  fork: (more?: Openable[], instead?: Openable[]) => AgentDesk;
   /** What was opened so far, to go on after an interruption. */
   onDesk: () => Opened;
   restore: (earlier: Opened) => void;
@@ -227,8 +227,8 @@ export function agentDesk(options: {
     },
     elements,
     here,
-    fork: (more = []) =>
-      agentDesk({ things: [...fixed, ...more], chat: options.chat }),
+    fork: (more = [], instead = fixed) =>
+      agentDesk({ things: [...instead, ...more], chat: options.chat }),
     onDesk: () => opened,
     restore(earlier: Opened) {
       opened = earlier;
