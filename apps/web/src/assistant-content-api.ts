@@ -3,7 +3,8 @@
 import { z } from 'zod';
 import {
   aiServiceSchema,
-  earlierPrivatemode,
+  earlierServices,
+  serviceIdSchema,
 } from '../../../packages/domain/src/ai-connection';
 import { assistantQuestionSchema } from '../../../packages/domain/src/agent-plans';
 import { longDocument } from '../../../packages/domain/src/agent-document';
@@ -277,28 +278,30 @@ export function assistantContentApi(
   }
   // The keys this account's devices use to reach the AI services themselves.
   if (route === '/api/assistant/services') {
-    const services = tableOf(database, 'assistant_services', aiServiceSchema);
-    if (method === 'GET') {
-      const saved = services.read();
-      const earlier = database
-        .peekRows('assistant_services')
-        .flatMap((row) => earlierPrivatemode(row) ?? []);
-      return {
-        services: saved.some(({ id }) => id === 'own')
-          ? saved
-          : [...saved, ...earlier],
-      };
-    }
+    const services = tableOf(database, 'assistant_apis', aiServiceSchema);
+    // Its table before there could be any number of them. It stays as it is
+    // for the version that wrote it, until one is removed.
+    const earlier = earlierServices(database.peekRows('assistant_services'));
+    const saved = services.read();
+    const all = [...without(earlier, saved), ...saved];
+    if (method === 'GET') return { services: all };
     if (method === 'PUT') {
       const service = aiServiceSchema.parse(body);
-      services.write([...without(services.read(), [service]), service]);
+      // Each keeps its place: the first one answers where none is picked.
+      services.write(
+        all.some(({ id }) => id === service.id)
+          ? all.map((one) => (one.id === service.id ? service : one))
+          : [...all, service],
+      );
       return { ok: true };
     }
     if (method === 'DELETE') {
-      const { id } = z.strictObject({ id: z.enum(['kit', 'own']) }).parse(body);
-      services.write(without(services.read(), [{ id }]), id);
-      // Else it would take the place of the one just removed.
-      if (id === 'own') services.write(services.read(), 'privatemode');
+      const { id } = serviceIdSchema.parse(body);
+      services.write(without(all, [{ id }]), id);
+      const gone = [id, ...(id === 'own' ? ['privatemode'] : [])];
+      database.remove('assistant_services', (row) =>
+        gone.includes(String(row.id)),
+      );
       return { ok: true };
     }
   }

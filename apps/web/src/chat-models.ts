@@ -21,12 +21,15 @@ import {
   effortsOf,
   mayUsePaid,
   offeredModels,
+  shared,
   type Effort,
   type ModelsContext,
 } from '../../../packages/domain/src/chat-models';
 import {
-  ownSeesPhotos,
+  chatModelsOf,
+  isKit,
   isPrivatemode,
+  readsPhotos,
 } from '../../../packages/domain/src/own-models';
 import { seesPhotos } from '../../../packages/domain/src/photos';
 import {
@@ -35,12 +38,12 @@ import {
 } from '../../../packages/domain/src/agent-scope';
 import {
   externalModelStatus as externalStatus,
-  kitModels,
   loadServices,
   onServices,
-  ownService,
   servicesNow,
-  switchOwn,
+  serviceWith,
+  switchModel,
+  usualModel,
 } from './ai-services';
 import { readAgentSettings } from './assistant-store';
 import {
@@ -102,10 +105,9 @@ export function pickModel(owner: string, scope: AgentScope, id: string) {
   show({});
 }
 export async function limitEffort(owner: string, model: string, most: string) {
-  const own = serviceOf(model) === 'own';
-  keepMostEffort(owner, model, own && most === OFF ? '' : most);
+  keepMostEffort(owner, model, most === OFF ? '' : most);
   show({});
-  if (own) await switchOwn(plainModel(model), most !== OFF);
+  await switchModel(model, most !== OFF);
 }
 /** Shows which model answers where none was picked. */
 export const showStandard = (owner: string, key: CryptoKey) =>
@@ -139,13 +141,11 @@ export function modelsAt(
   scopes: AgentScope[],
   services = servicesNow(),
 ) {
-  const kit = services.find((one) => one.id === 'kit');
-  const own = kit ? kitModels(kit) : [];
-  const offered = offeredModels(scopes[0]!, {
-    kit: own,
-    own: ownService(services),
-    external: shown.status?.models ?? [],
-  });
+  const offered = offeredModels(
+    scopes[0]!,
+    services,
+    shown.status?.models ?? [],
+  );
   const wanted =
     scopes.map((scope) => pickedModel(owner, scope)).find(Boolean) ?? null;
   // One that is not offered here any more does not count, such as a model of
@@ -153,13 +153,14 @@ export function modelsAt(
   // replaced unasked.
   const start =
     wanted &&
-    (serviceOf(wanted) !== 'kit' ||
+    (!atKit(wanted) ||
       mayUsePaid(scopes[0]!) ||
       offered.some(({ id }) => id === wanted))
       ? wanted
       : null;
-  return { offered, start, own };
+  return { offered, start };
 }
+const atKit = (model: string) => isKit({ id: serviceOf(model) });
 
 /** What a step costs at most: about three characters are one token. */
 const highest = (
@@ -202,17 +203,15 @@ export async function modelChoice(options: {
     paidHere ? refreshCredit(options.account, 60_000) : null,
   ]);
   const place = modelsAt(options.account, scopes, services);
-  const free = [...place.own, ...(settings.model ? [settings.model] : [])];
-  const standard = settings.model ?? place.own[0] ?? '';
+  const standard = usualModel(services, settings.model);
+  const free = [...services.filter(isKit).flatMap(chatModelsOf), standard];
   const allowed = place.offered;
   const paid = (id: string | null) =>
-    id !== null && serviceOf(id) === 'kit' && !free.includes(id);
-  /** For the user's own service they said so themselves. */
-  const mine = ownService(services);
-  const sees = (id: string) =>
-    serviceOf(id) === 'own'
-      ? !!mine && ownSeesPhotos(mine, plainModel(id))
-      : seesPhotos(id);
+    id !== null && atKit(id) && !free.includes(id);
+  const sees = (id: string) => {
+    const at = serviceWith(services, id);
+    return at ? readsPhotos(at, plainModel(id)) : atKit(id) && seesPhotos(id);
+  };
   /** All models of this question together. */
   let spent = 0;
   /** The most that requests on their way may still cost. */
@@ -221,8 +220,8 @@ export async function modelChoice(options: {
   const broken = new Set<string>();
   /** There are photos in the question: only models that read them will do. */
   let looking = false;
-  /** Until then the user's own service is not asked to stand in for KIT. */
-  let ownDown = 0;
+  /** Until then these services are not asked to stand in for KIT. */
+  const down = new Map<AiService['id'], number>();
   // One the user turned off is only used where they picked it themselves. Read
   // anew each time, as they may do so while it works.
   const usable = () =>
@@ -245,7 +244,7 @@ export async function modelChoice(options: {
     /** The level the agent took; without one the most that is allowed. */
     let wish = think;
     let held = 0;
-    /** The user's own service works in place of this model of KIT. */
+    /** Another service works in place of this model of KIT. */
     let standing: { from: string | null; until: number } | null = null;
     const release = () => {
       reserved -= held;
@@ -275,7 +274,7 @@ export async function modelChoice(options: {
     /**
      * Another model that reads the photos. Unasked, it is never a paid one,
      * and of no other service, but from KIT to Privatemode, which learns
-     * nothing: only the agent decides that.
+     * nothing: everything else only the agent decides.
      */
     const reader = () => {
       const model = now ?? standard;
@@ -283,20 +282,21 @@ export async function modelChoice(options: {
       const free = usable().filter(({ id }) => id !== model && !paid(id));
       return (
         free.find(({ id }) => serviceOf(id) === at) ??
-        (at === 'kit' && isPrivatemode(mine)
-          ? free.find(({ id }) => serviceOf(id) === 'own')
+        (atKit(model)
+          ? free.find(({ id }) => isPrivatemode(serviceWith(services, id)))
           : undefined)
       );
     };
     /**
-     * KIT is paused or cannot be reached: the first model of the user's own
-     * service that is switched on goes on. The other way round it never
+     * KIT is paused or cannot be reached: the first model of another service
+     * that is switched on goes on. The other way round it never
      * happens unasked, because KIT can read what it gets.
      */
     const standIn = () => {
-      if (serviceOf(now ?? standard) !== 'kit' || Date.now() < ownDown)
-        return false;
-      const next = usable().find(({ id }) => serviceOf(id) === 'own');
+      if (!atKit(now ?? standard)) return false;
+      const next = usable().find(
+        ({ id }) => !atKit(id) && Date.now() >= (down.get(serviceOf(id)) ?? 0),
+      );
       if (!next) return false;
       standing = { from: now, until: Date.now() + STAND_IN };
       now = next.id;
@@ -339,9 +339,9 @@ export async function modelChoice(options: {
         }
         report();
         return {
-          model: now ?? settings.model ?? undefined,
+          model: now ?? (standard || undefined),
           effort: effort(),
-          by: paid(now) ? ('company' as const) : serviceOf(now),
+          by: paid(now) ? ('company' as const) : serviceOf(now ?? standard),
         };
       },
       /** What an answer cost: KIT says it, else it is estimated. */
@@ -359,14 +359,15 @@ export async function modelChoice(options: {
         return cost;
       },
       /** Leaves a model that failed; false if there is no other to go on with. */
-      failed(down = false) {
+      failed(unreached = false) {
         release();
         const failing = now ?? standard;
-        if (standing && down) {
-          // Neither of them: the work waits for KIT.
+        if (standing && unreached) {
           now = standing.from;
           standing = null;
-          ownDown = Date.now() + STAND_IN;
+          down.set(serviceOf(failing), Date.now() + STAND_IN);
+          if (standIn()) return true;
+          // None of them: the work waits for KIT.
           report();
           return false;
         }
@@ -374,8 +375,8 @@ export async function modelChoice(options: {
         if (paid(now)) leave();
         else if (now !== home) now = home;
         // It may not read photos after all: another one can try.
-        else if (looking && !down && reader()) now = failing;
-        else return down && standIn();
+        else if (looking && !unreached && reader()) now = failing;
+        else return unreached && standIn();
         broken.add(failing);
         report();
         return true;
@@ -410,15 +411,10 @@ export async function modelChoice(options: {
           ? {
               current: now ?? standard,
               ...(effort() && { effort: effort() }),
-              available: usable()
-                .slice(0, AGENT_MODELS)
-                .map((one) => ({
-                  ...one,
-                  efforts: effortsOf(
-                    one.id,
-                    mostEffort(options.account, one.id),
-                  ),
-                })),
+              available: shared(usable(), AGENT_MODELS).map((one) => ({
+                ...one,
+                efforts: effortsOf(one.id, mostEffort(options.account, one.id)),
+              })),
               ...(own && { left: Math.max(0, own.maxCost - spent) }),
             }
           : undefined,

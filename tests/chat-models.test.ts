@@ -3,7 +3,7 @@ import type { AgentScope } from '../packages/domain/src/agent';
 import { AGENT_MODELS } from '../packages/domain/src/chat-models';
 import { KIT_OWN_MODELS } from '../packages/domain/src/kit-models';
 import {
-  earlierPrivatemode,
+  earlierServices,
   type AiService,
 } from '../packages/domain/src/ai-connection';
 
@@ -33,10 +33,10 @@ import {
 } from '../apps/web/src/chat-models';
 
 const kit = {
-  ...{ id: 'kit', url: 'https://kit.example', key: 'k' },
-  ...{ model: 'kit-a', chatModel: 'kit-b' },
+  ...{ id: 'kit', name: 'KIT', url: 'https://kit.example', key: 'k' },
+  models: ['kit-a', 'kit-b'],
 } as AiService;
-const sealed = earlierPrivatemode({ id: 'privatemode', key: 'p-fixture' })!;
+const sealed = earlierServices([{ id: 'privatemode', key: 'p-fixture' }])[0]!;
 const vault = {
   account,
   api: async () => ({ memory: [], settings: null }),
@@ -84,7 +84,7 @@ it('offers models of other companies only to the external agent', async () => {
 
 it('changes the model for the rest of a question and shows it', async () => {
   const { models, seen } = await start('personal');
-  expect(models.next(10, 10).model).toBeUndefined();
+  expect(models.next(10, 10).model).toBe('kit-a');
   expect(models.change('own:glm-latest')).toBe(true);
   expect(models.change('own:glm-latest')).toBe(false);
   expect(models.next(10, 10)).toMatchObject({
@@ -180,14 +180,14 @@ it('gives photos only to models that read them, and to the same service first', 
   const { models } = await start('personal');
   models.look(true);
   expect(models.next(10, 10)).toMatchObject({
-    ...{ model: 'alias.medium-local', by: 'kit' },
+    ...{ model: 'alias.complex-local', by: 'kit' },
   });
   expect(models.context()!.available.map(({ id }) => id)).toEqual([
-    ...['alias.medium-local', 'alias.complex-local', 'own:glm-flash-latest'],
+    ...['alias.complex-local', 'alias.medium-local', 'own:glm-flash-latest'],
   ]);
   // It cannot after all; a service that is down is no reason to give up on it.
   expect(models.failed()).toBe(true);
-  expect(models.next(10, 10).model).toBe('alias.complex-local');
+  expect(models.next(10, 10).model).toBe('alias.medium-local');
   // Unasked, Privatemode is not left for them.
   const own = (await start('personal', 'own:gpt-oss-120b')).models;
   own.look(true);
@@ -212,8 +212,11 @@ it('uses a model that is turned off only where the user picked it', async () => 
   // Also while it works.
   for (const id of ['kit-b', 'alias.medium-local', 'own:glm-latest'])
     limitEffort(account, id, 'off');
-  // For the user's own service this is kept with its key.
-  now.services = [kit, { ...sealed, off: ['glm-latest'] }];
+  // This is kept with the key of each service.
+  now.services = [
+    { ...kit, off: ['kit-b', 'alias.medium-local'] },
+    { ...sealed, off: ['glm-latest'] },
+  ];
   expect(offered()).not.toContain('kit-b');
   expect(models.change('kit-b')).toBe(false);
   expect(models.fork({ model: 'kit-b' }, () => {}).now()).toBe(
@@ -229,7 +232,7 @@ it('uses a model that is turned off only where the user picked it', async () => 
   other.look(true);
   expect(other.next(10, 10).model).toBe('alias.complex-local');
   // On again.
-  limitEffort(account, 'kit-b', '');
+  now.services = [kit, sealed];
   expect(offered()).toContain('kit-b');
 });
 
@@ -261,12 +264,10 @@ it('offers the user’s own service in every chat and never leaves it unasked', 
   expect(seeing.next(10, 10)).toMatchObject({ model: 'own:big' });
   // From KIT the app goes there no more than the user or the agent wants.
   now.services = [
-    { ...kit, model: 'kit-a' },
+    { ...kit, off: ['alias.medium-local', 'alias.complex-local'] },
     { ...own, photos: true },
   ];
   const from = (await start('personal')).models;
-  for (const id of ['alias.medium-local', 'alias.complex-local'])
-    limitEffort(account, id, 'off');
   from.look(true);
   expect(() => from.next(10, 10)).toThrow('can read the photos');
   // Taken out of the settings, it is not silently replaced either.
@@ -361,5 +362,50 @@ it('lets the own service stand in while KIT is paused, and goes back', async () 
     expect((await start('personal')).models.failed(true)).toBe(false);
   } finally {
     clock.mockRestore();
+  }
+});
+
+const api = (id: string, models: string[]) => ({
+  ...{ id, name: id, key: 'k', url: `https://${id}.example/v1`, models },
+});
+it('lets the next API stand in for KIT when the first one is down too', async () => {
+  now.services = [kit, api('own', ['a']), api('own-ab12', ['b'])];
+  const { models } = await start('personal');
+  expect(models.failed(true)).toBe(true);
+  expect(models.next(10, 10).model).toBe('own:a');
+  expect(models.failed(true)).toBe(true);
+  expect(models.next(10, 10)).toMatchObject({
+    ...{ model: 'own-ab12:b', by: 'own-ab12' },
+  });
+  // All of them: the work waits for KIT.
+  expect(models.failed(true)).toBe(false);
+  expect(models.next(10, 10).by).toBe('kit');
+  // No other one is left for another unasked.
+  const mine = (await start('personal', 'own:a')).models;
+  expect(mine.failed(true)).toBe(false);
+  expect(mine.now()).toBe('own:a');
+});
+
+it('names the agent models of every API, also beside one with hundreds', async () => {
+  const many = Array.from({ length: 200 }, (_, index) => `m-${index}`);
+  now.services = [api('own', many), api('own-ab12', ['b']), kit];
+  const { models } = await start('personal');
+  expect(models.now()).toBe('own:m-0');
+  const ids = models.context()!.available.map(({ id }) => id);
+  expect(ids).toHaveLength(AGENT_MODELS);
+  expect(ids).toEqual(
+    expect.arrayContaining(['own:m-0', 'own-ab12:b', 'kit-a', 'kit-b']),
+  );
+});
+
+it('starts with another API when KIT is named but has no key', async () => {
+  now.settings = { model: 'kit-a' };
+  try {
+    now.services = [api('own', ['a'])];
+    expect((await start('personal')).models.now()).toBe('own:a');
+    now.services = [api('own', ['a']), kit];
+    expect((await start('personal')).models.now()).toBe('kit-a');
+  } finally {
+    now.settings = { model: null };
   }
 });

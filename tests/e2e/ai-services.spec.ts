@@ -26,36 +26,45 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     await openVault(page);
 
     const services = page.getByRole('region', { name: 'AI services' });
-    const kit = services.getByRole('form', { name: 'KIT KI-Toolbox' });
-    await kit.getByLabel('Address').fill('https://evil.example/v1');
-    await kit.getByLabel('API key').fill('kit-key-fixture');
-    await kit.getByLabel('Model for the assistant').fill('kit-model');
-    await kit.getByRole('button', { name: 'Save' }).click();
-    await expect(services.getByRole('alert')).toBeVisible();
-    await kit
+    // There is one form for every API; KIT's is known by its address.
+    const added = services.getByRole('form', { name: 'Add an API' });
+    await added.getByLabel('Address').fill('http://evil.example/v1');
+    await added.getByLabel('API key').fill('kit-key-fixture');
+    await added.getByRole('button', { name: 'Save' }).click();
+    await expect(added.getByRole('alert')).toContainText('Check the address');
+    await added
       .getByLabel('Address')
       .fill('https://ki-toolbox.scc.kit.edu/api/v1');
-    // These two answer in every chat, so no other company may run them.
-    const second = kit.getByLabel('Second model');
-    await second.fill('alias.complex-gpt');
-    await kit.getByRole('button', { name: 'Save' }).click();
-    await expect(services.getByRole('alert')).toContainText(
+    // What is entered here answers in every chat, so no other company may run it.
+    await added.getByText('More settings').click();
+    await added.getByLabel('Models (').fill('alias.complex-gpt');
+    await added.getByRole('button', { name: 'Save' }).click();
+    await expect(added.getByRole('alert')).toContainText(
       '“alias.complex-gpt” is run by another company',
     );
-    await expect(kit.getByText('A key is saved.')).toHaveCount(0);
-    await second.fill('');
-    await kit.getByRole('button', { name: 'Save' }).click();
+    await added.getByLabel('Models (').fill('kit-model');
+    await added.getByRole('button', { name: 'Save' }).click();
+    const kit = services.getByRole('form', { name: 'KIT KI-Toolbox' });
     await expect(kit.getByText('A key is saved.')).toBeVisible();
+    await expect(kit.getByRole('button', { name: 'Save' })).toBeEnabled();
     // The saved key is never shown again, and an empty field keeps it.
     await expect(kit.getByLabel('API key')).toHaveValue('');
-    // Privatemode is entered like any other service.
-    await expect(services.getByRole('form')).toHaveCount(2);
+    await expect(added).toHaveCount(0);
 
-    const own = services.getByRole('form', { name: 'Your own API' });
-    // Only its address and key; where it cannot be reached, names can be typed.
-    await own.getByLabel('Address').fill('https://api.acme.example/v1');
-    await own.getByLabel('API key').fill('own-key-fixture');
-    await own.getByRole('button', { name: 'Save' }).click();
+    // KIT's limits count per person, so there is no second one.
+    const add = services.getByRole('button', { name: 'Add an API' });
+    await add.click();
+    await added
+      .getByLabel('Address')
+      .fill('https://ki-toolbox.scc.kit.edu/api/v1');
+    await added.getByLabel('API key').fill('other-key-fixture');
+    await added.getByRole('button', { name: 'Save' }).click();
+    await expect(added.getByRole('alert')).toContainText('already in the list');
+    // Only an address and key; where it cannot be reached, names can be typed.
+    await added.getByLabel('Address').fill('https://api.acme.example/v1');
+    await added.getByLabel('API key').fill('own-key-fixture');
+    await added.getByRole('button', { name: 'Save' }).click();
+    let own = services.getByRole('form', { name: 'api.acme.example' });
     await expect(own.getByText('A key is saved.')).toBeVisible();
     await expect(services.getByRole('alert')).toContainText('Saved in your');
     await expect(own.getByLabel('Name')).toHaveValue('api.acme.example');
@@ -63,7 +72,8 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     await own.getByLabel('Models (').fill('big-1, big-2');
     await own.getByLabel('Its models can read photos').check();
     await own.getByRole('button', { name: 'Save' }).click();
-    const models = services.getByRole('group', { name: /models are on/ });
+    own = services.getByRole('form', { name: 'Acme' });
+    const models = own.getByRole('group', { name: /models are on/ });
     await expect(models).toHaveAccessibleName('2 of 2 models are on');
     await models.getByRole('checkbox', { name: /^big-2/ }).uncheck();
     await expect(models).toHaveAccessibleName('1 of 2 models are on');
@@ -71,7 +81,30 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     await own.getByRole('button', { name: 'Save' }).click();
     await expect(own.getByRole('button', { name: 'Save' })).toBeEnabled();
     await expect(models).toHaveAccessibleName('1 of 2 models are on');
+    // Any number of them, also two at the same place.
+    for (const key of ['second-key-fixture', 'third-key-fixture']) {
+      await add.click();
+      await added.getByLabel('Address').fill('https://second.example/v1');
+      await added.getByLabel('API key').fill(key);
+      await added.getByText('More settings').click();
+      await added.getByLabel('Models (').fill('big-1');
+      await added.getByRole('button', { name: 'Save' }).click();
+      await expect(added).toHaveCount(0);
+      await expect(add).toBeEnabled();
+    }
+    await expect(services.locator('.ai-service > summary')).toHaveText([
+      /^KIT KI-Toolbox/,
+      /^Acme/,
+      /^second\.example second/,
+      /^second\.example 2/,
+    ]);
     await services.screenshot({ path: testInfo.outputPath('own.png') });
+    const third = services.getByRole('form', { name: 'second.example 2' });
+    await third.getByRole('button', { name: 'Remove API' }).click();
+    await expect(third).toHaveCount(0);
+    await services
+      .locator('.ai-service > summary', { hasText: 'Acme' })
+      .click();
     // Its key does not go to another address.
     await own.getByLabel('Address').fill('https://evil.example/v1');
     await own.getByRole('button', { name: 'Save' }).click();
@@ -83,12 +116,18 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
       model.locator('optgroup[label="Acme"] option').first(),
     ).toHaveText('big-1');
     await expect(model.locator('option[value="own:big-2"]')).toHaveCount(0);
+    await expect(
+      model.locator('optgroup[label="second.example"] option'),
+    ).toHaveText(['big-1']);
     // Privatemode is such a service too, asked in its own way.
     await page.route('https://api.privatemode.ai/**', (route) => route.abort());
     await page.route('https://cdn.confidential.cloud/**', (route) =>
       route.abort(),
     );
     await openPage(page, 'Settings');
+    await services
+      .locator('.ai-service > summary', { hasText: 'Acme' })
+      .click();
     await own.getByLabel('Address').fill('https://api.privatemode.ai/v1');
     await own.getByLabel('API key').fill('sealed-key-fixture');
     await own.getByLabel('Name').fill('');
@@ -96,8 +135,11 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
       .getByLabel('Models (')
       .fill('glm-latest, glm-flash-latest, gpt-oss-120b');
     await own.getByRole('button', { name: 'Save' }).click();
+    own = services.getByRole('form', { name: 'Privatemode' });
     await expect(own.getByLabel('Name')).toHaveValue('Privatemode');
-    await expect(models).toHaveAccessibleName('3 of 3 models are on');
+    await expect(
+      own.getByRole('group', { name: '3 of 3 models are on' }),
+    ).toBeVisible();
     await openPage(page, 'Assistant');
     await model.selectOption('own:glm-latest');
     const message = page.getByLabel('Your question');
@@ -109,7 +151,7 @@ test('keeps AI keys in the vault and lets every chat pick Privatemode', async ({
     await message.fill('And now?');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Understood.')).toHaveCount(2);
-    expect(asked.at(-1)).not.toHaveProperty('model');
+    expect(asked.at(-1)!.model).toBe('kit-model');
 
     // The agent changes the model and sends out subagents; both are shown.
     let release = () => {};
@@ -275,10 +317,11 @@ test('loads the models of the own API from its address and key alone', async ({
     });
     await openVault(page);
     const services = page.getByRole('region', { name: 'AI services' });
-    const own = services.getByRole('form', { name: 'Your own API' });
-    await own.getByLabel('Address').fill('https://api.acme.example/v1');
-    await own.getByLabel('API key').fill('own-key-fixture');
-    await own.getByRole('button', { name: 'Save' }).click();
+    const added = services.getByRole('form', { name: 'Add an API' });
+    await added.getByLabel('Address').fill('https://api.acme.example/v1');
+    await added.getByLabel('API key').fill('own-key-fixture');
+    await added.getByRole('button', { name: 'Save' }).click();
+    const own = services.getByRole('form', { name: 'api.acme.example' });
     await expect(services.getByRole('status')).toContainText(
       '84 models loaded.',
     );

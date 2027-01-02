@@ -17,8 +17,12 @@ import {
   readLastAgentRequest,
   saveAgentSettings,
 } from './assistant-store';
+import { plainModel } from '../../../packages/domain/src/ai-connection';
+import { runBy } from './ai-services';
 import { showStandard } from './chat-models';
 import { errorText, Field, type T } from './ui';
+
+const named = (model: string) => `${plainModel(model)} · ${runBy(model)}`;
 
 export function AgentRequestSettings({
   account,
@@ -109,15 +113,15 @@ export function AgentRequestSettings({
           >
             <option value="">
               {t('assistantModelDefault')}
-              {models ? ` (${models.agent})` : ''}
+              {models ? ` (${named(models.agent)})` : ''}
             </option>
             {choices.map((model) => (
               <option key={model} value={model}>
-                {model}
+                {named(model)}
               </option>
             ))}
             {draft.model && !choices.includes(draft.model) && (
-              <option value={draft.model}>{draft.model}</option>
+              <option value={draft.model}>{named(draft.model)}</option>
             )}
           </select>
         </Field>
@@ -194,7 +198,7 @@ function providerBody(
   models: AssistantModels | null,
 ) {
   return {
-    model: request.model ?? models?.agent ?? '(server default)',
+    model: plainModel(request.model ?? models?.agent ?? '(server default)'),
     store: request.store,
     max_tokens: request.max_tokens,
     ...(request.stream && { stream: true }),

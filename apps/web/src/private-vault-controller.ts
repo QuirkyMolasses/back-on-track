@@ -181,11 +181,12 @@ export class PrivateVaultController {
         ...row,
         password: '(hidden)',
       }));
-    if (tables.assistant_services)
-      tables.assistant_services = tables.assistant_services.map((row) => ({
-        ...row,
-        key: '(hidden)',
-      }));
+    for (const name of ['assistant_apis', 'assistant_services'])
+      if (tables[name])
+        tables[name] = tables[name].map((row) => ({
+          ...row,
+          key: '(hidden)',
+        }));
     if (tables.canva_connection)
       tables.canva_connection = tables.canva_connection.map((row) => ({
         ...row,

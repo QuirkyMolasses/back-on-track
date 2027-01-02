@@ -12,15 +12,16 @@ import { isExternal } from '../packages/domain/src/chat-models';
 import { KIT_OWN_MODELS } from '../packages/domain/src/kit-models';
 import { agentQuestion } from './device-service';
 import {
-  loadOwnModels,
+  loadModels,
   loadServices,
   modelsLoadedAt,
-  ownService,
+  serviceWith,
   servicesNow,
-  switchOwn,
+  switchModel,
   externalModelStatus,
   followServices,
   NO_KEY,
+  NO_VOICE,
   removeService,
   runBy,
   saveService,
@@ -28,7 +29,7 @@ import {
   serviceModels,
 } from '../apps/web/src/ai-services';
 import { NO_WAY, NO_WAY_OWN } from '../apps/web/src/direct-fetch';
-import { chatModelsOf } from '../packages/domain/src/own-models';
+import { chatModelsOf, paidModelsOf } from '../packages/domain/src/own-models';
 import { isOff } from '../apps/web/src/model-pick';
 import { adapted } from '../packages/domain/src/ai-service';
 import { privateContentApi } from '../apps/web/src/private-content-api';
@@ -49,9 +50,8 @@ const URL_KIT = 'https://ki-toolbox.scc.kit.edu/api/v1';
 const kit = {
   id: 'kit' as const,
   url: `${URL_KIT}/`,
-  key: 'kit-key-fixture',
-  model: 'kit-model',
-  chatModel: 'kit-chat',
+  ...{ name: 'KIT KI-Toolbox', key: 'kit-key-fixture' },
+  models: ['kit-model', 'kit-chat'],
 };
 let account = '';
 let vault: PrivateVaultController;
@@ -176,7 +176,7 @@ it('never answers a chat with a model of another company', async () => {
   // Saved before the settings refused it.
   await saveService(vault, {
     ...kit,
-    ...{ model: 'azure.gpt-6-luna', chatModel: 'alias.complex-claude' },
+    models: ['azure.gpt-6-luna', 'alias.complex-claude'],
   });
   expect(await serviceModels(account)).toEqual({
     ...{ agent: KIT_OWN_MODELS[0], agentChoices: KIT_OWN_MODELS },
@@ -240,7 +240,7 @@ it('asks Privatemode, entered as the own service, only encrypted', async () => {
 
   // Its list holds nothing private; the page may ask for it.
   page.mockResolvedValueOnce(Response.json({ data: [{ id: 'glm-new' }] }));
-  expect(await loadOwnModels(account)).toBe(1);
+  expect(await loadModels(account, 'own')).toBe(1);
   expect(page.mock.calls).toMatchObject([
     [
       'https://api.privatemode.ai/v1/models',
@@ -255,7 +255,7 @@ it('reads a key saved in the entry Privatemode once had', async () => {
   const saved = vaultRows();
   saved.push({ id: 'privatemode', key: 'sealed-key-fixture' });
   await loadServices();
-  expect(ownService(servicesNow())).toMatchObject({
+  expect(serviceWith(servicesNow(), 'own:')).toMatchObject({
     ...{ name: 'Privatemode', key: 'sealed-key-fixture' },
     models: expect.arrayContaining(['glm-latest']),
   });
@@ -281,12 +281,14 @@ it('saves many switches together, and what is entered right after them', async (
     await new Promise((done) => setTimeout(done, 5));
     return api(path, method as never, body);
   };
-  const work = ['a', 'b', 'c', 'd', 'e'].map((id) => switchOwn(id, false));
-  work.push(switchOwn('c', true));
+  const work = ['a', 'b', 'c', 'd', 'e'].map((id) =>
+    switchModel(`own:${id}`, false),
+  );
+  work.push(switchModel('own:c', true));
   await saveService(vault, { ...own, name: 'New name', models: ['a', 'c'] });
   await Promise.all(work);
   expect(writes).toBeLessThanOrEqual(3);
-  expect(ownService(servicesNow())).toMatchObject({
+  expect(serviceWith(servicesNow(), 'own:')).toMatchObject({
     ...{ name: 'New name', off: ['a', 'b', 'd', 'e'] },
   });
 });
@@ -376,35 +378,38 @@ it('asks the user’s own service with its own key, also for names others use to
 
 it('loads the models of the user’s own service and keeps what is off', async () => {
   await saveService(vault, { ...own, models: ['typed'] });
-  const now = () => ownService(servicesNow())!;
+  const now = () => serviceWith(servicesNow(), 'own:')!;
   answer = () =>
     says(200, { data: [{ id: 'big-1' }, { id: 'big-2' }, { id: 'embed-3' }] });
-  expect(modelsLoadedAt(account, own.url)).toBeNull();
-  expect(await loadOwnModels(account)).toBe(3);
+  expect(modelsLoadedAt(account, own)).toBeNull();
+  expect(await loadModels(account, 'own')).toBe(3);
   expect(asked.at(-1)!.request.url).toBe(
     'https://api.acme.example:8443/v1/models',
   );
-  expect(modelsLoadedAt(account, own.url)).not.toBeNull();
+  expect(modelsLoadedAt(account, own)).not.toBeNull();
   expect(chatModelsOf(now())).toEqual(['big-1', 'big-2', 'typed']);
 
   // Also when switched quickly, and when it is gone from the list for a while.
-  await Promise.all([switchOwn('big-1', false), switchOwn('big-2', false)]);
+  await Promise.all([
+    switchModel('own:big-1', false),
+    switchModel('own:big-2', false),
+  ]);
   answer = () => says(200, { data: [{ id: 'big-1' }, { id: 'new' }] });
-  await loadOwnModels(account);
+  await loadModels(account, 'own');
   expect(now().off).toEqual(['big-1', 'big-2']);
   answer = () =>
     says(200, { data: [{ id: 'big-1' }, { id: 'big-2' }, { id: 'new' }] });
-  await loadOwnModels(account);
+  await loadModels(account, 'own');
   expect(
     ['big-1', 'big-2', 'new'].map((id) => isOff(account, `own:${id}`)),
   ).toEqual([true, true, false]);
   // Saved again right after a switch, with what the form knew before it.
-  const switched = switchOwn('new', false);
+  const switched = switchModel('own:new', false);
   await saveService(vault, { ...own, models: [] });
   await switched;
   expect(now().off).toEqual(['big-1', 'big-2', 'new']);
-  await switchOwn('new', true);
-  await switchOwn('big-1', true);
+  await switchModel('own:new', true);
+  await switchModel('own:big-1', true);
   expect(isOff(account, 'own:big-1')).toBe(false);
 
   // A listed model answers, one that is not made for chats does not.
@@ -416,12 +421,12 @@ it('loads the models of the user’s own service and keeps what is off', async (
   const before = now().listed;
   for (const reply of [says(404, {}), says(200, { data: [] })]) {
     answer = () => reply;
-    expect(await loadOwnModels(account)).toBeNull();
+    expect(await loadModels(account, 'own')).toBeNull();
   }
   answer = () => says(401, {});
-  await expect(loadOwnModels(account)).rejects.toThrow('refused this key');
+  await expect(loadModels(account, 'own')).rejects.toThrow('refused this key');
   answer = () => says(500, {});
-  await expect(loadOwnModels(account)).rejects.toThrow('HTTP 500');
+  await expect(loadModels(account, 'own')).rejects.toThrow('HTTP 500');
   expect(now().listed).toEqual(before);
 });
 
@@ -431,7 +436,7 @@ it('renews the list by itself, but only where it was loaded before', async () =>
   window.dispatchEvent(new Event('focus'));
   await new Promise((done) => setTimeout(done, 20));
   expect(asked).toHaveLength(0);
-  await loadOwnModels(account);
+  await loadModels(account, 'own');
   window.dispatchEvent(new Event('focus'));
   await new Promise((done) => setTimeout(done, 20));
   expect(asked).toHaveLength(1);
@@ -442,7 +447,7 @@ it('renews the list by itself, but only where it was loaded before', async () =>
   answer = () => says(200, { data: [{ id: 'big-1' }, { id: 'big-9' }] });
   window.dispatchEvent(new Event('focus'));
   await vi.waitFor(() =>
-    expect(ownService(servicesNow())!.listed).toHaveLength(2),
+    expect(serviceWith(servicesNow(), 'own:')!.listed).toHaveLength(2),
   );
   expect(asked).toHaveLength(2);
 });
@@ -496,4 +501,107 @@ it('leaves out what a service does not know, as its refusal names it', async () 
   await serve(account, agent({ model: 'own:big-1' }), signal());
   expect(asked).toHaveLength(before + 1);
   expect(JSON.parse(atob(asked.at(-1)!.request.body!))).toEqual(last);
+});
+
+it('keeps any number of APIs, each with its own key, models and switches', async () => {
+  const more = {
+    ...{ id: 'own-ab12', name: 'Second', key: 'second-key-fixture' },
+    ...{ url: 'https://second.example/v1', models: ['big-1', 'voice-chat'] },
+    ...{ transcriptionModel: 'hear-1', speechModel: 'say-1' },
+  };
+  const third = { ...more, id: 'own-cd34', name: 'Third', url: own.url };
+  for (const one of [own, more, third, kit]) await saveService(vault, one);
+  const ids = () => servicesNow().map(({ id }) => id);
+  expect(ids()).toEqual(['own', 'own-ab12', 'own-cd34', 'kit']);
+  const ask = async (model?: string) => {
+    await serve(account, agent(model ? { model } : {}), signal());
+    const { url, headers, body } = asked.at(-1)!.request;
+    const sent = JSON.parse(atob(body!)) as { model: string };
+    return [new URL(url).hostname, headers.authorization, sent.model];
+  };
+  expect(await ask('own-ab12:big-1')).toEqual([
+    ...['second.example', 'Bearer second-key-fixture', 'big-1'],
+  ]);
+  expect((await ask('alias.medium-local'))[0]).toBe('ki-toolbox.scc.kit.edu');
+  expect(runBy('own-ab12:big-1')).toBe('Second');
+
+  // The same name at another one stays on, and nothing changes its place.
+  await Promise.all([
+    switchModel('own:big-1', false),
+    switchModel('own-ab12:voice-chat', false),
+    switchModel('kit-model', false),
+  ]);
+  expect(
+    ['own:big-1', 'own-ab12:big-1', 'own-ab12:voice-chat', 'kit-model'].map(
+      (id) => isOff(account, id),
+    ),
+  ).toEqual([true, false, true, true]);
+  expect(ids()).toEqual(['own', 'own-ab12', 'own-cd34', 'kit']);
+  // Where nothing is picked, the first model that is on answers.
+  expect((await ask())[2]).toBe('gpt-oss-120b');
+
+  // Voice goes to the first one with a model for it.
+  await serve(account, { kind: 'speech', input: 'Hello' }, signal());
+  const spoken = asked.at(-1)!.request;
+  expect(spoken.url).toBe('https://second.example/v1/audio/speech');
+  expect(JSON.parse(atob(spoken.body!))).toMatchObject({ model: 'say-1' });
+
+  await removeService(vault, 'own-ab12');
+  expect(ids()).toEqual(['own', 'own-cd34', 'kit']);
+  const gone = await serve(
+    ...([account, agent({ model: 'own-ab12:big-1' }), signal()] as const),
+  );
+  expect(await gone.json()).toEqual({ error: NO_KEY });
+  // KIT's rules cannot be passed by under another entry.
+  await expect(saveService(vault, { ...own, url: kit.url })).rejects.toThrow();
+});
+
+it('works without KIT, with any other API alone', async () => {
+  await saveService(vault, own);
+  const reply = await serve(account, agentQuestion('Hello'), signal());
+  expect(reply.status).toBe(200);
+  expect(asked.at(-1)!.request.headers.authorization).toBe(
+    'Bearer own-key-fixture',
+  );
+  expect(await serviceModels(account)).toEqual({
+    agent: 'own:big-1',
+    agentChoices: ['own:big-1', 'own:gpt-oss-120b'],
+  });
+  const before = asked.length;
+  const voice = await serve(account, { kind: 'speech', input: 'Hi' }, signal());
+  expect(await voice.json()).toEqual({ error: NO_VOICE });
+  expect(asked).toHaveLength(before);
+});
+
+it('takes over what was saved with one entry for KIT and one for another API', async () => {
+  const earlier = vaultRows();
+  earlier.push(own, {
+    ...{ id: 'kit', url: kit.url, key: kit.key },
+    ...{ model: 'kit-model', chatModel: 'kit-chat', speechModel: 'kit-voice' },
+  });
+  await loadServices();
+  // KIT answered unless told otherwise, and still does.
+  expect(servicesNow()).toEqual([{ ...kit, speechModel: 'kit-voice' }, own]);
+  await switchModel('own:big-1', false);
+  expect(servicesNow()).toMatchObject([{ id: 'kit' }, { off: ['big-1'] }]);
+  // The version before finds its entries as they were, until one is removed.
+  expect(vaultRows()).toHaveLength(2);
+  await removeService(vault, 'kit');
+  expect(servicesNow().map(({ id }) => id)).toEqual(['own']);
+  expect(vaultRows()).toMatchObject([{ id: 'own' }]);
+});
+
+it('loads the list of KIT like any other, and keeps other companies apart', async () => {
+  await saveService(vault, { ...kit, models: [] });
+  answer = () =>
+    says(200, {
+      data: [
+        ...['kit.qwen3.5', 'alias.complex-claude', 'azure.new'],
+        ...['unknown', 'kit.bge-m3-embed'],
+      ].map((id) => ({ id })),
+    });
+  expect(await loadModels(account, 'kit')).toBe(5);
+  const now = serviceWith(servicesNow(), 'kit-model')!;
+  expect(chatModelsOf(now)).toEqual([...KIT_OWN_MODELS, 'kit.qwen3.5']);
+  expect(paidModelsOf(now)).toEqual(['alias.complex-claude']);
 });

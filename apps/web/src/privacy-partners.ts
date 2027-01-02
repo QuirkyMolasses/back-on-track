@@ -71,9 +71,10 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
         optional: true,
       },
       {
-        name: 'Your own API',
-        purpose: 'AI models of a service you enter yourself',
-        sees: 'The same as KIT: your questions and what is sent with them, and the key you entered',
+        name: 'Other APIs you enter',
+        purpose:
+          'AI models, and voice input or reading aloud if you enter a model for it',
+        sees: 'The same as KIT, each for the questions its models answer, and the key you entered',
         hidden: 'The rest of your account',
         optional: true,
       },
@@ -180,9 +181,10 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
         optional: true,
       },
       {
-        name: 'Deine eigene API',
-        purpose: 'KI-Modelle eines Dienstes, den du selbst einträgst',
-        sees: 'Dasselbe wie KIT: deine Fragen und was mit ihnen gesendet wird, und den eingetragenen Schlüssel',
+        name: 'Weitere APIs, die du einträgst',
+        purpose:
+          'KI-Modelle, und Spracheingabe oder Vorlesen, wenn du dafür ein Modell einträgst',
+        sees: 'Dasselbe wie KIT, jede für die Fragen, die ihre Modelle beantworten, und den eingetragenen Schlüssel',
         hidden: 'Den Rest deines Kontos',
         optional: true,
       },

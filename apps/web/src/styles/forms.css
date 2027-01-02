@@ -65,6 +65,19 @@ form > details > summary {
   color: var(--muted);
   cursor: pointer;
 }
+.ai-service {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.ai-service > summary {
+  font-weight: 700;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.ai-service > summary small {
+  color: var(--muted);
+  font-weight: 400;
+}
 .own-models {
   margin: 18px 0;
   padding: 0;

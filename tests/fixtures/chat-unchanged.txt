@@ -151,7 +151,7 @@
       ]
      },
      {
-      "id": "alias.simple-local",
+      "id": "alias.complex-local",
       "by": "KIT",
       "efforts": [
        "low",
@@ -169,7 +169,7 @@
       ]
      },
      {
-      "id": "alias.complex-local",
+      "id": "alias.simple-local",
       "by": "KIT",
       "efforts": [
        "low",
@@ -186,6 +186,7 @@
   },
   "store": false,
   "max_tokens": 6000,
+  "model": "kit-a",
   "stream": true,
   "steps": true,
   "order": {
@@ -327,7 +328,7 @@
       ]
      },
      {
-      "id": "alias.simple-local",
+      "id": "alias.complex-local",
       "by": "KIT",
       "efforts": [
        "low",
@@ -345,7 +346,7 @@
       ]
      },
      {
-      "id": "alias.complex-local",
+      "id": "alias.simple-local",
       "by": "KIT",
       "efforts": [
        "low",
@@ -359,6 +360,7 @@
   },
   "store": false,
   "max_tokens": 6000,
+  "model": "kit-a",
   "stream": true,
   "steps": true,
   "order": {
@@ -572,7 +574,7 @@
       ]
      },
      {
-      "id": "alias.simple-local",
+      "id": "alias.complex-local",
       "by": "KIT",
       "efforts": [
        "low",
@@ -590,7 +592,7 @@
       ]
      },
      {
-      "id": "alias.complex-local",
+      "id": "alias.simple-local",
       "by": "KIT",
       "efforts": [
        "low",
@@ -626,6 +628,7 @@
   },
   "store": false,
   "max_tokens": 6000,
+  "model": "kit-a",
   "stream": true,
   "steps": true,
   "order": {

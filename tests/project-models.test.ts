@@ -74,7 +74,8 @@ it('checks websites with the model of the project, not the general one', async (
   const model = () =>
     (asked.at(-1)![5] as { models: ModelChoice }).models.now();
   await run();
-  expect(model()).toBe('kit-a');
+  // The settings name one of KIT, for which there is no key.
+  expect(model()).toBe('own:glm-latest');
   pickModel(account, 'personal', 'gpt-oss-120b');
   await run();
   expect(model()).toBe('own:gpt-oss-120b');

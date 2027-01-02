@@ -1,14 +1,16 @@
-// The models of the user's own API: what each is for, and a switch for each.
+// The models of one API: what each is for, and a switch for each.
 import { useState } from 'react';
 import {
-  ownModel,
-  type OwnService,
+  markedModel,
+  type AiService,
 } from '../../../packages/domain/src/ai-connection';
 import { AGENT_MODELS } from '../../../packages/domain/src/chat-models';
 import {
   chatModelsOf,
   chatPurpose,
-  ownSeesPhotos,
+  isKit,
+  paidModelsOf,
+  readsPhotos,
   type ListedModel,
 } from '../../../packages/domain/src/own-models';
 import { modelsLoadedAt } from './ai-services';
@@ -27,7 +29,7 @@ export function OwnModels({
   onError,
   t,
 }: {
-  service: OwnService;
+  service: AiService;
   account: string;
   locale: string;
   onError: (error: unknown) => void;
@@ -37,21 +39,30 @@ export function OwnModels({
   /** Shown at once, until it is saved. */
   const [changing, setChanging] = useState<Record<string, boolean>>({});
   const listed = service.listed ?? [];
-  const usable = new Set(chatModelsOf(service));
+  const chat = chatModelsOf(service);
+  const paid = new Set(paidModelsOf(service));
+  const usable = new Set([...chat, ...paid]);
+  const marked = (id: string) => markedModel(service.id, id);
   const all: ListedModel[] = [
     ...listed,
-    ...service.models
+    ...chat
       .filter((id) => !listed.some((one) => one.id === id))
       .map((id) => ({ id, use: 'chat' as const })),
   ];
   if (!all.length) return null;
-  const isOn = (id: string) => changing[id] ?? !isOff(account, ownModel(id));
+  const isOn = (id: string) => changing[id] ?? !isOff(account, marked(id));
   const purpose = ({ id, use, about }: ListedModel) =>
     [
       about ??
         t(use === 'chat' ? `modelFor_${chatPurpose(id)}` : `modelUse_${use}`),
-      usable.has(id) && ownSeesPhotos(service, id) && t('modelReadsPhotos'),
-      !usable.has(id) && t('modelNotForChats'),
+      usable.has(id) && readsPhotos(service, id) && t('modelReadsPhotos'),
+      paid.has(id) && t('modelExternalOnly'),
+      !usable.has(id) &&
+        t(
+          isKit(service) && use === 'chat'
+            ? 'modelPriceUnknown'
+            : 'modelNotForChats',
+        ),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -61,10 +72,10 @@ export function OwnModels({
       .includes(search.trim().toLowerCase()),
   );
   const on = [...usable].filter(isOn).length;
-  const loaded = modelsLoadedAt(account, service.url);
+  const loaded = modelsLoadedAt(account, service);
   const change = (id: string, to: boolean) => {
     setChanging((now) => ({ ...now, [id]: to }));
-    limitEffort(account, ownModel(id), to ? '' : OFF)
+    limitEffort(account, marked(id), to ? '' : OFF)
       .catch(onError)
       .finally(() =>
         setChanging((now) =>

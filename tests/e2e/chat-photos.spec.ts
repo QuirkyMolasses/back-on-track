@@ -71,13 +71,15 @@ test('photos pasted into any chat are shown, kept and sent to a model that reads
       .getByRole('button', { name: 'Encrypt existing content', exact: true })
       .click();
     const services = page.getByRole('region', { name: 'AI services' });
-    const kit = services.getByRole('form', { name: 'KIT KI-Toolbox' });
-    await kit
+    const added = services.getByRole('form', { name: 'Add an API' });
+    await added
       .getByLabel('Address')
       .fill('https://ki-toolbox.scc.kit.edu/api/v1');
-    await kit.getByLabel('API key').fill('kit-key-fixture');
-    await kit.getByLabel('Model for the assistant').fill('kit-model');
-    await kit.getByRole('button', { name: 'Save' }).click();
+    await added.getByLabel('API key').fill('kit-key-fixture');
+    await added.getByText('More settings').click();
+    await added.getByLabel('Models (').fill('kit-model');
+    await added.getByRole('button', { name: 'Save' }).click();
+    const kit = services.getByRole('form', { name: 'KIT KI-Toolbox' });
     await expect(kit.getByText('A key is saved.')).toBeVisible();
 
     await openPage(page, 'Assistant');
@@ -98,7 +100,7 @@ test('photos pasted into any chat are shown, kept and sent to a model that reads
     await expect(page.getByText('Answer 1.')).toBeVisible();
     await expect(field).toHaveValue('');
     expect(sent[0]).toMatchObject({
-      ...{ model: 'alias.medium-local', task: '[Photo 1]\nWhat is  this?' },
+      ...{ model: 'alias.complex-local', task: '[Photo 1]\nWhat is  this?' },
       images: [expect.stringMatching(/^data:image\/jpeg;base64,/)],
     });
     const size = await page
@@ -150,7 +152,7 @@ test('photos pasted into any chat are shown, kept and sent to a model that reads
     await field.fill('Thank you');
     await send.click();
     await expect(page.getByText('Answer 4.')).toBeVisible();
-    expect(sent[3]!.model).toBeUndefined();
+    expect(sent[3]!.model).toBe('kit-model');
     expect(sent[3]!.images).toBeUndefined();
 
     // The same in a course chat.

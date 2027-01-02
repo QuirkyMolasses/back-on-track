@@ -11,7 +11,7 @@ const seen = vi.hoisted(() => ({ requests: [] as Record<string, unknown>[] }));
 vi.mock('../apps/web/src/ai-services', async (original) => ({
   ...(await original<object>()),
   loadServices: async () => [
-    { id: 'kit', url: 'https://kit.example', key: 'k', model: 'kit-a' },
+    { id: 'kit', url: 'https://kit.example', key: 'k', models: ['kit-a'] },
   ],
   serve: async (_account: string, request: Record<string, unknown>) => {
     seen.requests.push(request);

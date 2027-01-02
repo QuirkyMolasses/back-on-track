@@ -636,7 +636,7 @@ export const de = {
     'Der Agent arbeitet allein, bis die Aufgabe fertig ist, auch wenn du in der App woanders bist. Schließt du den Tab, macht er weiter, sobald du die App hier wieder öffnest. Suchanfragen gehen ohne Rückfrage ins Internet.',
   modelNow: 'Arbeitet gerade',
   modelStartHint:
-    'Jede Frage beginnt mit diesem Modell. Der Agent darf bei der Arbeit zu einem anderen aus dieser Liste wechseln, auch von Privatemode zu KIT und zurück. KIT kann lesen, was seine Modelle bekommen. Ist KIT pausiert oder nicht erreichbar, macht das erste eingeschaltete Modell deiner eigenen API weiter, bis KIT wieder geht.',
+    'Jede Frage beginnt mit diesem Modell. Der Agent darf bei der Arbeit zu einem anderen aus dieser Liste wechseln, auch von Privatemode zu KIT und zurück. KIT kann lesen, was seine Modelle bekommen. Ist KIT pausiert oder nicht erreichbar, macht das erste eingeschaltete Modell einer anderen API weiter, bis KIT wieder geht.',
   atWork: 'Gerade bei der Arbeit',
   helpersWorking: 'Unteragenten bei der Arbeit: {count}',
   helpers_waiting: '{count} warten',
@@ -756,10 +756,24 @@ export const de = {
   servicesTitle: 'KI-Dienste',
   servicesText:
     'Deine Geräte fragen die KI-Dienste mit diesen Schlüsseln direkt: am Computer über die Browser-Erweiterung, am Handy über die Android-App. Die Schlüssel liegen in deinem verschlüsselten Speicher. Keine Frage läuft über den Server dieser App.',
-  serviceKit: 'KIT KI-Toolbox',
-  serviceOwn: 'Deine eigene API',
-  serviceOwnText:
-    'Jeder Dienst mit einer OpenAI-kompatiblen Schnittstelle (chat/completions) über HTTPS. Seine Modelle stehen in jedem Chat neben denen von KIT, auch für den Agenten und seine Unteragenten; wer ihn betreibt, kann also lesen, womit sie arbeiten. Gib Adresse und Schlüssel ein; seine Modelle werden von ihm geladen. Die App zählt seine Kosten nicht. Beim ersten Mal fragt die Erweiterung oder das Handy, ob diese Adresse erlaubt ist. Für Privatemode trage https://api.privatemode.ai/v1 ein: Dann verschlüsselt dein Gerät jede Frage selbst, und niemand fragt nach.',
+  serviceAdd: 'API hinzufügen',
+  serviceAddText:
+    'Jeder Dienst mit einer OpenAI-kompatiblen Schnittstelle (chat/completions) über HTTPS, und so viele du willst. Gib Adresse und Schlüssel ein; die Modelle werden von dort geladen. Für die KIT KI-Toolbox trage https://ki-toolbox.scc.kit.edu/api/v1 ein. Für Privatemode trage https://api.privatemode.ai/v1 ein: Dann verschlüsselt dein Gerät jede Frage selbst. Alle Modelle stehen in jedem Chat bereit, auch dem Agenten und seinen Unteragenten; wer sie betreibt, kann also lesen, womit sie arbeiten. Die App zählt die Kosten nicht, außer beim KIT. Bei einer Adresse, die sie noch nicht kennen, fragen die Erweiterung oder das Handy einmal, ob sie erlaubt ist.',
+  serviceKitText:
+    'Modelle, die das KIT selbst betreibt, stehen in jedem Chat bereit. Modelle anderer Firmen gibt es nur im externen Agenten, und die App hält die Grenzen des KIT ein.',
+  serviceTwice:
+    'Die KIT KI-Toolbox steht schon in der Liste. Die Grenzen des KIT gelten pro Person, ein zweiter Schlüssel bringt also nichts; ändere stattdessen den gespeicherten.',
+  modelExternalOnly: 'nur im externen Agenten',
+  modelPriceUnknown:
+    'läuft bei einer anderen Firma, Preis unbekannt, daher nicht angeboten',
+  serviceMoreText:
+    'Trage Modellnamen nur ein, wenn der Dienst keine Liste hat oder eines darin fehlt. Spracheingabe und Vorlesen nutzen die erste API, die hier ein Modell dafür hat, sonst die KIT KI-Toolbox.',
+  serviceExternal:
+    '„{model}“ läuft bei einer anderen Firma, und hier eingetragene Modelle antworten in jedem Chat. Trage eines ein, das das KIT selbst betreibt, zum Beispiel alias.complex-local. Externe Modelle gibt es weiterhin im externen Agenten.',
+  serviceInvalid: 'Prüfe Adresse und Schlüssel.',
+  serviceRemove: 'API entfernen',
+  ownModelsMany:
+    'Über einem Chat kannst du jedes davon wählen. Der Agent selbst wählt unter höchstens {count} Modellen aller deiner APIs; schalte also aus, was du nicht brauchst.',
   serviceName: 'Name über dem Chat (optional)',
   serviceModels: 'Modelle (mit Komma getrennt)',
   servicePhotos: 'Seine Modelle können Fotos lesen',
@@ -767,16 +781,12 @@ export const de = {
   ownModelsHint:
     'Was an ist, steht in jedem Chat bereit, auch dem Agenten und seinen Unteragenten. Neue Modelle sind an. Jeder Schalter wird sofort gespeichert; was du ausschaltest, bleibt aus. Die Liste wird etwa zweimal am Tag erneuert, solange die App offen ist.',
   ownModelsLoaded: 'Zuletzt auf diesem Gerät geladen: {date}.',
-  ownModelsMany:
-    'Über einem Chat kannst du jedes davon wählen. Der Agent selbst wählt unter den ersten {count} Modellen, die an sind; schalte also aus, was du nicht brauchst.',
   ownModelsSearch: 'Modelle suchen',
   ownModelsSync: 'Neu laden',
   ownModelsFound: '{count} Modelle geladen.',
   ownModelsNone:
     'Dieser Dienst hat keine Liste seiner Modelle. Trage ihre Namen unter „Weitere Einstellungen“ ein.',
   serviceMore: 'Weitere Einstellungen (optional)',
-  serviceMoreText:
-    'Trage Modellnamen nur ein, wenn der Dienst keine Liste hat oder eines darin fehlt.',
   modelReadsPhotos: 'liest Fotos',
   modelNotForChats: 'nicht für Chats',
   modelFor_code: 'Programmieren',
@@ -793,18 +803,12 @@ export const de = {
   modelUse_other: 'Besondere Aufgaben',
   serviceUrl: 'Adresse (endet vor /chat/completions)',
   serviceKey: 'API-Schlüssel',
-  serviceModel: 'Modell für den Assistenten',
-  serviceChatModel: 'Zweites Modell (optional)',
   serviceTranscription: 'Modell für Spracheingabe (optional)',
   serviceSpeech: 'Modell zum Vorlesen (optional)',
   serviceVoice: 'Stimme (optional)',
   serviceBusy: 'Einen Moment …',
   serviceSaved: 'In deinem verschlüsselten Speicher gesichert.',
   serviceConnected: 'Ein Schlüssel ist gespeichert.',
-  serviceExternal:
-    '„{model}“ läuft bei einer anderen Firma, und diese beiden Modelle antworten in jedem Chat. Trage eines ein, das KIT selbst betreibt, zum Beispiel alias.complex-local. Externe Modelle gibt es weiterhin im externen Agenten.',
-  serviceInvalid: 'Prüfe Adresse, Schlüssel und Modell.',
-  serviceRemove: 'Schlüssel entfernen',
   serviceSave: 'Speichern',
   serviceChecked:
     'Dieses Gerät hat die Server von Privatemode geprüft: Sie führen die veröffentlichte, geschützte Software aus. Deine Fragen werden nur für sie verschlüsselt.',
