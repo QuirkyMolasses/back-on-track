@@ -13,6 +13,7 @@ import {
 } from '../../../packages/domain/src/canva';
 import { vaultEncode } from '../../../packages/domain/src/vault-crypto';
 import { ApiResponseError, apiTransport } from './api-transport';
+import { locked } from './page-sync';
 import type { PrivateVaultController } from './private-vault-controller';
 import { vaultList } from './vault-list';
 
@@ -63,16 +64,8 @@ async function send<K extends CanvaRequest['do']>(
   }
 }
 
-async function withLock<R>(
-  vault: PrivateVaultController,
-  work: () => Promise<R>,
-): Promise<R> {
-  if (!navigator.locks) return work();
-  return await navigator.locks.request(
-    `back-on-track:canva:${vault.account}`,
-    work,
-  );
-}
+const withLock = <R>(vault: PrivateVaultController, work: () => Promise<R>) =>
+  locked(`back-on-track:canva:${vault.account}`, work);
 
 /** An access that still lasts for a while. */
 const currentAccess = (vault: PrivateVaultController): Promise<string> =>

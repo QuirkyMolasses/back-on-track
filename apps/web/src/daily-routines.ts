@@ -39,6 +39,7 @@ import { runAgent } from './assistant-api';
 import type { AgentStep } from '../../../packages/domain/src/agent-steps';
 import { projectModels, type ModelWork } from './chat-models';
 import type { Helper } from './subagents';
+import { locked } from './page-sync';
 import type { PrivateVaultController } from './private-vault-controller';
 import type { T } from './ui';
 import {
@@ -486,17 +487,12 @@ export function useDailyRoutines(options: {
           )
           .catch(() => {});
     };
-    const locks = navigator.locks;
-    if (locks)
-      void locks
-        .request(
-          `back-on-track:routines:${vault.account}`,
-          // A second tab waits, then finds today's results and does nothing.
-          { signal: controller.signal },
-          run,
-        )
-        .catch(() => {});
-    else void run().catch(() => {});
+    // A second tab waits, then finds today's results and does nothing.
+    void locked(
+      `back-on-track:routines:${vault.account}`,
+      run,
+      controller.signal,
+    ).catch(() => {});
     return () => controller.abort();
   }, [vault, today, signature, Boolean(assistant)]); // eslint-disable-line react-hooks/exhaustive-deps
 }
