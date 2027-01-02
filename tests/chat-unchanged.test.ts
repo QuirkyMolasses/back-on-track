@@ -39,6 +39,7 @@ import { conversation } from '../apps/web/src/assistant-runs';
 import { unlockAssistant } from '../apps/web/src/assistant-store';
 
 const at = '2026-12-30T10:00:00.000Z';
+const today = '2027-01-01';
 const note = (id: string, title: string) =>
   memoryNote({
     ...{ id, place: 'global', title, text: `${title}.`, savedAt: at },
@@ -50,7 +51,7 @@ const turn = (number: number) => ({
 });
 
 /** A whole chat with a subagent: everything that reaches the models. */
-it('asks as it always did', async () => {
+it('asks as recorded', async () => {
   // Notes due for a review are picked by chance.
   vi.spyOn(Math, 'random').mockReturnValue(0);
   const account = '11111111-1111-4111-8111-111111111111';
@@ -87,7 +88,7 @@ it('asks as it always did', async () => {
   const { chatId } = conversation(place);
   ask(place, {
     ...{ account, encryptionKey: key, vault, scope: 'personal' },
-    ...{ scopeName: 'Personal', today: '2027-01-01', t: translator('en') },
+    ...{ scopeName: 'Personal', today, t: translator('en') },
     projects: [
       {
         ...{ id: '44444444-4444-4444-8444-444444444444', name: 'Thesis' },
@@ -123,7 +124,7 @@ it('asks as it always did', async () => {
     JSON.stringify(seen.requests, null, 1)
       .replaceAll(chatId.slice(0, 8), 'this-one')
       .replaceAll(day, 'the-day')
-      .replaceAll('2027-01-01', 'the-day')
+      .replaceAll(today, 'the-day')
       .replace(/note:(?!core|method)[0-9a-f]{8}/g, 'note:new'),
   ).toMatchFileSnapshot('fixtures/chat-unchanged.txt');
 });

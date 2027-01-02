@@ -24,35 +24,35 @@
    "history": [
     {
      "question": "Earlier question 0",
-     "answer": "Earlier answer 0. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 0. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 1",
-     "answer": "Earlier answer 1. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 1. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 2",
-     "answer": "Earlier answer 2. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 2. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 3",
-     "answer": "Earlier answer 3. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 3. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 4",
-     "answer": "Earlier answer 4. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 4. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 5",
-     "answer": "Earlier answer 5. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 5. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 6",
-     "answer": "Earlier answer 6. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 6. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. "
     },
     {
      "question": "Earlier question 7",
-     "answer": "Earlier answer 7. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 7. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. "
     },
     {
      "question": "Earlier question 8",
@@ -72,6 +72,14 @@
      "shown": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14"
     },
     {
+     "id": "projects",
+     "title": "Projects with deliverables and dates: Thesis"
+    },
+    {
+     "id": "memory-check",
+     "title": "What the app found to repair or review in the memory"
+    },
+    {
      "id": "chat:22222222",
      "title": "Chat in personal, 2026-12-30: Trains"
     },
@@ -88,10 +96,18 @@
      "title": "Optics"
     },
     {
+     "id": "note:core-global",
+     "title": "Core: who the user is and where to look",
+     "shown": "all"
+    },
+    {
+     "id": "note:method-global",
+     "title": "Method: how this memory is kept"
+    },
+    {
      "id": "research:33333333/1",
      "title": "Lens research › answers",
-     "parts": 2,
-     "shown": "all"
+     "parts": 2
     }
    ],
    "canOpen": true,
@@ -99,64 +115,27 @@
     "messages": []
    },
    "searchProblem": "The app cannot search on this device: it has no connected browser extension and is not the current Android app. With either of them it can.",
+   "listed": [
+    "projects",
+    "library"
+   ],
    "memory": {
-    "total": 2,
+    "total": 4,
     "pinned": [
-     {
-      "id": "note:method-global",
-      "title": "Method: how this memory is kept",
-      "text": "method · global · updated 2026-12-26\n**Find.** Start with the notes shown and the topics in the core note. Choose by title, open the few that matter and follow useful links. Not there: look with \"find:\" in three different wordings, also in the user's other language. Still nothing: say so and never invent a memory. If finding it was hard, add the missing words to its \"aliases\", a link from a hub or a topic to the core.\n\n**Save** by yourself, without asking or announcing it, whatever will be useful later: facts about the user, preferences, decisions with their reason, results, ideas. One idea per note in 1 to 5 sentences that can be understood alone, with dates and conditions. The title is a full statement of the point. \"type\" is fact, preference, decision, finding, idea, hub or whatever fits better. Documents, chats and research are part of the memory as they are: do not copy them into notes. A note says what matters about one and links to it. What is true of the user in general goes to \"global\", what matters for one project or course to that place. Not worth a note: small talk, what is only true today, guesses, and anything you did not verify stated as certain. Never save passwords, keys or payment data.\n\n**Before writing** look for the same idea. If there is a note, change that one instead of adding another.\n\n**Link** when a reader of one note would gain from opening the other and you can say why in one sentence. Look among the same people and projects, the same topic, causes and effects, contradictions, examples, and the neighbours of what you found. Sharing a word is no reason. Two links or more are good; the best join different topics. Link to the document or chat a note comes from (\"source\") or is about (\"about\"); a note may join several. Relations: supports, contradicts, causes, caused by, example of, has example, part of, has part, replaces, replaced by, related. If nothing really fits, write the reason in \"isolated\" instead of inventing a link.\n\n**Change.** Outdated: write the new note, link it with \"replaces\" and set the old one to \"replaced\". Both may be true: link them with \"contradicts\" and ask the user when it fits, one question at a time. The same idea twice: move the links to one note and set the other to \"replaced\". More than one idea in a note: split it. Never ask for a note to be deleted; the user does that.\n\n**Hubs** are notes that gather links to the good entry points of a topic, under the questions they answer. Give a topic a hub when it has about five notes; split one with more than 30 links. The core points to the hubs.\n\n**Tend.** When you save something, look at the notes next to it as well: repair up to three of the problems the check names and review the notes it picked (better links, outdated parts, missing aliases). If nothing was saved, leave it. When the user asks you to tidy up, go on in batches over all notes until the check is clean.\n\n**Improve** this method when something in it keeps going wrong or the user wants it otherwise. Keep it short."
-     },
      {
       "id": "note:core-global",
       "title": "Core: who the user is and where to look",
       "text": "core · global · updated 2026-12-26\nNothing is noted here yet. Keep at most about 800 words: who the user is, active projects, the preferences that matter in every answer, and the topics with their hubs, as \"words the user would use → note\"."
      }
     ],
-    "notes": [
-     {
-      "id": "note:tax",
-      "title": "Tax is due in July",
-      "text": "fact · global · updated 2026-12-30\nTax is due in July."
-     },
-     {
-      "id": "note:o",
-      "title": "Optics",
-      "text": "fact · global · updated 2026-12-30\nOptics."
-     }
-    ],
+    "notes": [],
     "check": {
-     "problems": [
-      "note:tax \"Tax is due in July\": no links and no reason to stand alone.",
-      "note:o \"Optics\": no links and no reason to stand alone."
-     ],
-     "review": [
-      {
-       "id": "note:tax",
-       "title": "Tax is due in July",
-       "text": "fact · global · updated 2026-12-30\nTax is due in July."
-      },
-      {
-       "id": "note:o",
-       "title": "Optics",
-       "text": "fact · global · updated 2026-12-30\nOptics."
-      }
-     ]
+     "problems": [],
+     "review": []
     },
-    "here": "chat:this-one"
-   },
-   "library": {
-    "researches": [
-     {
-      "title": "Lens research",
-      "date": "2026-12-30",
-      "finished": true,
-      "sections": [],
-      "notes": 0
-     }
-    ],
-    "excerpts": "[Lens research › answers]\nTask: Earlier question 2\nEarlier answer 2. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words.\n\n[Lens research › answers]\nWords. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words.",
-    "memory": ""
+    "here": "chat:this-one",
+    "form": "listed",
+    "method": "note:method-global"
    },
    "models": {
     "current": "kit-a",
@@ -202,26 +181,43 @@
    "canDelegate": true,
    "canApply": true,
    "today": "the-day",
-   "projects": [
-    {
-     "name": "Thesis",
-     "startDate": "2026-10-01",
-     "deadline": "2027-03-01",
-     "deliverables": [
-      {
-       "title": "Draft",
-       "due": "2027-02-01",
-       "done": false
-      }
-     ]
-    }
-   ],
    "questions": []
   },
   "store": false,
   "max_tokens": 6000,
   "stream": true,
-  "steps": true
+  "steps": true,
+  "order": {
+   "rules": [
+    "history",
+    "applying",
+    "memory",
+    "mail",
+    "brief",
+    "places",
+    "steps",
+    "output",
+    "longDocuments",
+    "models",
+    "subagents",
+    "planning",
+    "listed"
+   ],
+   "contents": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "log": []
+  }
  },
  {
   "kind": "agent",
@@ -233,7 +229,7 @@
     "documents": ""
    },
    "project": {
-    "documents": "[Source 2]\nLenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses\n\n[Source 2]\nbend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend\n\n[Source 2]\nlight. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light.\n\n[Source 2]\nLenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses\n\n[Source 2]\nbend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend light. Lenses bend"
+    "documents": "[Source 1]\nCells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells\n\n[Source 1]\ndivide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide.\n\n[Source 1]\nCells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells\n\n[Source 1]\ndivide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide.\n\n[Source 1]\nCells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells divide. Cells"
    },
    "memoryPlaces": {
     "current": "personal",
@@ -249,13 +245,17 @@
     {
      "id": "document:aaaaaaaa",
      "title": "Biology.pdf",
-     "parts": 6
+     "parts": 6,
+     "shown": "1, 2, 3, 4, 5"
     },
     {
      "id": "document:bbbbbbbb",
      "title": "Lenses.pdf",
-     "parts": 15,
-     "shown": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14"
+     "parts": 15
+    },
+    {
+     "id": "projects",
+     "title": "Projects with deliverables and dates: Thesis"
     },
     {
      "id": "chat:22222222",
@@ -266,10 +266,6 @@
      "title": "Chat in external, 2026-12-30: Lens research"
     },
     {
-     "id": "note:new",
-     "title": "Likes optics"
-    },
-    {
      "id": "note:tax",
      "title": "Tax is due in July"
     },
@@ -278,81 +274,43 @@
      "title": "Optics"
     },
     {
+     "id": "note:core-global",
+     "title": "Core: who the user is and where to look",
+     "shown": "all"
+    },
+    {
+     "id": "note:new",
+     "title": "Likes optics"
+    },
+    {
      "id": "research:33333333/1",
      "title": "Lens research › answers",
-     "parts": 2,
-     "shown": "all"
+     "parts": 2
     }
    ],
    "canOpen": true,
-   "mail": {
-    "messages": []
-   },
    "searchProblem": "The app cannot search on this device: it has no connected browser extension and is not the current Android app. With either of them it can.",
+   "listed": [
+    "projects",
+    "library"
+   ],
+   "shared": "The user asked: How do lenses bend light?\n\nGoal: Learn\n\nKnown:\n- Lenses bend light",
    "memory": {
-    "total": 3,
+    "total": 4,
     "pinned": [
-     {
-      "id": "note:method-global",
-      "title": "Method: how this memory is kept",
-      "text": "method · global · updated 2026-12-26\n**Find.** Start with the notes shown and the topics in the core note. Choose by title, open the few that matter and follow useful links. Not there: look with \"find:\" in three different wordings, also in the user's other language. Still nothing: say so and never invent a memory. If finding it was hard, add the missing words to its \"aliases\", a link from a hub or a topic to the core.\n\n**Save** by yourself, without asking or announcing it, whatever will be useful later: facts about the user, preferences, decisions with their reason, results, ideas. One idea per note in 1 to 5 sentences that can be understood alone, with dates and conditions. The title is a full statement of the point. \"type\" is fact, preference, decision, finding, idea, hub or whatever fits better. Documents, chats and research are part of the memory as they are: do not copy them into notes. A note says what matters about one and links to it. What is true of the user in general goes to \"global\", what matters for one project or course to that place. Not worth a note: small talk, what is only true today, guesses, and anything you did not verify stated as certain. Never save passwords, keys or payment data.\n\n**Before writing** look for the same idea. If there is a note, change that one instead of adding another.\n\n**Link** when a reader of one note would gain from opening the other and you can say why in one sentence. Look among the same people and projects, the same topic, causes and effects, contradictions, examples, and the neighbours of what you found. Sharing a word is no reason. Two links or more are good; the best join different topics. Link to the document or chat a note comes from (\"source\") or is about (\"about\"); a note may join several. Relations: supports, contradicts, causes, caused by, example of, has example, part of, has part, replaces, replaced by, related. If nothing really fits, write the reason in \"isolated\" instead of inventing a link.\n\n**Change.** Outdated: write the new note, link it with \"replaces\" and set the old one to \"replaced\". Both may be true: link them with \"contradicts\" and ask the user when it fits, one question at a time. The same idea twice: move the links to one note and set the other to \"replaced\". More than one idea in a note: split it. Never ask for a note to be deleted; the user does that.\n\n**Hubs** are notes that gather links to the good entry points of a topic, under the questions they answer. Give a topic a hub when it has about five notes; split one with more than 30 links. The core points to the hubs.\n\n**Tend.** When you save something, look at the notes next to it as well: repair up to three of the problems the check names and review the notes it picked (better links, outdated parts, missing aliases). If nothing was saved, leave it. When the user asks you to tidy up, go on in batches over all notes until the check is clean.\n\n**Improve** this method when something in it keeps going wrong or the user wants it otherwise. Keep it short."
-     },
      {
       "id": "note:core-global",
       "title": "Core: who the user is and where to look",
       "text": "core · global · updated 2026-12-26\nNothing is noted here yet. Keep at most about 800 words: who the user is, active projects, the preferences that matter in every answer, and the topics with their hubs, as \"words the user would use → note\"."
      }
     ],
-    "notes": [
-     {
-      "id": "note:new",
-      "title": "Likes optics",
-      "text": "fact · global · updated the-day\nLikes optics.\n→ source This chat (chat:this-one): Written in this chat."
-     },
-     {
-      "id": "note:tax",
-      "title": "Tax is due in July",
-      "text": "fact · global · updated 2026-12-30\nTax is due in July."
-     },
-     {
-      "id": "note:o",
-      "title": "Optics",
-      "text": "fact · global · updated 2026-12-30\nOptics."
-     }
-    ],
+    "notes": [],
     "check": {
-     "problems": [
-      "note:tax \"Tax is due in July\": no links and no reason to stand alone.",
-      "note:o \"Optics\": no links and no reason to stand alone.",
-      "note:new \"Likes optics\": not reachable from the pinned notes."
-     ],
-     "review": [
-      {
-       "id": "note:tax",
-       "title": "Tax is due in July",
-       "text": "fact · global · updated 2026-12-30\nTax is due in July."
-      },
-      {
-       "id": "note:o",
-       "title": "Optics",
-       "text": "fact · global · updated 2026-12-30\nOptics."
-      }
-     ]
+     "problems": [],
+     "review": []
     },
-    "here": "chat:this-one"
-   },
-   "library": {
-    "researches": [
-     {
-      "title": "Lens research",
-      "date": "2026-12-30",
-      "finished": true,
-      "sections": [],
-      "notes": 0
-     }
-    ],
-    "excerpts": "[Lens research › answers]\nTask: Earlier question 2\nEarlier answer 2. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words.\n\n[Lens research › answers]\nWords. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words.",
-    "memory": ""
+    "here": "chat:this-one",
+    "form": "read"
    },
    "models": {
     "current": "kit-a",
@@ -395,28 +353,38 @@
      }
     ]
    },
-   "canApply": true,
-   "today": "the-day",
-   "projects": [
-    {
-     "name": "Thesis",
-     "startDate": "2026-10-01",
-     "deadline": "2027-03-01",
-     "deliverables": [
-      {
-       "title": "Draft",
-       "due": "2027-02-01",
-       "done": false
-      }
-     ]
-    }
-   ],
-   "questions": []
+   "today": "the-day"
   },
   "store": false,
   "max_tokens": 6000,
   "stream": true,
-  "steps": true
+  "steps": true,
+  "order": {
+   "rules": [
+    "memory",
+    "brief",
+    "steps",
+    "output",
+    "longDocuments",
+    "models",
+    "planning",
+    "listed",
+    "shared"
+   ],
+   "contents": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "log": []
+  }
  },
  {
   "kind": "agent",
@@ -443,35 +411,35 @@
    "history": [
     {
      "question": "Earlier question 0",
-     "answer": "Earlier answer 0. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 0. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 1",
-     "answer": "Earlier answer 1. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 1. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 2",
-     "answer": "Earlier answer 2. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 2. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 3",
-     "answer": "Earlier answer 3. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 3. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 4",
-     "answer": "Earlier answer 4. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 4. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 5",
-     "answer": "Earlier answer 5. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 5. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
     },
     {
      "question": "Earlier question 6",
-     "answer": "Earlier answer 6. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 6. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. "
     },
     {
      "question": "Earlier question 7",
-     "answer": "Earlier answer 7. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. …"
+     "answer": "Earlier answer 7. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. "
     },
     {
      "question": "Earlier question 8",
@@ -501,6 +469,14 @@
      "shown": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14"
     },
     {
+     "id": "projects",
+     "title": "Projects with deliverables and dates: Thesis"
+    },
+    {
+     "id": "memory-check",
+     "title": "What the app found to repair or review in the memory"
+    },
+    {
      "id": "report:1",
      "title": "Report: Cells"
     },
@@ -513,22 +489,30 @@
      "title": "Chat in external, 2026-12-30: Lens research"
     },
     {
-     "id": "note:new",
-     "title": "Likes optics"
+     "id": "note:tax",
+     "title": "Tax is due in July"
     },
     {
      "id": "note:o",
      "title": "Optics"
     },
     {
-     "id": "note:tax",
-     "title": "Tax is due in July"
+     "id": "note:core-global",
+     "title": "Core: who the user is and where to look",
+     "shown": "all"
+    },
+    {
+     "id": "note:method-global",
+     "title": "Method: how this memory is kept"
+    },
+    {
+     "id": "note:new",
+     "title": "Likes optics"
     },
     {
      "id": "research:33333333/1",
      "title": "Lens research › answers",
-     "parts": 2,
-     "shown": "all"
+     "parts": 2
     }
    ],
    "canOpen": true,
@@ -548,70 +532,27 @@
     "messages": []
    },
    "searchProblem": "The app cannot search on this device: it has no connected browser extension and is not the current Android app. With either of them it can.",
+   "listed": [
+    "projects",
+    "library"
+   ],
    "memory": {
-    "total": 3,
+    "total": 4,
     "pinned": [
-     {
-      "id": "note:method-global",
-      "title": "Method: how this memory is kept",
-      "text": "method · global · updated 2026-12-26\n**Find.** Start with the notes shown and the topics in the core note. Choose by title, open the few that matter and follow useful links. Not there: look with \"find:\" in three different wordings, also in the user's other language. Still nothing: say so and never invent a memory. If finding it was hard, add the missing words to its \"aliases\", a link from a hub or a topic to the core.\n\n**Save** by yourself, without asking or announcing it, whatever will be useful later: facts about the user, preferences, decisions with their reason, results, ideas. One idea per note in 1 to 5 sentences that can be understood alone, with dates and conditions. The title is a full statement of the point. \"type\" is fact, preference, decision, finding, idea, hub or whatever fits better. Documents, chats and research are part of the memory as they are: do not copy them into notes. A note says what matters about one and links to it. What is true of the user in general goes to \"global\", what matters for one project or course to that place. Not worth a note: small talk, what is only true today, guesses, and anything you did not verify stated as certain. Never save passwords, keys or payment data.\n\n**Before writing** look for the same idea. If there is a note, change that one instead of adding another.\n\n**Link** when a reader of one note would gain from opening the other and you can say why in one sentence. Look among the same people and projects, the same topic, causes and effects, contradictions, examples, and the neighbours of what you found. Sharing a word is no reason. Two links or more are good; the best join different topics. Link to the document or chat a note comes from (\"source\") or is about (\"about\"); a note may join several. Relations: supports, contradicts, causes, caused by, example of, has example, part of, has part, replaces, replaced by, related. If nothing really fits, write the reason in \"isolated\" instead of inventing a link.\n\n**Change.** Outdated: write the new note, link it with \"replaces\" and set the old one to \"replaced\". Both may be true: link them with \"contradicts\" and ask the user when it fits, one question at a time. The same idea twice: move the links to one note and set the other to \"replaced\". More than one idea in a note: split it. Never ask for a note to be deleted; the user does that.\n\n**Hubs** are notes that gather links to the good entry points of a topic, under the questions they answer. Give a topic a hub when it has about five notes; split one with more than 30 links. The core points to the hubs.\n\n**Tend.** When you save something, look at the notes next to it as well: repair up to three of the problems the check names and review the notes it picked (better links, outdated parts, missing aliases). If nothing was saved, leave it. When the user asks you to tidy up, go on in batches over all notes until the check is clean.\n\n**Improve** this method when something in it keeps going wrong or the user wants it otherwise. Keep it short."
-     },
      {
       "id": "note:core-global",
       "title": "Core: who the user is and where to look",
       "text": "core · global · updated 2026-12-26\nNothing is noted here yet. Keep at most about 800 words: who the user is, active projects, the preferences that matter in every answer, and the topics with their hubs, as \"words the user would use → note\"."
      }
     ],
-    "notes": [
-     {
-      "id": "note:new",
-      "title": "Likes optics",
-      "text": "fact · global · updated the-day\nLikes optics.\n→ source This chat (chat:this-one): Written in this chat."
-     },
-     {
-      "id": "note:o",
-      "title": "Optics",
-      "text": "fact · global · updated 2026-12-30\nOptics."
-     },
-     {
-      "id": "note:tax",
-      "title": "Tax is due in July",
-      "text": "fact · global · updated 2026-12-30\nTax is due in July."
-     }
-    ],
+    "notes": [],
     "check": {
-     "problems": [
-      "note:tax \"Tax is due in July\": no links and no reason to stand alone.",
-      "note:o \"Optics\": no links and no reason to stand alone.",
-      "note:new \"Likes optics\": not reachable from the pinned notes."
-     ],
-     "review": [
-      {
-       "id": "note:tax",
-       "title": "Tax is due in July",
-       "text": "fact · global · updated 2026-12-30\nTax is due in July."
-      },
-      {
-       "id": "note:o",
-       "title": "Optics",
-       "text": "fact · global · updated 2026-12-30\nOptics."
-      }
-     ]
+     "problems": [],
+     "review": []
     },
-    "here": "chat:this-one"
-   },
-   "library": {
-    "researches": [
-     {
-      "title": "Lens research",
-      "date": "2026-12-30",
-      "finished": true,
-      "sections": [],
-      "notes": 0
-     }
-    ],
-    "excerpts": "[Lens research › answers]\nTask: Earlier question 2\nEarlier answer 2. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words.\n\n[Lens research › answers]\nWords. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words. Words.",
-    "memory": ""
+    "here": "chat:this-one",
+    "form": "listed",
+    "method": "note:method-global"
    },
    "models": {
     "current": "kit-a",
@@ -663,25 +604,48 @@
    ],
    "canApply": true,
    "today": "the-day",
-   "projects": [
-    {
-     "name": "Thesis",
-     "startDate": "2026-10-01",
-     "deadline": "2027-03-01",
-     "deliverables": [
-      {
-       "title": "Draft",
-       "due": "2027-02-01",
-       "done": false
-      }
-     ]
-    }
-   ],
    "questions": []
   },
   "store": false,
   "max_tokens": 6000,
   "stream": true,
-  "steps": true
+  "steps": true,
+  "order": {
+   "rules": [
+    "history",
+    "applying",
+    "memory",
+    "mail",
+    "brief",
+    "places",
+    "steps",
+    "output",
+    "longDocuments",
+    "models",
+    "subagents",
+    "planning",
+    "listed"
+   ],
+   "contents": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12
+   ],
+   "log": [
+    "contents:4",
+    "contents:11",
+    "opened:0",
+    "opened:1",
+    "subagents:0"
+   ]
+  }
  }
 ]

@@ -103,11 +103,11 @@ async function work(
   return sent;
 }
 
-it('tries out the lean way beside the one in use', () => {
+it('tries out the other way beside the one in use', () => {
   expect(Object.values(FULL).some(Boolean)).toBe(false);
   expect(Object.values(LEAN).every(Boolean)).toBe(true);
-  expect([FULL, LEAN]).toContain(CURRENT);
-  expect(EXPERIMENTAL).toBe(LEAN);
+  expect(new Set([CURRENT, EXPERIMENTAL])).toEqual(new Set([FULL, LEAN]));
+  expect(CURRENT).not.toEqual(EXPERIMENTAL);
 });
 
 it('hands over few excerpts and lists the rest', () => {
