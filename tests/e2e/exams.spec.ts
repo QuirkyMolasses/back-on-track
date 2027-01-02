@@ -218,3 +218,59 @@ test('empty exam schedule works in English and adds a first dated exam without i
     ),
   ).toBe(true);
 });
+
+test('free days are chosen on the calendar, kept, and left out of the plan time', async ({
+  context,
+  page,
+}, testInfo) => {
+  const workspace = emptyWorkspace();
+  workspace.preferences.locale = 'en';
+  workspace.courses = [
+    fixtureCourse({
+      name: 'Logic',
+      startDate: '2026-11-02',
+      examDate: '2026-11-27',
+    }),
+  ];
+  await context.addInitScript((state) => {
+    if (!localStorage.getItem('back-on-track:v1:local'))
+      localStorage.setItem('back-on-track:v1:local', JSON.stringify(state));
+  }, workspace);
+  await page.clock.setFixedTime(new Date('2026-11-10T12:00:00Z'));
+  const duration = page
+    .locator('.calculation-inputs > div')
+    .filter({ hasText: 'Planning duration' });
+  await page.goto(`/#course/${workspace.courses[0]!.id}`);
+  await expect(duration).toContainText('18 days');
+  await page.goto('/#exams');
+  const open = page.getByRole('button', { name: /^Free days/ });
+  await open.click();
+  const calendar = page.getByRole('group', { name: 'Free days calendar' });
+  const day = (date: string) => calendar.locator(`[data-date="${date}"]`);
+  await expect(day('2026-11-27')).toHaveAccessibleName(/Logic$/);
+  await day('2026-11-14').click();
+  await expect(day('2026-11-14')).toHaveAttribute('aria-pressed', 'true');
+  await expect(open).toContainText('(1)');
+  await page.getByText('Choose a date range', { exact: true }).click();
+  await page.getByLabel('From', { exact: true }).fill('2026-11-16');
+  await page.getByLabel('Until', { exact: true }).fill('2026-11-17');
+  await page.getByRole('button', { name: 'Apply date range' }).click();
+  await expect(open).toContainText('(3)');
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath('exam-free-days.png'),
+    fullPage: true,
+  });
+  await page.reload();
+  await expect(open).toContainText('(3)');
+  await page.goto(`/#course/${workspace.courses[0]!.id}`);
+  await expect(duration).toContainText('15 days');
+  await page.goto('/#exams');
+  await open.click();
+  await day('2026-11-14').click();
+  await expect(open).toContainText('(2)');
+});

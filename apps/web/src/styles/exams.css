@@ -148,6 +148,10 @@
 .exam-empty p {
   line-height: 1.7;
 }
+.exam-free-calendar {
+  max-width: 360px;
+  margin-top: 20px;
+}
 .exam-date-list {
   list-style: none;
   padding: 0;

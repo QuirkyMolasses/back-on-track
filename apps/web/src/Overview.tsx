@@ -58,7 +58,7 @@ export function Overview({
   const pace = examBufferPaces(
     workspace.courses,
     today,
-    scenarioBuffer(scenario),
+    scenarioBuffer(scenario, habits?.snapshot.freeDays),
     snapshot?.documents,
   );
   const total = weightedPace(pace.rows);

@@ -4,7 +4,7 @@ import type { StoredDocument } from './integration';
 import { storedDocumentSchema } from './api';
 import { addDays, dayNumber, todayInBerlin } from './dates';
 import { calculateProgress, signedPaceDays } from './progress';
-import { planDays, type ExamBuffer } from './exam-buffers';
+import { calendarDays, planDays, type ExamBuffer } from './exam-buffers';
 import { pomodoroSnapshotSchema, completedWorkMeasurement } from './pomodoro';
 
 export const paceHistoryInputsSchema = z.object({
@@ -223,6 +223,7 @@ export function dailyPaceHistory(
         .map((course) => course.examDate!)
         .sort()[0] ?? null;
     const between = planDays(state.courses, buffer);
+    const unbuffered = calendarDays(buffer.freeDays);
     const courses = state.courses.filter(
       (course) => !courseId || course.id === courseId,
     );
@@ -242,9 +243,10 @@ export function dailyPaceHistory(
         }
       }
       const planned = (until: string) =>
-        course.mode === 'exam'
-          ? between(dayNumber(course.startDate), dayNumber(until))
-          : dayNumber(until) - dayNumber(course.startDate);
+        (course.mode === 'exam' ? between : unbuffered)(
+          dayNumber(course.startDate),
+          dayNumber(until),
+        );
       const duration = deadline ? planned(deadline) : 0;
       if (
         course.actual === null ||
