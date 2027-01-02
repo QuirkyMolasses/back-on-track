@@ -93,7 +93,6 @@ export function noteBox(
   scope: AgentScope = 'personal',
   /** Projects and courses it may write to besides its own. */
   others: MemoryPlace[] = [],
-  /** Picks the notes due for a review. */
 ) {
   const all = new Map(withBeginning(stored).map((note) => [note.id, note]));
   const reach = inReach(scope);
