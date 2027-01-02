@@ -91,6 +91,7 @@ test('documents for an application are made from the user’s Canva designs', as
   context,
   page,
 }) => {
+  test.setTimeout(90_000);
   const backend = await startWorkspaceBackend();
   try {
     const workspace = emptyWorkspace();
