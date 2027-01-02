@@ -6,6 +6,7 @@ import {
   fairUseShares,
   fullest,
 } from '../../../packages/domain/src/fair-use';
+import { servicesNow, usesKit } from './ai-services';
 import { setSpent } from './model-usage';
 import { refreshCredit, useModels } from './chat-models';
 import type { T } from './ui';
@@ -21,7 +22,8 @@ function useUsage(account: string) {
     const timer = setInterval(look, 300_000);
     return () => clearInterval(timer);
   }, [account]);
-  return status;
+  // Without a key for KIT its limits say nothing.
+  return usesKit(servicesNow()) ? status : undefined;
 }
 const percent = (share: number) => `${Math.round(share * 100)} %`;
 
@@ -40,6 +42,7 @@ export function FairUseWarning({ account, t }: { account: string; t: T }) {
 export function FairUseSection({ account, t }: { account: string; t: T }) {
   const status = useUsage(account);
   const [typed, setTyped] = useState('');
+  if (status === undefined) return null;
   const credit = status?.credit;
   const number = new Intl.NumberFormat(undefined, {
     notation: 'compact',

@@ -3,21 +3,22 @@
 import { cacheSalt } from './cache-salt';
 import { z } from 'zod';
 import {
+  aiAddress,
   aiServiceSchema,
+  markedModel,
   plainModel,
   serviceOf,
   privatemodeEffort,
   type AiService,
-  type KitService,
-  type OwnService,
 } from '../../../packages/domain/src/ai-connection';
 import {
   chatModelsOf,
+  isKit,
   readModelList,
   isPrivatemode,
   PRIVATEMODE_URL,
 } from '../../../packages/domain/src/own-models';
-import { isExternal, modelBy } from '../../../packages/domain/src/chat-models';
+import { modelBy } from '../../../packages/domain/src/chat-models';
 import {
   askService,
   type Provider,
@@ -28,10 +29,7 @@ import {
   type ExternalModel,
   type ExternalStatus,
 } from '../../../packages/domain/src/external-agent';
-import {
-  KIT_EXTERNAL_MODELS,
-  KIT_OWN_MODELS,
-} from '../../../packages/domain/src/kit-models';
+import { KIT_EXTERNAL_MODELS } from '../../../packages/domain/src/kit-models';
 import { extensionFetch } from './direct-fetch';
 import { checkRegularly, locked, pageHidden } from './page-sync';
 import { phoneFetch, reachesServices } from './native-app';
@@ -42,6 +40,8 @@ import { pairedExtensionIds } from './web-search';
 const PATH = '/api/assistant/services';
 export const NO_KEY =
   'Enter the key of the AI service under Settings → AI services first.';
+export const NO_VOICE =
+  'None of your APIs has a model for this. Enter its name under Settings → AI services → More settings.';
 
 let vault: PrivateVaultController | null = null;
 let known: AiService[] = [];
@@ -85,7 +85,7 @@ async function store(controller: PrivateVaultController, service: AiService) {
   await refresh();
 }
 let changes: Promise<unknown> = Promise.resolve();
-/** Changes of the user's own service, one after the other. */
+/** Changes of the services, one after the other. */
 function inTurn<T>(change: () => Promise<T>) {
   const work = changes.then(() => locked('back-on-track:own-service', change));
   changes = work.catch(() => {});
@@ -100,32 +100,39 @@ export const saveService = (
   controller: PrivateVaultController,
   service: AiService,
 ) =>
-  service.id !== 'own'
-    ? store(controller, service)
-    : inTurn(async () => {
-        const { listed, off, url } = ownService(await refresh()) ?? {};
-        await store(controller, {
-          ...(url && origin(url) === origin(service.url) && { listed, off }),
-          ...service,
-        });
-      });
-export async function removeService(
+  inTurn(async () => {
+    // KIT's rules go with its address.
+    if (isKit(service) !== aiAddress(service.url))
+      throw new Error('This address belongs to another entry.');
+    const { listed, off, url } = byId(await refresh(), service.id) ?? {};
+    await store(controller, {
+      ...(url && origin(url) === origin(service.url) && { listed, off }),
+      ...service,
+    });
+  });
+export const removeService = (
   controller: PrivateVaultController,
   id: AiService['id'],
-) {
-  await controller.api(PATH, 'DELETE', { id });
-  await refresh();
-}
+) =>
+  inTurn(async () => {
+    await controller.api(PATH, 'DELETE', { id });
+    await refresh();
+  });
+const byId = (services: AiService[], id: AiService['id']) =>
+  services.find((one) => one.id === id);
 
 /** The saved keys, read anew; for a question that begins. */
 export const loadServices = refresh;
 
-async function service<I extends AiService['id']>(account: string, id: I) {
+async function opened(account: string) {
   if (vault?.account !== account)
     throw new ApiError(503, 'Unlock your account to use the assistant.');
-  const found = (await refresh()).find((one) => one.id === id);
+  return refresh();
+}
+async function service(account: string, id: AiService['id']) {
+  const found = byId(await opened(account), id);
   if (!found) throw new ApiError(503, NO_KEY);
-  return found as Extract<AiService, { id: I }>;
+  return found;
 }
 
 /** The device's own way to a service that refuses web pages. */
@@ -136,20 +143,19 @@ const deviceFetch = (from: PrivateVaultController) =>
 /** Also when the whole address of a request was entered. */
 const base = (url: string) =>
   new URL(url).href.replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
-const kitProvider = (kit: KitService, from: PrivateVaultController) => ({
-  ...{ ...kit, url: base(kit.url), fetch: deviceFetch(from) },
-  model: kitModels(kit)[0]!,
-});
-const ownProvider = (
-  own: OwnService,
-  model: string,
+const providerOf = (
+  service: AiService,
   from: PrivateVaultController,
-): Provider => ({
-  ...{ key: own.key, model },
-  ...(isPrivatemode(own)
-    ? { url: PRIVATEMODE_URL, fetch: sealedFetch(own.key) }
-    : { url: base(own.url), fetch: deviceFetch(from) }),
-});
+  model = chatModelsOf(service)[0] ?? '',
+): Provider => {
+  const { key, transcriptionModel, speechModel, speechVoice } = service;
+  return {
+    ...{ key, model, transcriptionModel, speechModel, speechVoice },
+    ...(isPrivatemode(service)
+      ? { url: PRIVATEMODE_URL, fetch: sealedFetch(key) }
+      : { url: base(service.url), fetch: deviceFetch(from) }),
+  };
+};
 /** Questions only encrypted; its list of models is public to every key. */
 const sealedFetch =
   (key: string): Provider['fetch'] =>
@@ -160,44 +166,62 @@ const sealedFetch =
 
 /** Who runs a model, as the user knows them. */
 export const runBy = (id: string) =>
-  serviceOf(id) === 'own' ? (ownService(known)?.name ?? 'API') : modelBy(id);
-export const ownService = (services: AiService[]) =>
-  services.find((one) => one.id === 'own') as OwnService | undefined;
+  isKit({ id: serviceOf(id) })
+    ? modelBy(id)
+    : (serviceWith(known, id)?.name ?? 'API');
+/** The service that has this model. */
+export const serviceWith = (services: AiService[], model: string) =>
+  byId(services, serviceOf(model));
+export const switchedOff = (services: AiService[], model: string) =>
+  !!serviceWith(services, model)?.off?.includes(plainModel(model));
+/** What is known of KIT's limits and credit only matters with its key. */
+export const usesKit = (services: AiService[]) =>
+  !services.length || services.some(isKit);
 
-const changeOwn = (change: (own: OwnService) => OwnService | null) =>
+const changeService = (
+  id: AiService['id'],
+  change: (service: AiService) => AiService | null,
+) =>
   inTurn(async () => {
     const from = vault;
-    const own = ownService(await refresh());
-    const changed = from && own && vault === from ? change(own) : null;
+    const now = byId(await refresh(), id);
+    const changed = from && now && vault === from ? change(now) : null;
     if (changed) await store(from!, changed);
   });
-let switches = new Map<string, boolean>();
+const switches = new Map<AiService['id'], Map<string, boolean>>();
 /**
- * Switches one of its models on or off, in every chat and on all devices.
- * Those switched while others are being saved are then saved together.
+ * Switches a model on or off, in every chat and on all devices. Those
+ * switched while others are being saved are then saved together.
  */
-export function switchOwn(id: string, on: boolean) {
-  switches.set(id, on);
-  const mine = switches;
-  return changeOwn((own) => {
-    if (switches === mine) switches = new Map();
+export function switchModel(id: string, on: boolean) {
+  const at = serviceOf(id);
+  const mine = switches.get(at) ?? new Map<string, boolean>();
+  switches.set(at, mine.set(plainModel(id), on));
+  return changeService(at, (service) => {
+    if (switches.get(at) === mine) switches.delete(at);
+    const before = service.off ?? [];
     const off = [
-      ...(own.off ?? []).filter((one) => !mine.has(one)),
+      ...before.filter((one) => !mine.has(one)),
       ...[...mine].flatMap(([one, on]) => (on ? [] : [one])),
     ].slice(-2_000);
-    return same(off, own.off ?? []) ? null : { ...own, off };
+    return same(off, before) ? null : { ...service, off };
   });
 }
 const same = (one: unknown, other: unknown) =>
   JSON.stringify(one) === JSON.stringify(other);
 
-const loadedKey = (account: string) => `back-on-track:own-models:${account}`;
+// The first service keeps the place it had while it was the only one.
+const loadedKey = (account: string, id: AiService['id']) =>
+  `back-on-track:own-models:${account}${id === 'own' ? '' : `:${id}`}`;
 const loadedSchema = z.object({ url: z.string(), at: z.number() });
 /** When this device last loaded the list of this address; null: never. */
-export function modelsLoadedAt(account: string, url: string) {
+export function modelsLoadedAt(
+  account: string,
+  { id, url }: Pick<AiService, 'id' | 'url'>,
+) {
   try {
     const last = loadedSchema.parse(
-      JSON.parse(localStorage.getItem(loadedKey(account)) ?? 'null'),
+      JSON.parse(localStorage.getItem(loadedKey(account, id)) ?? 'null'),
     );
     return last.url === url ? last.at : null;
   } catch {
@@ -205,13 +229,12 @@ export function modelsLoadedAt(account: string, url: string) {
   }
 }
 /**
- * Loads the models the user's own service lists; how many, or null if it has
- * no list. What was switched off stays off, and a list that fails to load
- * replaces none.
+ * Loads the models a service lists; how many, or null if it has no list. What
+ * was switched off stays off, and a list that fails to load replaces none.
  */
-export async function loadOwnModels(account: string) {
-  const own = await service(account, 'own');
-  const { url, key, fetch: ask } = ownProvider(own, '', vault!);
+export async function loadModels(account: string, id: AiService['id']) {
+  const from = await service(account, id);
+  const { url, key, fetch: ask } = providerOf(from, vault!);
   const reply = await ask(`${url}/models`, {
     headers: { Authorization: `Bearer ${key}` },
     signal: AbortSignal.timeout(60_000),
@@ -227,16 +250,16 @@ export async function loadOwnModels(account: string) {
     ? readModelList(await reply.json().catch(() => null))
     : null;
   if (!listed) return null;
-  await changeOwn((now) =>
+  await changeService(id, (now) =>
     // Another address or key was entered meanwhile, or nothing is new.
-    now.url !== own.url || now.key !== own.key || same(now.listed, listed)
+    now.url !== from.url || now.key !== from.key || same(now.listed, listed)
       ? null
       : { ...now, listed },
   );
   try {
     localStorage.setItem(
-      loadedKey(account),
-      JSON.stringify({ url: own.url, at: Date.now() }),
+      loadedKey(account, id),
+      JSON.stringify({ url: from.url, at: Date.now() }),
     );
   } catch {
     // Without storage the list is only loaded when the user asks for it.
@@ -247,48 +270,60 @@ export async function loadOwnModels(account: string) {
 /** Providers add models every few days. */
 const LIST_AGE = 12 * 3_600_000;
 const RETRY_AGE = 3_600_000;
-let triedAt = 0;
+const triedAt = new Map<string, number>();
 /**
  * Now and then by itself, but only where it worked before: a phone would else
  * ask out of nowhere whether the address is allowed.
  */
 async function keepLoaded() {
-  const own = ownService(known);
-  const at =
-    vault && own
-      ? (modelsLoadedAt(vault.account, own.url) ??
-        // The page asks it by itself, without anyone's leave.
-        (isPrivatemode(own) ? 0 : null))
-      : null;
-  if (
-    at === null ||
-    pageHidden() ||
-    Date.now() - at < LIST_AGE ||
-    Date.now() - triedAt < RETRY_AGE
-  )
-    return;
-  triedAt = Date.now();
-  // What fails is tried again later; the last list stays.
-  await loadOwnModels(vault!.account).catch(() => {});
+  const from = vault;
+  for (const one of known) {
+    if (!from || vault !== from || pageHidden()) return;
+    const at =
+      modelsLoadedAt(from.account, one) ??
+      // These are asked without anyone's leave.
+      (isPrivatemode(one) || isKit(one) ? 0 : null);
+    const key = loadedKey(from.account, one.id);
+    if (
+      at === null ||
+      Date.now() - at < LIST_AGE ||
+      Date.now() - (triedAt.get(key) ?? 0) < RETRY_AGE
+    )
+      continue;
+    triedAt.set(key, Date.now());
+    // What fails is tried again later; the last list stays.
+    await loadModels(from.account, one.id).catch(() => {});
+  }
 }
-/**
- * Those KIT hosts itself; the first one answers unless another is picked. One
- * of another company named in the settings does not count: these are offered
- * in every chat.
- */
-export const kitModels = ({ model, chatModel }: KitService) => [
-  ...new Set(
-    [model, ...(chatModel ? [chatModel] : []), ...KIT_OWN_MODELS].filter(
-      (id) => !isExternal(id),
-    ),
-  ),
-];
 
-/** The models named in the settings; null before a key was entered. */
+/** Every model that may answer in any chat, as the app names it. */
+export const allModels = (services: AiService[]) =>
+  services.flatMap((service) =>
+    chatModelsOf(service).map((model) => markedModel(service.id, model)),
+  );
+/**
+ * What answers where nothing is picked: the one named in the assistant's
+ * settings, else the first one that is on. One of KIT named there counts only
+ * while there is a key for KIT; any other is never replaced unasked.
+ */
+export function usualModel(services: AiService[], named?: string | null) {
+  if (named && (!isKit({ id: serviceOf(named) }) || usesKit(services)))
+    return named;
+  const all = allModels(services);
+  return all.find((id) => !switchedOff(services, id)) ?? all[0] ?? '';
+}
+
+/** What the settings of the assistant offer; fails before a key was entered. */
 export async function serviceModels(account: string) {
-  const kit = await service(account, 'kit');
-  const models = kitModels(kit);
-  return { agent: models[0]!, agentChoices: models };
+  const services = await opened(account);
+  const agent = usualModel(services);
+  if (!agent) throw new ApiError(503, NO_KEY);
+  return {
+    agent,
+    agentChoices: allModels(services).filter(
+      (id) => !switchedOff(services, id),
+    ),
+  };
 }
 
 const listSchema = z.object({ data: z.array(z.object({ id: z.string() })) });
@@ -323,8 +358,8 @@ export async function externalModelStatus(
   const kit = await service(account, 'kit');
   // The credit is counted by the app: see model-usage.ts.
   return {
-    local: kitModels(kit)[0]!,
-    models: await externalModels(kitProvider(kit, vault!)),
+    local: chatModelsOf(kit)[0]!,
+    models: await externalModels(providerOf(kit, vault!)),
     credit: null,
   };
 }
@@ -336,37 +371,34 @@ export async function serve(
   signal: AbortSignal,
 ): Promise<Response> {
   try {
-    const at = request.kind === 'agent' ? serviceOf(request.model) : 'kit';
-    if (request.kind === 'agent' && at === 'own') {
-      const own = await service(account, 'own');
-      const model = plainModel(request.model!);
-      const salt =
-        request.order && isPrivatemode(own) && (await cacheSalt(vault!));
-      return await askService(
-        {
-          ...ownProvider(own, model, vault!),
-          ...(salt && { cacheSalt: salt }),
-        },
-        {
-          ...{ ...request, model },
-          ...(request.effort &&
-            isPrivatemode(own) && {
-              effort: privatemodeEffort(model, request.effort),
-            }),
-        },
-        signal,
-        chatModelsOf(own),
-      );
+    const services = await opened(account);
+    if (request.kind !== 'agent') {
+      const field =
+        request.kind === 'speech' ? 'speechModel' : 'transcriptionModel';
+      // KIT takes its own model where none is named.
+      const voice = services.find((one) => one[field]) ?? services.find(isKit);
+      if (!voice) throw new ApiError(503, services.length ? NO_VOICE : NO_KEY);
+      return await askService(providerOf(voice, vault!), request, signal);
     }
-    const kit = await service(account, 'kit');
-    const provider = kitProvider(kit, vault!);
+    const id = request.model ?? usualModel(services);
+    const at = serviceWith(services, id);
+    if (!at) throw new ApiError(503, NO_KEY);
+    const model = plainModel(id);
+    const sealed = isPrivatemode(at);
+    const salt = request.order && sealed && (await cacheSalt(vault!));
+    const provider = providerOf(at, vault!, model);
     return await askService(
-      provider,
-      request,
+      { ...provider, ...(salt && { cacheSalt: salt }) },
+      {
+        ...{ ...request, model },
+        ...(request.effort &&
+          sealed && { effort: privatemodeEffort(model, request.effort) }),
+      },
       signal,
-      kitModels(kit),
-      async (model) =>
-        (await externalModels(provider)).some(({ id }) => id === model),
+      chatModelsOf(at),
+      async (wanted) =>
+        isKit(at) &&
+        (await externalModels(provider)).some(({ id }) => id === wanted),
     );
   } catch (error) {
     if (error instanceof ApiError)

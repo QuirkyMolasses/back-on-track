@@ -1,15 +1,17 @@
-// The models of the service the user entered: what its own list says about
-// them, what each is for, and which are switched off.
+// The models of the services the user entered: what a service's own list says
+// about them, what each is for, and which may be used.
 import { z } from 'zod';
-import type { OwnService } from './ai-connection';
+import type { AiService } from './ai-connection';
+import { modelHost, passedOn } from './fair-use';
+import { KIT_EXTERNAL_MODELS, KIT_OWN_MODELS } from './kit-models';
 import { seesPhotos } from './photos';
 
 /**
- * Entered as the user's own service, Privatemode is asked in its own way:
+ * Entered like any other service, Privatemode is asked in its own way:
  * encrypted on the device, and read only inside its enclaves.
  */
 export const PRIVATEMODE_URL = 'https://api.privatemode.ai/v1';
-export const isPrivatemode = (service: Pick<OwnService, 'url'> | undefined) =>
+export const isPrivatemode = (service: Pick<AiService, 'url'> | undefined) =>
   /(^|\.)privatemode\.ai$/.test(
     URL.parse(service?.url ?? '')?.hostname.replace(/\.$/, '') ?? '',
   );
@@ -135,18 +137,40 @@ export function chatPurpose(id: string): (typeof PURPOSES)[number] {
   return 'general';
 }
 
-/** Those that can answer in a chat: from the list, and the typed ones. */
-export const chatModelsOf = ({ listed = [], models }: OwnService) => [
-  ...new Set([
-    ...listed.flatMap(({ id, use }) => (use === 'chat' ? [id] : [])),
-    ...models,
-  ]),
-];
+/**
+ * KIT's own rules hold for it: limits for each person, and models of other
+ * companies only where nothing private is in reach.
+ */
+export const isKit = ({ id }: Pick<AiService, 'id'>) => id === 'kit';
+/**
+ * Those that can answer in every chat: from the list, and the typed ones. At
+ * KIT only those it runs itself, the typed ones first.
+ */
+export function chatModelsOf(service: AiService) {
+  const { listed = [], models } = service;
+  const chat = listed.flatMap(({ id, use }) => (use === 'chat' ? [id] : []));
+  return [
+    ...new Set(
+      isKit(service)
+        ? [
+            ...models.filter((id) => !passedOn(id)),
+            ...KIT_OWN_MODELS,
+            ...chat.filter((id) => modelHost(id.toLowerCase()) === 'KIT'),
+          ]
+        : [...chat, ...models],
+    ),
+  ];
+}
+/** Listed ones of other companies, for the external agent alone. */
+export const paidModelsOf = (service: AiService) =>
+  isKit(service)
+    ? KIT_EXTERNAL_MODELS.flatMap(({ id }) =>
+        service.listed?.some((one) => one.id === id) ? [id] : [],
+      )
+    : [];
 /** The provider's word counts first, then the user's, then the name. */
-export function ownSeesPhotos(service: OwnService, id: string) {
+export function readsPhotos(service: AiService, id: string) {
   const entry = service.listed?.find((one) => one.id === id);
-  return (
-    entry?.photos ??
-    (service.photos || ((!!entry || isPrivatemode(service)) && seesPhotos(id)))
-  );
+  const known = !!entry || isPrivatemode(service) || isKit(service);
+  return entry?.photos ?? (service.photos || (known && seesPhotos(id)));
 }

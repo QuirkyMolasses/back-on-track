@@ -27,23 +27,21 @@ export const serviceAddress = (address: string) => {
   return url?.protocol === 'https:' && !url.username && !url.password;
 };
 
-const name = z.string().trim().min(1).max(200);
 const optionalName = z.string().trim().max(200).optional();
 const key = z.string().trim().min(8).max(500);
-export const kitServiceSchema = z.strictObject({
-  id: z.literal('kit'),
-  url: z.string().trim().max(300).refine(aiAddress),
-  key,
-  /** Answers in every chat; the other is offered beside it. */
-  model: name,
-  chatModel: optionalName,
-  transcriptionModel: optionalName,
-  speechModel: optionalName,
-  speechVoice: optionalName,
-});
-/** Any service with the usual `chat/completions`, entered by the user. */
-export const ownServiceSchema = z.strictObject({
-  id: z.literal('own'),
+/** The one at KIT's address; see `isKit` in own-models.ts. */
+const KIT = 'kit';
+export const KIT_NAME = 'KIT KI-Toolbox';
+/** The first other one is `own`, as when there was only one of them. */
+const serviceId = z.string().regex(/^(kit|own(-[a-z0-9]{4})?)$/);
+export const serviceIdSchema = z.strictObject({ id: serviceId });
+/**
+ * An API the user entered: any service with the usual `chat/completions`.
+ * KIT's and Privatemode's are known by their address and need no form of
+ * their own.
+ */
+export const aiServiceSchema = z.strictObject({
+  id: serviceId,
   /** What the user calls it. */
   name: z.string().trim().min(1).max(60),
   url: z.string().trim().max(300).refine(serviceAddress),
@@ -56,41 +54,78 @@ export const ownServiceSchema = z.strictObject({
   off: z.array(z.string().max(190)).max(2_000).optional(),
   /** Whether its models read images. */
   photos: z.boolean().optional(),
+  /** For voice input and reading aloud; the first service that has one. */
+  transcriptionModel: optionalName,
+  speechModel: optionalName,
+  speechVoice: optionalName,
 });
-export const aiServiceSchema = z.discriminatedUnion('id', [
-  kitServiceSchema,
-  ownServiceSchema,
-]);
-export type KitService = z.infer<typeof kitServiceSchema>;
-export type OwnService = z.infer<typeof ownServiceSchema>;
 export type AiService = z.infer<typeof aiServiceSchema>;
+
+/** The id a service at this address gets among the others. */
+export function newServiceId(url: string, taken: string[]) {
+  if (aiAddress(url)) return KIT;
+  let id = 'own';
+  while (taken.includes(id))
+    id = `own-${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`;
+  return id;
+}
 
 /** What Privatemode offered while it had an entry of its own, without the mark `own:`. */
 const EARLIER_MODELS = ['glm-latest', 'glm-flash-latest', 'gpt-oss-120b'];
 export const isEarlierModel = (id: string) => EARLIER_MODELS.includes(id);
-/** A key saved in that entry, as the user's own service. */
-export function earlierPrivatemode(row: unknown): OwnService | null {
-  const saved = z
-    .object({ id: z.literal('privatemode'), key })
-    .safeParse(row).data;
-  return saved
-    ? {
-        ...{ id: 'own', name: 'Privatemode', url: PRIVATEMODE_URL },
-        ...{ key: saved.key, models: EARLIER_MODELS },
-      }
-    : null;
+const earlierKitSchema = z
+  .object({
+    ...{ id: z.literal(KIT), url: z.string().refine(aiAddress), key },
+    ...{ model: z.string().max(190), chatModel: optionalName },
+    ...{ transcriptionModel: optionalName, speechModel: optionalName },
+    speechVoice: optionalName,
+  })
+  .transform(({ model, chatModel, ...rest }) => ({
+    ...rest,
+    name: KIT_NAME,
+    models: [model, chatModel].filter((one) => !!one),
+  }));
+const earlierPrivatemodeSchema = z
+  .object({ id: z.literal('privatemode'), key })
+  .transform(({ key }) => ({
+    ...{ id: 'own', name: 'Privatemode', url: PRIVATEMODE_URL },
+    ...{ key, models: EARLIER_MODELS },
+  }));
+/**
+ * What was saved while there was one entry for KIT, one for another API and
+ * before that one for Privatemode. KIT answered unless told otherwise, so it
+ * comes first.
+ */
+export function earlierServices(rows: readonly unknown[]): AiService[] {
+  const found = [
+    earlierKitSchema,
+    aiServiceSchema,
+    earlierPrivatemodeSchema,
+  ].flatMap((schema) =>
+    rows.flatMap((row) => {
+      const read = schema.safeParse(row).data;
+      return read ? [aiServiceSchema.parse(read)] : [];
+    }),
+  );
+  return found.filter(
+    ({ id }, index) => found.findIndex((one) => one.id === id) === index,
+  );
 }
-/** Its models carry a mark, as another service may use the same names. */
-const OWN = 'own:';
-export const ownModel = (model: string) => OWN + model;
-export const plainModel = (id: string) =>
-  id.startsWith(OWN) ? id.slice(OWN.length) : id;
+
+/**
+ * Models carry the mark of their service, as another one may use the same
+ * names; those of KIT carry none.
+ */
+const MARK = /^(own(?:-[a-z0-9]{4})?):/;
+export const markedModel = (service: string, model: string) =>
+  service === KIT ? model : `${service}:${model}`;
+export const plainModel = (id: string) => id.replace(MARK, '');
 /**
  * The service a model is asked at. Those beside KIT were chosen by the user
  * for private things too, so the app never leaves them for another by itself.
  */
 export const serviceOf = (model: string | null | undefined): AiService['id'] =>
-  model?.startsWith(OWN) ? 'own' : 'kit';
+  MARK.exec(model ?? '')?.[1] ?? KIT;
 /** GLM knows no "medium" and would take it for its longest thinking. */
 export const privatemodeEffort = (model: string, effort: Effort): Effort =>
   model.startsWith('glm') && effort === 'medium' ? 'low' : effort;

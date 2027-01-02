@@ -7,7 +7,7 @@ import { fixtureAccount, startWorkspaceBackend } from './workspace-backend';
 const password = 'E2E encryption passphrase 2026';
 
 /** Sets up the encrypted account and opens the assistant. */
-async function openAssistant(page: Page) {
+async function openAssistant(page: Page, kit = false) {
   await page.goto('/#settings');
   await page
     .getByRole('button', {
@@ -26,6 +26,17 @@ async function openAssistant(page: Page) {
   await expect(
     page.getByRole('button', { name: 'Lock encrypted content', exact: true }),
   ).toBeVisible({ timeout: 20_000 });
+  if (kit) {
+    // Models of other companies come with KIT's entry.
+    const added = page.getByRole('form', { name: 'Add an API' });
+    await added
+      .getByLabel('Address')
+      .fill('https://ki-toolbox.scc.kit.edu/api/v1');
+    await added.getByLabel('API key').fill('kit-key-fixture');
+    await added.getByRole('button', { name: 'Save' }).click();
+    const saved = page.getByRole('form', { name: 'KIT KI-Toolbox' });
+    await expect(saved.getByRole('button', { name: 'Save' })).toBeEnabled();
+  }
   await page.getByRole('button', { name: 'Assistant', exact: true }).click();
 }
 
@@ -114,7 +125,7 @@ test('the external agent is a chat like the others with its own memory and paid 
             },
           });
     });
-    await openAssistant(page);
+    await openAssistant(page, true);
     await page.getByRole('button', { name: 'External agent' }).click();
     const status = page.locator('.external-status');
     await expect(status).toContainText('$3.75 of $5.00 left');
@@ -133,8 +144,8 @@ test('the external agent is a chat like the others with its own memory and paid 
     expect(sent.map(({ model }) => model)).toEqual([
       'alias.complex-claude',
       'alias.complex-claude',
-      undefined,
-      undefined,
+      'alias.complex-local',
+      'alias.complex-local',
     ]);
     expect(sent[0]!.instructions).toContain('independent senior researcher');
     expect(sent[3]!.context.writing!.sections).toMatchObject([
@@ -196,7 +207,7 @@ test('the external agent is a chat like the others with its own memory and paid 
     await input.fill('Say something');
     await send.click();
     await expect(log).toContainText('Private answer.');
-    expect(sent[5]!.model).toBeUndefined();
+    expect(sent[5]!.model).toBe('alias.complex-local');
     expect(JSON.stringify(sent[5]!.context.memory)).not.toContain(
       'Cells crack',
     );

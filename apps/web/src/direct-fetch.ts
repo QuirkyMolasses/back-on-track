@@ -12,9 +12,9 @@ export const NO_WAY =
   'This device cannot reach the AI service by itself. It needs the browser extension (version 1.20 or newer) or the Android app (version 1.15 or newer).';
 /** Older ones only know KIT's address. */
 export const NO_WAY_OWN =
-  'To reach your own API, this device needs the browser extension in version 1.21 or newer, or the Android app in version 1.16 or newer.';
+  'To reach this API, this device needs the browser extension in version 1.21 or newer, or the Android app in version 1.16 or newer.';
 export const DENIED =
-  'Your own API was not allowed on this phone. Ask again to decide anew.';
+  'This API was not allowed on this phone. Ask again to decide anew.';
 export const allowHost = (host: string) =>
   `Open the menu of the browser extension and allow the AI service ${host}. The extension asks this once for every new address.`;
 const NOT_ALLOWED =

@@ -80,3 +80,11 @@ export const modelHost = (id: string) =>
       : /^kit\.|-local$/.test(id)
         ? 'KIT'
         : null;
+/**
+ * Whether KIT passes what this model gets on to another company; of a host
+ * nobody here knows the worst is assumed.
+ */
+export const passedOn = (id: string) => {
+  const host = modelHost(id.toLowerCase());
+  return host !== 'KIT' && (!!host || id.includes('.'));
+};

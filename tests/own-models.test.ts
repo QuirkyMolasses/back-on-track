@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   chatPurpose,
-  ownSeesPhotos,
+  readsPhotos,
   readModelList,
 } from '../packages/domain/src/own-models';
 import { offeredModels } from '../packages/domain/src/chat-models';
@@ -83,14 +83,12 @@ it('offers only models that can chat, and knows which read photos', () => {
       { id: 'embed', use: 'embedding' as const },
     ],
   };
-  const offered = offeredModels('personal', {
-    ...{ kit: ['kit'], own, external: [] },
-  });
+  const offered = offeredModels('personal', [own], []);
   expect(offered.map(({ id }) => id)).toEqual([
-    ...['kit', 'own:claude-x', 'own:gpt-x', 'own:typed'],
+    ...['own:claude-x', 'own:gpt-x', 'own:typed'],
   ]);
   const sees = (id: string, photos = false) =>
-    ownSeesPhotos({ ...own, photos }, id);
+    readsPhotos({ ...own, photos }, id);
   expect([sees('claude-x'), sees('gpt-x', true)]).toEqual([true, false]);
   expect([sees('typed'), sees('typed', true)]).toEqual([false, true]);
 });

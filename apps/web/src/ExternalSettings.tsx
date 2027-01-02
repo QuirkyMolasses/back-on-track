@@ -18,7 +18,7 @@ import {
 } from '../../../packages/domain/src/chat-models';
 import type { Conversation } from './assistant-runs';
 import { effortText, HelperCount, ModelNow, shortName } from './AtWork';
-import { runBy } from './ai-services';
+import { runBy, servicesNow, usesKit, usualModel } from './ai-services';
 import { isOff, mostEffort, OFF } from './model-pick';
 import { modelHost } from '../../../packages/domain/src/fair-use';
 import {
@@ -69,8 +69,8 @@ export function ModelBar({
   t: T;
 }) {
   const { status, standard } = useModels();
-  const paid = mayUsePaid(scope);
-  const { offered, start, own } = modelsAt(account, [scope]);
+  const paid = mayUsePaid(scope) && usesKit(servicesNow());
+  const { offered, start } = modelsAt(account, [scope]);
   const [limits, setLimits] = useState(false);
   const { model = '', cost = 0, left = false } = chat.work ?? {};
   useEffect(() => {
@@ -86,7 +86,7 @@ export function ModelBar({
     return () => clearInterval(timer);
   }, [account, paid]);
   const credit = paid ? status?.credit : null;
-  const usual = standard ?? own[0];
+  const usual = usualModel(servicesNow(), standard);
   const all: OfferedModel[] = [
     ...(usual ? [{ id: usual, by: runBy(usual) }] : []),
     ...offered.filter(({ id }) => id !== usual),
@@ -129,7 +129,9 @@ export function ModelBar({
         >
           {(!usual || shows(usual)) && (
             <option value="">
-              {usual ? `${shortName(usual)} (KIT)` : t('externalModelLocal')}
+              {usual
+                ? `${shortName(usual)} (${runBy(usual)})`
+                : t('externalModelLocal')}
             </option>
           )}
           {[...groups].map(([by, models]) => (

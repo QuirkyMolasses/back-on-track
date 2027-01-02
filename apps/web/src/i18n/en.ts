@@ -619,7 +619,7 @@ export const en: Record<MessageKey, string> = {
     'The agent works alone until the task is finished, also while you are elsewhere in the app. If you close the tab, it goes on when you open the app here again. Searches go to the internet without asking.',
   modelNow: 'At work',
   modelStartHint:
-    'Every question starts with this model. The agent may change to another one of this list while it works, also from Privatemode to KIT and back. KIT can read what its models get. While KIT is paused or cannot be reached, the first model of your own API that is switched on goes on until KIT works again.',
+    'Every question starts with this model. The agent may change to another one of this list while it works, also from Privatemode to KIT and back. KIT can read what its models get. While KIT is paused or cannot be reached, the first model of another API that is switched on goes on until KIT works again.',
   atWork: 'At work now',
   helpersWorking: 'Subagents at work: {count}',
   helpers_waiting: '{count} waiting',
@@ -737,10 +737,24 @@ export const en: Record<MessageKey, string> = {
   servicesTitle: 'AI services',
   servicesText:
     'Your devices ask the AI services directly with these keys: on a computer through the browser extension, on the phone through the Android app. Keys are stored in your encrypted vault. No question passes through the server of this app.',
-  serviceKit: 'KIT KI-Toolbox',
-  serviceOwn: 'Your own API',
-  serviceOwnText:
-    'Any service with an OpenAI-compatible interface (chat/completions) over HTTPS. Its models are offered in every chat beside those of KIT, also to the agent and its subagents, so whoever runs it can read what they work with. Enter its address and key; its models are loaded from it. The app does not count its costs. The first time, the extension or the phone asks whether this address is allowed. For Privatemode enter https://api.privatemode.ai/v1: then your device encrypts every question itself, and nobody asks.',
+  serviceAdd: 'Add an API',
+  serviceAddText:
+    'Any service with an OpenAI-compatible interface (chat/completions) over HTTPS, and as many as you like. Enter an address and a key; the models are loaded from it. For the KIT KI-Toolbox enter https://ki-toolbox.scc.kit.edu/api/v1. For Privatemode enter https://api.privatemode.ai/v1: then your device encrypts every question itself. All models are offered in every chat, also to the agent and its subagents, so whoever runs them can read what they work with. The app does not count the costs, except at KIT. For an address it does not know yet, the extension or the phone asks once whether it is allowed.',
+  serviceKitText:
+    'Models that KIT runs itself are offered in every chat. Models of other companies are only offered in the external agent, and the app keeps to KIT’s limits.',
+  serviceTwice:
+    'The KIT KI-Toolbox is already in the list. KIT’s limits count per person, so a second key would bring nothing; change the saved one instead.',
+  modelExternalOnly: 'only in the external agent',
+  modelPriceUnknown:
+    'run by another company at an unknown price, so not offered',
+  serviceMoreText:
+    'Type model names only if the service has no list or one is missing in it. Voice input and reading aloud use the first API that has a model for it here, else the KIT KI-Toolbox.',
+  serviceExternal:
+    '“{model}” is run by another company, and models entered here answer in every chat. Enter one that KIT runs itself, such as alias.complex-local. External models stay available in the external agent.',
+  serviceInvalid: 'Check the address and the key.',
+  serviceRemove: 'Remove API',
+  ownModelsMany:
+    'You can pick any of them above a chat. The agent itself chooses among at most {count} models of all your APIs, so switch off what you do not need.',
   serviceName: 'Name above the chat (optional)',
   serviceModels: 'Models (separated by commas)',
   servicePhotos: 'Its models can read photos',
@@ -748,16 +762,12 @@ export const en: Record<MessageKey, string> = {
   ownModelsHint:
     'What is on can be used in every chat, also by the agent and its subagents. New models are on. Each switch is saved at once; what you switch off stays off. The list is renewed about twice a day while the app is open.',
   ownModelsLoaded: 'Last loaded on this device: {date}.',
-  ownModelsMany:
-    'You can pick any of them above a chat. The agent itself chooses among the first {count} models that are on, so switch off what you do not need.',
   ownModelsSearch: 'Search models',
   ownModelsSync: 'Sync again',
   ownModelsFound: '{count} models loaded.',
   ownModelsNone:
     'This service has no list of its models. Type their names under “More settings”.',
   serviceMore: 'More settings (optional)',
-  serviceMoreText:
-    'Type model names only if the service has no list or one is missing in it.',
   modelReadsPhotos: 'reads photos',
   modelNotForChats: 'not for chats',
   modelFor_code: 'Programming',
@@ -774,18 +784,12 @@ export const en: Record<MessageKey, string> = {
   modelUse_other: 'Special tasks',
   serviceUrl: 'Address (ends before /chat/completions)',
   serviceKey: 'API key',
-  serviceModel: 'Model for the assistant',
-  serviceChatModel: 'Second model (optional)',
   serviceTranscription: 'Model for voice input (optional)',
   serviceSpeech: 'Model for reading aloud (optional)',
   serviceVoice: 'Voice (optional)',
   serviceBusy: 'Working …',
   serviceSaved: 'Saved in your encrypted vault.',
   serviceConnected: 'A key is saved.',
-  serviceExternal:
-    '“{model}” is run by another company, and these two models answer in every chat. Enter one that KIT runs itself, such as alias.complex-local. External models stay available in the external agent.',
-  serviceInvalid: 'Check the address, key and model.',
-  serviceRemove: 'Remove key',
   serviceSave: 'Save',
   serviceChecked:
     'This device has checked Privatemode’s servers: they run the published, protected software. Your questions are encrypted for them alone.',
