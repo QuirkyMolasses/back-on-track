@@ -34,10 +34,10 @@ type Sent = {
   instructions: string;
   context: {
     models?: { current: string };
-    library?: { excerpts: string; researches: unknown[] };
+    contents?: { id: string; title: string }[];
     writing?: { sections: { title: string }[] };
     opened?: { title: string }[];
-    memory: { total: number };
+    memory: { notes: unknown[] };
     memoryPlaces: { places: { id: string }[] };
     brief?: { goal: string };
   };
@@ -140,7 +140,7 @@ test('the external agent is a chat like the others with its own memory and paid 
     expect(sent[3]!.context.writing!.sections).toMatchObject([
       { title: '1 Introduction' },
     ]);
-    expect(sent[3]!.context.memory.total).toBe(1);
+    expect(JSON.stringify(sent[3]!.context.contents)).toContain('Cells crack');
     // The user is told what became of the picked model.
     await expect(status).toContainText('Another model took over');
     await expect(model).toHaveValue('alias.complex-claude');
@@ -197,7 +197,9 @@ test('the external agent is a chat like the others with its own memory and paid 
     await send.click();
     await expect(log).toContainText('Private answer.');
     expect(sent[5]!.model).toBeUndefined();
-    expect(sent[5]!.context.memory.total).toBe(0);
+    expect(JSON.stringify(sent[5]!.context.memory)).not.toContain(
+      'Cells crack',
+    );
     expect(sent[5]!.instructions).not.toContain('haiku');
     await page.getByRole('button', { name: 'External agent' }).click();
     const list = page.getByRole('button', { name: 'Show chats' });
@@ -302,9 +304,16 @@ test('interrupted work goes on by itself, and the assistant reads what came of i
     await expect(page.getByText('It says ions.')).toBeVisible();
     // Finished work was not started again.
     expect(sent).toHaveLength(done + 1);
-    const { library } = sent.at(-1)!.context;
-    expect(library!.excerpts).toContain('Glacier ions');
-    expect(library!.researches).toHaveLength(1);
+    // The research is listed by its parts, to be opened.
+    const listed = sent
+      .at(-1)!
+      .context.contents!.filter(({ id }) => id.startsWith('research:'))
+      .map(({ title }) => title);
+    expect(listed).toEqual([
+      expect.stringContaining('1 Introduction'),
+      expect.stringContaining('2 Method'),
+      expect.stringContaining('answers'),
+    ]);
   } finally {
     await context.unrouteAll({ behavior: 'ignoreErrors' });
     await backend.close();
@@ -568,7 +577,10 @@ test('the assistant keeps linked notes that every later chat can use', async ({
     await seedWorkspace(backend, fixtureAccount, workspace);
     await connectBrowser(context, backend);
     const asked: {
-      context: { memory: { total: number; notes: { text: string }[] } };
+      context: {
+        contents?: { title: string }[];
+        memory: { notes: { text: string }[] };
+      };
     }[] = [];
     await page.route('**/api/assistant{,/agent}', async (route) => {
       if (route.request().method() === 'GET')
@@ -600,7 +612,7 @@ test('the assistant keeps linked notes that every later chat can use', async ({
     await input.fill('Research chances for me');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Answer 1.')).toBeVisible();
-    expect(asked[0]!.context.memory.total).toBe(0);
+    expect(asked[0]!.context.memory.notes).toEqual([]);
 
     await page.getByRole('button', { name: 'Memory', exact: true }).click();
     const dialog = page.getByRole('dialog');
@@ -621,7 +633,9 @@ test('the assistant keeps linked notes that every later chat can use', async ({
     await input.fill('Who pays a grant?');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Answer 2.')).toBeVisible();
-    expect(asked[1]!.context.memory.total).toBe(2);
+    expect(JSON.stringify(asked[1]!.context.contents)).toContain(
+      'Chair for algorithms',
+    );
     expect(asked[1]!.context.memory.notes[0]!.text).toContain(
       '← Chair for algorithms',
     );

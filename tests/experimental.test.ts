@@ -2,6 +2,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AgentContext } from '../packages/domain/src/agent';
+import { CURRENT, EXPERIMENTAL } from '../packages/domain/src/context-plan';
 import { memoryNote } from '../packages/domain/src/memory';
 import { PrivateContentDatabase } from '../apps/web/src/private-content-db';
 import { privateContentApi } from '../apps/web/src/private-content-api';
@@ -99,8 +100,10 @@ it('answers with the same history its own way, and writes nothing', async () => 
   const tried = sent().at(-1)!;
   expect(tried.task).toBe(real.task);
   expect(tried.context.history).toEqual(real.context.history);
-  // The lean way: a few of the twelve notes, the others are listed.
-  expect(tried.context.memory!.notes.length).toBeLessThanOrEqual(6);
+  // The lean way hands over a few of the twelve notes, the other more.
+  const notes = (one: Sent) => one.context.memory!.notes.length;
+  expect(notes(tried) <= 6).toBe(EXPERIMENTAL.memory);
+  expect(notes(real) <= 6).toBe(CURRENT.memory);
   expect(JSON.stringify(database.state.tables)).toBe(before);
   expect(chat().turns).toHaveLength(2);
   expect(own().turns[0]).toMatchObject({

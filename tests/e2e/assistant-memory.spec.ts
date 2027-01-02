@@ -88,7 +88,10 @@ test('the assistant keeps its memory by itself and the user can take back, chang
     await page.screenshot({ path: test.info().outputPath('saved.png') });
 
     await ask('Where does the motor belong?');
-    expect(contexts[1]!.memory!.total).toBe(2);
+    // What it does not get at once is listed to be opened.
+    const listed = JSON.stringify(contexts[1]!.contents);
+    expect(listed).toContain('The motor is 12 V');
+    expect(listed).toContain('Studies physics');
     expect(JSON.stringify(contexts[1])).not.toContain('Likes jokes');
     await expect(page.getByText('Memory: 2 changed')).toBeVisible();
 
@@ -104,9 +107,10 @@ test('the assistant keeps its memory by itself and the user can take back, chang
     await open(`project:${project.id}`);
     await ask('Which motor do I use?');
     expect(contexts[2]!.memory).toMatchObject({
-      notes: [{ title: 'The motor is 12 V' }, { title: 'Studies physics' }],
-      pinned: [{}, { text: expect.stringContaining('Studies **physics**.') }],
+      notes: [{ title: 'The motor is 12 V' }],
+      pinned: [{ text: expect.stringContaining('Studies **physics**.') }],
     });
+    expect(JSON.stringify(contexts[2]!.contents)).toContain('Studies physics');
     expect(contexts[2]!.memory!.notes[0]!.text).toContain(
       '→ related Studies physics',
     );

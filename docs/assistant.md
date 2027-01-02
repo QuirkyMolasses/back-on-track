@@ -187,7 +187,7 @@ Each answer in a chat notes what it took, its subagents included: tokens, reques
 
 ## How a request is put together
 
-There is one loop (`workInSteps`). What it is handed over with is a plan of five switches (`packages/domain/src/context-plan.ts`), used for the agent and its subagents. All off is `FULL`, the way it always was; all on is `LEAN`. `CURRENT` in that file says which of them every chat and session uses, and `EXPERIMENTAL` which one the experiment tries out. Switching is changing the line of `CURRENT` (then record `tests/chat-unchanged.test.ts` anew).
+There is one loop (`workInSteps`). What it is handed over with is a plan of five switches (`packages/domain/src/context-plan.ts`), used for the agent and its subagents. All off is `FULL`, the way it always was; all on is `LEAN`. `CURRENT` in that file says which of them every chat and session uses, and `EXPERIMENTAL` which one the experiment tries out. Since 1 January 2027 `LEAN` is in use and `FULL` is the experiment. Switching is swapping these two lines (then record `tests/chat-unchanged.test.ts` anew with `npx vitest run tests/chat-unchanged.test.ts -u`).
 
 - **summary**: the last three messages word for word; the agent's brief, which points to the originals, stands for the rest.
 - **memory**: the core note and up to six notes that share words with the question, chosen once. The method, all other notes and what the app found to repair (`memory-check`) are listed and opened when needed. Other pinned notes stay as long as there is room.

@@ -27,7 +27,7 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
       task: string;
       context: {
         today?: string;
-        projects?: { name: string }[];
+        contents?: unknown[];
         questions?: { question: string; answer: string | null }[];
       };
     }[] = [];
@@ -127,9 +127,9 @@ test('the assistant offers a project, asks a question, reminds daily and shows a
       question: 'Which company are you applying to?',
       answer: 'Acme Robotics',
     });
-    expect(followUp.context.projects?.map(({ name }) => name)).toEqual([
-      'Internship application',
-    ]);
+    expect(JSON.stringify(followUp.context.contents)).toContain(
+      'Projects with deliverables and dates: Internship application',
+    );
     // The answered question is gone; the answer stands there as a message.
     await expect(
       asked.filter({ hasText: 'Which company are you applying to?' }),
@@ -425,9 +425,11 @@ test('the assistant decides by itself to search the web', async ({
     await expect(page.getByText('Go there at nine')).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('brief.png') });
     expect(bodies[2]!.context.brief).toBeUndefined();
-    // Besides this chat itself there is nothing to open.
+    // Besides this chat itself and the built-in notes there is nothing to open.
     expect(bodies[2]!.context.contents).toMatchObject([
       { title: expect.stringMatching(/^This chat, .*: Say hello$/) },
+      { id: 'note:core-global' },
+      { id: 'note:method-global' },
     ]);
     await question.fill('Thanks');
     await page.getByRole('button', { name: 'Send question' }).click();
@@ -637,7 +639,7 @@ test('an old project chat gets the abilities added since', async ({
         canSearch?: boolean;
         web?: unknown[];
         searchProblem?: string;
-        projects?: { name: string }[];
+        contents?: unknown[];
         memoryPlaces?: { places: { id: string }[] };
       };
     };
@@ -714,7 +716,9 @@ test('an old project chat gets the abilities added since', async ({
     expect(bodies).toHaveLength(3);
     expect(bodies[1]!.task).toBe('Which jobs are open?');
     expect(bodies[1]!.context.canSearch).toBe(true);
-    expect(bodies[1]!.context.projects).toMatchObject([{ name: 'Summer job' }]);
+    expect(JSON.stringify(bodies[1]!.context.contents)).toContain(
+      'Projects with deliverables and dates: Summer job',
+    );
     // Its own memory and the global one, nothing of other places.
     expect(bodies[1]!.context.memoryPlaces!.places.map(({ id }) => id)).toEqual(
       ['global', `project:${workspace.projects[0]!.id}`],

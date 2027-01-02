@@ -573,7 +573,7 @@ export const de = {
   experimentChat: 'Experimenteller Agent',
   experimentClose: 'Experiment schließen',
   experimentHint:
-    'Solange das offen ist, wird jede Frage dieses Chats auch hier beantwortet: mit demselben Verlauf und Preprompt, aber der schlanken Art zusammenzufassen und Subagenten zu informieren. Nichts davon wird gespeichert; jede Frage kostet etwa doppelt so viel.',
+    'Solange das offen ist, wird jede Frage dieses Chats auch hier beantwortet: mit demselben Verlauf und Preprompt, aber der anderen Art zusammenzufassen und Subagenten zu informieren. Nichts davon wird gespeichert; jede Frage kostet etwa doppelt so viel.',
   experimentStop: 'Experimentelle Antwort stoppen',
   experimentAgain: 'Letzte Frage noch einmal beantworten',
   experimentCurrent: 'Aktuell',

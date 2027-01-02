@@ -24,10 +24,10 @@ export const FULL: ContextPlan = all(false);
 /** Hands over little and lists the rest to be opened. */
 export const LEAN: ContextPlan = all(true);
 
-/** How every chat and session works. Switching to the other is this line. */
-export const CURRENT: ContextPlan = FULL;
+/** How every chat and session works. Switching: swap these two. */
+export const CURRENT: ContextPlan = LEAN;
 /** What the experimental chat beside the assistant tries out. */
-export const EXPERIMENTAL: ContextPlan = LEAN;
+export const EXPERIMENTAL: ContextPlan = FULL;
 
 export const LEAN_SIZE = {
   /** Messages kept word for word. */
