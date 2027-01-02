@@ -806,6 +806,46 @@ export const de = {
   serviceSave: 'Speichern',
   serviceChecked:
     'Dieses Gerät hat die Server von Privatemode geprüft: Sie führen die veröffentlichte, geschützte Software aus. Deine Fragen werden nur für sie verschlüsselt.',
+  canvaTitle: 'Dokumente aus Canva',
+  canvaText:
+    'Der Assistent kann deine eigenen Canva-Designs an jede Bewerbung anpassen, zum Beispiel deinen Lebenslauf und ein Anschreiben. Er arbeitet an einer Kopie und ändert nur Wörter; dein Design bleibt, wie es ist.',
+  canvaConnect: 'Canva verbinden',
+  canvaConnecting: 'Warten auf Canva …',
+  canvaConnected: 'Canva ist verbunden.',
+  canvaDisconnect: 'Trennen',
+  canvaDisconnected: 'Canva ist getrennt.',
+  canvaMissing: 'Verbinde zuerst Canva in den Einstellungen.',
+  canvaExpired:
+    'Canva nimmt die Verbindung nicht mehr an. Bitte verbinde es in den Einstellungen neu.',
+  canvaRefused: 'Canva hat den Zugriff nicht erlaubt.',
+  canvaClosed:
+    'Die Anmeldung bei Canva wurde nicht abgeschlossen. Erlaube Pop-up-Fenster für diese Seite und versuche es noch einmal.',
+  canvaNotUsed: '„{name}“ aus Canva wurde nicht verwendet:',
+  canvaUnfit:
+    'Die neuen Texte passten nicht ins Design, deshalb wurde es nicht verwendet.',
+  canvaLink: 'Link zum Design (aus der Adresszeile des Canva-Editors)',
+  canvaLinkWrong:
+    'Das ist kein Link zu einem Canva-Design. Er enthält /design/D…',
+  canvaName: 'Name',
+  canvaUse: 'Verwenden als',
+  canvaUseCv: 'Lebenslauf',
+  canvaUseLetter: 'Anschreiben',
+  canvaUseOther: 'Anderes Dokument',
+  canvaAbout: 'Wann es verwendet und was geändert werden soll (optional)',
+  canvaAboutHint:
+    'Zum Beispiel: „Nur für Design-Stellen. Nur Untertitel und Kenntnisse ändern.“',
+  canvaAdd: 'Design hinzufügen',
+  canvaAdded: 'Das Design ist hinzugefügt: {name}',
+  canvaSave: 'Speichern',
+  canvaSaved: 'Gespeichert.',
+  canvaRemove: 'Entfernen',
+  canvaOpen: 'In Canva öffnen',
+  canvaChanges: 'Geänderte Texte: {count}',
+  canvaNoChanges: 'Es wurde kein Text geändert.',
+  canvaDropped:
+    '{count} Änderungen wurden weggelassen, weil sie nicht ins Design passten.',
+  canvaPdf: 'PDF herunterladen',
+  canvaLoading: 'Wird geladen …',
   mailboxTitle: 'Postfach des Assistenten',
   mailboxText:
     'Mit einem eigenen Postfach kann der Assistent Behörden und anderen Stellen Fragen per E-Mail stellen. Er zeigt dir jede E-Mail zuerst; nur dein Klick sendet sie. Antworten kommen ins Projekt oder in den Chat zurück.',

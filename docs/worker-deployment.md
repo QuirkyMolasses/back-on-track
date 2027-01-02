@@ -221,3 +221,13 @@ The approval list is stored in `public.account_approvals` (migration
 Without the secret the check is off. Builds with a Supabase configuration show
 the read-only tour to signed-out visitors; only builds with
 `VITE_LOCAL_MODE=allow` (the browser tests) allow signed-out local use.
+
+## Canva
+
+Documents from Canva need the secret of the app at Canva whose public id is `CANVA.client` in `packages/domain/src/canva.ts`; its allowed redirect address is `<APP_ORIGIN>/api/canva/callback`. Without the secret, `/api/canva` answers with 503 and the rest of the app works as before.
+
+```sh
+npx wrangler secret put CANVA_CLIENT_SECRET
+```
+
+Setting a secret makes a new live version. Do it only when no release waits for `npm run release:settle`, which otherwise refuses to roll back.

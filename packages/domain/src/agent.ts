@@ -1,3 +1,4 @@
+import { CANVA, designContextSchema, designEditSchema } from './canva';
 import { shorten } from './shorten';
 import { z } from 'zod';
 import {
@@ -256,6 +257,8 @@ export const agentContextSchema = z.strictObject({
   form: applicationFormSchema.optional(),
   /** A page on the way to such a form. */
   path: pathContextSchema.optional(),
+  /** A copy of the user's design, whose words are to be adapted. */
+  design: designContextSchema.optional(),
   /** The user ends the work, not the agent. */
   untilStopped: z.literal(true).optional(),
   /** Its latest report in such work. */
@@ -448,6 +451,10 @@ export const agentResultSchema = z.object({
   fields: validItems(formValueSchema, APPLICATIONS.fields),
   /** The next step on reference.path. */
   move: pathMoveSchema.optional().catch(undefined),
+  /** Changed words in reference.design. */
+  edits: validItems(designEditSchema, CANVA.edits),
+  /** Why that design is not to be used. */
+  leaveOut: z.string().trim().min(1).max(1_000).optional().catch(undefined),
   /** Parts of a long document. */
   sections: validItems(offeredSectionSchema, LONG_DOCUMENT.perReply),
   documentTitle: z.string().trim().max(200).optional().catch(undefined),

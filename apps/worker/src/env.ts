@@ -12,6 +12,8 @@ export interface Env {
   VAPID_SUBJECT?: string;
   SOURCE_ENCRYPTION_KEY?: string;
   ASSISTANT_USER_ID?: string;
+  /** Of the app at Canva whose public part is CANVA.client. */
+  CANVA_CLIENT_SECRET?: string;
   /** Email of the administrator who approves new accounts. */
   ADMIN_EMAIL?: string;
 }

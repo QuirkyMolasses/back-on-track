@@ -37,7 +37,7 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
         name: 'Cloudflare',
         purpose:
           'Delivers the app; passes on sync, account checks and reminders',
-        sees: 'Your email address and login token, when and how much you save, connected devices and extensions, the time and time zone of your daily reminder. With the assistant’s mailbox also which mail provider your device contacts, when, and how much data flows',
+        sees: 'Your email address and login token, when and how much you save, connected devices and extensions, the time and time zone of your daily reminder. With the assistant’s mailbox also which mail provider your device contacts, when, and how much data flows. With Canva also the texts and PDFs of the designs used and the access to your Canva account, while they pass through; they are not stored',
         hidden:
           'Questions to the AI and its answers, AI keys, your encrypted content, emails and the mailbox password, your passwords for this app',
       },
@@ -51,7 +51,7 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
       {
         name: 'KIT (KI-Toolbox)',
         purpose: 'AI models, voice input and reading aloud',
-        sees: 'Your questions and what is sent with them: chosen memories, documents, project data, emails to offices and their answers, web pages read, photos you add, voice recordings, and texts read aloud. Your KIT key, so KIT can tell that it is you.',
+        sees: 'Your questions and what is sent with them: chosen memories, documents, project data, texts of your Canva designs, emails to offices and their answers, web pages read, photos you add, voice recordings, and texts read aloud. Your KIT key, so KIT can tell that it is you.',
         hidden: 'Everything not sent with a question',
         optional: true,
       },
@@ -99,6 +99,14 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
         optional: true,
       },
       {
+        name: 'Canva',
+        purpose: 'Documents for applications from your own designs',
+        sees: 'Your designs, the copies made for applications with their new texts and the name of the company, and when the assistant works on them',
+        hidden:
+          'The posting, your answers in the form, your chats and your other content',
+        optional: true,
+      },
+      {
         name: 'Google, Mozilla, Apple or Microsoft',
         purpose: 'Deliver notifications to your browser',
         sees: 'That and when your device gets a notification',
@@ -138,7 +146,7 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
         name: 'Cloudflare',
         purpose:
           'Liefert die App aus; leitet Synchronisierung, Kontoprüfung und Erinnerungen weiter',
-        sees: 'Deine E-Mail-Adresse und dein Anmelde-Token, wann und wie viel du speicherst, verbundene Geräte und Erweiterungen, Uhrzeit und Zeitzone der täglichen Erinnerung. Mit dem Postfach des Assistenten auch, welchen E-Mail-Anbieter dein Gerät wann kontaktiert und wie viele Daten fließen',
+        sees: 'Deine E-Mail-Adresse und dein Anmelde-Token, wann und wie viel du speicherst, verbundene Geräte und Erweiterungen, Uhrzeit und Zeitzone der täglichen Erinnerung. Mit dem Postfach des Assistenten auch, welchen E-Mail-Anbieter dein Gerät wann kontaktiert und wie viele Daten fließen. Mit Canva auch die Texte und PDFs der benutzten Designs und den Zugang zu deinem Canva-Konto, während sie durchlaufen; gespeichert werden sie nicht',
         hidden:
           'Fragen an die KI und ihre Antworten, KI-Schlüssel, deine verschlüsselten Inhalte, E-Mails und das Postfach-Passwort, deine Passwörter für diese App',
       },
@@ -152,7 +160,7 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
       {
         name: 'KIT (KI-Toolbox)',
         purpose: 'KI-Modelle, Spracheingabe und Vorlesen',
-        sees: 'Deine Fragen und was mit ihnen gesendet wird: ausgewählte Erinnerungen, Dokumente, Projektdaten, E-Mails an Behörden und deren Antworten, gelesene Webseiten, eingefügte Fotos, Sprachaufnahmen und vorgelesene Texte. Deinen KIT-Schlüssel; KIT kann also erkennen, dass du es bist.',
+        sees: 'Deine Fragen und was mit ihnen gesendet wird: ausgewählte Erinnerungen, Dokumente, Projektdaten, Texte deiner Canva-Designs, E-Mails an Behörden und deren Antworten, gelesene Webseiten, eingefügte Fotos, Sprachaufnahmen und vorgelesene Texte. Deinen KIT-Schlüssel; KIT kann also erkennen, dass du es bist.',
         hidden: 'Alles, was nicht mit einer Frage gesendet wird',
         optional: true,
       },
@@ -197,6 +205,14 @@ export const privacyPartners: Record<'de' | 'en', Texts> = {
         purpose: 'Postfach des Assistenten',
         sees: 'Die E-Mails, die du damit sendest und empfängst, wie jeder E-Mail-Anbieter',
         hidden: 'Deine anderen Inhalte',
+        optional: true,
+      },
+      {
+        name: 'Canva',
+        purpose: 'Dokumente für Bewerbungen aus deinen eigenen Designs',
+        sees: 'Deine Designs, die Kopien für Bewerbungen mit ihren neuen Texten und dem Namen der Firma, und wann der Assistent daran arbeitet',
+        hidden:
+          'Die Ausschreibung, deine Angaben im Formular, deine Chats und deine anderen Inhalte',
         optional: true,
       },
       {
