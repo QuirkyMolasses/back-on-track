@@ -17,6 +17,7 @@ const labels = {
   wrote: 'externalLogWrote',
   model: 'stepModel',
   subagents: 'stepSubagents',
+  reported: 'stepReported',
   stopped: 'stepStopped',
 } as const satisfies Record<Exclude<AgentStep['kind'], 'thought'>, string>;
 
@@ -75,6 +76,10 @@ export function BriefView({ brief, t }: { brief: Brief; t: T }) {
       brief.later.map(({ when, what }) => (when ? `${when}: ${what}` : what)),
     ],
     ['briefQuestions', brief.questions],
+    [
+      'briefDropped',
+      brief.dropped.map(({ what, why }) => (why ? `${what}: ${why}` : what)),
+    ],
   ] as const;
   return (
     <details className="agent-brief">

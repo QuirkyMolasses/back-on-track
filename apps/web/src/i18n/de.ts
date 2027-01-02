@@ -651,6 +651,7 @@ export const de = {
   stepModel: 'Macht weiter mit dem Modell',
   stepSubagents: 'Unteragenten losgeschickt',
   stepStopped: 'Unteragenten beendet',
+  stepReported: 'Bericht eines Unteragenten',
   unfinished:
     '**Nicht fertig:** Die Arbeit brach ab ({reason}). Das gibt es bis jetzt; „Noch einmal fragen“ macht hier weiter.',
   unfinishedKnown: 'Bisher bekannt',
@@ -712,6 +713,7 @@ export const de = {
   briefNow: 'Jetzt nötig',
   briefLater: 'Später nötig',
   briefQuestions: 'Noch offen',
+  briefDropped: 'Ausgeschlossen',
   mailTitle: 'E-Mails an Behörden',
   mailTo: 'An',
   mailSubject: 'Betreff',

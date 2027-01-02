@@ -125,6 +125,8 @@ it('asks as recorded', async () => {
       .replaceAll(chatId.slice(0, 8), 'this-one')
       .replaceAll(day, 'the-day')
       .replaceAll(today, 'the-day')
-      .replace(/note:(?!core|method)[0-9a-f]{8}/g, 'note:new'),
+      .replace(/note:(?!core|method)[0-9a-f]{8}/g, 'note:new')
+      .replace(/report:[0-9a-f]{8}/g, 'report:new')
+      .replace(/"input": \d+/g, '"input": 0'),
   ).toMatchFileSnapshot('fixtures/chat-unchanged.txt');
 });

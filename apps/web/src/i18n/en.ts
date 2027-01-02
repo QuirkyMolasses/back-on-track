@@ -634,6 +634,7 @@ export const en: Record<MessageKey, string> = {
   stepModel: 'Goes on with the model',
   stepSubagents: 'Sent out subagents',
   stepStopped: 'Stopped subagents',
+  stepReported: 'Report of a subagent',
   unfinished:
     '**Not finished:** the work broke off ({reason}). This is what there is so far; “Ask again” goes on from here.',
   unfinishedKnown: 'Known so far',
@@ -694,6 +695,7 @@ export const en: Record<MessageKey, string> = {
   briefNow: 'Needed now',
   briefLater: 'Needed later',
   briefQuestions: 'Still open',
+  briefDropped: 'Ruled out',
   mailTitle: 'Emails to offices',
   mailTo: 'To',
   mailSubject: 'Subject',

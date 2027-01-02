@@ -7,8 +7,12 @@ import {
   type StepLog,
 } from '../../../packages/domain/src/agent-steps';
 import {
+  reportId,
+  runLine,
   SUBAGENTS,
   subagentTask,
+  type KeptReport,
+  type SubagentRun,
 } from '../../../packages/domain/src/subagents';
 import { helperCrew, type Helper, type Sent } from './subagents';
 import {
@@ -20,6 +24,10 @@ import {
   joinSections,
   type Section,
 } from '../../../packages/domain/src/long-document';
+import {
+  sumUp,
+  type RequestMeasure,
+} from '../../../packages/domain/src/measure';
 import type { ContextPlan } from '../../../packages/domain/src/context-plan';
 import type { HelperHandover } from './handover';
 import type { ModelChoice } from './chat-models';
@@ -39,9 +47,13 @@ import {
   type LinkedPage,
   type PageLink,
 } from '../../../packages/domain/src/web-links';
-import type { Brief, Opened } from '../../../packages/domain/src/agent-brief';
+import {
+  readBrief,
+  type Brief,
+  type Opened,
+} from '../../../packages/domain/src/agent-brief';
 import { ServiceDown } from './service-down';
-import { textParts, type AgentDesk } from './agent-desk';
+import { textParts, type AgentDesk, type Openable } from './agent-desk';
 import { searchWithExtension, WebSearchProblem } from './web-search';
 import type { runAgent } from './assistant-api';
 
@@ -60,6 +72,8 @@ export type LoopState = {
   opened: string[];
   seen: string[];
   searched: string[];
+  /** How often each page came up in searches. */
+  hits?: [url: string, title: string, times: number][];
   found: string[];
   looked: string[];
   desk: Opened;
@@ -99,6 +113,8 @@ export type AskedHelper = {
   steps: StepLog;
   models?: ModelChoice;
   signal: AbortSignal;
+  /** Told what each of its requests took. */
+  measure: (entry: RequestMeasure) => void;
 };
 type Found = Pick<
   AgentContext,
@@ -170,11 +186,23 @@ type Work = {
   /** How requests are put together; missing: as always. */
   plan?: ContextPlan;
   /** What a subagent is handed over, if that is chosen by its task. */
-  forHelper?: (task: string, brief: Brief | undefined) => HelperHandover;
+  forHelper?: (
+    task: string,
+    brief: Brief | undefined,
+    team: string[],
+  ) => HelperHandover;
+  /** Keeps the report of a subagent for later questions. */
+  reported?: (report: Omit<KeptReport, 'scope' | 'chatId' | 'at'>) => void;
   /** For a subagent: the task its notes are chosen by. */
   subject?: string;
   /** For a subagent: what the agent that sent it has seen. */
-  from?: { found: Iterable<string>; addresses: Map<string, string> };
+  from?: {
+    found: Iterable<string>;
+    addresses: Map<string, string>;
+    /** What the others know by now, and whether one of them saw a page. */
+    team?: () => Openable[];
+    saw?: (url: string) => boolean;
+  };
   /** The long document it goes on with. */
   writing?: { title: string; sections: Section[] };
   /** The models it may use, and the one at work. */
@@ -261,6 +289,9 @@ export async function workInSteps(options: Work): Promise<Outcome> {
     ...(resume?.links ?? []),
   ];
   const searched: string[] = [...(resume?.searched ?? [])];
+  const hits = new Map(
+    resume?.hits?.map(([url, title, times]) => [url, { title, times }]),
+  );
   const opened = new Set([
     ...links.map(({ url }) => url),
     ...(resume?.opened ?? []),
@@ -286,7 +317,8 @@ export async function workInSteps(options: Work): Promise<Outcome> {
     : PROBLEMS.extension;
   let able = extensions.length > 0;
   let opens = true;
-  let brief: Brief | undefined = resume?.brief;
+  // Work from before an update may have one in an earlier form.
+  let brief: Brief | undefined = readBrief(resume?.brief);
   let writing = resume?.writing ??
     options.writing ?? { title: '', sections: [] };
   let wrote = resume?.wrote ?? false;
@@ -398,6 +430,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       options.save?.({
         ...{ web, links, searched, about, problem, unsent, brief, writing },
         ...{ wrote, idle, endless, report, last, kept, remembered },
+        hits: [...hits].map(([url, { title, times }]) => [url, title, times]),
         ...{ opened: [...opened], seen: [...seen], found: [...found] },
         ...{ looked: [...looked], desk: desk.onDesk(), sent, theirs },
         ...(lastFailure && { lastFailure }),
@@ -412,29 +445,58 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       parts: textParts(markdown),
     }));
   const reports = () =>
-    sent.flatMap(({ title, report }, index) =>
-      report === undefined ? [] : [{ id: index + 1, title, text: report }],
+    sent.flatMap(({ id, title, report, run }, index) =>
+      report === undefined
+        ? []
+        : [
+            {
+              // Work from before they had one is counted.
+              id: id ? reportId(id) : `report:${index + 1}`,
+              ...{ title, text: report },
+              ...(run && { run }),
+            },
+          ],
     );
   const subagentId = (task: Sent) => `subagent:${sent.indexOf(task) + 1}`;
   /** What each subagent has at hand, for the agent to look at. */
-  const inside = new Map<Sent, { state?: LoopState; log: StepLog }>();
+  type Inside = {
+    state?: LoopState;
+    log: StepLog;
+    /** When it did something last. */
+    moved: number;
+    requests: RequestMeasure[];
+  };
+  const inside = new Map<Sent, Inside>();
+  /** The pages it has, each once: the opened ones and those only found. */
+  const pagesOf = (state?: LoopState) => {
+    const line = ({ title, url }: { title: string; url: string }) =>
+      `- ${title} — ${url}`;
+    const read = new Map(state?.links.map((page) => [page.url, line(page)]));
+    const only = new Map(
+      state?.web
+        .filter(({ url }) => !read.has(url))
+        .map((page) => [page.url, line(page)]),
+    );
+    return { read: [...read.values()], found: [...only.values()] };
+  };
   const progressOf = (task: Sent) => {
     const { state, log } = inside.get(task) ?? {};
+    const pages = pagesOf(state);
     const part = (name: string, lines: string[] = []) =>
       lines.length ? [`${name}:\n${lines.join('\n')}`] : [];
     return [
       ...part(
         'Steps',
-        log?.list().map(({ kind, text }) => `- ${kind}: ${text}`),
+        // What was found stands below, with its addresses.
+        log
+          ?.list()
+          .filter(({ kind }) => kind !== 'found')
+          .map(({ kind, text }) => `- ${kind}: ${text}`),
       ),
       ...part('Known', state?.brief?.known),
       ...part('Next', state?.brief?.next),
-      ...part(
-        'Pages read',
-        [...(state?.links ?? []), ...(state?.web ?? [])].map(
-          ({ title, url }) => `- ${title} — ${url}`,
-        ),
-      ),
+      ...part('Pages opened', pages.read),
+      ...part('Other pages its searches found', pages.found),
       ...part('Last reply', state?.last.answer ? [state.last.answer] : []),
       ...part(
         'Written',
@@ -454,17 +516,92 @@ export async function workInSteps(options: Work): Promise<Outcome> {
     theirs.links = [...theirs.links, ...done.links].slice(-100);
     remembered = joinChanges(remembered, done.remembered);
   };
+  /** What one took; the app counts it, the model is not asked. */
+  const runOf = (
+    { report = '' }: Sent,
+    ended: SubagentRun['ended'],
+    since: number,
+    { state, requests }: Partial<Inside> = {},
+  ): SubagentRun => {
+    const plain = (url: string) =>
+      url.replace(/^https:\/\/(www\.)?|[#?].*$|\/+$/g, '');
+    const read = new Set(state?.opened.map(plain));
+    const unchecked = (state?.hits ?? [])
+      .filter(
+        ([url, , times]) =>
+          times > 1 && !read.has(plain(url)) && !report.includes(plain(url)),
+      )
+      .sort(([, , one], [, , other]) => other - one)
+      .slice(0, SUBAGENTS.unchecked)
+      .map(([url, title]) => `${title.slice(0, 300)} — ${url}`);
+    const took = sumUp(requests ?? []);
+    return {
+      ...{ ended, ...took },
+      minutes: since ? Math.round((Date.now() - since) / 60_000) : 0,
+      searches: state?.searched.length ?? 0,
+      pages: state?.links.length ?? 0,
+      ...(unchecked.length && { unchecked }),
+    };
+  };
+  /** What the others sent out know, for one of them. */
+  const teamOf = (own: Sent): Openable[] => [
+    ...crew.open().flatMap(({ task }) => {
+      const state = inside.get(task)?.state;
+      const known = state?.brief?.known ?? [];
+      const pages = pagesOf(state);
+      const lines = [
+        ...known.map((line) => `- ${line}`),
+        ...pages.read,
+        ...pages.found,
+      ];
+      return task === own || !lines.length
+        ? []
+        : [
+            {
+              id: subagentId(task),
+              title: `Known so far to: ${task.title}`.slice(0, 160),
+              parts: textParts(lines.join('\n')),
+              changes: true as const,
+            },
+          ];
+    }),
+    ...reportThings([]),
+  ];
+  /** Finished reports; `shown` are in the reference already. */
+  const reportThings = (shown: { id?: string }[]): Openable[] =>
+    reports().map(({ id, title, text }) => {
+      const parts = textParts(text);
+      let end = 0;
+      const there = parts.flatMap((part, index) =>
+        (end += part.length) <= SUBAGENTS.report ? [index + 1] : [],
+      );
+      return {
+        ...{ id, parts, title: `Report: ${title}`.slice(0, 160) },
+        ...(shown.some((entry) => entry.id === id) && { shown: there }),
+      };
+    });
   const down = new Map<Sent, string>();
   /** What was known when they were sent: the same for all of them. */
-  const briefed = new Map<Sent, Brief | undefined>();
+  const briefed = new Map<Sent, { brief: Brief | undefined; team: string[] }>();
   const crew = helperCrew({
     signal: crewSignal.signal,
     onHelpers: options.helpers,
-    onReport: () => save(),
+    onReport: (task, ended, since) => {
+      task.run = runOf(task, ended, since, inside.get(task));
+      inside.delete(task);
+      steps.add('reported', `${task.title}: ${runLine(task.run)}`);
+      save();
+      const { id, title, report, run } = task;
+      if (id && report?.trim())
+        options.reported?.({
+          ...{ id, title, run },
+          task: task.task.slice(0, SUBAGENTS.keptTask),
+          text: report.slice(0, SUBAGENTS.report),
+        });
+    },
     unfinished: (task, why) => {
       const had = progressOf(task);
       takeOver(inside.get(task)?.state);
-      inside.delete(task);
       return (had ? `${why} What it had until then:\n\n${had}` : why).slice(
         0,
         100_000,
@@ -475,8 +612,11 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         show({ model, effort }),
       );
       show({ model: own?.now() ?? '', effort: own?.effort() });
-      const log = stepLog((list) => show({ step: list.at(-1) }));
-      const mine: { state?: LoopState; log: StepLog } = { log };
+      const log = stepLog((list) => {
+        mine.moved = Date.now();
+        show({ step: list.at(-1) });
+      });
+      const mine: Inside = { log, moved: Date.now(), requests: [] };
       inside.set(task, mine);
       const known = new Map([
         ...addresses(),
@@ -484,7 +624,8 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       ]);
       const handed = options.forHelper?.(
         task.task,
-        briefed.has(task) ? briefed.get(task) : brief,
+        briefed.has(task) ? briefed.get(task)!.brief : brief,
+        briefed.get(task)?.team ?? sent.map(({ title }) => title),
       );
       const done = await workInSteps({
         ...{ extensions, typed, notes, pause: options.pause },
@@ -493,7 +634,20 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         ...{ steps: log, plan: options.plan },
         ...(handed && { subject: task.task }),
         ...{ signal: ownSignal, models: own, resumed: true },
-        from: { found, addresses: known },
+        from: {
+          ...{ found, addresses: known },
+          // Without a summary for all they know nothing of each other.
+          ...(handed && {
+            team: () => teamOf(task),
+            saw: (url: string) =>
+              [theirs, ...[...inside.values()].map(({ state }) => state)].some(
+                (place) =>
+                  [...(place?.links ?? []), ...(place?.web ?? [])].some(
+                    (page) => page.url === url,
+                  ),
+              ),
+          }),
+        },
         save: (state) => (mine.state = state),
         ...(options.waiting && {
           waiting: (reason: string | null) => {
@@ -508,6 +662,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
             task: subagentTask(task.task),
             ...(handed && { context: handed.context }),
             ...{ steps: log, models: own, signal: ownSignal },
+            measure: (entry) => void mine.requests.push(entry),
           }),
       }).finally(() => {
         if (down.delete(task) && !down.size) options.waiting?.(null);
@@ -515,7 +670,6 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       ownSignal.throwIfAborted();
       const { result } = done;
       takeOver(done);
-      inside.delete(task);
       keep(result);
       return [result.answer, result.document?.markdown]
         .filter(Boolean)
@@ -524,13 +678,32 @@ export async function workInSteps(options: Work): Promise<Outcome> {
     },
   });
   /** Waits for the subagents, but looks after them now and then. */
-  const rest = async (minutes: number = SUBAGENTS.check) => {
+  const rest = async (minutes?: number) => {
     phase?.('sending');
     save();
-    await crew.rest(
-      minutes * 60_000,
-      () => (options.additions?.take().length ?? 0) > added.length,
-    );
+    const came = () => (options.additions?.take().length ?? 0) > added.length;
+    const begun = Date.now();
+    for (;;) {
+      const since = Date.now();
+      await crew.rest((minutes ?? SUBAGENTS.check) * 60_000, came);
+      // Each look costs a whole request: none while all of them get on.
+      if (
+        minutes !== undefined ||
+        signal.aborted ||
+        over ||
+        came() ||
+        !crew.open().length ||
+        Date.now() - begun >= SUBAGENTS.quiet * 60_000 ||
+        crew
+          .open()
+          .some(
+            ({ task, helper }) =>
+              helper.state === 'working' &&
+              (inside.get(task)?.moved ?? 0) <= since,
+          )
+      )
+        break;
+    }
     signal.throwIfAborted();
     if (over) throw new Error('Stopped');
     idle = 0;
@@ -572,6 +745,8 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       const fresh = [
         ...new Map(pages.map((page) => [page.url, page])).values(),
       ].filter(({ url }) => !seen.has(url));
+      for (const { url, title } of pages)
+        hits.set(url, { title, times: (hits.get(url)?.times ?? 0) + 1 });
       learn(fresh);
       web.push(...fresh);
       about += `\n${fresh.map(({ title }) => title).join('\n')}`;
@@ -686,6 +861,13 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         : notes?.look([about, ...typed].join('\n'), desk.elements);
       if (round === 1 && known?.context.notes.length)
         steps.add('memory', String(known.context.notes.length));
+      const shownReports = newest(
+        reports().map((report) => ({
+          ...report,
+          text: report.text.slice(0, SUBAGENTS.report),
+        })),
+        SUBAGENTS.reports,
+      );
       desk.lay(
         [
           ...(known?.things ?? []),
@@ -696,11 +878,8 @@ export async function workInSteps(options: Work): Promise<Outcome> {
             parts: textParts(`Task:\n${task.task}\n\n${progressOf(task)}`),
             changes: true as const,
           })),
-          ...reports().map(({ id, title, text }) => ({
-            id: `report:${id}`,
-            title: `Report: ${title}`.slice(0, 160),
-            parts: textParts(text),
-          })),
+          ...reportThings(shownReports),
+          ...(options.from?.team?.() ?? []),
         ],
         known?.about,
       );
@@ -708,13 +887,6 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       // Changing and sending alone do not lead on forever either.
       const choices = idle < AGENT_LOOP.idle && models?.context();
       const canDelegate = delegates && idle < AGENT_LOOP.idle;
-      const shownReports = newest(
-        reports().map(({ title, text }) => ({
-          title,
-          text: text.slice(0, SUBAGENTS.report),
-        })),
-        SUBAGENTS.reports,
-      );
       const crewNow = crew
         .open()
         .sort(
@@ -743,7 +915,11 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         });
       const request: Found = {
         ...(choices && { models: choices }),
-        ...(canDelegate && { canDelegate: true as const }),
+        ...(canDelegate && {
+          canDelegate: options.forHelper
+            ? ('briefed' as const)
+            : (true as const),
+        }),
         ...(shownReports.length && { subagents: shownReports }),
         ...(crewNow.length && { crew: crewNow }),
         ...(lastFailure && { lastFailure: lastFailure.slice(0, 500) }),
@@ -883,12 +1059,21 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       const changed = switched || rethought;
       if (changed) steps.add('model', atWork());
       const tasks = canDelegate
-        ? (result.subagents ?? []).filter(
-            ({ task }) => !sent.some((earlier) => earlier.task === task),
-          )
+        ? (result.subagents ?? [])
+            .map(({ report, task, ...rest }) => ({
+              ...rest,
+              task: report ? `${task}\n\nYour report: ${report}` : task,
+            }))
+            .filter(
+              ({ task }) => !sent.some((earlier) => earlier.task === task),
+            )
         : [];
       about = `${result.answer}\n${result.notes?.map(({ title = '' }) => title).join('\n') ?? ''}`;
-      const wanted = (result.read ?? []).filter((url) => addresses().has(url));
+      const wanted = (result.read ?? []).filter(
+        (url) =>
+          addresses().has(url) ||
+          (!opened.has(url) && options.from?.saw?.(url)),
+      );
       const queries = result.search ?? [];
       const online = canGoOn && (queries.length || result.read?.length);
       const busy = crew.open();
@@ -962,6 +1147,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
         sent = [
           ...sent,
           ...tasks.map(({ title, task, model, effort }) => ({
+            id: crypto.randomUUID(),
             title: title || task.replace(/\s+/g, ' ').slice(0, 80),
             task,
             ...(model && { model }),
@@ -973,7 +1159,8 @@ export async function workInSteps(options: Work): Promise<Outcome> {
           'subagents',
           `${added.length} (${added.map(({ title }) => title).join(', ')})`,
         );
-        for (const task of added) briefed.set(task, brief);
+        const team = sent.map(({ title }) => title);
+        for (const task of added) briefed.set(task, { brief, team });
         crew.send(added);
       }
       if (online) problem = '';

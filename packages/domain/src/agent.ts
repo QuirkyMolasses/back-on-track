@@ -267,7 +267,8 @@ export const agentContextSchema = z.strictObject({
   writing: outlineSchema.optional(),
   /** The models it may change between. */
   models: modelsContextSchema.optional(),
-  canDelegate: z.literal(true).optional(),
+  /** `briefed`: its subagents get its brief (context-plan.ts). */
+  canDelegate: z.literal([true, 'briefed']).optional(),
   /** Its subagents that are still at work. */
   crew: crewSchema.optional(),
   /** Why its last reply did not arrive; what was found before is still there. */

@@ -25,7 +25,7 @@ export const agentStepSchema = z.strictObject({
 export type AgentStep =
   | z.infer<typeof agentStepSchema>
   | {
-      kind: 'noted' | 'wrote' | 'model' | 'subagents' | 'stopped';
+      kind: 'noted' | 'wrote' | 'model' | 'subagents' | 'reported' | 'stopped';
       text: string;
     };
 type StoredStep = z.infer<typeof agentStepSchema>;

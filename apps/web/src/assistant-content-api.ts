@@ -55,6 +55,10 @@ import {
   routineRunSchema,
 } from '../../../packages/domain/src/project-routines';
 import {
+  keptReportSchema,
+  SUBAGENTS,
+} from '../../../packages/domain/src/subagents';
+import {
   REMINDERS,
   reminderSchema,
 } from '../../../packages/domain/src/reminders';
@@ -153,6 +157,11 @@ const LISTS: Record<string, List> = {
   '/api/assistant/mails': {
     ...{ table: 'assistant_mails', field: 'mails' },
     ...{ schema: assistantMailSchema, by: 'createdAt', kept: MAIL.kept },
+  },
+  // What subagents reported, for later questions; deleted with the chat.
+  '/api/assistant/reports': {
+    ...{ table: 'assistant_reports', field: 'reports' },
+    ...{ schema: keptReportSchema, by: 'at', kept: SUBAGENTS.kept },
   },
   // Reminders the assistant set, and when they were done.
   '/api/assistant/reminders': {
@@ -417,6 +426,8 @@ export function assistantContentApi(
       const { id } = oneId.parse(body);
       for (const table of [older, newer])
         table.write(keepChats(without(table.read(), [{ id }])), id);
+      const reports = tableOf(database, 'assistant_reports', keptReportSchema);
+      reports.write(reports.read().filter(({ chatId }) => chatId !== id));
       return { ok: true };
     }
   }

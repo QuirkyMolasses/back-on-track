@@ -181,7 +181,7 @@ it('gives subagents what fits their task, and all the same summary', async () =>
               known: ['Glass is dense'],
               next: [],
             },
-            ...{ now: [], later: [], questions: [] },
+            ...{ now: [], later: [], questions: [], dropped: [] },
           },
           subagents: [
             { title: 'Cells', task: 'Find out how cells divide' },
