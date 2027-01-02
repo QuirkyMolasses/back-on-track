@@ -841,7 +841,11 @@ export const en: Record<MessageKey, string> = {
   mailboxShowPassword: 'Show password',
   mailboxHint:
     'Best use a separate address, not your private one. Use an app password, not your normal one; it is stored encrypted. With GMX and WEB.DE, first allow POP3/IMAP in their settings.',
-  mailboxGoogle: 'Create an app password at Google (needs 2-step verification)',
+  mailboxGoogleSteps:
+    'Gmail only accepts an app password here, never your normal one: turn on 2-step verification in your Google account, create an app password and paste its 16 letters. Personal Gmail accounts have no IMAP switch any more. If Google says that app passwords are not available, 2-step verification is off, uses only security keys, or your organization or Advanced Protection blocks them.',
+  mailboxGoogleRefused:
+    'Gmail refused the sign-in. It needs an app password (16 letters) created in exactly this Google account; the normal password does not work, and changing it deletes all app passwords. With a work or university account, the administrator must also allow IMAP.',
+  mailboxGoogle: 'Create an app password at Google',
   mailboxConnect: 'Test and connect',
   mailboxConnecting: 'Signing in…',
   mailboxConnected:

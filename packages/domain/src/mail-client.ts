@@ -168,15 +168,17 @@ async function smtp(connect: Connect, mailbox: Login, mail?: Send) {
   const host = MAIL_PROVIDERS[mailbox.provider].smtp;
   await using(connect, host, 465, async (wire) => {
     const reply = async () => {
-      let line;
-      do line = await wire.line();
-      while (/^\d{3}-/.test(line));
-      return line;
+      const lines: string[] = [];
+      do lines.push(await wire.line());
+      while (/^\d{3}-/.test(lines.at(-1)!));
+      return lines;
     };
     const say = async (text: string, good: RegExp, problem: MailProblem) => {
       if (text) await wire.write(`${text}\r\n`);
-      const line = await reply();
-      if (!good.test(line)) throw new MailError(problem, line);
+      const lines = await reply();
+      // The reason is often in the first lines.
+      if (!good.test(lines.at(-1)!))
+        throw new MailError(problem, lines.join(' '));
     };
     await say('', /^220/, 'connection');
     await say('EHLO back-on-track', /^250/, 'refused');
