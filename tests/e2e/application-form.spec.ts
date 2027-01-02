@@ -48,7 +48,10 @@ test('the extension opens an application, fills what it is given and sends it on
   const bodies: Promise<string>[] = [];
   const pages: Record<string, string> = {
     '/job/1': page(
-      '<h1>Data engineer</h1><p>Python and SQL.</p><a href="/apply/1">Apply now</a>',
+      '<h1>Data engineer</h1><p>Python and SQL.</p><form><input type="email" aria-label="Job alert"><button>Subscribe</button></form><div id="cookies">We use cookies <button type="button" onclick="this.parentNode.remove()">Only necessary</button></div><button type="button" onclick="setTimeout(() => window.open(\'/choose\'), 1500)">Become one of us</button>',
+    ),
+    '/choose': page(
+      '<a href="mailto:jobs@acme.example.org">By mail</a><a target="_blank" href="/apply/1">Without an account</a>',
     ),
     '/apply/1': page(form),
     '/submitted': page('<h1>Thank you for your application!</h1>'),
@@ -56,7 +59,7 @@ test('the extension opens an application, fills what it is given and sends it on
       '<form><label>Name <input required></label><label>E-mail <input type="email"></label><label>City <input></label><button type="submit">Next</button></form>',
     ),
     '/login': page(
-      '<form><input type="email" aria-label="E-mail"><input type="password"></form>',
+      '<form><input type="email" aria-label="E-mail"><input type="password" aria-label="Password"><button>Sign in</button></form>',
     ),
   };
   const server = createServer(
@@ -113,22 +116,54 @@ test('the extension opens an application, fills what it is given and sends it on
         [id, { version: 1, nonce, ...message }] as const,
       );
 
-    const { ok, read, detail } = await send({
-      kind: 'back-on-track/application-read',
-      url: 'https://acme.example.org/job/1',
-    });
+    type Control = { id: number; frameId: number; label: string };
+    type Look = {
+      tabId: number;
+      page: { url: string; text: string; controls: Control[] };
+    };
+    const open = async (path: string): Promise<Look> => {
+      const { look, ...rest } = await send({
+        kind: 'back-on-track/application-look',
+        url: `https://acme.example.org${path}`,
+      });
+      expect(rest).toMatchObject({ ok: true });
+      return look;
+    };
+    const on = ({ tabId, page: { controls } }: Look, label: string) => {
+      const { id, frameId } = controls.find((item) => item.label === label)!;
+      return { tabId, frameId, id, page: nonce };
+    };
+    const press = (from: Look, label: string) =>
+      send({ kind: 'back-on-track/application-press', ...on(from, label) });
+    const readAt = (from: Look, label: string) =>
+      send({ kind: 'back-on-track/application-read', ...on(from, label) });
+    const labels = ({ page: { controls } }: Look) =>
+      controls.map(({ label }) => label);
+
+    const posting = await open('/job/1');
+    // The button that would send a form is not offered.
+    expect(labels(posting)).toEqual([
+      ...['Job alert', 'Only necessary', 'Become one of us'],
+    ]);
+    expect(posting.page.text).toContain('Python and SQL.');
+    const { look: cleared } = await press(posting, 'Only necessary');
+    expect(labels(cleared)).toEqual(['Job alert', 'Become one of us']);
+    // A slow button that opens a window stays in the tab.
+    const { look: choice } = await press(cleared, 'Become one of us');
+    expect(choice.page.url).toBe('https://acme.example.org/choose');
+    expect(labels(choice)).toEqual(['Without an account']);
+    const { look: reached } = await press(choice, 'Without an account');
+    expect(reached.tabId).toBe(posting.tabId);
+    expect(labels(reached)).toContain('Save draft');
+    expect(labels(reached)).not.toContain('Send application');
+    const { ok, read, detail } = await readAt(reached, 'Full name');
     expect({ ok, detail }).toEqual({ ok: true, detail: undefined });
-    // The "Apply" link of the posting was followed to the form.
     expect(read).toMatchObject({
-      found: true,
       frameId: 0,
       form: { url: 'https://acme.example.org/apply/1', title: 'Acme careers' },
-      manual: ['CV', 'I accept the privacy policy'],
       files: [{ id: 0, label: 'CV', accept: '', required: false }],
       consents: [{ id: 0, label: 'I accept the privacy policy' }],
     });
-    // What the job is about comes from the posting, not from the form's page.
-    expect(read.posting).toContain('Python and SQL.');
     // Neither the prefilled city nor the hidden trap is offered.
     expect(read.form.fields).toEqual([
       { id: 0, label: 'Full name', type: 'text', required: true },
@@ -239,11 +274,9 @@ test('the extension opens an application, fills what it is given and sends it on
     expect(bodies).toHaveLength(1);
 
     // A form with more pages is not sent halfway.
-    const steps = await send({
-      kind: 'back-on-track/application-read',
-      url: 'https://acme.example.org/steps',
-    });
-    expect(steps.read.found).toBe(true);
+    const pages = await open('/steps');
+    expect(labels(pages)).toEqual(['Name', 'E-mail', 'City']);
+    const steps = await readAt(pages, 'Name');
     await send({
       kind: 'back-on-track/application-fill',
       ...{ tabId: steps.read.tabId, frameId: 0, form: nonce, notice: '' },
@@ -253,12 +286,12 @@ test('the extension opens an application, fills what it is given and sends it on
       submitted: 'steps',
     });
 
-    // A login is not taken for an application form.
-    const login = await send({
-      kind: 'back-on-track/application-read',
-      url: 'https://acme.example.org/login',
-    });
-    expect(login.read).toMatchObject({ found: false, form: { fields: [] } });
+    // The assistant sees a login as one and can press nothing in it.
+    const login = await open('/login');
+    expect(login.page.controls).toMatchObject([
+      { kind: 'field', type: 'email' },
+      { kind: 'field', type: 'password' },
+    ]);
 
     // Only tabs opened for applications can be filled, and only the
     // document that was read.
@@ -270,6 +303,9 @@ test('the extension opens an application, fills what it is given and sends it on
       ok: false,
     });
     expect(await submit(appTab, nonce, [])).toMatchObject({ ok: false });
+    expect(await press({ ...login, tabId: appTab }, 'Password')).toMatchObject({
+      ok: false,
+    });
     await tab.reload();
     expect(
       await fill(read.tabId, [{ id: 1, value: 'me@example.org' }]),

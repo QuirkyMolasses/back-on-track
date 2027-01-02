@@ -234,6 +234,7 @@ test('a found job is prepared with an adapted CV after one yes and sent after a 
         jobBoard: 'Jobs\nBackend intern at Initech\nAbout us',
         reads: 0,
         fills: [],
+        presses: [],
         submits: [],
         chrome: {
           runtime: {
@@ -247,16 +248,44 @@ test('a found job is prepared with an adapted CV after one yes and sent after a 
               },
             ) => {
               const reply = { version: 1, nonce: request.nonce, ok: true };
-              if (request.kind === 'back-on-track/application-read') {
+              const look = (path: string, controls: object[]) => ({
+                ...reply,
+                look: {
+                  tabId: 7,
+                  page: {
+                    url: `https://jobs.example.org${path}`,
+                    title: 'Job',
+                    text: path === '/job/1' ? 'We use Rust.' : 'Apply here',
+                    controls: controls.map((control, id) => ({
+                      ...{ id, frameId: 0 },
+                      ...control,
+                    })),
+                  },
+                },
+              });
+              if (request.kind === 'back-on-track/application-look') {
                 (window as unknown as { reads: number }).reads++;
+                return look('/job/1', [
+                  { kind: 'link', label: 'Imprint' },
+                  { kind: 'button', label: 'Become one of us' },
+                ]);
+              }
+              if (request.kind === 'back-on-track/application-press') {
+                (window as unknown as { presses: unknown[] }).presses.push(
+                  request,
+                );
+                return look('/form', [
+                  { kind: 'field', label: 'Name', type: 'text' },
+                ]);
+              }
+              if (request.kind === 'back-on-track/application-read') {
                 return {
                   ...reply,
                   read: {
                     tabId: 7,
                     frameId: 0,
-                    found: true,
                     form: {
-                      url: request.url,
+                      url: 'https://jobs.example.org/form',
                       title: 'Apply',
                       text: 'Backend intern',
                       fields: [
@@ -274,13 +303,11 @@ test('a found job is prepared with an adapted CV after one yes and sent after a 
                         },
                       ],
                     },
-                    manual: ['CV'],
                     files: [
                       { id: 0, label: 'CV', accept: '.pdf', required: true },
                       { id: 1, label: 'Other', accept: '', required: false },
                     ],
                     consents: [{ id: 0, label: 'Privacy policy' }],
-                    posting: 'Backend intern. We use Rust.',
                   },
                 };
               }
@@ -320,6 +347,7 @@ test('a found job is prepared with an adapted CV after one yes and sent after a 
       task: string;
       context: {
         links?: { text: string }[];
+        path?: { controls: { id: number; label: string }[] };
         form?: {
           fields: unknown[];
           available: { id: string; name: string }[];
@@ -335,52 +363,60 @@ test('a found job is prepared with an adapted CV after one yes and sent after a 
       const body = route.request().postDataJSON() as (typeof asked)[number];
       asked.push(body);
       await route.fulfill({
-        json: body.context.form
+        json: body.context.path
           ? {
-              answer: 'Please add your salary.',
-              fields: [
-                { id: 0, value: 'Kim Example' },
-                { id: 42, value: 'no such field' },
-              ],
-              // The CV is put in its place even if the model forgets it.
-              files: [
-                {
-                  id: 1,
-                  document: body.context.form.available.find(
-                    ({ name }) => name === 'cv.txt',
-                  )!.id,
-                },
-              ],
+              answer: 'On the way.',
+              move:
+                body.context.path.controls.length > 1
+                  ? { do: 'press', id: 1 }
+                  : { do: 'form', id: 0 },
             }
-          : body.task.includes('CV adapted to this posting')
+          : body.context.form
             ? {
-                answer: 'Adapted.',
-                document: {
-                  title: 'CV Kim Example',
-                  markdown: '# Kim Example\n\n## Skills\n\n- Rust',
-                },
+                answer: 'Please add your salary.',
+                fields: [
+                  { id: 0, value: 'Kim Example' },
+                  { id: 42, value: 'no such field' },
+                ],
+                // The CV is put in its place even if the model forgets it.
+                files: [
+                  {
+                    id: 1,
+                    document: body.context.form.available.find(
+                      ({ name }) => name === 'cv.txt',
+                    )!.id,
+                  },
+                ],
               }
-            : asked.length === 1
+            : body.task.includes('CV adapted to this posting')
               ? {
-                  answer: 'Nothing else is new.',
-                  nothingNew: true,
-                  applications: [
-                    {
-                      title: 'Backend intern',
-                      organization: 'Initech',
-                      url: 'https://jobs.example.org/job/1',
-                      reason: 'A student software job.',
-                    },
-                    {
-                      title: 'Invented job',
-                      url: 'https://jobs.example.org/job/2',
-                    },
-                  ],
+                  answer: 'Adapted.',
+                  document: {
+                    title: 'CV Kim Example',
+                    markdown: '# Kim Example\n\n## Skills\n\n- Rust',
+                  },
                 }
-              : {
-                  answer: 'Nothing relevant.',
-                  nothingNew: true,
-                },
+              : asked.length === 1
+                ? {
+                    answer: 'Nothing else is new.',
+                    nothingNew: true,
+                    applications: [
+                      {
+                        title: 'Backend intern',
+                        organization: 'Initech',
+                        url: 'https://jobs.example.org/job/1',
+                        reason: 'A student software job.',
+                      },
+                      {
+                        title: 'Invented job',
+                        url: 'https://jobs.example.org/job/2',
+                      },
+                    ],
+                  }
+                : {
+                    answer: 'Nothing relevant.',
+                    nothingNew: true,
+                  },
       });
     });
 
@@ -449,6 +485,15 @@ test('a found job is prepared with an adapted CV after one yes and sent after a 
     const cv = asked.find(({ task }) => task.includes('CV adapted'))!;
     expect(cv.context.links![0]!.text).toContain('We use Rust.');
     expect(cv.context.project.documents).toContain('Kim Example');
+    // The way was chosen by the assistant, without anything about the user.
+    const steps = asked.filter(({ context }) => context.path);
+    expect(steps).toHaveLength(2);
+    expect(JSON.stringify(steps)).not.toContain('Kim Example');
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { presses: unknown[] }).presses,
+      ),
+    ).toMatchObject([{ tabId: 7, frameId: 0, id: 1 }]);
     const filling = asked.find(({ context }) => context.form)!;
     expect(filling.context.form!.available).toMatchObject([
       { id: 'cv', name: 'CV Initech' },

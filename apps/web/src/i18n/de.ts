@@ -122,6 +122,7 @@ export const de = {
   applicationShow: 'Formular zeigen',
   applicationSent: 'Ist abgeschickt',
   applicationQueued: 'Wartet, bis sie an der Reihe ist …',
+  applicationFinding: 'Der Weg zum Bewerbungsformular wird gesucht …',
   applicationOpening:
     'Die Bewerbungsseite wird in einem Tab im Hintergrund geöffnet …',
   applicationDocuments: 'Dein Lebenslauf wird an diese Stelle angepasst …',
@@ -144,7 +145,7 @@ export const de = {
   applicationCvName: 'Lebenslauf',
   applicationLetterName: 'Anschreiben',
   applicationNoForm:
-    'Die Seite zeigt noch kein Bewerbungsformular. Melde dich dort an oder öffne das Formular („Formular zeigen“) und klicke dann auf „Neu vorbereiten“.',
+    'Ich bin nicht allein bis zum Bewerbungsformular gekommen. Öffne den Tab („Formular zeigen“), melde dich dort an oder öffne das Formular und klicke dann auf „Neu vorbereiten“.',
   applicationNothingKnown:
     'Das Formular ist offen, aber hier ist noch nichts über dich bekannt. Füge deinen Lebenslauf im Assistenten zu diesem Projekt hinzu und klicke dann auf „Neu vorbereiten“.',
   applicationNotice:
@@ -152,7 +153,7 @@ export const de = {
   applicationNoFormNotice:
     'Hier gibt es noch kein Bewerbungsformular. Melde dich an oder öffne das Formular und klicke dann in Back on Track auf „Neu vorbereiten“.',
   applicationNoExtension:
-    'Bewerbungen bereitet die Browser-Erweiterung vor (ab Version 1.19). Bitte installieren, neu laden oder verbinden.',
+    'Bewerbungen bereitet die Browser-Erweiterung vor (ab Version 1.22). Bitte installieren, neu laden oder verbinden.',
   applicationFailed:
     'Die Bewerbung konnte nicht vorbereitet oder abgeschickt werden.',
   savedDataTitle: 'Deine gespeicherten Daten',

@@ -6,7 +6,6 @@ import type { Application } from '../../../packages/domain/src/applications';
 import {
   applicationList,
   draftList,
-  OldExtension,
   prepareApplication,
   type PreparePhase,
 } from './applications';
@@ -38,7 +37,6 @@ export const usePreparing = () =>
 let serial: Promise<unknown> = Promise.resolve();
 
 export function applicationProblem(failure: unknown, t: T) {
-  if (failure instanceof OldExtension) return t('applicationNoExtension');
   if (!(failure instanceof WebSearchProblem)) return errorText(failure);
   return (
     t(

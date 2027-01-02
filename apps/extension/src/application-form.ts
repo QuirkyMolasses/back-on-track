@@ -5,6 +5,7 @@ import {
   type FormField,
   type FormFile,
   type FormValue,
+  type PageView,
 } from '../../../packages/domain/src/applications';
 import {
   WEB_SEARCH_ORIGINS,
@@ -36,19 +37,18 @@ export async function answerApplication(
   if (!(await chrome.permissions.contains({ origins: WEB_SEARCH_ORIGINS })))
     return { ...reply, ok: false, error: 'permission' };
   try {
-    return request.kind === 'back-on-track/application-read'
-      ? {
-          ...reply,
-          ok: true,
-          read: await readApplication(
-            request.url,
-            request.nonce,
-            request.tabId,
-          ),
-        }
-      : request.kind === 'back-on-track/application-fill'
-        ? { ...reply, ok: true, ...(await fillApplication(request)) }
-        : { ...reply, ok: true, ...(await submitApplication(request)) };
+    switch (request.kind) {
+      case 'back-on-track/application-look':
+        return { ...reply, ok: true, look: await openPage(request) };
+      case 'back-on-track/application-press':
+        return { ...reply, ok: true, look: await pressControl(request) };
+      case 'back-on-track/application-read':
+        return { ...reply, ok: true, read: await readApplication(request) };
+      case 'back-on-track/application-fill':
+        return { ...reply, ok: true, ...(await fillApplication(request)) };
+      case 'back-on-track/application-submit':
+        return { ...reply, ok: true, ...(await submitApplication(request)) };
+    }
   } catch (error) {
     return {
       ...reply,
@@ -62,41 +62,18 @@ export async function answerApplication(
   }
 }
 
-async function readApplication(url: string, form: string, known?: number) {
-  let tab = known === undefined ? null : await openedTab(known);
-  if (!tab) {
-    tab = await chrome.tabs.create({ url, active: false });
-    if (tab.id === undefined) throw new Error('No tab could be opened.');
-    await remember(tab.id);
-    // Some pages never finish loading; their form may still be there.
-    await loaded(tab.id, 20_000).catch(() => {});
-  }
-  const id = tab.id!;
-  let found = await collect(id, form, known === undefined ? 5 : 1);
-  // The form's own page often no longer says what the job is about.
-  const posting = found.posting;
-  if (!found.isForm && found.applyUrl && readableWebAddress(found.applyUrl)) {
-    // A job description: its "Apply" link leads to the form.
-    await chrome.tabs.update(id, { url: found.applyUrl });
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    await loaded(id, 20_000).catch(() => {});
-    found = await collect(id, form, 5);
-  }
-  return {
-    tabId: id,
-    frameId: found.frameId,
-    found: found.isForm,
-    form: {
-      url: found.url,
-      title: found.title,
-      text: found.text,
-      fields: found.isForm ? found.fields : [],
-    },
-    manual: found.isForm ? found.manual : [],
-    files: found.isForm ? found.files : [],
-    consents: found.isForm ? found.consents : [],
-    posting,
-  };
+type Request<Kind extends string> = Extract<
+  ApplicationRequest,
+  { kind: `back-on-track/application-${Kind}` }
+>;
+
+async function openPage({ url, tabId, nonce }: Request<'look'>) {
+  const known = tabId === undefined ? null : await openedTab(tabId);
+  if (known?.id !== undefined) return look(known.id, nonce);
+  const tab = await chrome.tabs.create({ url, active: false });
+  if (tab.id === undefined) throw new Error('No tab could be opened.');
+  await remember(tab.id);
+  return look(tab.id, nonce);
 }
 
 /** The tab opened before, or the one its page opened for the form. */
@@ -112,51 +89,95 @@ async function openedTab(id: number) {
   return chrome.tabs.get(id).catch(() => null);
 }
 
-/** Looks for the form in every frame; pages often build it after loading. */
-async function collect(id: number, form: string, attempts: number) {
+const pause = (time: number) =>
+  new Promise((resolve) => setTimeout(resolve, time));
+
+/** What each tab showed last, to see whether a press changed it. */
+const shown = new Map<number, string>();
+
+/** Lists the page once it has come to rest; many are built after loading. */
+async function look(tabId: number, nonce: string, old?: string) {
+  // Some pages never finish loading; what they show may still be enough.
+  await loaded(tabId, 20_000).catch(() => {});
+  let before = '';
   for (let attempt = 1; ; attempt++) {
-    const inject = (allFrames: boolean) =>
-      chrome.scripting.executeScript({
-        target: { tabId: id, allFrames },
-        func: readForm,
-        args: [
-          form,
-          APPLICATIONS.fields,
-          APPLICATIONS.options,
-          APPLICATIONS.files,
-          APPLICATIONS.posting,
-        ],
-      });
-    const frames = (await inject(true).catch(() => inject(false))).flatMap(
-      ({ frameId, result }) =>
-        result && readableWebAddress(result.url)
-          ? [{ ...result, frameId }]
-          : [],
-    );
-    const top = frames.find(({ frameId }) => frameId === 0);
-    if (!top) throw new Error('This page cannot be read.');
-    const best = frames
-      .filter(({ isForm }) => isForm)
-      .sort((a, b) => b.fields.length - a.fields.length)[0];
-    // The description is on the page around an embedded form.
-    if (best)
-      return {
-        ...best,
-        title: top.title,
-        text: top.text,
-        posting: top.posting,
-      };
-    if (attempt >= attempts || top.applyUrl) return top;
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    const page = await pageView(tabId, nonce).catch(() => null);
+    const now = page ? JSON.stringify(page) : '';
+    const rests = now === before && now !== old && page?.controls.length;
+    if (page && (rests || attempt >= 10)) {
+      shown.set(tabId, now);
+      return { tabId, page };
+    }
+    if (!page && attempt >= 10) throw new Error('This page cannot be read.');
+    before = now;
+    await pause(700);
   }
 }
 
-async function fillApplication(
-  request: Extract<
-    ApplicationRequest,
-    { kind: 'back-on-track/application-fill' }
-  >,
-) {
+async function pageView(tabId: number, nonce: string): Promise<PageView> {
+  const inject = (allFrames: boolean) =>
+    chrome.scripting.executeScript({
+      target: { tabId, allFrames },
+      func: readPage,
+      args: [nonce, APPLICATIONS.controls, APPLICATIONS.posting],
+    });
+  const frames = (await inject(true).catch(() => inject(false))).flatMap(
+    ({ frameId, result }) =>
+      result && readableWebAddress(result.url) ? [{ ...result, frameId }] : [],
+  );
+  const top = frames.find(({ frameId }) => frameId === 0);
+  if (!top) throw new Error('This page cannot be read.');
+  return {
+    ...{ url: top.url, title: top.title, text: top.text },
+    controls: frames
+      .flatMap(({ frameId, controls }) =>
+        controls.map((control) => ({ ...control, frameId })),
+      )
+      .slice(0, APPLICATIONS.controls),
+  };
+}
+
+async function pressControl(request: Request<'press'>) {
+  const { tabId, frameId, page, id, nonce } = request;
+  if (!(await ownTabs()).includes(tabId))
+    throw new Error('This tab was not opened for an application.');
+  const target = { tabId, frameIds: [frameId] };
+  // A press without the user's hand may open no window: the page that was
+  // to be in a new one comes into this tab.
+  await chrome.scripting
+    .executeScript({ target, func: stayInTab, world: 'MAIN' })
+    .catch(() => {});
+  const [frame] = await chrome.scripting.executeScript({
+    target,
+    func: pressOn,
+    args: [page, id],
+  });
+  if (!frame?.result) throw new Error('The page changed before the press.');
+  await pause(1_000);
+  return look((await openedTab(tabId))?.id ?? tabId, nonce, shown.get(tabId));
+}
+
+async function readApplication(request: Request<'read'>) {
+  const { tabId, frameId, page, id, nonce } = request;
+  if (!(await ownTabs()).includes(tabId))
+    throw new Error('This tab was not opened for an application.');
+  const [frame] = await chrome.scripting.executeScript({
+    target: { tabId, frameIds: [frameId] },
+    func: readForm,
+    args: [
+      nonce,
+      { page, id },
+      APPLICATIONS.fields,
+      APPLICATIONS.options,
+      APPLICATIONS.files,
+    ],
+  });
+  if (!frame?.result) throw new Error('The page changed since it was read.');
+  const { files, consents, ...form } = frame.result;
+  return { tabId, frameId, form, files, consents };
+}
+
+async function fillApplication(request: Request<'fill'>) {
   if (!(await ownTabs()).includes(request.tabId))
     throw new Error('This tab was not opened for an application.');
   let filled: number[] = [];
@@ -202,10 +223,7 @@ async function bringToFront(id: number) {
 
 /** Presses the send button once and looks whether the page confirms it. */
 async function submitApplication(
-  request: Extract<
-    ApplicationRequest,
-    { kind: 'back-on-track/application-submit' }
-  >,
+  request: Request<'submit'>,
 ): Promise<Pick<ApplicationResponse, 'submitted' | 'missing'>> {
   const { tabId, frameId, form, consents } = request;
   if (!(await ownTabs()).includes(tabId))
@@ -241,14 +259,182 @@ async function submitApplication(
 // their own body. The elements stay in the extension's isolated world, so a
 // form can only be filled in the very document it was read from.
 
-/** Lists the empty, visible fields of this document. */
+/** Lists what can be seen and pressed in this document. */
+export function readPage(page: string, maxControls: number, maxText: number) {
+  const clean = (text: string | null | undefined, limit: number) =>
+    (text ?? '').replace(/\s+/g, ' ').trim().slice(0, limit);
+  const visible = (element: Element) => {
+    const box = element.getBoundingClientRect();
+    return (
+      box.width > 1 &&
+      box.height > 1 &&
+      getComputedStyle(element).visibility !== 'hidden'
+    );
+  };
+  const wanted =
+    'a[href],button,input,textarea,select,summary,[onclick],[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="option"]';
+  // Cookie notices and some portals keep their buttons in a shadow tree.
+  const all = (root: ParentNode): HTMLElement[] =>
+    [...root.querySelectorAll<HTMLElement>('*')].flatMap((element) => [
+      ...(element.matches(wanted) ? [element] : []),
+      ...(element.shadowRoot ? all(element.shadowRoot) : []),
+    ]);
+  const isButton = (element: Element) =>
+    element instanceof HTMLInputElement &&
+    ['submit', 'button', 'image', 'reset'].includes(element.type);
+  const isField = (element: Element) =>
+    (element instanceof HTMLInputElement ||
+      element instanceof HTMLTextAreaElement ||
+      element instanceof HTMLSelectElement) &&
+    !isButton(element);
+  /** A form that asks for something: its send button is never pressed here. */
+  const asks = (form: HTMLFormElement) =>
+    [...form.elements].some(
+      (element) =>
+        isField(element) &&
+        !['hidden', 'checkbox', 'radio'].includes(
+          (element as HTMLInputElement).type,
+        ) &&
+        (visible(element) || (element as HTMLInputElement).type === 'file'),
+    );
+  const nameOf = (element: HTMLElement) => {
+    const input = element as HTMLInputElement;
+    const root = element.getRootNode() as Document | ShadowRoot;
+    return clean(
+      (element.getAttribute('aria-labelledby') ?? '')
+        .split(/\s+/)
+        .map((id) => (id && root.getElementById(id)?.textContent) || '')
+        .join(' ')
+        .trim() ||
+        (isField(element)
+          ? [...(input.labels ?? [])]
+              .map((label) => label.textContent)
+              .join(' ')
+              .trim()
+          : isButton(element)
+            ? input.value
+            : element.innerText?.trim()) ||
+        element.getAttribute('aria-label') ||
+        element.title ||
+        input.placeholder ||
+        element.querySelector('img')?.alt ||
+        input.name ||
+        element.id,
+      200,
+    );
+  };
+  type Control = {
+    id: number;
+    kind: 'link' | 'button' | 'field';
+    label: string;
+    to?: string;
+    type?: string;
+  };
+  const controls: Control[] = [];
+  const targets: HTMLElement[] = [];
+  const seen = new Set<string>();
+  for (const element of all(document)) {
+    if (controls.length >= maxControls) break;
+    if (
+      (element as HTMLButtonElement).disabled ||
+      element.getAttribute('aria-disabled') === 'true'
+    )
+      continue;
+    const type = (element as HTMLInputElement).type;
+    const field = isField(element);
+    // Places for files are often hidden behind a button of the page.
+    if (type === 'hidden' || (!visible(element) && type !== 'file')) continue;
+    // What is inside a button or link belongs to it.
+    if (!field && element.parentElement?.closest('a[href],button')) continue;
+    const label = nameOf(element);
+    if (!label) continue;
+    let control: Omit<Control, 'id'>;
+    if (field) control = { kind: 'field', label, type: clean(type, 40) };
+    else if (element instanceof HTMLAnchorElement) {
+      const script = element.protocol === 'javascript:';
+      if (!script && !/^https?:$/.test(element.protocol)) continue;
+      control = {
+        kind: 'link',
+        label,
+        ...(!script && {
+          to: (element.origin + element.pathname).slice(0, 300),
+        }),
+      };
+      const same = `${label} ${element.href}`;
+      if (!script && seen.has(same)) continue;
+      seen.add(same);
+    } else {
+      const { form } = element as HTMLButtonElement;
+      if ((type === 'submit' || type === 'image') && form && asks(form))
+        continue;
+      control = { kind: 'button', label };
+    }
+    controls.push({ id: targets.length, ...control });
+    targets.push(element);
+  }
+  (globalThis as { backOnTrackPage?: unknown }).backOnTrackPage = {
+    page,
+    targets,
+  };
+  return {
+    url: location.href.slice(0, 2_000),
+    title: clean(document.title, 300),
+    text: (document.body?.innerText ?? '').slice(0, maxText),
+    controls,
+  };
+}
+
+/** In the page's own world: a new window opens in this tab instead. */
+export function stayInTab() {
+  window.open = (url) => {
+    if (url && /^https?:/.test(new URL(url, location.href).protocol))
+      location.href = String(url);
+    return window;
+  };
+}
+
+/** Presses a link or button listed before; false if the page changed. */
+export function pressOn(page: string, id: number) {
+  const read = (
+    globalThis as {
+      backOnTrackPage?: { page: string; targets: HTMLElement[] };
+    }
+  ).backOnTrackPage;
+  const element = read?.page === page ? read.targets[id] : undefined;
+  if (!element?.isConnected) return false;
+  if (element instanceof HTMLAnchorElement) element.target = '_self';
+  const { form } = element as HTMLButtonElement;
+  if (form) form.target = '_self';
+  // Some menus listen to the press itself, not to the click.
+  const how = { bubbles: true, cancelable: true, composed: true };
+  element.dispatchEvent(new PointerEvent('pointerdown', how));
+  element.dispatchEvent(new MouseEvent('mousedown', how));
+  element.dispatchEvent(new PointerEvent('pointerup', how));
+  element.dispatchEvent(new MouseEvent('mouseup', how));
+  element.click();
+  return true;
+}
+
+/**
+ * Lists the empty, visible fields of the form a field of the page belongs to;
+ * null if the page changed.
+ */
 export function readForm(
   form: string,
+  at: { page: string; id: number },
   maxFields: number,
   maxOptions: number,
-  maxFiles = 10,
-  maxPosting = 20_000,
+  maxFiles: number,
 ) {
+  const page = (
+    globalThis as {
+      backOnTrackPage?: { page: string; targets: HTMLElement[] };
+    }
+  ).backOnTrackPage;
+  const chosen = page?.page === at.page ? page.targets[at.id] : undefined;
+  if (!chosen?.isConnected) return null;
+  // Another form on the same page, like a newsletter, is left alone.
+  const scope: ParentNode = (chosen as HTMLInputElement).form ?? document;
   type Input = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
   const clean = (text: string | null | undefined, limit: number) =>
     (text ?? '').replace(/\s+/g, ' ').trim().slice(0, limit);
@@ -290,12 +476,9 @@ export function readForm(
     );
   const fields: FormField[] = [];
   const targets: (Input | HTMLInputElement[])[] = [];
-  const manual: string[] = [];
   const files: { input: HTMLInputElement; field: FormFile }[] = [];
   const consents: { input: HTMLInputElement; label: string }[] = [];
   const groups = new Set<string>();
-  let signs = 0;
-  let password = false;
   const add = (
     target: Input | HTMLInputElement[],
     field: Omit<FormField, 'id'>,
@@ -304,24 +487,19 @@ export function readForm(
     fields.push({ id: targets.length, ...field });
     targets.push(target);
   };
-  let seen = 0;
-  for (const input of document.querySelectorAll<Input>(
-    'input,textarea,select',
-  )) {
+  for (const input of scope.querySelectorAll<Input>('input,textarea,select')) {
     if (input.disabled || input.closest('[role="search"]')) continue;
     const required =
       input.required || input.getAttribute('aria-required') === 'true';
     if (input instanceof HTMLSelectElement) {
       if (!visible(input) || input.multiple) continue;
-      seen++;
       const chosen = input.selectedOptions[0];
       if (chosen?.value && input.selectedIndex > 0) continue;
       const options = [...input.options]
         .filter((option) => option.value && !option.disabled)
         .map((option) => clean(option.text, 200))
         .filter(Boolean);
-      if (options.length > maxOptions) manual.push(labelOf(input));
-      else if (options.length)
+      if (options.length && options.length <= maxOptions)
         add(input, {
           label: labelOf(input),
           type: 'select',
@@ -332,8 +510,6 @@ export function readForm(
     }
     if (input instanceof HTMLTextAreaElement) {
       if (!visible(input) || input.readOnly) continue;
-      seen++;
-      signs++;
       if (!input.value.trim())
         add(input, {
           label: labelOf(input),
@@ -345,10 +521,7 @@ export function readForm(
     }
     const type = input.type;
     if (type === 'file') {
-      signs++;
-      seen++;
       if (!input.files?.length) {
-        manual.push(labelOf(input));
         if (files.length < maxFiles)
           files.push({
             input,
@@ -360,11 +533,8 @@ export function readForm(
             },
           });
       }
-    } else if (type === 'password') {
-      if (visible(input)) password = true;
     } else if (type === 'checkbox') {
       if (required && !input.checked) {
-        manual.push(labelOf(input));
         if (consents.length < 40)
           consents.push({ input, label: labelOf(input) });
       }
@@ -381,7 +551,6 @@ export function readForm(
           (visible(radio) || [...(radio.labels ?? [])].some(visible)),
       );
       if (!group.length) continue;
-      seen++;
       if (group.some((radio) => radio.checked)) continue;
       const set = input.closest('fieldset,[role="radiogroup"]');
       const label = clean(
@@ -406,8 +575,6 @@ export function readForm(
       type === 'date'
     ) {
       if (!visible(input) || input.readOnly) continue;
-      seen++;
-      if (type === 'email' || type === 'tel') signs++;
       if (!input.value.trim())
         add(input, {
           label: labelOf(input),
@@ -424,28 +591,13 @@ export function readForm(
     consents: consents.map(({ input }) => input),
     before: document.body?.innerText ?? '',
   };
-  const apply = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')]
-    .filter(
-      (link) =>
-        /^(jetzt |hier |online |direkt )*(bewerben|apply|zur bewerbung|zum bewerbungsformular|i'm interested)\b/i.test(
-          clean(link.textContent, 100),
-        ) &&
-        visible(link) &&
-        link.href.split('#')[0] !== location.href.split('#')[0],
-    )
-    .map((link) => link.href)[0];
   return {
     url: location.href.slice(0, 2_000),
     title: clean(document.title, 300),
     text: (document.body?.innerText ?? '').slice(0, 6_000),
-    posting: (document.body?.innerText ?? '').slice(0, maxPosting),
+    fields,
     files: files.map(({ field }) => field),
     consents: consents.map(({ label }, id) => ({ id, label })),
-    fields,
-    manual: manual.filter(Boolean).slice(0, 40),
-    // Search boxes, newsletters and logins are not application forms.
-    isForm: seen >= 3 && signs >= 1 && !(password && seen < 4),
-    applyUrl: apply?.startsWith('https://') ? apply : null,
   };
 }
 
