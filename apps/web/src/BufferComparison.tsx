@@ -81,8 +81,11 @@ export function useBufferScenario<O extends Option>(
   };
   return [scenario, change] as const;
 }
-export function scenarioBuffer(scenario: BufferScenario): ExamBuffer {
-  return habitProgramBuffer(scenario);
+export function scenarioBuffer(
+  scenario: BufferScenario,
+  freeDays?: string[],
+): ExamBuffer {
+  return habitProgramBuffer(scenario, freeDays);
 }
 export function BufferComparison<O extends Option>({
   options,

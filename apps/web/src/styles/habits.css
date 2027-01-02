@@ -182,7 +182,9 @@
   outline: 2px solid var(--habit-color, var(--accent));
   outline-offset: 1px;
 }
-.habit-calendar button.habit-day.is-future:not(.is-vacation) {
+/* Days off are chosen ahead; only ticking a habit has to wait for its day. */
+.habit-calendar:not(.vacation-calendar)
+  button.habit-day.is-future:not(.is-vacation) {
   opacity: 0.45;
 }
 .habit-calendar button.habit-day.is-vacation {
@@ -196,6 +198,19 @@
   color: var(--accent);
   border-color: var(--border);
   opacity: 1;
+}
+/* Something else lies on this day, such as an exam. */
+.habit-calendar button.habit-day.is-marked {
+  font-weight: 700;
+}
+.habit-calendar button.habit-day.is-marked::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .habit-calendar button:focus-visible {
   outline: 2px solid var(--text);

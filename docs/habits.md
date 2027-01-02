@@ -14,6 +14,8 @@ The overview program now saves with the account (or locally for anonymous use); 
 
 Open **Vacation days** to reveal the shared vacation calendar, which applies to **all** habits. Click individual dates or open **Choose a date range** to add or remove an inclusive range, including future vacation dates. Vacation dates neither increase nor break a streak. Checkmarks already stored on a vacation date remain stored and become effective again when the vacation flag is removed. A vacation cannot repair a missed non-vacation day before it. Changing past vacation dates recalculates streaks from the current calendar data. Nothing runs as a scheduled freeze/unfreeze job; streaks are derived from Berlin calendar dates whenever the page renders.
 
+**Free days**, chosen on the Exams page, are something else: they are left out of the plan time of the courses and freeze no habit. They are saved with this journal because the overview program is kept here too, in the encrypted account's own table `exam_free_days`; both calendars are `DaysPicker.tsx`.
+
 An unfinished current day has until midnight in Europe/Berlin to be completed. Yesterday's streak therefore remains visible during today. Once an unfinished non-vacation day is in the past, the current streak resets; best streak and earlier completions remain. Leap days and DST use calendar-day arithmetic. First dates can be moved backward to enter known history; no past completions or example habits are invented.
 
 ## Saving and synchronization

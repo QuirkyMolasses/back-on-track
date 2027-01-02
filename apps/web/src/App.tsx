@@ -236,7 +236,7 @@ function WorkspaceApp({
     examBufferPaces(
       workspace.courses,
       today,
-      habitProgramBuffer(overviewProgram),
+      habitProgramBuffer(overviewProgram, habits.snapshot.freeDays),
       snapshot?.documents,
     ).rows,
   ).days;
@@ -575,6 +575,7 @@ function WorkspaceApp({
                     onSettings={() => navigate('settings')}
                     update={updateCourse}
                     today={today}
+                    freeDays={habits.snapshot.freeDays}
                     t={t}
                     locale={workspace.preferences.locale}
                     confirm={confirm}
@@ -629,6 +630,7 @@ function WorkspaceApp({
                       onOpenCourse={openCourse}
                       onUpdateCourse={updateCourse}
                       onNewCourse={() => setNewCourse(true)}
+                      habits={habits}
                     />
                     <StatisticsToggle t={t}>
                       <StatisticsPage
@@ -636,6 +638,7 @@ function WorkspaceApp({
                         today={today}
                         account={user?.id}
                         revision={snapshot?.revision}
+                        freeDays={habits.snapshot.freeDays}
                         t={t}
                       />
                     </StatisticsToggle>

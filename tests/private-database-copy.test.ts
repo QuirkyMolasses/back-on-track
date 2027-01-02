@@ -155,3 +155,38 @@ it('keeps no copies of the study history, removes old ones and nothing else', as
   expect(again.response).toEqual({ claimed: false });
   expect(sameDatabase(again.state, state)).toBe(true);
 });
+
+it('keeps free days in the encrypted account, in a table older versions leave alone', async () => {
+  const database = PrivateContentDatabase.from(owner, {
+    version: 1,
+    tables: {},
+  });
+  const days = async (action?: unknown) =>
+    (
+      (await privateContentApi(
+        database,
+        '/api/habits',
+        action ? 'POST' : 'GET',
+        action && { requestId: crypto.randomUUID(), action },
+      )) as unknown as { freeDays: string[] }
+    ).freeDays;
+  const range = { type: 'free', start: '2027-02-01', end: '2027-02-02' };
+  expect(await days({ ...range, free: true })).toEqual([
+    '2027-02-01',
+    '2027-02-02',
+  ]);
+  await days({
+    type: 'vacation',
+    start: '2027-03-01',
+    end: '2027-03-01',
+    vacation: true,
+  });
+  expect(await days({ ...range, end: range.start, free: false })).toEqual([
+    '2027-02-02',
+  ]);
+  expect(await days()).toEqual(['2027-02-02']);
+  expect(database.peekRows('exam_free_days')).toEqual([
+    { user_id: owner, day: '2027-02-02' },
+  ]);
+  expect(database.peekRows('habit_vacations')).toHaveLength(1);
+});

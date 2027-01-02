@@ -170,8 +170,9 @@ export function materialPaces(
   course: Course,
   today: string,
   documents?: StoredDocument[],
+  between = (from: number, to: number) => to - from,
 ) {
-  const { progress } = coursePace(course, today, documents);
+  const { progress } = coursePace(course, today, documents, between);
   const stats = materialPlanningStats(course, documents);
   return Object.fromEntries(
     Object.entries(stats).map(([kind, stat]) => [
@@ -186,7 +187,7 @@ export function materialPaces(
             ? signedPaceDays(
                 stat.equivalent / stat.total,
                 progress.duration,
-                dayNumber(today) - dayNumber(course.startDate),
+                between(dayNumber(course.startDate), dayNumber(today)),
               )
             : null,
       },
