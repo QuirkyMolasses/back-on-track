@@ -7,6 +7,11 @@ import {
   type MemoryPlace,
 } from './agent-scope';
 import { agentMailSchema, MAIL, offeredMailSchema } from './mail';
+import {
+  agentRemindersSchema,
+  offeredReminderSchema,
+  REMINDERS,
+} from './reminders';
 import { AGENT_STEPS } from './agent-steps';
 import {
   BRIEF,
@@ -227,6 +232,8 @@ export const agentContextSchema = z.strictObject({
   opened: openedSchema.optional(),
   /** Its emails with their answers; there when it may propose new ones. */
   mail: agentMailSchema.optional(),
+  /** Reminders that wait; there when it may set some. */
+  reminders: agentRemindersSchema.optional(),
   /** The app can run a web search if the agent asks for one. */
   canSearch: z.literal(true).optional(),
   /** Why there are no search results, so the agent can say so. */
@@ -369,7 +376,7 @@ export const AGENT_HISTORY_NOTE =
 
 /** Sent when the user wrote something while the agent was at work. */
 export const AGENT_ADDED_NOTE =
-  "reference.added holds what the user wrote while you were working on this task, oldest first. These are the user's own words and part of the task: where they differ from the task or from what you planned, they come first, and the newest counts most. Keep what you have found so far and change direction where they ask for it. reference.unsent, if it is there, is the answer you had ready when the last of them arrived. The user did not keep it, nor anything returned with it: give the complete answer again with the additions worked in, and return again every document, project, question or email that is still wanted. Do not mention this process.";
+  "reference.added holds what the user wrote while you were working on this task, oldest first. These are the user's own words and part of the task: where they differ from the task or from what you planned, they come first, and the newest counts most. Keep what you have found so far and change direction where they ask for it. reference.unsent, if it is there, is the answer you had ready when the last of them arrived. The user did not keep it, nor anything returned with it: give the complete answer again with the additions worked in, and return again every document, project, question, reminder or email that is still wanted. Do not mention this process.";
 
 /** Sent with linked pages, whatever system prompt the user has set. */
 export const AGENT_LINKS_NOTE =
@@ -429,6 +436,8 @@ export const agentResultSchema = z.object({
   nothingNew: z.boolean().optional().catch(undefined),
   /** Emails it would like to send; each waits for the user's yes. */
   emails: validItems(offeredMailSchema, MAIL.offers),
+  /** Reminders it sets, changes or takes off. */
+  reminders: validItems(offeredReminderSchema, REMINDERS.offers),
   /** Abilities the agent is missing. */
   wishes: validItems(offeredWishSchema, GOAL.wishes),
   /** Values for the fields of reference.form. */

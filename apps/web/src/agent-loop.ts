@@ -73,7 +73,7 @@ export type LoopState = {
   endless: boolean;
   report: Reply | null;
   last: Reply;
-  kept: Pick<Reply, 'emails' | 'applications'>;
+  kept: Pick<Reply, 'emails' | 'applications' | 'reminders'>;
   remembered: NoteChange[];
   /** The model it changed to. */
   model?: string;
@@ -302,8 +302,9 @@ export async function workInSteps(options: Work): Promise<Outcome> {
   /** What it changed in its memory. */
   let remembered: NoteChange[] = resume?.remembered ?? [];
   /** What came along with earlier reports. */
-  const kept: Pick<Reply, 'emails' | 'applications'> = {
-    ...(resume?.kept ?? { emails: [], applications: [] }),
+  const kept: Pick<Reply, 'emails' | 'applications' | 'reminders'> = {
+    ...{ emails: [], applications: [], reminders: [] },
+    ...resume?.kept,
   };
   /** Every subagent sent out so far, with its report once it is done. */
   let sent: Sent[] = resume?.sent ?? [];
@@ -331,6 +332,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
   const keep = (reply: Reply) => {
     kept.emails = together(kept.emails, reply.emails);
     kept.applications = together(kept.applications, reply.applications);
+    kept.reminders = together(kept.reminders, reply.reminders);
   };
   const outcome = (result: Reply): Outcome => ({
     // The newest summary counts, also one from the middle of the work.
@@ -339,6 +341,7 @@ export async function workInSteps(options: Work): Promise<Outcome> {
       // What came with earlier reports or from subagents counts as well.
       emails: together(kept.emails, result.emails),
       applications: together(kept.applications, result.applications),
+      reminders: together(kept.reminders, result.reminders),
       brief: result.brief ?? brief,
       ...(wrote &&
         writing.sections.length && {

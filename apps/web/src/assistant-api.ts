@@ -351,6 +351,7 @@ export async function runAgent(
     questions: result.questions ?? [],
     applications: result.applications ?? [],
     emails: result.emails ?? [],
+    reminders: result.reminders ?? [],
     wishes: result.wishes ?? [],
     fields: result.fields ?? [],
     files: result.files ?? [],
