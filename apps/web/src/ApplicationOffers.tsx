@@ -132,9 +132,11 @@ export function ApplicationOffers({ today, t }: { today: string; t: T }) {
                         ? 'applicationQueued'
                         : state.phase === 'opening'
                           ? 'applicationOpening'
-                          : state.phase === 'documents'
-                            ? 'applicationDocuments'
-                            : 'applicationWriting',
+                          : state.phase === 'finding'
+                            ? 'applicationFinding'
+                            : state.phase === 'documents'
+                              ? 'applicationDocuments'
+                              : 'applicationWriting',
                     )}
                   </p>
                 )}

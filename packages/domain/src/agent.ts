@@ -50,6 +50,8 @@ import {
   formAttachmentSchema,
   formValueSchema,
   offeredApplicationSchema,
+  pathContextSchema,
+  pathMoveSchema,
 } from './applications';
 
 export const AGENT_PROMPT =
@@ -245,6 +247,8 @@ export const agentContextSchema = z.strictObject({
   links: z.array(linkedPageSchema).max(AGENT_LOOP.links).optional(),
   /** An application form open in the user's browser, to be filled. */
   form: applicationFormSchema.optional(),
+  /** A page on the way to such a form. */
+  path: pathContextSchema.optional(),
   /** The user ends the work, not the agent. */
   untilStopped: z.literal(true).optional(),
   /** Its latest report in such work. */
@@ -433,6 +437,8 @@ export const agentResultSchema = z.object({
   wishes: validItems(offeredWishSchema, GOAL.wishes),
   /** Values for the fields of reference.form. */
   fields: validItems(formValueSchema, APPLICATIONS.fields),
+  /** The next step on reference.path. */
+  move: pathMoveSchema.optional().catch(undefined),
   /** Parts of a long document. */
   sections: validItems(offeredSectionSchema, LONG_DOCUMENT.perReply),
   documentTitle: z.string().trim().max(200).optional().catch(undefined),

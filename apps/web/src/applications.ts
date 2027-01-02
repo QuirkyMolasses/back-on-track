@@ -1,5 +1,5 @@
 // Applications found by daily checks or named in a chat. The browser extension
-// opens the page, the assistant adapts the CV and answers the form's questions
+// opens the page, the assistant finds the way to the form, adapts the CV and answers the form's questions
 // from the project's documents and memory, and the extension writes it all into
 // the form. It is sent only after the user's yes (sendApplication).
 import {
@@ -24,6 +24,7 @@ import {
 import { agentScopeSchema } from '../../../packages/domain/src/agent';
 import { readNoteBox } from './memory';
 import { runAgent } from './assistant-api';
+import { findForm, type Look } from './application-path';
 import { projectModels } from './chat-models';
 import { questionsForAgent, readQuestions } from './assistant-questions';
 import {
@@ -136,10 +137,7 @@ export const draftList = vaultList(
   () => null,
 );
 
-export type PreparePhase = 'opening' | 'documents' | 'writing';
-
-/** The extension is older than what the app asks of it. */
-export class OldExtension extends Error {}
+export type PreparePhase = 'opening' | 'finding' | 'documents' | 'writing';
 
 /** The project's documents that are kept as files. */
 async function projectFiles(account: string, key: CryptoKey, project: string) {
@@ -174,18 +172,71 @@ export async function prepareApplication(options: {
   const { account } = vault;
   onPhase('opening');
   const extensions = await pairedExtensionIds(vault);
-  const form = crypto.randomUUID();
-  const { read } = await askExtension(
-    extensions,
-    {
-      kind: 'back-on-track/application-read',
-      url: application.url,
-      ...(tabId !== undefined && { tabId }),
+  const about = [
+    `This is about the application for "${application.title}"${application.organization && ` at ${application.organization}`}.`,
+    `It belongs to the project "${application.project}".`,
+    application.reason && `Why it was suggested: ${application.reason}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 4_000);
+  const signal = new AbortController().signal;
+  /** Each request has its own: they run at the same time. */
+  const models = () =>
+    projectModels({ account, key, vault }, application.projectId);
+  const look = async (
+    message: Parameters<typeof askExtension>[1],
+  ): Promise<Look> => {
+    const nonce = crypto.randomUUID();
+    const { look } = await askExtension(extensions, message, nonce);
+    if (!look) throw new WebSearchProblem('failed');
+    return { ...look, nonce };
+  };
+  const pathModels = await models();
+  const way = await findForm({
+    open: async () => {
+      const first = await look({
+        kind: 'back-on-track/application-look',
+        url: application.url,
+        ...(tabId !== undefined && { tabId }),
+      });
+      onPhase('finding');
+      return first;
     },
+    press: (from, { frameId, id }) =>
+      look({
+        kind: 'back-on-track/application-press',
+        ...{ tabId: from.tabId, page: from.nonce, frameId, id },
+      }),
+    // Only the page and the posting: the way needs nothing about the user.
+    decide: (path) =>
+      runAgent(
+        account,
+        key,
+        `Find the way to the application form on the page in reference.path.\n${about}\nThe posting: ${application.url}\nLanguage of "answer": ${document.documentElement.lang || 'en'}`,
+        { ...documentContext([]), path, today },
+        signal,
+        { models: pathModels },
+      ),
+  });
+  const form = crypto.randomUUID();
+  const { read } = way.field
+    ? await askExtension(
+        extensions,
+        {
+          kind: 'back-on-track/application-read',
+          ...{ tabId: way.look.tabId, page: way.look.nonce },
+          ...{ frameId: way.field.frameId, id: way.field.id },
+        },
+        form,
+      )
+    : { read: undefined };
+  if (way.field && !read) throw new WebSearchProblem('failed');
+  const place = {
+    tabId: way.look.tabId,
+    frameId: read?.frameId ?? 0,
     form,
-  );
-  if (!read) throw new WebSearchProblem('failed');
-  if (!read.files) throw new OldExtension();
+  };
   const show = (
     values: { id: number; value: string }[],
     notice: string,
@@ -193,9 +244,7 @@ export async function prepareApplication(options: {
   ) =>
     askExtension(extensions, {
       kind: 'back-on-track/application-fill',
-      tabId: read.tabId,
-      frameId: read.frameId,
-      form,
+      ...place,
       values,
       notice,
       ...(files.length && { files }),
@@ -205,27 +254,17 @@ export async function prepareApplication(options: {
   const draft: ApplicationDraft = {
     id: application.id,
     preparedAt: new Date().toISOString(),
-    tabId: read.tabId,
-    frameId: read.frameId,
-    form,
-    found: read.found,
+    ...place,
+    found: Boolean(read),
     ...{ filled: [], attached: [], consents: [], open: [], documents: [] },
     ...{ remark: '', known: true, submitted: false },
   };
-  if (!read.found) {
+  if (!read) {
     await show([], notices.noForm);
-    return draft;
+    return { ...draft, remark: way.remark.slice(0, 4_000) };
   }
   const { fields } = read.form;
-  const about = [
-    `This is about the application for "${application.title}"${application.organization && ` at ${application.organization}`}.`,
-    `It belongs to the project "${application.project}".`,
-    application.reason && `Why it was suggested: ${application.reason}`,
-  ]
-    .filter(Boolean)
-    .join('\n')
-    .slice(0, 4_000);
-  const posting = [read.posting, read.form.text]
+  const posting = [way.posting, read.form.text]
     .filter((text, index, all) => text && all.indexOf(text) === index)
     .join('\n\n');
   const { known, context } = await projectContext(
@@ -235,10 +274,6 @@ export async function prepareApplication(options: {
     application.projectId,
     `${about}\nCV Lebenslauf\n${posting}`,
   );
-  const signal = new AbortController().signal;
-  /** Each request has its own: they run at the same time. */
-  const models = () =>
-    projectModels({ account, key, vault }, application.projectId);
   const documents: { id: 'cv' | 'letter'; document: AgentDocument }[] = [];
   const files = read.files;
   if (known && files.length) {
@@ -345,7 +380,7 @@ export async function prepareApplication(options: {
     attached: attachments
       .filter(({ id }) => attached.has(id))
       .map(({ name }) => name),
-    consents: read.consents ?? [],
+    consents: read.consents,
     open: [
       ...fields
         .filter(({ id }) => !filled.has(id))

@@ -61,6 +61,7 @@ const FIELDS: Record<
   nothingNew: { when: offersAllowed },
   fields: { when: ({ context }) => context.form, step: true },
   files: { when: ({ context }) => context.form },
+  move: { when: ({ context }) => context.path, step: true },
 };
 function offersAllowed({ context }: Request) {
   return context.links?.length || context.work || context.canApply;

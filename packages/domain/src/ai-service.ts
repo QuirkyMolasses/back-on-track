@@ -12,7 +12,11 @@ import { CREW_NOTE, SUBAGENTS_NOTE } from './subagents';
 import { mayUsePaid, MODELS_NOTE } from './chat-models';
 import { AGENT_LIBRARY_NOTE } from './agent-library';
 import { AGENT_WORK_NOTE } from './goal-work';
-import { AGENT_APPLY_NOTE, AGENT_FORM_NOTE } from './applications';
+import {
+  AGENT_APPLY_NOTE,
+  AGENT_FORM_NOTE,
+  AGENT_PATH_NOTE,
+} from './applications';
 import { AGENT_RESEARCH_NOTE } from './web-search';
 import {
   AGENT_WEB_NOTE,
@@ -419,6 +423,7 @@ const RULES: Record<
   added: { when: ({ added }) => added?.length, text: AGENT_ADDED_NOTE },
   links: { when: ({ links }) => links?.length, text: AGENT_LINKS_NOTE },
   form: { when: ({ form }) => form, text: AGENT_FORM_NOTE },
+  path: { when: ({ path }) => path, text: AGENT_PATH_NOTE },
   applying: { when: ({ canApply }) => canApply, text: AGENT_APPLY_NOTE },
   library: { when: ({ library }) => library, text: AGENT_LIBRARY_NOTE },
   memory: {
