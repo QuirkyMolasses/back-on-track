@@ -131,6 +131,11 @@ it('tells apart what was not sent and what may have been', async () => {
   expect(await outcome(on('AUTH', '535 bad login\r\n'))).toEqual({
     ...{ ok: false, problem: 'login', detail: '535 bad login' },
   });
+  // Gmail gives the reason first and a link last.
+  expect(
+    (await outcome(on('AUTH', '534-App password required\r\n534 link\r\n')))
+      .detail,
+  ).toBe('534-App password required 534 link');
   expect((await outcome(on('RCPT', '550 no\r\n'))).problem).toBe('recipient');
   expect((await outcome(on('MAIL', null))).problem).toBe('connection');
   // The server got everything, but its answer never came.

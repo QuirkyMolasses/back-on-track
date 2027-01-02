@@ -862,8 +862,11 @@ export const de = {
   mailboxShowPassword: 'Passwort anzeigen',
   mailboxHint:
     'Nimm am besten eine eigene Adresse, nicht deine private. Benutze ein App-Passwort, nicht dein normales; es wird verschlüsselt gespeichert. Bei GMX und WEB.DE musst du POP3/IMAP zuerst in deren Einstellungen erlauben.',
-  mailboxGoogle:
-    'App-Passwort bei Google erstellen (braucht die Bestätigung in zwei Schritten)',
+  mailboxGoogleSteps:
+    'Gmail nimmt hier nur ein App-Passwort an, nie dein normales: Schalte in deinem Google-Konto die Bestätigung in zwei Schritten ein, erstelle ein App-Passwort und füge die 16 Buchstaben ein. Private Gmail-Konten haben keinen IMAP-Schalter mehr. Sagt Google, dass App-Passwörter nicht verfügbar sind, ist die Bestätigung in zwei Schritten aus, nutzt nur Sicherheitsschlüssel, oder deine Organisation oder das erweiterte Sicherheitsprogramm sperrt sie.',
+  mailboxGoogleRefused:
+    'Gmail hat die Anmeldung abgelehnt. Es braucht ein App-Passwort (16 Buchstaben), das in genau diesem Google-Konto erstellt wurde; das normale Passwort geht nicht, und wer es ändert, löscht damit alle App-Passwörter. Bei einem Konto der Arbeit oder Uni muss auch die Verwaltung IMAP erlauben.',
+  mailboxGoogle: 'App-Passwort bei Google erstellen',
   mailboxConnect: 'Testen und verbinden',
   mailboxConnecting: 'Anmeldung läuft…',
   mailboxConnected:

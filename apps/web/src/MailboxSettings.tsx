@@ -6,7 +6,7 @@ import {
   providerOf,
   type MailProvider,
 } from '../../../packages/domain/src/mail';
-import { connectMailbox, saveMailbox } from './mails';
+import { connectMailbox, MailFailure, saveMailbox } from './mails';
 import { lookForReplies, mailError, useMailbox } from './Mails';
 import { usePrivateVault } from './PrivateVault';
 import { Field, type T } from './ui';
@@ -46,7 +46,15 @@ export function MailboxSettings({ t }: { t: T }) {
       return;
     }
     act(async () => {
-      await connectMailbox(vault, mailbox.data);
+      await connectMailbox(vault, mailbox.data).catch((error: unknown) => {
+        if (
+          provider === 'gmail' &&
+          error instanceof MailFailure &&
+          error.problem === 'login'
+        )
+          throw new Error(`${t('mailboxGoogleRefused')} (${error.detail})`);
+        throw error;
+      });
       setPassword('');
       setVisible(false);
       return t('mailboxConnected');
@@ -149,7 +157,7 @@ export function MailboxSettings({ t }: { t: T }) {
             {t('mailboxShowPassword')}
           </label>
           <p className="subtle">
-            {t('mailboxHint')}{' '}
+            {t('mailboxHint')} {provider === 'gmail' && t('mailboxGoogleSteps')}{' '}
             {provider === 'gmail' && (
               <a
                 href="https://myaccount.google.com/apppasswords"
