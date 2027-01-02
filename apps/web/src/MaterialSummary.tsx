@@ -47,19 +47,22 @@ export function MaterialSummary({
   locale,
   update,
   today,
+  between,
 }: {
   course: Course;
   t: T;
   locale: string;
   update: (course: Course) => boolean | void;
   today: string;
+  /** Days for the plan between two days. */
+  between?: (from: number, to: number) => number;
 }) {
   const { snapshot } = useWorkspaceSnapshot();
   const timer = usePomodoroController();
   const summary = materialSummary(course, snapshot?.documents);
   const progress = materialCompletion(course, snapshot?.documents);
   const observed = observedMaterialSummary(course, snapshot?.documents);
-  const paces = materialPaces(course, today, snapshot?.documents);
+  const paces = materialPaces(course, today, snapshot?.documents, between);
   const [error, setError] = useState('');
   const sources = snapshot?.integration?.courses.find(
     (source) => source.source_id === course.sourceId,

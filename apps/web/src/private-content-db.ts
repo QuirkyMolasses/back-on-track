@@ -394,6 +394,9 @@ export class PrivateContentDatabase {
       vacationDays: this.rows('habit_vacations')
         .map((r) => r.day)
         .sort(),
+      freeDays: this.rows('exam_free_days')
+        .map((r) => r.day)
+        .sort(),
       habits: [...this.rows('habits')]
         .sort(
           (a, b) =>
@@ -448,6 +451,10 @@ export class PrivateContentDatabase {
         user_id: this.owner,
         day,
       })),
+    );
+    this.replace(
+      'exam_free_days',
+      (snapshot.freeDays ?? []).map((day) => ({ user_id: this.owner, day })),
     );
   }
   timer() {

@@ -32,12 +32,14 @@ export function StatisticsPage({
   today,
   account,
   revision,
+  freeDays,
   t,
 }: {
   workspace: Workspace;
   today: string;
   account?: string;
   revision?: number;
+  freeDays?: string[];
   t: T;
 }) {
   const locale = workspace.preferences.locale;
@@ -106,7 +108,7 @@ export function StatisticsPage({
   const paceDays = dailyPaceHistory(
     history,
     today,
-    scenarioBuffer(scenario),
+    scenarioBuffer(scenario, freeDays),
     courseId || undefined,
   );
   const study = timer?.snapshot ?? serverStudy;

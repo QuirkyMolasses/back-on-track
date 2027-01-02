@@ -494,6 +494,14 @@ export const en: Record<MessageKey, string> = {
   examScrollNext: 'Scroll timeline right',
   examNoUpcoming: 'No upcoming exams.',
   examNoDates: 'Add dates to start your exam schedule.',
+  examFreeDays: 'Free days',
+  examFreeDay: 'Free day',
+  examFree: 'Free',
+  examFreeCalendar: 'Free days calendar',
+  examFreeAdd: 'Add free days',
+  examFreeRemove: 'Remove free days',
+  examFreeDaysHint:
+    'Choose the days on which you do not expect to learn. They are left out of the plan time of every course, like the buffer before an exam. Habits go on.',
   examDates: 'Exam dates',
   examMissingDates: 'without a date',
   examDatesHint:

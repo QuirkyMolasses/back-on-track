@@ -39,7 +39,6 @@ import { conversation } from '../apps/web/src/assistant-runs';
 import { unlockAssistant } from '../apps/web/src/assistant-store';
 
 const at = '2026-12-30T10:00:00.000Z';
-const today = '2027-01-01';
 const note = (id: string, title: string) =>
   memoryNote({
     ...{ id, place: 'global', title, text: `${title}.`, savedAt: at },
@@ -88,7 +87,7 @@ it('asks as it always did', async () => {
   const { chatId } = conversation(place);
   ask(place, {
     ...{ account, encryptionKey: key, vault, scope: 'personal' },
-    ...{ scopeName: 'Personal', today, t: translator('en') },
+    ...{ scopeName: 'Personal', today: '2027-01-01', t: translator('en') },
     projects: [
       {
         ...{ id: '44444444-4444-4444-8444-444444444444', name: 'Thesis' },
@@ -124,7 +123,7 @@ it('asks as it always did', async () => {
     JSON.stringify(seen.requests, null, 1)
       .replaceAll(chatId.slice(0, 8), 'this-one')
       .replaceAll(day, 'the-day')
-      .replaceAll(today, 'the-day')
+      .replaceAll('2027-01-01', 'the-day')
       .replace(/note:(?!core|method)[0-9a-f]{8}/g, 'note:new'),
   ).toMatchFileSnapshot('fixtures/chat-unchanged.txt');
 });

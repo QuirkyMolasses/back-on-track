@@ -10,7 +10,9 @@ import {
   X,
 } from 'lucide-react';
 import {
+  calendarDays,
   coursePace,
+  dayNumber,
   courseSchema,
   dateSchema,
   type Course,
@@ -40,6 +42,7 @@ export function CourseDetail({
   t,
   locale,
   confirm,
+  freeDays,
   onBack,
   onDelete,
 }: {
@@ -51,6 +54,7 @@ export function CourseDetail({
   t: T;
   locale: string;
   confirm: Confirm;
+  freeDays?: string[];
   onBack: () => void;
   onDelete: () => void;
 }) {
@@ -135,6 +139,7 @@ export function CourseDetail({
             t={t}
             locale={locale}
             confirm={confirm}
+            freeDays={freeDays}
           />
         </>
       )}
@@ -270,6 +275,7 @@ function CourseInfo({
   t,
   locale,
   confirm,
+  freeDays,
 }: {
   course: Course;
   update: (c: Course) => boolean | void;
@@ -277,9 +283,24 @@ function CourseInfo({
   t: T;
   locale: string;
   confirm: Confirm;
+  freeDays?: string[];
 }) {
   const { snapshot } = useWorkspaceSnapshot();
-  const { progress: p, days } = coursePace(course, today, snapshot?.documents);
+  const between = calendarDays(freeDays);
+  const { progress: p, days } = coursePace(
+    course,
+    today,
+    snapshot?.documents,
+    between,
+  );
+  /** Free days that were taken out between the start and another day. */
+  const freeUntil = (date: string) => {
+    const from = dayNumber(course.startDate),
+      to = dayNumber(date);
+    return to - from - between(from, to);
+  };
+  const planFree = p.deadline ? freeUntil(p.deadline) : 0;
+  const elapsedFree = freeUntil(today);
   return (
     <>
       <EctsInput course={course} update={update} t={t} />
@@ -289,6 +310,7 @@ function CourseInfo({
         locale={locale}
         update={update}
         today={today}
+        between={between}
       />
       <section className="panel course-notes">
         <label htmlFor={`course-notes-${course.id}`}>{t('courseNotes')}</label>
@@ -371,6 +393,12 @@ function CourseInfo({
                 {p.duration ?? '—'} {t('days')}
               </dd>
             </div>
+            {planFree > 0 && (
+              <div>
+                <dt>{t('examFreeDays')}</dt>
+                <dd>{planFree}</dd>
+              </div>
+            )}
             <div>
               <dt>{t('totalWeight')}</dt>
               <dd>
@@ -400,8 +428,9 @@ function CourseInfo({
             <p className="formula">
               {t('actual')} = Σ({t('weight')} × {t('progress')}) / Σ(
               {t('weight')})<br />
-              {t('expected')} = clamp(({today} − {course.startDate}) /{' '}
-              {p.duration ?? '?'}, 0, 1)
+              {t('expected')} = clamp(({today} − {course.startDate}
+              {elapsedFree > 0 && ` − ${elapsedFree}`}) / {p.duration ?? '?'},
+              0, 1)
               <br />Δ {t('days')} = ({t('actual')} − {t('expected')}) ×{' '}
               {p.duration ?? '?'}
             </p>

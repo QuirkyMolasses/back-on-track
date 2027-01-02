@@ -2,6 +2,7 @@ import { useId, useRef, useState, type CSSProperties } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  CalendarOff,
   CalendarDays,
   Pencil,
   Plus,
@@ -11,6 +12,8 @@ import {
   examProgram,
   type Course,
 } from '../../../packages/domain/src/index';
+import { DaysPicker } from './DaysPicker';
+import type { useHabits } from './useHabits';
 import { colors, formatDate, type T } from './ui';
 
 export function ExamProgram({
@@ -21,6 +24,7 @@ export function ExamProgram({
   onOpenCourse,
   onUpdateCourse,
   onNewCourse,
+  habits,
 }: {
   courses: Course[];
   today: string;
@@ -29,14 +33,31 @@ export function ExamProgram({
   onOpenCourse: (id: string) => void;
   onUpdateCourse: (course: Course) => void;
   onNewCourse: () => void;
+  /** Keeps the free days, beside the buffer of the overview. */
+  habits: Pick<
+    ReturnType<typeof useHabits>,
+    'snapshot' | 'ready' | 'error' | 'change'
+  >;
 }) {
   const [includePast, setIncludePast] = useState(false);
   // Dates are edited on demand; the page itself stays a simple timeline.
   const [editing, setEditing] = useState(false);
+  const [choosingDays, setChoosingDays] = useState(false);
+  const [month, setMonth] = useState(today.slice(0, 7) + '-01');
+  const freeDays = new Set(habits.snapshot.freeDays);
+  const freeAhead = [...freeDays].filter((date) => date >= today).length;
+  const examNames = new Map<string, string>();
+  for (const { name, examDate } of courses)
+    if (examDate)
+      examNames.set(
+        examDate,
+        [examNames.get(examDate), name].filter(Boolean).join(', '),
+      );
   const timeline = useRef<HTMLDivElement>(null);
   const program = examProgram(courses, today, includePast);
   const heading = useId();
   const editor = useId();
+  const freePanel = useId();
   const number = new Intl.NumberFormat(locale);
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
   return (
@@ -80,6 +101,17 @@ export function ExamProgram({
                 {t('examShowPast')}
               </label>
             )}
+            <button
+              type="button"
+              className="text-button exam-edit"
+              aria-expanded={choosingDays}
+              aria-controls={freePanel}
+              onClick={() => setChoosingDays(!choosingDays)}
+            >
+              <CalendarOff size={14} />
+              {t('examFreeDays')}
+              {freeAhead > 0 && ` (${number.format(freeAhead)})`}
+            </button>
             <button
               type="button"
               className="text-button exam-edit"
@@ -191,6 +223,37 @@ export function ExamProgram({
           </div>
         )}
       </section>
+      {choosingDays && (
+        <section className="panel exam-free-days" id={freePanel}>
+          <h2>{t('examFreeDays')}</h2>
+          <p>{t('examFreeDaysHint')}</p>
+          {habits.error && (
+            <p className="negative" role="alert">
+              {habits.error}
+            </p>
+          )}
+          <div className="exam-free-calendar">
+            <DaysPicker
+              selected={freeDays}
+              month={month}
+              onMonth={setMonth}
+              today={today}
+              locale={locale}
+              ready={habits.ready}
+              calendarLabel={t('examFreeCalendar')}
+              dayLabel={t('examFreeDay')}
+              selectedLabel={t('examFree')}
+              addLabel={t('examFreeAdd')}
+              removeLabel={t('examFreeRemove')}
+              marks={examNames}
+              t={t}
+              onChange={(start, end, free) =>
+                void habits.change({ type: 'free', start, end, free })
+              }
+            />
+          </div>
+        </section>
+      )}
       {editing && (
         <section className="panel exam-dates" id={editor}>
           <div className="section-heading">

@@ -507,6 +507,14 @@ export const de = {
   examScrollNext: 'Zeitlinie nach rechts scrollen',
   examNoUpcoming: 'Keine anstehenden Prüfungen.',
   examNoDates: 'Dein Prüfungsplan wartet auf Termine.',
+  examFreeDays: 'Freie Tage',
+  examFreeDay: 'Freier Tag',
+  examFree: 'Frei',
+  examFreeCalendar: 'Kalender für freie Tage',
+  examFreeAdd: 'Freie Tage eintragen',
+  examFreeRemove: 'Freie Tage entfernen',
+  examFreeDaysHint:
+    'Wähle die Tage, an denen du voraussichtlich nicht lernst. Sie zählen bei keinem Kurs zur Planungszeit, wie der Puffer vor einer Prüfung. Gewohnheiten laufen weiter.',
   examDates: 'Prüfungstermine',
   examMissingDates: 'ohne Termin',
   examDatesHint:
