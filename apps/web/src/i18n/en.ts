@@ -120,6 +120,7 @@ export const en: Record<MessageKey, string> = {
   applicationShow: 'Show the form',
   applicationSent: 'It is sent',
   applicationQueued: 'Waiting for its turn…',
+  applicationFinding: 'Looking for the way to the application form…',
   applicationOpening: 'Opening the application page in a background tab…',
   applicationDocuments: 'Adapting your CV to this job…',
   applicationWriting: 'Filling in the form and attaching the documents…',
@@ -138,7 +139,7 @@ export const en: Record<MessageKey, string> = {
   applicationCvName: 'CV',
   applicationLetterName: 'Cover letter',
   applicationNoForm:
-    'The page shows no application form yet. Log in there or open the form (“Show the form”), then click “Prepare again”.',
+    'I did not get to the application form by myself. Open the tab (“Show the form”), log in or open the form there, then click “Prepare again”.',
   applicationNothingKnown:
     'The form is open, but nothing is known about you here yet. Add your CV to this project in the assistant, then click “Prepare again”.',
   applicationNotice:
@@ -146,7 +147,7 @@ export const en: Record<MessageKey, string> = {
   applicationNoFormNotice:
     'There is no application form here yet. Log in or open the form, then click “Prepare again” in Back on Track.',
   applicationNoExtension:
-    'Applications are prepared by the browser extension (version 1.19 or newer). Please install, reload or connect it.',
+    'Applications are prepared by the browser extension (version 1.22 or newer). Please install, reload or connect it.',
   applicationFailed: 'The application could not be prepared or sent.',
   savedDataTitle: 'Your saved data',
   savedDataHint:
