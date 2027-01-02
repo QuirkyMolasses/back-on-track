@@ -18,6 +18,7 @@ export type BufferScenario = z.infer<typeof bufferScenarioSchema>;
 export const bufferScenarioOptions = bufferScenarioSchema.shape.option.options;
 export const habitProgramBuffer = (
   program?: BufferScenario | null,
+  freeDays?: string[],
 ): ExamBuffer => ({
   anchor: program?.option.endsWith('-first')
     ? 'first-exam'
@@ -25,6 +26,7 @@ export const habitProgramBuffer = (
       ? 'all-exams'
       : 'each-exam',
   days: program?.option.startsWith('days-') ? program.customDays : 7,
+  freeDays,
 });
 
 export const habitColors = [
@@ -56,6 +58,8 @@ export const habitsSnapshotSchema = z
     revision: z.number().int().nonnegative(),
     habits: z.array(habitSchema).max(100),
     vacationDays: z.array(dateSchema).max(100000),
+    /** Days without learning, chosen with the exams; habits go on. */
+    freeDays: z.array(dateSchema).max(100000).optional(),
     program: habitProgramSchema.nullable().optional(),
   })
   .superRefine((state, ctx) => {
@@ -110,6 +114,14 @@ export const habitActionSchema = z.discriminatedUnion('type', [
       vacation: z.boolean(),
     })
     .strict(),
+  z
+    .object({
+      type: z.literal('free'),
+      start: dateSchema,
+      end: dateSchema,
+      free: z.boolean(),
+    })
+    .strict(),
 ]);
 export const habitRequestSchema = z
   .object({ requestId: z.string().uuid(), action: habitActionSchema })
@@ -119,11 +131,25 @@ export function validateHabitAction(action: HabitAction, today: string) {
   if (action.type === 'completion' && action.date > today)
     throw new Error('future_completion');
   if (
-    action.type === 'vacation' &&
+    (action.type === 'vacation' || action.type === 'free') &&
     (action.start > action.end ||
       dayNumber(action.end) - dayNumber(action.start) > 3660)
   )
     throw new Error('invalid_vacation_range');
+}
+/** `days` with every day of the action's range added or removed. */
+function withRange(
+  days: string[],
+  { start, end }: { start: string; end: string },
+  add: boolean,
+) {
+  const dates = new Set(days);
+  for (let day = dayNumber(start); day <= dayNumber(end); day++) {
+    const date = new Date(day * 86400000).toISOString().slice(0, 10);
+    if (add) dates.add(date);
+    else dates.delete(date);
+  }
+  return [...dates].sort();
 }
 /** Explicit set operations stay idempotent across retries and independent device edits. */
 export function applyHabitAction(
@@ -147,19 +173,11 @@ export function applyHabitAction(
     }
   } else if (action.type === 'delete')
     next.habits = next.habits.filter((habit) => habit.id !== action.habitId);
-  else if (action.type === 'vacation') {
-    const dates = new Set(next.vacationDays);
-    for (
-      let day = dayNumber(action.start);
-      day <= dayNumber(action.end);
-      day++
-    ) {
-      const date = new Date(day * 86400000).toISOString().slice(0, 10);
-      if (action.vacation) dates.add(date);
-      else dates.delete(date);
-    }
-    next.vacationDays = [...dates].sort();
-  } else {
+  else if (action.type === 'vacation')
+    next.vacationDays = withRange(next.vacationDays, action, action.vacation);
+  else if (action.type === 'free')
+    next.freeDays = withRange(next.freeDays ?? [], action, action.free);
+  else {
     const habit = next.habits.find((habit) => habit.id === action.habitId);
     // A deletion on another device wins over an old checkbox/edit; never resurrect it.
     if (!habit) return next;
@@ -247,7 +265,7 @@ export function finalizeHabitFreezes(
   const behindDays = dailyPaceHistory(
     relevant,
     today,
-    habitProgramBuffer(snapshot.program),
+    habitProgramBuffer(snapshot.program, snapshot.freeDays),
   )
     .filter((day) => day.days !== null && day.days < -1e-9)
     .map((day) => day.date);

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addDays,
   capturePaceHistory,
+  coursePace,
+  calendarDays,
+  materialPaces,
   dailyPaceHistory,
   examBufferPaces,
   planDays,
@@ -173,5 +177,91 @@ describe('buffers of all exams kept free in every plan', () => {
         dailyPaceHistory([entry], '2026-02-02', buffer, course.id)[0]!.days,
       ).toBeCloseTo(now[index]!.days!);
     expect(now[2]!.progress.duration).toBe(40);
+  });
+});
+
+describe('free days kept out of every plan', () => {
+  const dates = ['2026-02-07', '2026-02-17'];
+  const exams = () => dates.map((examDate) => fixtureCourse({ examDate }));
+  const freeDays = ['2026-01-20', '2026-02-02', '2026-02-09', '2026-02-20'];
+
+  it.each(['each-exam', 'first-exam', 'all-exams'] as const)(
+    'counts each day once, also when it lies in a buffer: %s',
+    (anchor) => {
+      const all = dates.map(dayNumber);
+      const free = freeDays.map(dayNumber);
+      const start = dayNumber('2026-01-15');
+      const between = planDays(exams(), { anchor, days: 7, freeDays });
+      for (let from = start; from < start + 40; from++)
+        for (let to = from; to < start + 42; to++) {
+          let count = 0;
+          for (let day = from; day < to; day++)
+            if (
+              !free.includes(day) &&
+              (anchor !== 'all-exams' ||
+                (day < Math.max(...all) &&
+                  !all.some((exam) => day >= exam - 7 && day < exam)))
+            )
+              count++;
+          expect(between(from, to)).toBe(count);
+        }
+    },
+  );
+
+  it('shortens the plan and lets no pace move on a free day, also when staying on track', () => {
+    const courses = [
+      ...exams(),
+      fixtureCourse({
+        mode: 'track',
+        examDate: null,
+        materialPlan: { trackDeadline: '2026-02-10' },
+      }),
+    ];
+    const buffer = { anchor: 'each-exam' as const, days: 7, freeDays };
+    const at = (today: string) => examBufferPaces(courses, today, buffer).rows;
+    const plain = examBufferPaces(courses, '2026-01-20', {
+      ...buffer,
+      freeDays: [],
+    }).rows;
+    expect(at('2026-01-20').map((row) => row.progress.duration)).toEqual([
+      plain[0]!.progress.duration! - 1,
+      plain[1]!.progress.duration! - 3,
+      plain[2]!.progress.duration! - 3,
+    ]);
+    for (const index of [0, 1, 2]) {
+      const days = (today: string) => at(today)[index]!.days!;
+      expect(days('2026-01-21')).toBe(days('2026-01-20'));
+      expect(days('2026-01-22')).toBeCloseTo(days('2026-01-21') - 1);
+    }
+  });
+
+  it('gives the history and the course page the same pace', () => {
+    const courses = exams();
+    const buffer = { anchor: 'each-exam' as const, days: 7, freeDays };
+    const entry = capturePaceHistory(
+      courses,
+      [],
+      new Date('2026-02-02T18:00:00Z'),
+    );
+    const today = addDays('2026-02-02', 1);
+    const now = examBufferPaces(courses, today, buffer).rows;
+    for (const [index, course] of courses.entries()) {
+      expect(
+        dailyPaceHistory([entry], today, buffer, course.id)[0]!.days,
+      ).toBeCloseTo(now[index]!.days!);
+      expect(
+        coursePace(course, today, undefined, calendarDays(freeDays)).days,
+      ).toBeCloseTo(now[index]!.days!);
+    }
+    const planned = fixtureCourse({
+      examDate: dates[1],
+      items: [],
+      categories: [],
+      materialPlan: { lectures: { total: 10, completed: 4 } },
+    });
+    const between = calendarDays(freeDays);
+    expect(
+      materialPaces(planned, today, undefined, between).lectures.days,
+    ).toBeCloseTo(coursePace(planned, today, undefined, between).days!);
   });
 });

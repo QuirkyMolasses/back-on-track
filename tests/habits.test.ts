@@ -309,3 +309,66 @@ describe('habit edits and vacation selection', () => {
     ).toEqual(server);
   });
 });
+
+describe('free days beside the exam program', () => {
+  it('adds and removes ranges without freezing any habit, offline as well', () => {
+    const today = '2026-11-10';
+    let replica = editHabitsReplica(
+      { snapshot: emptyHabits(), pending: [] },
+      { type: 'free', start: '2026-12-24', end: '2026-12-26', free: true },
+      today,
+      true,
+    );
+    replica = editHabitsReplica(
+      replica,
+      { type: 'free', start: '2026-12-25', end: '2026-12-25', free: false },
+      today,
+      true,
+    );
+    expect(replica.pending).toHaveLength(2);
+    const visible = visibleHabits(replica, today);
+    expect(visible.freeDays).toEqual(['2026-12-24', '2026-12-26']);
+    expect(visible.vacationDays).toEqual([]);
+    expect(() =>
+      applyHabitAction(
+        emptyHabits(),
+        { type: 'free', start: '2026-12-26', end: '2026-12-24', free: true },
+        today,
+      ),
+    ).toThrow();
+  });
+
+  it('a free day does not put a course behind, so no habit is frozen for it', () => {
+    const course = {
+      ...fixtureCourse({
+        startDate: '2026-11-01',
+        examDate: '2026-11-18',
+        ects: 5,
+        items: [],
+        categories: [],
+      }),
+      materialPlan: { lectures: { total: 100, completed: 25 } },
+    };
+    const entry = capturePaceHistory(
+      [course],
+      [],
+      new Date('2026-11-02T18:00:00Z'),
+    );
+    const snapshot = {
+      ...emptyHabits(),
+      habits: [
+        {
+          ...habit(),
+          hideWhenBehind: true,
+          freezeCheckedThrough: '2026-11-01',
+        },
+      ],
+    };
+    // A quarter of 10 days is done: enough for the second day, not for the third.
+    const frozen = (freeDays: string[]) =>
+      finalizeHabitFreezes({ ...snapshot, freeDays }, [entry], '2026-11-04')
+        .habits[0]!.autoFrozenDays;
+    expect(frozen([])).toEqual(['2026-11-03']);
+    expect(frozen(['2026-11-03'])).toEqual([]);
+  });
+});

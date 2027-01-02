@@ -1,23 +1,14 @@
 import { useState, type CSSProperties } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import {
-  addDays,
   habitColors,
-  habitMonthDays,
   habitStreak,
   habitFrozenDays,
   type Habit,
 } from '../../../packages/domain/src/index';
+import { DayCalendar, DaysPicker, MonthNavigation } from './DaysPicker';
 import type { useHabits } from './useHabits';
-import {
-  Modal,
-  Field,
-  formData,
-  str,
-  formatDate,
-  type T,
-  type Confirm,
-} from './ui';
+import { Modal, Field, formData, str, type T, type Confirm } from './ui';
 
 const colors = {
   sage: '#477e70',
@@ -27,11 +18,6 @@ const colors = {
   violet: '#8a6bb1',
   teal: '#408f98',
 };
-function moveMonth(month: string, offset: number) {
-  const date = new Date(`${month.slice(0, 7)}-01T12:00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() + offset);
-  return date.toISOString().slice(0, 10);
-}
 export function HabitsPage({
   today,
   locale,
@@ -51,7 +37,6 @@ export function HabitsPage({
 }) {
   const [month, setMonth] = useState(today.slice(0, 7) + '-01');
   const [editor, setEditor] = useState<Habit | 'new' | null>(null);
-  const [rangeError, setRangeError] = useState('');
   const [hoveredHabit, setHoveredHabit] = useState<string | null>(null);
   const [expandedHabit, setExpandedHabit] = useState<string | null>(null);
   const [focusedHabit, setFocusedHabit] = useState<string | null>(null);
@@ -59,18 +44,6 @@ export function HabitsPage({
   const { habits, vacationDays } = store.snapshot;
   const vacation = new Set(vacationDays);
   const frozenToday = vacation.has(today);
-  const monthDays = habitMonthDays(month);
-  const weekdays = Array.from({ length: 7 }, (_, i) =>
-    new Intl.DateTimeFormat(locale, {
-      weekday: 'short',
-      timeZone: 'UTC',
-    }).format(new Date(`${addDays('2026-01-05', i)}T12:00:00Z`)),
-  );
-  const title = new Intl.DateTimeFormat(locale, {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${month}T12:00:00Z`));
   const stats = habits.map((habit) => ({
     habit,
     streak: habitStreak(habit, vacationDays, today, behind),
@@ -182,22 +155,23 @@ export function HabitsPage({
               setFocusedHabit(null);
           }}
         >
-          <HabitMonthNavigation
+          <MonthNavigation
             month={month}
-            title={title}
             today={today}
+            locale={locale}
             onChange={setMonth}
             t={t}
           />
-          <HabitCalendar
-            days={monthDays}
-            weekdays={weekdays}
+          <DayCalendar
+            month={month}
             today={today}
             locale={locale}
-            vacation={frozenDays}
+            label={`${habit.name}: ${t('habitCalendar')}`}
+            dayLabel={habit.name}
+            selected={frozenDays}
+            selectedLabel={t('habitFrozen')}
             habit={habit}
             ready={store.ready}
-            t={t}
             onDay={(date) =>
               void store.change({
                 type: 'completion',
@@ -316,87 +290,23 @@ export function HabitsPage({
         >
           <h2>{t('habitVacationTitle')}</h2>
           <p className="subtle">{t('habitVacationHint')}</p>
-          <HabitMonthNavigation
+          <DaysPicker
+            selected={vacation}
             month={month}
-            title={title}
-            today={today}
-            onChange={setMonth}
-            t={t}
-          />
-          <HabitCalendar
-            days={monthDays}
-            weekdays={weekdays}
+            onMonth={setMonth}
             today={today}
             locale={locale}
-            vacation={vacation}
             ready={store.ready}
+            calendarLabel={t('habitVacationCalendar')}
+            dayLabel={t('habitVacationDay')}
+            selectedLabel={t('habitFrozen')}
+            addLabel={t('habitVacationAdd')}
+            removeLabel={t('habitVacationRemove')}
             t={t}
-            onDay={(date) =>
-              void store.change({
-                type: 'vacation',
-                start: date,
-                end: date,
-                vacation: !vacation.has(date),
-              })
+            onChange={(start, end, vacation) =>
+              void store.change({ type: 'vacation', start, end, vacation })
             }
           />
-          <details className="habit-vacation-range">
-            <summary>{t('habitVacationRange')}</summary>
-            <form
-              onSubmit={(event) => {
-                const data = formData(event);
-                const start = str(data, 'start'),
-                  end = str(data, 'end');
-                if (
-                  start > end ||
-                  Date.parse(end) - Date.parse(start) > 3660 * 86400000
-                ) {
-                  setRangeError(t('habitRangeInvalid'));
-                  return;
-                }
-                setRangeError('');
-                void store.change({
-                  type: 'vacation',
-                  start,
-                  end,
-                  vacation: str(data, 'mode') === 'add',
-                });
-              }}
-            >
-              <fieldset disabled={!store.ready}>
-                <Field label={t('habitVacationFrom')}>
-                  <input
-                    type="date"
-                    name="start"
-                    min="1900-01-01"
-                    required
-                    defaultValue={today}
-                  />
-                </Field>
-                <Field label={t('habitVacationUntil')}>
-                  <input
-                    type="date"
-                    name="end"
-                    min="1900-01-01"
-                    required
-                    defaultValue={today}
-                  />
-                </Field>
-                <Field label={t('habitVacationAction')}>
-                  <select name="mode">
-                    <option value="add">{t('habitVacationAdd')}</option>
-                    <option value="remove">{t('habitVacationRemove')}</option>
-                  </select>
-                </Field>
-                <button className="secondary">{t('habitVacationApply')}</button>
-              </fieldset>
-            </form>
-            {rangeError && (
-              <p className="negative" role="alert">
-                {rangeError}
-              </p>
-            )}
-          </details>
           <p className="subtle">
             {nextVacations} {t('habitUpcomingVacations')}
           </p>
@@ -517,114 +427,5 @@ export function HabitsPage({
         </Modal>
       )}
     </>
-  );
-}
-
-function HabitMonthNavigation({
-  month,
-  title,
-  today,
-  onChange,
-  t,
-}: {
-  month: string;
-  title: string;
-  today: string;
-  onChange: (month: string) => void;
-  t: T;
-}) {
-  return (
-    <div className="habits-month-nav">
-      <button
-        className="icon-button"
-        aria-label={t('habitsPreviousMonth')}
-        disabled={month <= '1900-01-01'}
-        onClick={() => onChange(moveMonth(month, -1))}
-      >
-        <ChevronLeft size={18} />
-      </button>
-      <h3 aria-live="polite">
-        <button
-          className="text-button"
-          title={t('habitsThisMonth')}
-          onClick={() => onChange(today.slice(0, 7) + '-01')}
-        >
-          {title}
-        </button>
-      </h3>
-      <button
-        className="icon-button"
-        aria-label={t('habitsNextMonth')}
-        disabled={month >= '9999-12-01'}
-        onClick={() => onChange(moveMonth(month, 1))}
-      >
-        <ChevronRight size={18} />
-      </button>
-    </div>
-  );
-}
-
-function HabitCalendar({
-  days,
-  weekdays,
-  today,
-  locale,
-  vacation,
-  habit,
-  ready,
-  t,
-  onDay,
-}: {
-  days: (string | null)[];
-  weekdays: string[];
-  today: string;
-  locale: string;
-  vacation: Set<string>;
-  habit?: Habit;
-  ready: boolean;
-  t: T;
-  onDay: (date: string) => void;
-}) {
-  const completed = new Set(habit?.completedDays ?? []);
-  return (
-    <div
-      className={`habit-calendar${!habit ? ' vacation-calendar' : ''}`}
-      role="group"
-      aria-label={
-        habit
-          ? `${habit.name}: ${t('habitCalendar')}`
-          : t('habitVacationCalendar')
-      }
-    >
-      {weekdays.map((day, i) => (
-        <span className="habit-weekday" key={i}>
-          {day}
-        </span>
-      ))}
-      {days.map((date, i) =>
-        date === null ? (
-          <span key={`blank-${i}`} aria-hidden="true" />
-        ) : (
-          <button
-            key={date}
-            type="button"
-            className={`habit-day${vacation.has(date) ? ' is-vacation' : ''}${completed.has(date) ? ' is-done' : ''}${date === today ? ' is-today' : ''}${date > today ? ' is-future' : ''}`}
-            aria-label={`${habit ? habit.name + ': ' : t('habitVacationDay') + ': '}${formatDate(date, locale)}${vacation.has(date) ? ` · ${t('habitFrozen')}` : ''}`}
-            aria-pressed={habit ? completed.has(date) : vacation.has(date)}
-            aria-current={date === today ? 'date' : undefined}
-            disabled={
-              !ready ||
-              (!!habit &&
-                (date > today || date < habit.startDate || vacation.has(date)))
-            }
-            onClick={() => onDay(date)}
-            title={`${formatDate(date, locale)}${vacation.has(date) ? ` · ${t('habitFrozen')}` : ''}`}
-            data-date={date}
-          >
-            {date.slice(-2).replace(/^0/, '')}
-          </button>
-        ),
-      )}
-    </div>
   );
 }

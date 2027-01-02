@@ -123,6 +123,7 @@ it('asks as it always did', async () => {
     JSON.stringify(seen.requests, null, 1)
       .replaceAll(chatId.slice(0, 8), 'this-one')
       .replaceAll(day, 'the-day')
+      .replaceAll('2027-01-01', 'the-day')
       .replace(/note:(?!core|method)[0-9a-f]{8}/g, 'note:new'),
   ).toMatchFileSnapshot('fixtures/chat-unchanged.txt');
 });
