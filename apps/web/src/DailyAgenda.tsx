@@ -6,7 +6,10 @@ import {
 } from '../../../packages/domain/src/agent-plans';
 import type { Project } from '../../../packages/domain/src/index';
 import { AgendaQuestions } from './AgendaQuestions';
+import { remindersDue } from '../../../packages/domain/src/reminders';
 import { useQuestions } from './assistant-questions';
+import { ReminderRows } from './Reminders';
+import { reminderList } from './reminders';
 import { usePrivateVault } from './PrivateVault';
 import { usePhone } from './usePhone';
 import type { T } from './ui';
@@ -16,8 +19,8 @@ const FIRST = 3;
 const NOTIFIED = 'back-on-track:agenda-notified';
 
 /**
- * The daily check-in on the overview: deliverables and deadlines coming up
- * and the assistant's open questions. It is worked out in this browser from
+ * The daily check-in on the overview: today's reminders, deliverables and
+ * deadlines coming up and the assistant's open questions. It is worked out in this browser from
  * the decrypted projects; once a day it also shows a system notification
  * with the same summary (on this device only, nothing is sent anywhere).
  */
@@ -35,10 +38,12 @@ export function DailyAgenda({
   const items = dailyAgenda(projects, today);
   const phone = usePhone();
   const [all, setAll] = useState(false);
-  const questions = useQuestions(usePrivateVault().controller).filter(
+  const { controller } = usePrivateVault();
+  const reminders = remindersDue(reminderList.useList(controller), today);
+  const questions = useQuestions(controller).filter(
     ({ answer }) => answer === null,
   );
-  const summary = agendaSummary(items, questions.length, t);
+  const summary = agendaSummary(items, questions.length, reminders.length, t);
 
   useEffect(() => {
     if (!summary || localStorage.getItem(NOTIFIED) === today) return;
@@ -64,7 +69,8 @@ export function DailyAgenda({
   // Stays in place while a task works with the last answer.
   const [asked, setAsked] = useState(false);
   if (questions.length && !asked) setAsked(true);
-  if (!items.length && !questions.length && !asked) return null;
+  if (!items.length && !reminders.length && !questions.length && !asked)
+    return null;
   const shown = phone && !all ? items.slice(0, FIRST) : items;
   const when = (item: AgendaItem) =>
     item.days < 0
@@ -83,6 +89,7 @@ export function DailyAgenda({
       <h2>
         <CalendarClock size={18} /> {t('agendaTitle')}
       </h2>
+      <ReminderRows {...{ reminders, today, t }} />
       {items.length > 0 && (
         <ul>
           {shown.map((item) => (
@@ -129,11 +136,17 @@ export function DailyAgenda({
 export function agendaSummary(
   items: AgendaItem[],
   openQuestions: number,
+  reminders: number,
   t: T,
 ) {
   const overdue = items.filter(({ days }) => days < 0).length;
   const soon = items.length - overdue;
   return [
+    reminders &&
+      t(reminders === 1 ? 'agendaReminder' : 'agendaReminders').replace(
+        '{count}',
+        String(reminders),
+      ),
     overdue && t('agendaSummaryOverdue').replace('{count}', String(overdue)),
     soon && t('agendaSummarySoon').replace('{count}', String(soon)),
     openQuestions &&

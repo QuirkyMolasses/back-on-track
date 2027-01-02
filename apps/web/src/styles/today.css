@@ -203,6 +203,34 @@
   color: var(--muted);
 }
 
+/* Reminders, in the check-in and in the chat that set them. */
+.daily-agenda .reminders,
+.routine-results .reminders {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.daily-agenda .reminders li,
+.routine-results .reminders li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reminders li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reminders li small {
+  display: block;
+  color: var(--muted);
+}
+.reminders li button {
+  flex: none;
+}
+
 .daily-reminder h2 {
   display: flex;
   align-items: center;

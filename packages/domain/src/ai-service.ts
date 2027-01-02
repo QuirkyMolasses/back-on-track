@@ -1,6 +1,7 @@
 import { UNTIL_STOPPED_NOTE } from './until-stopped';
 import { LEAN_MEMORY_NOTES, MEMORY_NOTE } from './memory';
 import { AGENT_MAIL_NOTE } from './mail';
+import { AGENT_REMINDERS_NOTE } from './reminders';
 import { AGENT_BRIEF_NOTE } from './agent-brief';
 import { AGENT_STEPS_NOTE } from './agent-steps';
 import { z } from 'zod';
@@ -436,6 +437,10 @@ const RULES: Record<
     text: UNTIL_STOPPED_NOTE,
   },
   mail: { when: ({ mail }) => mail, text: AGENT_MAIL_NOTE },
+  reminders: {
+    when: ({ reminders }) => reminders,
+    text: AGENT_REMINDERS_NOTE,
+  },
   brief: { when: ({ contents }) => contents, text: AGENT_BRIEF_NOTE },
   places: {
     when: ({ memory, memoryPlaces }) =>
