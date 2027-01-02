@@ -20,7 +20,16 @@ const GROWING = ['contents', 'web', 'links', 'opened', 'subagents', 'added'];
 /** The same for the whole question, in this order. */
 const STEADY = [
   ...['today', 'memoryPlaces', 'listed', 'projects', 'shared', 'library'],
-  ...['mail', 'work', 'form', 'memory', 'global', 'project', 'history'],
+  ...[
+    'mail',
+    'reminders',
+    'work',
+    'form',
+    'memory',
+    'global',
+    'project',
+    'history',
+  ],
 ];
 /** Rules about something that is only there for a moment. */
 const MOMENTARY = new Set(['noResults', 'failure', 'crew']);

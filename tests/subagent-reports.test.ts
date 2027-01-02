@@ -228,7 +228,8 @@ it('goes on with work from before reports had an id or briefs a new field', asyn
       )(0),
     },
   });
-  const { dropped: _dropped, ...earlier } = brief(['a']);
+  const earlier: Record<string, unknown> = brief(['a']);
+  delete earlier.dropped;
   const { main, outcome } = await run(() => ({ answer: 'Done.' }), {
     resume: {
       ...state!,
@@ -295,13 +296,10 @@ it('keeps a report for later questions, and deletes it with its chat', async () 
       privateContentApi(database, path, method, body),
   } as never;
   const save = (number: number, chat: number) => {
-    const {
-      scope,
-      chatId,
-      at: _at,
-      ...rest
-    } = report(...([number, 'personal', uuid(chat)] as const));
-    keepReport(vault, { scope, chatId })(rest);
+    const { id, title, task, text } = report(number, 'personal');
+    keepReport(vault, { scope: 'personal', chatId: uuid(chat) })({
+      ...{ id, title, task, text },
+    });
   };
   save(1, 901);
   save(2, 902);

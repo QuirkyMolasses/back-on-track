@@ -52,6 +52,10 @@ import {
   keptReportSchema,
   SUBAGENTS,
 } from '../../../packages/domain/src/subagents';
+import {
+  REMINDERS,
+  reminderSchema,
+} from '../../../packages/domain/src/reminders';
 import type { PrivateContentDatabase } from './private-content-db';
 
 type Row = Record<string, unknown>;
@@ -152,6 +156,11 @@ const LISTS: Record<string, List> = {
   '/api/assistant/reports': {
     ...{ table: 'assistant_reports', field: 'reports' },
     ...{ schema: keptReportSchema, by: 'at', kept: SUBAGENTS.kept },
+  },
+  // Reminders the assistant set, and when they were done.
+  '/api/assistant/reminders': {
+    ...{ table: 'assistant_reminders', field: 'reminders' },
+    ...{ schema: reminderSchema, by: 'createdAt', kept: REMINDERS.kept },
   },
   // Applications that were found, with the user's decision.
   '/api/applications': {

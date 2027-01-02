@@ -85,6 +85,7 @@ import {
 } from './ChatSidebar';
 import { chatsChanged } from './chats-changed';
 import { Mails } from './Mails';
+import { ChatReminders } from './Reminders';
 import { AssistantSettings } from './AssistantSettings';
 import { AssistantInfo, SpokenReply } from './AssistantReplyParts';
 import './course-learn.css';
@@ -626,11 +627,14 @@ function AssistantTurn({
   const live = (
     <>
       {!busy && (
-        <Mails
-          chatId={chat.chatId}
-          onContinue={(message) => send(message)}
-          t={t}
-        />
+        <>
+          <Mails
+            chatId={chat.chatId}
+            onContinue={(message) => send(message)}
+            t={t}
+          />
+          <ChatReminders chatId={chat.chatId} today={today} t={t} />
+        </>
       )}
       {draft && (
         <div className="assistant-turn">

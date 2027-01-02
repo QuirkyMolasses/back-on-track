@@ -55,6 +55,7 @@ const FIELDS: Record<
     when: ({ context }) => context.memory && context.memory.form !== 'read',
   },
   emails: { when: ({ context }) => context.mail },
+  reminders: { when: ({ context }) => context.reminders },
   brief: { when: ({ context }) => context.contents },
   wishes: { when: ({ context }) => context.work },
   applications: { when: offersAllowed },

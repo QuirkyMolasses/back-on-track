@@ -44,6 +44,7 @@ import {
   recordQuestions,
 } from './assistant-questions';
 import type { PrivateVaultController } from './private-vault-controller';
+import { readReminders, recordReminders } from './reminders';
 import { vaultList } from './vault-list';
 import {
   canReadWeb,
@@ -178,20 +179,21 @@ export async function workOnGoal(options: {
     ...work.deliverables.map(({ title }) => title),
   ].join('\n');
   const brief = lastBrief(project, routine, runs);
-  const [{ context: preselected, reach }, research, mail, notes, chats] =
-    await Promise.all([
-      projectContext(
-        vault,
-        assistant.account,
-        assistant.key,
-        project.id,
-        about,
-      ),
-      readLibrary(vault, about),
-      readMail(vault, scope),
-      readNoteBox(vault, scope),
-      readOldChats(vault, scope, routine.id),
-    ]);
+  const [
+    { context: preselected, reach },
+    research,
+    mail,
+    reminders,
+    notes,
+    chats,
+  ] = await Promise.all([
+    projectContext(vault, assistant.account, assistant.key, project.id, about),
+    readLibrary(vault, about),
+    readMail(vault, scope),
+    readReminders(vault, scope),
+    readNoteBox(vault, scope),
+    readOldChats(vault, scope, routine.id),
+  ]);
   const models = await projectModels(
     { ...assistant, vault, onWork: options.onWork },
     project.id,
@@ -276,6 +278,7 @@ export async function workOnGoal(options: {
           ...(helper?.context ?? {
             questions: preselected.questions,
             ...handed.context,
+            ...(reminders && { reminders }),
           }),
           ...found,
           // A subagent knows only what its task says.
@@ -348,6 +351,12 @@ export async function workOnGoal(options: {
         result.emails,
         { scope, chatId: routine.id, place: project.name },
         { typed, pages: [...links, ...web] },
+      );
+      await recordReminders(
+        vault,
+        result.reminders,
+        { scope, chatId: routine.id },
+        today,
       );
       const open = earlier.filter(({ answer }) => answer === null).length;
       await recordQuestions(

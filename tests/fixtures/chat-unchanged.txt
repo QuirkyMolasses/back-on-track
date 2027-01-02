@@ -114,6 +114,7 @@
    "mail": {
     "messages": []
    },
+   "reminders": [],
    "searchProblem": "The app cannot search on this device: it has no connected browser extension and is not the current Android app. With either of them it can.",
    "listed": [
     "projects",
@@ -193,6 +194,7 @@
     "applying",
     "memory",
     "mail",
+    "reminders",
     "brief",
     "places",
     "steps",
@@ -533,6 +535,7 @@
    "mail": {
     "messages": []
    },
+   "reminders": [],
    "searchProblem": "The app cannot search on this device: it has no connected browser extension and is not the current Android app. With either of them it can.",
    "listed": [
     "projects",
@@ -631,6 +634,7 @@
     "applying",
     "memory",
     "mail",
+    "reminders",
     "brief",
     "places",
     "steps",
