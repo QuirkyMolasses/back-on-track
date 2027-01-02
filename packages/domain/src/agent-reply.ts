@@ -63,6 +63,8 @@ const FIELDS: Record<
   fields: { when: ({ context }) => context.form, step: true },
   files: { when: ({ context }) => context.form },
   move: { when: ({ context }) => context.path, step: true },
+  edits: { when: ({ context }) => context.design, step: true },
+  leaveOut: { when: ({ context }) => context.design, step: true },
 };
 function offersAllowed({ context }: Request) {
   return context.links?.length || context.work || context.canApply;

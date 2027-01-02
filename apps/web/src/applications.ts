@@ -26,6 +26,12 @@ import { readNoteBox } from './memory';
 import { runAgent } from './assistant-api';
 import { findForm, type Look } from './application-path';
 import { projectModels } from './chat-models';
+import {
+  applicationDesignTask,
+  type ApplicationDesign,
+} from '../../../packages/domain/src/canva';
+import { canvaOf, templateList } from './canva';
+import { documentFromDesign } from './canva-documents';
 import { questionsForAgent, readQuestions } from './assistant-questions';
 import {
   listCourseDocuments,
@@ -165,9 +171,11 @@ export async function prepareApplication(options: {
   tabId?: number;
   today: string;
   names: { cv: string; letter: string };
-  notices: { filled: string; noForm: string };
+  notices: { filled: string; noForm: string; unfit: string };
+  /** What to tell the user if a design could not be used. */
+  designProblem: (name: string, failure: unknown) => string;
   onPhase: (phase: PreparePhase) => void;
-}): Promise<ApplicationDraft> {
+}): Promise<{ draft: ApplicationDraft; designs: ApplicationDesign[] }> {
   const { vault, key, application, tabId, today, notices, onPhase } = options;
   const { account } = vault;
   onPhase('opening');
@@ -261,7 +269,10 @@ export async function prepareApplication(options: {
   };
   if (!read) {
     await show([], notices.noForm);
-    return { ...draft, remark: way.remark.slice(0, 4_000) };
+    return {
+      draft: { ...draft, remark: way.remark.slice(0, 4_000) },
+      designs: [],
+    };
   }
   const { fields } = read.form;
   const posting = [way.posting, read.form.text]
@@ -276,12 +287,55 @@ export async function prepareApplication(options: {
   );
   const documents: { id: 'cv' | 'letter'; document: AgentDocument }[] = [];
   const files = read.files;
+  const links = [
+    {
+      title: application.title,
+      url: application.url,
+      text: posting.slice(0, APPLICATIONS.posting),
+    },
+  ];
+  const made: { use: string; design: ApplicationDesign; data: string }[] = [];
+  const remarks: string[] = [];
+  const templates = files.length ? await templateList.read(vault) : [];
   if (known && files.length) {
     onPhase('documents');
+    const canva = canvaOf(vault);
+    // One after the other: they share one account at Canva.
+    for (const template of templates)
+      try {
+        const { made: design, remark } = await documentFromDesign({
+          ...{ canva, template, application: application.id },
+          name: `${template.name} ${application.organization || application.title}`.slice(
+            0,
+            200,
+          ),
+          files: files.map(({ label }) => label),
+          unfit: notices.unfit,
+          ask: async (design) =>
+            runAgent(
+              account,
+              key,
+              applicationDesignTask(template, about),
+              { ...context, today, links, design },
+              signal,
+              { models: await models() },
+            ),
+        });
+        if (remark) remarks.push(`${template.name}: ${remark}`);
+        if (!design) continue;
+        const { data } = await canva({ do: 'pdf', design: design.design });
+        made.push({ use: template.use, design, data });
+      } catch (failure) {
+        remarks.push(options.designProblem(template.name, failure));
+      }
     const letter = files.some(({ label }) =>
       /cover|letter|anschreiben|motivation/i.test(label),
     );
-    const wanted = letter ? (['cv', 'letter'] as const) : (['cv'] as const);
+    // A design takes the place of the document the app would write itself.
+    const wanted = (['cv', 'letter'] as const).filter(
+      (kind) =>
+        (kind === 'cv' || letter) && !made.some(({ use }) => use === kind),
+    );
     const written = await Promise.all(
       wanted.map(async (kind) => {
         const { document } = await runAgent(
@@ -291,13 +345,7 @@ export async function prepareApplication(options: {
           {
             ...context,
             today,
-            links: [
-              {
-                title: application.title,
-                url: application.url,
-                text: posting.slice(0, APPLICATIONS.posting),
-              },
-            ],
+            links,
           },
           signal,
           { models: await models() },
@@ -310,6 +358,7 @@ export async function prepareApplication(options: {
   onPhase('writing');
   const stored = await projectFiles(account, key, application.projectId);
   const available = [
+    ...made.map(({ design }) => ({ id: design.id, name: design.name })),
     ...documents.map(({ id }) => ({
       id: id as string,
       name: options.names[id],
@@ -347,14 +396,25 @@ export async function prepareApplication(options: {
         : /\bcv\b|resume|résumé|lebenslauf|curriculum/i.test(label)
           ? 'cv'
           : null;
-      if (documents.some((item) => item.id === kind)) chosen.set(id, kind!);
+      const design = made.find(({ use }) => use === kind)?.design;
+      if (design) chosen.set(id, design.id);
+      else if (documents.some((item) => item.id === kind))
+        chosen.set(id, kind!);
     }
   const attachments: Attachment[] = [];
   for (const { id } of files) {
     const wanted = chosen.get(id);
     const own = documents.find((item) => item.id === wanted);
+    const designed = made.find(({ design }) => design.id === wanted);
     const kept = stored.find((item) => item.id === wanted);
-    if (own)
+    if (designed)
+      attachments.push({
+        id,
+        name: documentFileName(designed.design.name, 'pdf'),
+        type: 'application/pdf',
+        data: designed.data,
+      });
+    else if (own)
       attachments.push({
         id,
         name: documentFileName(options.names[own.id], 'pdf'),
@@ -372,7 +432,7 @@ export async function prepareApplication(options: {
   const attached = new Set(done.attached ?? []);
   const star = (label: string, required: boolean) =>
     required ? `${label} *` : label;
-  return {
+  const prepared = {
     ...draft,
     filled: values
       .filter(({ id }) => filled.has(id))
@@ -389,10 +449,14 @@ export async function prepareApplication(options: {
         .filter(({ id }) => !attached.has(id))
         .map(({ label, required }) => star(label, required)),
     ],
-    remark: (result?.answer ?? '').slice(0, 4_000),
+    remark: [result?.answer, ...remarks]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, 4_000),
     known,
     documents: documents.map(({ document }) => document),
   };
+  return { draft: prepared, designs: made.map(({ design }) => design) };
 }
 type Attachment = NonNullable<
   Extract<

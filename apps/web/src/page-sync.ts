@@ -5,9 +5,27 @@
 export async function locked<T>(
   name: string,
   job: () => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<T> {
   // Only very old browsers have no locks; there the job just runs.
-  return navigator.locks ? navigator.locks.request(name, job) : job();
+  if (!navigator.locks) return job();
+  for (let attempt = 1; ; attempt++) {
+    let started = false;
+    const begin = () => {
+      started = true;
+      return job();
+    };
+    try {
+      return await (signal
+        ? navigator.locks.request(name, { signal }, begin)
+        : navigator.locks.request(name, begin));
+    } catch (error) {
+      // Chrome gives up a lock that becomes free while the page opens a
+      // window. The job has not begun then, so asking again is safe.
+      if (started || signal?.aborted || attempt >= 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
+    }
+  }
 }
 
 /**

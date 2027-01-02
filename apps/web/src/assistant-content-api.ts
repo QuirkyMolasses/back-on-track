@@ -13,6 +13,12 @@ import {
   applicationSchema,
 } from '../../../packages/domain/src/applications';
 import {
+  applicationDesignSchema,
+  CANVA,
+  canvaConnectionSchema,
+  documentTemplateSchema,
+} from '../../../packages/domain/src/canva';
+import {
   ASSISTANT_CHAT_TURNS,
   assistantChatSchema,
   chatMarkSchema,
@@ -181,6 +187,23 @@ const LISTS: Record<string, List> = {
   '/api/applications/drafts': {
     ...{ table: 'application_drafts', field: 'drafts' },
     ...{ schema: applicationDraftSchema, by: 'preparedAt', kept: 50 },
+  },
+  // What was made for them from the user's designs at Canva.
+  '/api/applications/designs': {
+    ...{ table: 'application_designs', field: 'designs' },
+    ...{ schema: applicationDesignSchema, by: 'preparedAt', kept: 100 },
+  },
+  // The designs the assistant may make documents from.
+  '/api/assistant/templates': {
+    ...{ table: 'document_templates', field: 'templates' },
+    ...{ schema: documentTemplateSchema, by: 'addedAt' },
+    ...{ kept: CANVA.templates, deletable: true },
+  },
+  // The access to the user's account at Canva.
+  '/api/assistant/canva': {
+    ...{ table: 'canva_connection', field: 'connections' },
+    ...{ schema: canvaConnectionSchema, by: 'connectedAt' },
+    ...{ kept: 1, deletable: true },
   },
 };
 
