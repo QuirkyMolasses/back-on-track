@@ -43,6 +43,7 @@ export default defineConfig({
         'assistant-mail.spec.ts',
         'assistant-memory.spec.ts',
         'assistant-plans.spec.ts',
+        'assistant-reminders.spec.ts',
         'sync-traffic.spec.ts',
         'project-routines.spec.ts',
         'canva.spec.ts',

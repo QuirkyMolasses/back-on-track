@@ -38,6 +38,7 @@ import {
   MessageField,
 } from './ChatParts';
 import { Mails } from './Mails';
+import { ChatReminders } from './Reminders';
 import { quoted, unquoted } from './Quoted';
 import type { T } from './ui';
 
@@ -326,11 +327,14 @@ function Panel({
             </p>
           )}
           {!busy && (
-            <Mails
-              chatId={chat.chatId}
-              onContinue={(message) => send(message)}
-              t={t}
-            />
+            <>
+              <Mails
+                chatId={chat.chatId}
+                onContinue={(message) => send(message)}
+                t={t}
+              />
+              <ChatReminders chatId={chat.chatId} today={asking.today} t={t} />
+            </>
           )}
           <EarlierQuestions {...{ turns, questions, t }} onAnswer={reply} />
           <MemoryReview

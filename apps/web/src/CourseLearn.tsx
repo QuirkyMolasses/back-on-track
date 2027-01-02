@@ -49,6 +49,7 @@ import { type AssistantQuestion } from '../../../packages/domain/src/agent-plans
 import type { Project } from '../../../packages/domain/src/index';
 import { useQuestions } from './assistant-questions';
 import { Mails } from './Mails';
+import { ChatReminders } from './Reminders';
 import { type Confirm, type T, Modal } from './ui';
 import './assistant.css';
 import './course-learn.css';
@@ -545,11 +546,14 @@ function LearningWorkspace({
               </p>
             )}
             {!busy && (
-              <Mails
-                chatId={chat.chatId}
-                onContinue={(message) => send(false, message)}
-                t={t}
-              />
+              <>
+                <Mails
+                  chatId={chat.chatId}
+                  onContinue={(message) => send(false, message)}
+                  t={t}
+                />
+                <ChatReminders chatId={chat.chatId} today={today} t={t} />
+              </>
             )}
             <EarlierQuestions {...{ turns, questions, t }} onAnswer={reply} />
             <MemoryReview

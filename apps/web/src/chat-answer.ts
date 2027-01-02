@@ -17,6 +17,7 @@ import {
   photosIn,
   withoutPhotos,
 } from '../../../packages/domain/src/photos';
+import { todayInBerlin } from '../../../packages/domain/src/dates';
 import { readPhoto } from './photos';
 import { linksInText } from '../../../packages/domain/src/web-links';
 import type { Brief } from '../../../packages/domain/src/agent-brief';
@@ -42,6 +43,7 @@ import type { ModelChoice } from './chat-models';
 import type { Meter } from './measure';
 import type { PrivateVaultController } from './private-vault-controller';
 import { readMail, recordMails } from './mails';
+import { readReminders, recordReminders } from './reminders';
 import { Unfinished, workInSteps, type LoopState } from './agent-loop';
 import { readPages, type ReadPage } from './read-links';
 import { webReaders, WebSearchProblem } from './web-search';
@@ -112,15 +114,17 @@ export async function gatherForQuestion(options: {
   progress.additions.open();
   const urls = linksInText(question);
   if (urls.length) progress.phase('reading');
-  const [extensions, linked, research, mail, notes, chats] = await Promise.all([
-    paired,
-    linkedPages(paired, urls, signal, t),
-    vault ? readLibrary(vault, aboutQuestion(question, typedBefore)) : null,
-    vault ? readMail(vault, options.scope) : null,
-    vault ? readNoteBox(vault, options.scope, options.places) : null,
-    vault ? readOldChats(vault, options.scope, options.chatId) : [],
-  ]);
-  return { extensions, linked, research, mail, notes, chats };
+  const [extensions, linked, research, mail, reminders, notes, chats] =
+    await Promise.all([
+      paired,
+      linkedPages(paired, urls, signal, t),
+      vault ? readLibrary(vault, aboutQuestion(question, typedBefore)) : null,
+      vault ? readMail(vault, options.scope) : null,
+      vault ? readReminders(vault, options.scope) : null,
+      vault ? readNoteBox(vault, options.scope, options.places) : null,
+      vault ? readOldChats(vault, options.scope, options.chatId) : [],
+    ]);
+  return { extensions, linked, research, mail, reminders, notes, chats };
 }
 
 export async function answerInChat(options: {
@@ -169,6 +173,7 @@ export async function answerInChat(options: {
   const { signal, progress, t, plan } = options;
   const sourceNames = options.reach.names;
   const { extensions, linked, research, mail, notes, chats } = options.gathered;
+  const { reminders } = options.gathered;
   const { steps } = progress;
   const handed = handOver({
     ...{ plan, question, research, mail, chats, about: question },
@@ -267,6 +272,7 @@ export async function answerInChat(options: {
           ...(helper?.context ?? {
             questions: questionsForAgent(options.questions),
             ...handed.context,
+            ...(reminders && { reminders }),
             ...(vault &&
               options.projects.length && { canApply: true as const }),
           }),
@@ -339,6 +345,13 @@ export async function answerInChat(options: {
         typed: [...typedBefore, question, ...work.added],
         pages: [...web, ...work.links],
       },
+    );
+  if (vault)
+    await recordReminders(
+      vault,
+      result.reminders,
+      { scope, chatId: options.chatId },
+      options.context.today ?? todayInBerlin(),
     );
   return {
     question,
