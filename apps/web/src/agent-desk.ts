@@ -85,6 +85,9 @@ export function agentDesk(options: {
 }): AgentDesk {
   let { things, brief } = options;
   const fixed = things;
+  const isReport = ({ id }: Openable) => id.startsWith('report:');
+  /** Reports of earlier questions. */
+  let earlier = new Set(fixed.filter(isReport).map(({ id }) => id));
   const here = options.chat && `chat:${short(options.chat)}`;
   /** What notes can link to. */
   const elements: MemoryElement[] = [
@@ -199,8 +202,15 @@ export function agentDesk(options: {
     const research = listed.filter(({ id }) => id.startsWith('research:'));
     const notes = listed.filter(({ id }) => id.startsWith('note:'));
     const chats = listed.filter(({ id }) => id.startsWith('chat:'));
+    // From earlier questions; those of this one are always listed.
+    const kept = listed.filter(({ id }) => earlier.has(id));
     const entries: Contents = [
-      ...listed.filter(({ id }) => !/^(research|note|chat):/.test(id)),
+      ...listed.filter(
+        ({ id }) => !/^(research|note|chat):/.test(id) && !earlier.has(id),
+      ),
+      ...kept.filter(
+        ({ id }, index) => index < CONTENTS.reports || wanted.has(id),
+      ),
       ...chats.slice(0, CONTENTS.chats),
       ...notes.slice(0, CONTENTS.entries / 2),
       ...research,
@@ -235,7 +245,11 @@ export function agentDesk(options: {
     },
     lay(changing: Openable[], notes = about) {
       about = notes;
-      things = [...fixed, ...changing];
+      // After an interruption a report of now is stored already.
+      const now = new Set(changing.map(({ id }) => id));
+      const rest = fixed.filter(({ id }) => !now.has(id));
+      earlier = new Set(rest.filter(isReport).map(({ id }) => id));
+      things = [...rest, ...changing];
       byId = new Map(things.map((thing) => [thing.id, thing]));
     },
     available: () =>

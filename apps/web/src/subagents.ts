@@ -3,7 +3,10 @@
 // and send others meanwhile. What each does is the same loop as everywhere.
 import type { AgentStep } from '../../../packages/domain/src/agent-steps';
 import type { Effort } from '../../../packages/domain/src/chat-models';
-import { SUBAGENTS } from '../../../packages/domain/src/subagents';
+import {
+  SUBAGENTS,
+  type SubagentRun,
+} from '../../../packages/domain/src/subagents';
 
 /** A helper as the user sees it. */
 export type Helper = {
@@ -16,12 +19,16 @@ export type Helper = {
   step?: AgentStep;
 };
 export type Sent = {
+  /** Its report is found under it, also with later questions. */
+  id?: string;
   title: string;
   task: string;
   model?: string;
   effort?: Effort;
   /** Its report, once it is done. */
   report?: string;
+  /** What it took, as the app counted it. */
+  run?: SubagentRun;
 };
 type Member = {
   task: Sent;
@@ -43,7 +50,7 @@ export function helperCrew(options: {
   /** Called with all of them whenever something changes. */
   onHelpers?: (helpers: Helper[]) => void;
   /** Another report is there. */
-  onReport?: () => void;
+  onReport?: (task: Sent, ended: SubagentRun['ended'], since: number) => void;
 }) {
   const { signal, work, unfinished, onHelpers, onReport } = options;
   /** Those sent since the last time all were done. */
@@ -57,12 +64,16 @@ export function helperCrew(options: {
     tell();
   };
   const open = () => members.filter(({ task }) => task.report === undefined);
-  const finish = (member: Member, state: Helper['state'], report: string) => {
+  const finish = (
+    member: Member,
+    state: SubagentRun['ended'],
+    report: string,
+  ) => {
     // One that was stopped may still answer.
     if (signal.aborted || member.task.report !== undefined) return;
     member.task.report = report;
     show(member, { state });
-    onReport?.();
+    onReport?.(member.task, state, member.since);
     fill();
     if (open().length) return;
     members = [];

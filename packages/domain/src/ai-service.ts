@@ -8,7 +8,7 @@ import { AGENT_DOCUMENT_NOTE } from './agent-document';
 import { AGENT_PLANNING_NOTE } from './agent-plans';
 import { LONG_DOCUMENT_NOTE } from './long-document';
 import { PHOTOS_NOTE } from './photos';
-import { CREW_NOTE, SUBAGENTS_NOTE } from './subagents';
+import { CREW_NOTE, subagentsNote } from './subagents';
 import { mayUsePaid, MODELS_NOTE } from './chat-models';
 import { AGENT_LIBRARY_NOTE } from './agent-library';
 import { AGENT_WORK_NOTE } from './goal-work';
@@ -441,7 +441,10 @@ const RULES: Record<
   output: { text: AGENT_DOCUMENT_NOTE },
   longDocuments: { when: ({ contents }) => contents, text: LONG_DOCUMENT_NOTE },
   models: { when: ({ models }) => models, text: MODELS_NOTE },
-  subagents: { when: ({ canDelegate }) => canDelegate, text: SUBAGENTS_NOTE },
+  subagents: {
+    when: ({ canDelegate }) => canDelegate,
+    text: ({ canDelegate }) => subagentsNote(canDelegate === 'briefed'),
+  },
   crew: { when: ({ crew }) => crew, text: CREW_NOTE },
   failure: { when: ({ lastFailure }) => lastFailure, text: AGENT_FAILURE_NOTE },
   planning: { text: AGENT_PLANNING_NOTE },

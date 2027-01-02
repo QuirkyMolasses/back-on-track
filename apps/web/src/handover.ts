@@ -157,7 +157,11 @@ export function handOver(options: {
           }),
     } satisfies AgentContext,
     forHelper: plan.subagents
-      ? (task: string, brief: Brief | undefined): HelperHandover => {
+      ? (
+          task: string,
+          brief: Brief | undefined,
+          team: string[],
+        ): HelperHandover => {
           const chosen = bestExcerpts(reach, task);
           const all = named(mails);
           return {
@@ -171,7 +175,7 @@ export function handOver(options: {
               ...documentContext(chosen),
               ...place,
               ...(all.length && { listed: all }),
-              shared: sharedSummary(options.question, brief),
+              shared: sharedSummary(options.question, brief, team),
             },
           };
         }

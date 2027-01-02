@@ -48,6 +48,10 @@ import {
   routinePageSchema,
   routineRunSchema,
 } from '../../../packages/domain/src/project-routines';
+import {
+  keptReportSchema,
+  SUBAGENTS,
+} from '../../../packages/domain/src/subagents';
 import type { PrivateContentDatabase } from './private-content-db';
 
 type Row = Record<string, unknown>;
@@ -143,6 +147,11 @@ const LISTS: Record<string, List> = {
   '/api/assistant/mails': {
     ...{ table: 'assistant_mails', field: 'mails' },
     ...{ schema: assistantMailSchema, by: 'createdAt', kept: MAIL.kept },
+  },
+  // What subagents reported, for later questions; deleted with the chat.
+  '/api/assistant/reports': {
+    ...{ table: 'assistant_reports', field: 'reports' },
+    ...{ schema: keptReportSchema, by: 'at', kept: SUBAGENTS.kept },
   },
   // Applications that were found, with the user's decision.
   '/api/applications': {
@@ -385,6 +394,8 @@ export function assistantContentApi(
       const { id } = oneId.parse(body);
       for (const table of [older, newer])
         table.write(keepChats(without(table.read(), [{ id }])), id);
+      const reports = tableOf(database, 'assistant_reports', keptReportSchema);
+      reports.write(reports.read().filter(({ chatId }) => chatId !== id));
       return { ok: true };
     }
   }

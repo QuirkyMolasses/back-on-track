@@ -27,7 +27,7 @@ import { handOver, requestOrders, type DocumentReach } from './handover';
 import { recordApplications } from './applications';
 import { readNoteBox } from './memory';
 import type { MemoryPlace } from '../../../packages/domain/src/agent-scope';
-import { readOldChats } from './old-chats';
+import { keepReport, readOldChats } from './old-chats';
 import { readLibrary } from './agent-library';
 import { runAgent } from './assistant-api';
 import {
@@ -232,6 +232,9 @@ export async function answerInChat(options: {
     questions,
     plan,
     forHelper: handed.forHelper,
+    ...(vault && {
+      reported: keepReport(vault, { scope, chatId: options.chatId }),
+    }),
     extensions,
     pages: linked.pages,
     typed: [...typedBefore, question].map(withoutPhotos),
@@ -285,7 +288,10 @@ export async function answerInChat(options: {
           models: helper?.models ?? options.models,
           photos,
           order: orders(helper?.id ?? ''),
-          measure: options.meter?.note,
+          measure: (entry) => {
+            options.meter?.note(entry);
+            helper?.measure(entry);
+          },
         },
       );
     },

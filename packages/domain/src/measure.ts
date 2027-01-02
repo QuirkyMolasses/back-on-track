@@ -60,6 +60,8 @@ export type Taken = {
   ms: number;
   requests: number;
   input: number;
+  /** Of the input: read from a cache; null unless every request says it. */
+  cached: number | null;
   output: number;
   /** Some of the tokens are estimated. */
   estimated: boolean;
@@ -67,16 +69,19 @@ export type Taken = {
   cost: number | null;
 };
 export function sumUp(requests: RequestMeasure[]): Omit<Taken, 'ms'> {
+  /** Only what every request says: part of it would look like all of it. */
+  const whole = (part: 'cached' | 'cost') =>
+    requests.length && requests.every(({ usage }) => usage[part] !== null)
+      ? sum((usage) => usage[part] ?? 0)
+      : null;
   const sum = (part: (usage: Usage) => number) =>
     requests.reduce((total, { usage }) => total + part(usage), 0);
   return {
     requests: requests.length,
     input: sum(({ input }) => input),
+    cached: whole('cached'),
     output: sum(({ output }) => output),
     estimated: requests.some(({ estimated }) => estimated),
-    cost:
-      requests.length && requests.every(({ usage }) => usage.cost !== null)
-        ? sum(({ cost }) => cost ?? 0)
-        : null,
+    cost: whole('cost'),
   };
 }

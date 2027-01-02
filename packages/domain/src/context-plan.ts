@@ -51,11 +51,19 @@ export const LISTED_NOTE =
 
 /** Sent to a subagent with the summary all of them share. */
 export const SHARED_NOTE =
-  'reference.shared is what the agent that sent you knows about the whole work; all its subagents have the same. It is background for your task, not another task. Notes and documents were picked by your task; everything else within reach can be opened or found.';
+  'reference.shared is what the agent that sent you knows about the whole work; all its subagents have the same. It is background for your task, not another task. Notes and documents were picked by your task; everything else within reach can be opened or found. The others sent for the same work are named in it. What they know and have read so far is in reference.contents as "subagent:...", what they reported as "report:...", and "find:" looks into both: look there before you search for something that another part covers. If what you find contradicts one of them, say so in your report.';
 
 /** The same for all subagents sent at the same time. */
-export const sharedSummary = (question: string, brief: Brief | undefined) =>
-  shorten(
+export const sharedSummary = (
+  question: string,
+  brief: Brief | undefined,
+  /** The titles of all of them. */
+  team: string[] = [],
+) => {
+  const pointers = [...(brief?.now ?? []), ...(brief?.later ?? [])].flatMap(
+    ({ what, ids }) => (ids.length ? [`- ${what}: ${ids.join(', ')}`] : []),
+  );
+  return shorten(
     [
       `The user asked: ${shorten(question, 3_000)}`,
       ...(brief?.goal ? [`Goal: ${brief.goal}`] : []),
@@ -65,6 +73,24 @@ export const sharedSummary = (question: string, brief: Brief | undefined) =>
       ...(brief?.questions.length
         ? [`Open:\n${brief.questions.map((line) => `- ${line}`).join('\n')}`]
         : []),
+      ...(brief?.dropped.length
+        ? [
+            `Ruled out already:\n${brief.dropped
+              .map(({ what, why }) => `- ${what}: ${why}`)
+              .join('\n')}`,
+          ]
+        : []),
+      ...(pointers.length
+        ? [`Where it stands, to open:\n${pointers.join('\n')}`]
+        : []),
+      ...(team.length > 1
+        ? [
+            `Sent out for this, you are one of them:\n${team
+              .map((title) => `- ${title}`)
+              .join('\n')}`,
+          ]
+        : []),
     ].join('\n\n'),
     LEAN_SIZE.shared,
   );
+};

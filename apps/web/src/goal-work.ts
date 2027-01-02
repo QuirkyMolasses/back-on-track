@@ -35,7 +35,7 @@ import { workInSteps } from './agent-loop';
 import { projectModels, type ModelWork } from './chat-models';
 import type { Helper } from './subagents';
 import { readLibrary } from './agent-library';
-import { readOldChats } from './old-chats';
+import { keepReport, readOldChats } from './old-chats';
 import { applicationList, projectContext } from './applications';
 import { runAgent } from './assistant-api';
 import {
@@ -190,7 +190,7 @@ export async function workOnGoal(options: {
       readLibrary(vault, about),
       readMail(vault, scope),
       readNoteBox(vault, scope),
-      readOldChats(vault, scope),
+      readOldChats(vault, scope, routine.id),
     ]);
   const models = await projectModels(
     { ...assistant, vault, onWork: options.onWork },
@@ -255,6 +255,7 @@ export async function workOnGoal(options: {
     questions: asking,
     plan: CURRENT,
     forHelper: handed.forHelper,
+    reported: keepReport(vault, { scope, chatId: routine.id }),
     extensions: available,
     pages: linked,
     typed,
@@ -287,6 +288,7 @@ export async function workOnGoal(options: {
           steps: helper?.steps ?? steps,
           models: helper?.models ?? models,
           order: orders(helper?.id ?? ''),
+          measure: helper?.measure,
         },
       ),
   }).finally(() => {

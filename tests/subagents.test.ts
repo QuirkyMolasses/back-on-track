@@ -79,8 +79,9 @@ it('lets subagents work at the same time and goes on with their reports', async 
   expect(main).toHaveLength(2);
   expect(main[0]!.canDelegate).toBe(true);
   expect(main[1]!.subagents).toHaveLength(count);
-  expect(main[1]!.subagents![2]).toEqual({
+  expect(main[1]!.subagents![2]).toMatchObject({
     ...{ title: 'Part 3', text: 'Report on part 3' },
+    run: { ended: 'done' },
   });
   // The user sees how many are at work, and that they are done.
   const states = shown.map((helpers) => ({
@@ -340,8 +341,8 @@ it('does not end while subagents work, and starts none that is stopped', async (
       if (asked === 3) return { answer: 'Enough.', stopSubagents: ['all'] };
       return { answer: 'Final.' };
     });
-    await vi.advanceTimersByTimeAsync(SUBAGENTS.check * 60_000 + 10);
-    await vi.advanceTimersByTimeAsync(SUBAGENTS.check * 60_000 + 10);
+    await vi.advanceTimersByTimeAsync(2 * SUBAGENTS.check * 60_000 + 10);
+    await vi.advanceTimersByTimeAsync(2 * SUBAGENTS.check * 60_000 + 10);
     const { main, outcome } = await work;
     expect(main[1]!.crew).toHaveLength(count);
     expect(outcome.result.answer).toBe('Final.');

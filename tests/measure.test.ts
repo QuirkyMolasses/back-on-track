@@ -122,7 +122,7 @@ it('sums up an answer, and names a cost only when all of it is known', () => {
     },
   };
   expect(sumUp([one, one])).toEqual({
-    ...{ requests: 2, input: 2_000, output: 100 },
+    ...{ requests: 2, input: 2_000, cached: null, output: 100 },
     ...{ estimated: false, cost: 1 },
   });
   const free = { ...one, usage: { ...one.usage, cost: null } };
