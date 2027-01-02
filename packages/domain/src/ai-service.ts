@@ -17,6 +17,7 @@ import {
   AGENT_FORM_NOTE,
   AGENT_PATH_NOTE,
 } from './applications';
+import { AGENT_DESIGN_NOTE } from './canva';
 import { AGENT_RESEARCH_NOTE } from './web-search';
 import {
   AGENT_WEB_NOTE,
@@ -424,6 +425,7 @@ const RULES: Record<
   links: { when: ({ links }) => links?.length, text: AGENT_LINKS_NOTE },
   form: { when: ({ form }) => form, text: AGENT_FORM_NOTE },
   path: { when: ({ path }) => path, text: AGENT_PATH_NOTE },
+  design: { when: ({ design }) => design, text: AGENT_DESIGN_NOTE },
   applying: { when: ({ canApply }) => canApply, text: AGENT_APPLY_NOTE },
   library: { when: ({ library }) => library, text: AGENT_LIBRARY_NOTE },
   memory: {

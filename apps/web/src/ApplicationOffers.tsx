@@ -15,6 +15,7 @@ import {
   sendApplication,
   showApplication,
 } from './applications';
+import { ApplicationDesigns } from './ApplicationDesigns';
 import { AssistantDocumentCard } from './AssistantDocument';
 import { Fold } from './Fold';
 import { usePrivateVault } from './PrivateVault';
@@ -165,6 +166,11 @@ export function ApplicationOffers({ today, t }: { today: string; t: T }) {
                         t={t}
                       />
                     ))}
+                    <ApplicationDesigns
+                      vault={controller}
+                      draft={draft}
+                      t={t}
+                    />
                     {draft.attached.length > 0 && (
                       <p>
                         {t('applicationAttached')} {draft.attached.join(', ')}

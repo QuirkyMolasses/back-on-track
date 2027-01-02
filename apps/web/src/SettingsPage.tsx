@@ -4,6 +4,7 @@ import { Cloud, LogOut } from 'lucide-react';
 import type { Workspace } from '../../../packages/domain/src/index';
 import { cloud } from './persistence';
 import { IntegrationPanel } from './IntegrationPanel';
+import { CanvaSettings } from './CanvaSettings';
 import { MailboxSettings } from './MailboxSettings';
 import { AiServiceSettings } from './AiServiceSettings';
 import { ExtensionPairing } from './ExtensionPairing';
@@ -135,6 +136,7 @@ export function SettingsPage({
       {user && <PrivateVaultSettings />}
       <AiServiceSettings t={t} locale={workspace.preferences.locale} />
       <MailboxSettings t={t} />
+      <CanvaSettings t={t} />
       <PrivacyTable locale={workspace.preferences.locale} />
       <DataSecurity
         email={user?.email ?? tour?.email ?? null}

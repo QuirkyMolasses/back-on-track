@@ -9,8 +9,9 @@ import {
   prepareApplication,
   type PreparePhase,
 } from './applications';
+import { CanvaProblem, designList } from './canva';
 import type { PrivateVaultController } from './private-vault-controller';
-import { errorText, type T } from './ui';
+import { errorText, fill, type T } from './ui';
 import { WebSearchProblem } from './web-search';
 
 export type Preparing =
@@ -49,6 +50,17 @@ export function applicationProblem(failure: unknown, t: T) {
   );
 }
 
+const CANVA_PROBLEMS = {
+  missing: 'canvaMissing',
+  expired: 'canvaExpired',
+  refused: 'canvaRefused',
+  closed: 'canvaClosed',
+} as const;
+export const canvaProblem = (failure: unknown, t: T) =>
+  failure instanceof CanvaProblem
+    ? t(CANVA_PROBLEMS[failure.reason])
+    : errorText(failure);
+
 /** Only ever called by the user's click. */
 export function prepare(options: {
   vault: PrivateVaultController;
@@ -71,7 +83,7 @@ export function prepare(options: {
     const before = drafts.find((draft) => draft.id === id);
     // Refused or sent meanwhile, here or in another tab.
     if (before?.submitted || !['found', 'filled'].includes(now.status)) return;
-    const draft = await prepareApplication({
+    const { draft, designs } = await prepareApplication({
       ...{ vault, key, today },
       application: now,
       ...(before && { tabId: before.tabId }),
@@ -82,9 +94,13 @@ export function prepare(options: {
       notices: {
         filled: t('applicationNotice'),
         noForm: t('applicationNoFormNotice'),
+        unfit: t('canvaUnfit'),
       },
+      designProblem: (name, failure) =>
+        `${fill(t('canvaNotUsed'), { name })} ${canvaProblem(failure, t)}`,
       onPhase: (phase) => show(id, { phase }),
     });
+    await designList.save(vault, designs);
     await draftList.save(vault, [draft]);
     if (draft.found && now.status === 'found')
       await applicationList.save(vault, [

@@ -9,6 +9,7 @@
 //      only device and extension-connection management stays open. When
 //      approvals are on, every account must use client-side encryption.
 import { z } from 'zod';
+import { CANVA } from '../../../packages/domain/src/canva';
 import { digest } from '../../../packages/push/src/index';
 import { deleteAccount } from './account';
 import {
@@ -18,6 +19,7 @@ import {
   decideAccount,
   listAccounts,
 } from './approvals';
+import { canvaCallback } from './canva';
 import { dispatchPush } from './delivery';
 import {
   adminClient,
@@ -197,6 +199,9 @@ export default {
   async fetch(request: Request, env: Env, ctx: Context) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    // Canva leads the user's browser here; the page only hands on the answer.
+    if (url.pathname === CANVA.callback && request.method === 'GET')
+      return canvaCallback();
     const origin = request.headers.get('origin');
     const allowed =
       !origin ||
