@@ -186,6 +186,12 @@ export class PrivateVaultController {
         ...row,
         key: '(hidden)',
       }));
+    if (tables.canva_connection)
+      tables.canva_connection = tables.canva_connection.map((row) => ({
+        ...row,
+        access: '(hidden)',
+        refresh: '(hidden)',
+      }));
     return {
       tables,
       server: {

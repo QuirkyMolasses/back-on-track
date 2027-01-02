@@ -45,6 +45,7 @@ export default defineConfig({
         'assistant-plans.spec.ts',
         'sync-traffic.spec.ts',
         'project-routines.spec.ts',
+        'canva.spec.ts',
         'course-learn.spec.ts',
       ],
       use: { ...devices['Desktop Chrome'] },

@@ -23,6 +23,7 @@ export const dataSecurityTexts: Record<
           'Deine E-Mail-Adresse, ob dein Konto freigegeben ist, wann und wie viel gespeichert wird und welche Erweiterungen und Geräte verbunden sind.',
           'Bei der täglichen Erinnerung: die Uhrzeit und die Zeitzone, aber nicht ihren Inhalt. Die Benachrichtigung sagt nur, dass dein Überblick bereit ist.',
           'Fehlerprotokolle enthalten die Adresse der Funktion und die Art des Fehlers, keine Inhalte.',
+          'Nur wenn du Canva verbindest: Die Texte deiner dafür ausgewählten Designs, die Änderungen daran, die fertigen PDFs und der Zugang zu deinem Canva-Konto laufen lesbar durch unseren Server, weil Canva keine Anfragen direkt von Webseiten annimmt. Er leitet sie nur weiter und speichert nichts davon.',
         ],
       },
       {
@@ -32,6 +33,7 @@ export const dataSecurityTexts: Record<
           'Jede Text-Anfrage bittet den Dienst ausdrücklich, nichts zu speichern. Ob er sich daran hält, können wir nicht prüfen.',
           'Routinen mit Webseiten fragen den Assistenten von selbst, wenn es dort etwas Neues gibt.',
           'E-Mails an Behörden schlägt der Assistent nur vor; gesendet wird erst mit deinem Klick. Das App-Passwort des Postfachs liegt verschlüsselt im Konto. Zum Senden und Abholen verschlüsselt dein Gerät die Verbindung direkt bis zum E-Mail-Anbieter; unser Server leitet sie nur weiter und kann weder E-Mails noch Passwort lesen. Antworten liest auch der KI-Dienst.',
+          'Verbindest du Canva, liegt der Zugang verschlüsselt in deinem Konto; dein Canva-Passwort sieht die App nie. Für eine Bewerbung bekommt der KI-Dienst die Texte deiner Designs. Geändert werden nur Wörter in einer Kopie, und du siehst jede Änderung, bevor du die Bewerbung abschickst. Die Kopien bleiben in deinem Canva-Konto, bis du sie dort löschst. Beim Trennen wird der Zugang zurückgegeben.',
           'Der externe Agent kann, wenn du es erlaubst, Modelle anderer Firmen benutzen. Er bekommt nichts aus deinen Kursen und Projekten, nur seine eigenen Chats und Notizen und was du ihm dort selbst gibst; das kann auch bei diesen Firmen ankommen. Kein anderer Chat kann das. Die Modelle von Privatemode kannst du in jedem Chat wählen; dafür verschlüsselt dein Gerät die Fragen selbst. Wechselt der Agent bei der Arbeit zu einem Modell von KIT oder gibt er Unteragenten eines, bekommt KIT lesbar, womit es arbeitet. Dasselbe gilt für die eigene API, falls du eine einträgst. Dein Assistent kann seine Dokumente, Notizen, Quellen, Antworten und Erinnerungen lesen; was zu deiner Frage passt, geht mit ihr an den KI-Dienst.',
         ],
       },
@@ -87,6 +89,7 @@ export const dataSecurityTexts: Record<
           'Your email address, whether your account is approved, when and how much is stored, and which extensions and devices are connected.',
           'For the daily reminder: the time and the time zone, but not its content. The notification only says that your check-in is ready.',
           'Error logs contain the address of the function and the kind of error, no content.',
+          'Only if you connect Canva: the texts of the designs you chose for it, the changes to them, the finished PDFs and the access to your Canva account pass through our server in readable form, because Canva takes no requests directly from web pages. It only passes them on and stores none of it.',
         ],
       },
       {
@@ -96,6 +99,7 @@ export const dataSecurityTexts: Record<
           'Every text request explicitly asks the service not to store anything. We cannot check whether it complies.',
           'Routines with websites ask the assistant by themselves when there is something new.',
           'The assistant only proposes emails to offices; your click sends them. The app password of the mailbox is stored encrypted in your account. For sending and fetching, your device encrypts the connection all the way to the mail provider; our server only passes it on and can read neither emails nor password. Answers are also read by the AI service.',
+          'If you connect Canva, the access is stored encrypted in your account; the app never sees your Canva password. For an application the AI service receives the texts of your designs. Only words in a copy are changed, and you see every change before you send the application. The copies stay in your Canva account until you delete them there. Disconnecting gives the access back.',
           'If you allow it, the external agent can use models of other companies. It receives nothing from your courses and projects, only its own chats and notes and what you give it there yourself; that can reach those companies too. No other chat can. You can pick Privatemode’s models in every chat; for them your device encrypts the questions itself. If the agent changes to one of KIT’s models while it works, or gives one to subagents, KIT receives what it works with in readable form. The same holds for your own API, if you enter one. Your assistant can read its documents, notes, sources, answers and memory; the parts that fit your question go to the AI service with it.',
         ],
       },
